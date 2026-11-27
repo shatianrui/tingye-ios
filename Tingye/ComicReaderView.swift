@@ -33,7 +33,7 @@ struct ComicReaderView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Theme.bg.ignoresSafeArea()
             if mode == "vertical" {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -174,7 +174,6 @@ struct ComicReaderView: View {
             .allowsHitTesting(chrome)
             .accessibilityHidden(!chrome)
         }
-        .preferredColorScheme(.dark)
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!chrome)
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: chrome)
@@ -258,7 +257,6 @@ struct ComicReaderView: View {
                 .onAppear { proxy.scrollTo(page, anchor: .center) }
             }
         }
-        .preferredColorScheme(.dark)
         .tint(Theme.clayDeep).presentationDetents([.medium, .large])
     }
     private var modeLabel: String {

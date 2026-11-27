@@ -26,7 +26,13 @@ struct StatsView: View {
     @State private var settingsRoute: SettingsDestination?
     @State private var showingCalendar = false
     @State private var showingStats = false
-    @State private var showingSettings = false
+    let openSettings: () -> Void
+
+    init(ji: Bool = false, onBack: (() -> Void)? = nil, openSettings: @escaping () -> Void = {}) {
+        self.ji = ji
+        self.onBack = onBack
+        self.openSettings = openSettings
+    }
     @ScaledMetric(relativeTo: .largeTitle) private var durationSize = 36
     @Environment(\.dynamicTypeSize) private var typeSize
     private var summaryLayout: AnyLayout {
@@ -83,11 +89,6 @@ struct StatsView: View {
             StatsView().environmentObject(model)
                 .toolbar(.hidden, for: .tabBar)
         }
-        .navigationDestination(isPresented: $showingSettings) {
-            SettingsDirectoryView().environmentObject(model)
-                .toolbar(.visible, for: .navigationBar)
-                .toolbar(.hidden, for: .tabBar)
-        }
         .navigationDestination(item: $settingsRoute) { route in
             settingsDestinationView(route)
                 .toolbar(.visible, for: .navigationBar)
@@ -96,10 +97,8 @@ struct StatsView: View {
         #if DEBUG
         .task {
             if let screen = UIReview.screen, settingsRoute == nil {
-                if screen == "appearance" { settingsRoute = .appearance }
-                else if screen == "backup" { settingsRoute = .backup }
+                if screen == "backup" { settingsRoute = .backup }
                 else if screen == "privacy" { settingsRoute = .profile }
-                else if screen == "settings" { showingSettings = true }
                 else if screen == "stats-detail" && ji { showingStats = true }
             }
         }
@@ -128,7 +127,7 @@ struct StatsView: View {
                 }
                 Masthead(title: "我的", subtitle: "在每一天，留下阅读的痕迹。", titleSize: 28)
                 Spacer()
-                Button { showingSettings = true } label: {
+                Button { openSettings() } label: {
                     ThemeIcon(symbol: Icon.settings, size: 22).frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
                 }
                 .accessibilityLabel("设置")
@@ -153,7 +152,7 @@ struct StatsView: View {
                 .padding(.leading, Theme.space4).frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .leading) { Rectangle().fill(Theme.clay).frame(width: Theme.progressHeight) }
             }
-            profileEntry("设置", value: "阅读 · 声音 · 数据") { showingSettings = true }
+            profileEntry("设置", value: "阅读 · 声音 · 数据") { openSettings() }
             Text("无需账号，你的书留在你的设备。")
                 .font(.caption).foregroundStyle(Theme.ink2)
         }
@@ -376,7 +375,7 @@ struct StatsView: View {
                         Text(fraction >= 1 ? "已完成 ✓" : "\(Int(fraction * 100))%")
                             .font(.caption).monospacedDigit()
                     }
-                    ProgressLine(value: fraction, track: Theme.line, tint: Theme.clay, height: Theme.progressHeight)
+                    ProgressLine(value: fraction, track: Theme.line, tint: Theme.accent, height: Theme.progressHeight)
                 }
                 .foregroundStyle(Theme.ink3)
                 .paperPanel()
@@ -415,7 +414,7 @@ struct StatsView: View {
                 SettingsGroup(footer: reminderDenied ? "通知权限未开启，请在系统设置 › 通知 › 听页中允许。" : "当天读够目标就不再提醒。提醒只在本机生成。") {
                     HairlineRow(showsDivider: reminderDraft) {
                         Toggle("每日阅读提醒", isOn: $reminderDraft.animation(Theme.pressSpring))
-                            .tint(Theme.clay).accessibilityIdentifier("goal.reminder")
+                            .tint(Theme.accent).accessibilityIdentifier("goal.reminder")
                     }
                     if reminderDraft {
                         HairlineRow(showsDivider: false) { DatePicker("提醒时间", selection: $reminderTime, displayedComponents: .hourAndMinute) }
@@ -611,7 +610,10 @@ struct StatsView: View {
 
 /// 设置目录独立持有下一层路由，返回外观或阅读排版时仍停留在目录。
 /// 不能复用「我的」的 destination state，否则 SwiftUI 会替换设置目录这一层。
-private struct SettingsDirectoryView: View {
+struct SettingsDirectoryView: View {
+    let openAppearance: () -> Void
+    init(openAppearance: @escaping () -> Void) { self.openAppearance = openAppearance }
+
     @EnvironmentObject var model: AppModel
     @AppStorage("app.appearance") private var appearance = "system"
     @State private var settingsRoute: SettingsDestination?
@@ -644,7 +646,7 @@ private struct SettingsDirectoryView: View {
                     .accessibilityIdentifier("profile.storage")
             }
             SettingsGroup(title: "通用") {
-                settingsEntry(icon: Icon.appearance, title: "外观", value: appearanceName) { settingsRoute = .appearance }
+                settingsEntry(icon: Icon.appearance, title: "外观", value: appearanceName) { openAppearance() }
                     .accessibilityIdentifier("profile.appearance")
                 settingsEntry(icon: Icon.settings, title: "通用设置", subtitle: "启动续读、目标提示、震动反馈") { settingsRoute = .general }
                     .accessibilityIdentifier("profile.general")

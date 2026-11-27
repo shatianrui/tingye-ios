@@ -316,12 +316,11 @@ struct ShelfView: View {
         let preferred = projectedID ?? model.lastReadingBook?.id
         let index = books.firstIndex { $0.id == preferred } ?? 0
         let entry = books[index]
-        let gold = Theme.clay
         return VStack(spacing: 8) {
-            Text("封面放映厅 · \(index + 1) / \(books.count)").font(.caption.monospacedDigit()).foregroundStyle(gold)
+            Text("正在阅读 · \(index + 1) / \(books.count)").font(.caption.monospacedDigit()).foregroundStyle(Theme.heroInk)
             ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.74, green: 0.72, blue: 0.90)).frame(width: 112, height: 146).rotationEffect(.degrees(-9)).offset(x: -8)
-                RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.52, green: 0.49, blue: 0.65)).frame(width: 112, height: 146).rotationEffect(.degrees(7)).offset(x: 8)
+                RoundedRectangle(cornerRadius: Theme.coverRadius(112)).fill(Theme.surface2).frame(width: 112, height: 146).rotationEffect(.degrees(-9)).offset(x: -8)
+                RoundedRectangle(cornerRadius: Theme.coverRadius(112)).fill(Theme.line).frame(width: 112, height: 146).rotationEffect(.degrees(7)).offset(x: 8)
                 TabView(selection: Binding(get: { entry.id }, set: { projectedID = $0 })) {
                     ForEach(books, id: \.id) { book in
                         Group {
@@ -349,7 +348,7 @@ struct ShelfView: View {
             adaptiveRow {
                 Button { Haptics.light(); model.open(entry) } label: {
                     Text(entry.started ? "继续阅读" : "开始阅读").font(.headline).padding(.horizontal, 18)
-                        .frame(minHeight: 44).foregroundStyle(.black).background(gold, in: Capsule())
+                        .frame(minHeight: 44).foregroundStyle(Theme.onAccent).background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.buttonRadius))
                 }.accessibilityIdentifier("study.heroContinue")
                 Button("开始专注") {
                     if !entry.isComic { UserDefaults.standard.set(entry.id, forKey: "study.openFocus.bookID") }
@@ -357,9 +356,9 @@ struct ShelfView: View {
                 }.frame(minHeight: 44).accessibilityIdentifier("study.heroFocus")
             }
         }
-        .buttonStyle(.plain).multilineTextAlignment(.center).foregroundStyle(.white)
+        .buttonStyle(.plain).multilineTextAlignment(.center).foregroundStyle(Theme.heroInk)
         .padding(12).frame(maxWidth: .infinity)
-        .background(Theme.onClay, in: RoundedRectangle(cornerRadius: 16))
+        .background(Theme.hero, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
     }
 
     private func reelArrow(_ label: String, _ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {

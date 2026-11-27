@@ -222,7 +222,7 @@ struct ReadiumReaderView: View {
                     ProgressView().controlSize(.large)
                     Text("正在打开 EPUB…").font(.headline)
                     Text("正在准备原书与阅读位置").font(.subheadline)
-                }.padding(24).background(Color(hex: palette.background), in: RoundedRectangle(cornerRadius: 12))
+                }.padding(24).background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
                 .accessibilityElement(children: .combine)
             }
             if let error = session.error {
@@ -231,11 +231,11 @@ struct ReadiumReaderView: View {
                     Text("EPUB 打开失败").font(.title3.weight(.semibold))
                     Text(error).font(.callout).multilineTextAlignment(.center)
                     Text("阅读位置和摘记已保留。可重试，或返回书架通过修书补齐文件。")
-                        .font(.footnote).foregroundStyle(Color(hex: palette.secondary))
+                        .font(.footnote).foregroundStyle(Theme.ink3)
                     Button("重试") { persist(); ready = false; retry = UUID() }.buttonStyle(.borderedProminent)
                 }
                 .padding(24).frame(maxWidth: 500)
-                .background(Color(hex: palette.background), in: RoundedRectangle(cornerRadius: 18))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
                 .padding(20)
             }
         }
@@ -256,7 +256,7 @@ struct ReadiumReaderView: View {
         }
         .overlay(alignment: .top) { if chrome || session.error != nil || session.loading { topBar } }
         .overlay(alignment: .bottom) { if chrome && ready && session.error == nil { bottomBar } }
-        .foregroundStyle(Color(hex: palette.foreground))
+        .foregroundStyle(Theme.ink)
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(true)
         .keepScreenAwake()
@@ -345,7 +345,7 @@ struct ReadiumReaderView: View {
             VStack(alignment: .leading, spacing: Theme.space1) {
                 Text(title).accessibilityIdentifier("reader.currentTitle")
                     .font(Theme.serif(17, relativeTo: .headline)).lineLimit(2)
-                Text(book.title).font(Theme.sans(13)).foregroundStyle(Color(hex: palette.secondary)).lineLimit(1)
+                Text(book.title).font(Theme.sans(13)).foregroundStyle(Theme.ink3).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 let text = book.chapters.indices.contains(chapter) ? Sentence.split(book.chapters[chapter].text).dropFirst(position).first?.text ?? "" : ""
@@ -354,14 +354,16 @@ struct ReadiumReaderView: View {
             } label: {
                 let marked = entry?.bookmarks.contains(where: { $0.chapter == chapter && $0.position == position }) == true
                 ThemeIcon(symbol: Icon.bookmark(marked))
-                    .foregroundStyle(marked ? Color(hex: palette.accent) : Color(hex: palette.foreground))
+                    .foregroundStyle(marked ? Theme.accent : Theme.ink)
                     .frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
             }.disabled(!ready || !mappedChapter).accessibilityLabel("书签").accessibilityIdentifier("reader.bookmark")
         }
-        .foregroundStyle(Color(hex: palette.foreground))
+        .foregroundStyle(Theme.ink)
         .buttonStyle(.plain)
         .padding(.horizontal, Theme.insetCompact).padding(.vertical, Theme.space2)
         .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(Theme.surface.ignoresSafeArea(edges: .top))
     }
     private var bottomBar: some View {
         SheetChrome(title: title, onClose: { chrome = false }, showsHeader: false) {

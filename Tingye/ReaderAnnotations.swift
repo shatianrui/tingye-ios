@@ -219,7 +219,7 @@ struct SelectionPanel: View {
                         VStack(spacing: 4) {
                             Circle().fill(Color(uiColor: UIColor(hex: item.hex)))
                                 .frame(width: 24, height: 24)
-                                .overlay { if chosenColor == item.key { Image(systemName: Icon.checkmark).font(.system(size: 11, weight: .bold)).foregroundStyle(.white) } }
+                                .overlay { if chosenColor == item.key { Image(systemName: Icon.checkmark).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onAccent).padding(2).background(Theme.accent, in: Circle()) } }
                             Text(item.name).font(.caption2)
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -427,7 +427,7 @@ struct NoteRow: View {
                 .foregroundStyle(Theme.ink)
                 .lineLimit(5)
                 .padding(.leading, 11)
-                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1.5).fill(ReaderMark.color(note.color)).frame(width: 2.5) }
+                .overlay(alignment: .leading) { Capsule().fill(ReaderMark.color(note.color)).frame(width: 2.5) }
             if let text = note.note {
                 Text(text)
                     .font(.subheadline)

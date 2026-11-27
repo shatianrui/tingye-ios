@@ -122,7 +122,7 @@ struct DailyQuote: Equatable, Sendable {
 
 // MARK: - 摘句卡片（分享图）
 
-/// 摘句分享海报固定为放映厅深色，不随接收者的系统外观变化。
+/// 摘句分享海报沿用分享时的界面主题。
 struct QuoteShareCard: View {
     let text: String
     let title: String
@@ -131,8 +131,8 @@ struct QuoteShareCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
             HStack {
-                Label("听页 · 封面放映厅", systemImage: "film")
-                    .font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.marker)
+                Label("听页 · 今日摘句", systemImage: Icon.quote)
+                    .font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.accent)
                 Spacer()
                 Text(Date().formatted(.dateTime.year().month(.twoDigits).day(.twoDigits)))
                     .font(.system(size: 16)).monospacedDigit().foregroundStyle(Theme.ink3)
@@ -151,23 +151,22 @@ struct QuoteShareCard: View {
             }
             Spacer(minLength: 48)
             Rectangle().fill(Theme.line).frame(height: 1)
-            Text("TINGYE · SCREENING ROOM").font(.system(size: 14, weight: .semibold)).tracking(2.5)
-                .foregroundStyle(Theme.marker)
+            Text("TINGYE · DAILY QUOTE").font(.system(size: 14, weight: .semibold)).tracking(2.5)
+                .foregroundStyle(Theme.accent)
         }
         .padding(64)
         .frame(width: 900, alignment: .leading)
         .frame(minHeight: 1125, alignment: .top)
         .foregroundStyle(Theme.ink)
         .background(Theme.bg)
-        .environment(\.colorScheme, .dark)
     }
 
     /// 渲染为分享图；失败返回 nil（调用方退回纯文字分享）。
     /// 短句放大成海报字号，长句回落，保证一屏内可读。
     private var quoteSize: CGFloat { text.count <= 24 ? 52 : text.count <= 60 ? 42 : 34 }
 
-    @MainActor func render() -> UIImage? {
-        let renderer = ImageRenderer(content: self)
+    @MainActor func render(colorScheme: ColorScheme = UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light) -> UIImage? {
+        let renderer = ImageRenderer(content: self.environment(\.colorScheme, colorScheme))
         renderer.scale = 2
         return renderer.uiImage
     }
@@ -179,10 +178,11 @@ struct QuoteShareLink<Label: View>: View {
     let title: String
     var author = ""
     var chapter = ""
+    @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder var label: Label
     var body: some View {
         let card = QuoteShareCard(text: text, title: title, author: author, chapter: chapter)
-        if let image = card.render() {
+        if let image = card.render(colorScheme: colorScheme) {
             ShareLink(item: Image(uiImage: image), preview: SharePreview("《\(title)》摘句", image: Image(uiImage: image))) { label }
         } else {
             ShareLink(item: "“\(text)”——《\(title)》") { label }

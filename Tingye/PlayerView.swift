@@ -235,7 +235,6 @@ struct PlayerView: View {
             .padding(Theme.space2)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
             .foregroundStyle(Theme.ink)
-            .environment(\.colorScheme, .dark)
 
         }
         .foregroundStyle(content)

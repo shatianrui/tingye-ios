@@ -5,62 +5,130 @@ import CoreText
 @testable import Tingye
 
 final class NativeCoreTests: XCTestCase {
-    /// 校验放映厅色板的日夜外观、提高对比度外观及输入框透明度。
-    @MainActor func testV31PaletteResolvesToSpecifiedColors() {
-        let tokens: [(String, Color, UInt32, UInt32)] = [
-            ("bg", Theme.bg, 0xF8F6FB, 0x181827),
-            ("surface", Theme.surface, 0xFFFFFF, 0x232340),
-            ("surface2", Theme.surface2, 0xEEEAF4, 0x302F49),
-            ("surfaceSunken", Theme.surfaceSunken, 0xF2EFF6, 0x1E1E32),
-            ("ink", Theme.ink, 0x232340, 0xFAF7FF),
-            ("ink2", Theme.ink2, 0x423F59, 0xDED9EA),
-            ("ink3", Theme.ink3, 0x59566D, 0xBFBBCE),
-            ("ink4", Theme.ink4, 0x655F76, 0xAAA4BB),
-            ("line", Theme.line, 0xD5CFDF, 0x49475F),
-            ("clay", Theme.clay, 0xFFDF97, 0xFFDF97),
-            ("accent", Theme.accent, 0x232340, 0xFFDF97),
-            ("clayDeep", Theme.clayDeep, 0x232340, 0xFFDF97),
-            ("accentSoft", Theme.accentSoft, 0xF7EBDD, 0x393344),
-            ("claySoft", Theme.claySoft, 0xF7EBDD, 0x393344),
-            ("onClay", Theme.onClay, 0x232340, 0x232340),
-            ("danger", Theme.danger, 0x9E2A2B, 0xF4A6A3),
-            ("dangerSoft", Theme.dangerSoft, 0xF9EAE8, 0x362020),
-            ("focus", Theme.focus, 0x232340, 0xFFDF97),
-            ("onInk", Theme.onInk, 0xF8F6FB, 0x181827)
-        ]
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            for contrast in [UIAccessibilityContrast.normal, .high] {
-                let traits = UITraitCollection(traitsFrom: [
-                    UITraitCollection(userInterfaceStyle: style),
-                    UITraitCollection(accessibilityContrast: contrast)
-                ])
-                let field: (String, Color, UInt32, UInt32) = ("lineField", Theme.lineField, 0x232340, 0xFAF7FF)
-                for (name, color, light, dark) in tokens + [field] {
-                    let hex = style == .dark ? dark : light
-                    let expected = [CGFloat((hex >> 16) & 255) / 255,
-                                    CGFloat((hex >> 8) & 255) / 255, CGFloat(hex & 255) / 255]
-                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                    XCTAssertTrue(UIColor(color).resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a), name)
-                    for (actual, expected) in zip([r, g, b], expected) {
-                        XCTAssertEqual(actual, expected, accuracy: 0.0001, "\(name), \(style), \(contrast)")
+    @MainActor private func withDirectionDefaults(_ body: (UserDefaults, String) -> Void) {
+        let defaults = UserDefaults.standard, key = AppThemeDirection.storageKey
+        let previous = defaults.object(forKey: key)
+        defer {
+            if let previous { defaults.set(previous, forKey: key) }
+            else { defaults.removeObject(forKey: key) }
+        }
+        body(defaults, key)
+    }
+
+    @MainActor private func forEachThemeTrait(_ check: (AppThemeDirection, UITraitCollection) -> Void) {
+        withDirectionDefaults { defaults, key in
+            for direction in AppThemeDirection.allCases {
+                defaults.set(direction.rawValue, forKey: key)
+                for style in [UIUserInterfaceStyle.light, .dark] {
+                    for contrast in [UIAccessibilityContrast.normal, .high] {
+                        check(direction, UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: style),
+                            UITraitCollection(accessibilityContrast: contrast)]))
                     }
-                    let alpha: CGFloat = name == "lineField" ? (style == .dark ? 0.16 : 0.14) : 1
-                    XCTAssertEqual(a, alpha, accuracy: 0.0001, name)
                 }
             }
         }
     }
 
+    @MainActor private func assertColor(_ actual: Color, _ expected: UIColor, _ traits: UITraitCollection, _ message: String) {
+        func components(_ color: UIColor) -> [CGFloat] {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            XCTAssertTrue(color.resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a), message)
+            return [r, g, b, a]
+        }
+        for (a, e) in zip(components(UIColor(actual)), components(expected)) {
+            XCTAssertEqual(a, e, accuracy: 0.0001, "\(message), \(traits)")
+        }
+    }
+
+    @MainActor func testV31PaletteResolvesToSpecifiedColors() {
+        forEachThemeTrait { direction, traits in
+            let dark = traits.userInterfaceStyle == .dark
+            let expected: [UIColor]
+            switch direction {
+            case .warmPaper, .nightInkGold, .editorial:
+                let values: [UInt32]
+                switch (direction, dark) {
+                case (.warmPaper, false): values = [0xFAF9F5,0xFFFFFF,0xF0EEE6,0xF3F1E9,0x141413,0x3D3D3A,0x595853,0x87867F,0xE6E3D9,0xA6482B,0xF8ECE6,0xD97757,0x141413,0x9E2A2B,0xF9EAE8]
+                case (.warmPaper, true): values = [0x141413,0x1C1B19,0x262522,0x181715,0xFAF9F5,0xD5D3CA,0xABA89E,0x78756C,0x2E2C29,0xECA085,0x2E201B,0xD97757,0x141413,0xF4A6A3,0x362020]
+                case (.nightInkGold, false): values = [0xF4EFE4,0xFFFBF3,0xEAE3D4,0xEDE7DA,0x1A1712,0x3F3A32,0x5C564C,0x7A7368,0xDDD6C7,0x7A5C16,0xF3E6C4,0xC4A24A,0x1A1712,0x9E2A2B,0xF9EAE8]
+                case (.nightInkGold, true): values = [0x12110E,0x1C1A16,0x26231E,0x0E0D0B,0xF3EDE0,0xD4CCB8,0xA89F8A,0x7A7364,0x3A362E,0xE8CC7A,0x2A2418,0xC4A24A,0x12110E,0xF4A6A3,0x362020]
+                case (.editorial, false): values = [0xF3F0E8,0xFFFDF8,0xE8E4DA,0xECE9E1,0x1C1B19,0x3A3935,0x5A5852,0x7A7872,0xD4D0C6,0x8F2D2A,0xF3E6E4,0x8F2D2A,0xFFFDF8,0x9E2A2B,0xF9EAE8]
+                case (.editorial, true): values = [0x141311,0x1E1D1A,0x2A2925,0x10100E,0xF4F0E6,0xD4D0C4,0xA8A49A,0x7C786E,0x3A3832,0xE8A09A,0x2E1C1B,0xC45C56,0x10100E,0xF4A6A3,0x362020]
+                default: return XCTFail("未知色板 \(direction)")
+                }
+                expected = values.map { UIColor(hex: $0) }
+            case .systemClear:
+                expected = [.systemBackground, .secondarySystemBackground, .tertiarySystemBackground, .systemGroupedBackground,
+                            .label, UIColor.secondaryLabel.resolvedColor(with: traits).withAlphaComponent(1), UIColor(hex: dark ? 0xC7C7CC : 0x3A3A3C), .tertiaryLabel, .separator,
+                            UIColor(hex: dark ? 0x64D2FF : 0x0B63CE), UIColor(hex: dark ? 0x1A2A3D : 0xE8F1FC),
+                            UIColor(hex: dark ? 0x006BCF : 0x0B63CE), .white, UIColor(hex: dark ? 0xFF6961 : 0xD70015),
+                            UIColor(hex: dark ? 0x3A1C1C : 0xFDECEC)]
+            }
+            let tokens: [(String, Color)] = [("bg", Theme.bg), ("surface", Theme.surface), ("surface2", Theme.surface2),
+                ("surfaceSunken", Theme.surfaceSunken), ("ink", Theme.ink), ("ink2", Theme.ink2), ("ink3", Theme.ink3),
+                ("ink4", Theme.ink4), ("line", Theme.line), ("accent", Theme.accent), ("accentSoft", Theme.accentSoft),
+                ("clay", Theme.clay), ("onClay", Theme.onClay), ("danger", Theme.danger), ("dangerSoft", Theme.dangerSoft)]
+            XCTAssertEqual(tokens.count, expected.count)
+            let colors = Dictionary(uniqueKeysWithValues: zip(tokens.map { $0.0 }, expected))
+            for ((name, color), reference) in zip(tokens, expected) { assertColor(color, reference, traits, "\(direction).\(name)") }
+            let aliases: [(String, Color, String)] = [("focus", Theme.focus, "clay"), ("marker", Theme.marker, "clay"),
+                ("onMarker", Theme.onMarker, "onClay"), ("onInk", Theme.onInk, "bg"), ("clayDeep", Theme.clayDeep, "accent"),
+                ("claySoft", Theme.claySoft, "accentSoft"), ("rulePaint", Theme.rulePaint, "ink"), ("cardEdge", Theme.cardEdge, "line"),
+                ("onAccent", Theme.onAccent, "bg"), ("link", Theme.link, "accent"), ("readingHighlight", Theme.readingHighlight, "accentSoft"),
+                ("hero", Theme.hero, "surface"), ("heroInk", Theme.heroInk, "ink"), ("heroButtonInk", Theme.heroButtonInk, "ink"),
+                ("forest", Theme.forest, "accent"), ("onForest", Theme.onForest, "bg"), ("wash", Theme.wash, "accentSoft"),
+                ("warm", Theme.warm, "surface2"), ("onWarm", Theme.onWarm, "ink2"), ("gold", Theme.gold, "ink2"),
+                ("goldSoft", Theme.goldSoft, "surface2"), ("jade", Theme.jade, "accent"), ("jadeSoft", Theme.jadeSoft, "accentSoft"),
+                ("indigo", Theme.indigo, "accent"), ("indigoSoft", Theme.indigoSoft, "accentSoft"), ("ochre", Theme.ochre, "ink2"),
+                ("plum", Theme.plum, "accent"), ("amberOnDark", Theme.amberOnDark, "clay")]
+            for (name, color, source) in aliases { assertColor(color, colors[source]!, traits, "\(direction).\(name)") }
+            assertColor(Theme.lineField, colors["ink"]!.resolvedColor(with: traits).withAlphaComponent(dark ? 0.16 : 0.14), traits, "\(direction).lineField")
+        }
+    }
+
+    @MainActor func testPersistedDirectionUpdatesLiveColorsAndMetrics() {
+        withDirectionDefaults { defaults, key in
+            XCTAssertEqual(key, "app.uiDirection")
+            defaults.removeObject(forKey: key)
+            XCTAssertEqual(AppThemeDirection.current, .warmPaper)
+            defaults.set("unknown", forKey: key)
+            XCTAssertEqual(AppThemeDirection.current, .warmPaper)
+            let traits = UITraitCollection(userInterfaceStyle: .light)
+            let cases: [(AppThemeDirection, String, CGFloat, CGFloat, UIColor)] = [
+                (.warmPaper, "warmPaper", 18, 24, UIColor(hex: 0xFAF9F5)),
+                (.nightInkGold, "nightInkGold", 12, 24, UIColor(hex: 0xF4EFE4)),
+                (.editorial, "editorial", 4, 32, UIColor(hex: 0xF3F0E8)),
+                (.systemClear, "systemClear", 12, 20, .systemBackground)
+            ]
+            XCTAssertEqual(Set(AppThemeDirection.allCases.map(\.rawValue)), Set(cases.map { $0.1 }))
+            for (direction, raw, radius, inset, bg) in cases + [cases[0]] {
+                defaults.set(raw, forKey: key)
+                XCTAssertEqual(AppThemeDirection.current, direction)
+                XCTAssertEqual(Theme.radius, radius)
+                XCTAssertEqual(Theme.inset, inset)
+                assertColor(Theme.bg, bg, traits, raw)
+            }
+        }
+    }
+
     @MainActor func testFocusTextContrastInBothAppearances() {
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            let traits = UITraitCollection(userInterfaceStyle: style)
+        forEachThemeTrait { direction, traits in
             let pairs: [(Color, Color)] = [(Theme.ink, Theme.bg), (Theme.ink2, Theme.bg), (Theme.ink3, Theme.bg),
                 (Theme.accent, Theme.bg), (Theme.onClay, Theme.clay), (Theme.ink, Theme.readingHighlight), (Theme.ink3, Theme.surface2),
                 (Theme.accent, Theme.accentSoft), (Theme.onInk, Theme.ink), (Theme.ink2, Theme.surface), (Theme.ink3, Theme.surface),
                 (Theme.heroInk, Theme.hero), (Theme.ink2, Theme.hero), (Theme.accent, Theme.hero), (Theme.onMarker, Theme.marker)]
             for (text, background) in pairs {
-                XCTAssertGreaterThanOrEqual(UIColor(text).resolvedColor(with: traits).contrastRatio(with: UIColor(background).resolvedColor(with: traits)), 4.5,
-                    "Text \(UIColor(text).resolvedColor(with: traits)) on \(UIColor(background).resolvedColor(with: traits)), appearance \(style)")
+                let fg = UIColor(text).resolvedColor(with: traits), bg = UIColor(background).resolvedColor(with: traits)
+                // 按实际背景合成前景色后再计算 WCAG 对比度。
+                func rgba(_ color: UIColor) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
+                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                    XCTAssertTrue(color.getRed(&r, green: &g, blue: &b, alpha: &a))
+                    return (r, g, b, a)
+                }
+                let (r, g, b, a) = rgba(fg), (br, bgGreen, bb, ba) = rgba(bg)
+                XCTAssertEqual(ba, 1, accuracy: 0.0001)
+                let visible = UIColor(red: r*a + br*(1-a), green: g*a + bgGreen*(1-a), blue: b*a + bb*(1-a), alpha: 1)
+                XCTAssertGreaterThanOrEqual(visible.contrastRatio(with: bg), 4.5, "\(direction), \(traits): \(fg) / \(bg)")
             }
         }
     }

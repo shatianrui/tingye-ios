@@ -2,96 +2,194 @@ import SwiftUI
 import UIKit
 import CoreImage
 
-/// 封面放映厅：午夜靛蓝与暖金灯光。正文七种纸色独立于界面。
+enum AppThemeDirection: String, CaseIterable, Identifiable {
+    case warmPaper, nightInkGold, editorial, systemClear
+    var id: String { rawValue }
+    static let storageKey = "app.uiDirection"
+    static var current: Self {
+        get { UserDefaults.standard.string(forKey: storageKey).flatMap(Self.init(rawValue:)) ?? .warmPaper }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: storageKey) }
+    }
+}
+
+struct ThemePalette {
+    let bg, surface, surface2, surfaceSunken, ink, ink2, ink3, ink4, line: Color
+    let accent, accentSoft, clay, onClay, danger, dangerSoft: Color
+    var lineField: Color {
+        let base = UIColor(ink)
+        return Color(UIColor { traits in
+            base.resolvedColor(with: traits).withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.16 : 0.14)
+        })
+    }
+
+    private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? dark : light) })
+    }
+    private static let warmPaper = Self(
+        bg: pair(0xFAF9F5, 0x141413), surface: pair(0xFFFFFF, 0x1C1B19),
+        surface2: pair(0xF0EEE6, 0x262522), surfaceSunken: pair(0xF3F1E9, 0x181715),
+        ink: pair(0x141413, 0xFAF9F5), ink2: pair(0x3D3D3A, 0xD5D3CA),
+        ink3: pair(0x595853, 0xABA89E), ink4: pair(0x87867F, 0x78756C), line: pair(0xE6E3D9, 0x2E2C29),
+        accent: pair(0xA6482B, 0xECA085), accentSoft: pair(0xF8ECE6, 0x2E201B),
+        clay: Color(hex: 0xD97757), onClay: Color(hex: 0x141413),
+        danger: pair(0x9E2A2B, 0xF4A6A3), dangerSoft: pair(0xF9EAE8, 0x362020))
+    private static let nightInkGold = Self(
+        bg: pair(0xF4EFE4, 0x12110E), surface: pair(0xFFFBF3, 0x1C1A16),
+        surface2: pair(0xEAE3D4, 0x26231E), surfaceSunken: pair(0xEDE7DA, 0x0E0D0B),
+        ink: pair(0x1A1712, 0xF3EDE0), ink2: pair(0x3F3A32, 0xD4CCB8),
+        ink3: pair(0x5C564C, 0xA89F8A), ink4: pair(0x7A7368, 0x7A7364), line: pair(0xDDD6C7, 0x3A362E),
+        accent: pair(0x7A5C16, 0xE8CC7A), accentSoft: pair(0xF3E6C4, 0x2A2418),
+        clay: Color(hex: 0xC4A24A), onClay: pair(0x1A1712, 0x12110E),
+        danger: pair(0x9E2A2B, 0xF4A6A3), dangerSoft: pair(0xF9EAE8, 0x362020))
+    private static let editorial = Self(
+        bg: pair(0xF3F0E8, 0x141311), surface: pair(0xFFFDF8, 0x1E1D1A),
+        surface2: pair(0xE8E4DA, 0x2A2925), surfaceSunken: pair(0xECE9E1, 0x10100E),
+        ink: pair(0x1C1B19, 0xF4F0E6), ink2: pair(0x3A3935, 0xD4D0C4),
+        ink3: pair(0x5A5852, 0xA8A49A), ink4: pair(0x7A7872, 0x7C786E), line: pair(0xD4D0C6, 0x3A3832),
+        accent: pair(0x8F2D2A, 0xE8A09A), accentSoft: pair(0xF3E6E4, 0x2E1C1B),
+        clay: pair(0x8F2D2A, 0xC45C56), onClay: pair(0xFFFDF8, 0x10100E),
+        danger: pair(0x9E2A2B, 0xF4A6A3), dangerSoft: pair(0xF9EAE8, 0x362020))
+    private static let systemClear = Self(
+        bg: Color(uiColor: .systemBackground), surface: Color(uiColor: .secondarySystemBackground),
+        surface2: Color(uiColor: .tertiarySystemBackground), surfaceSunken: Color(uiColor: .systemGroupedBackground),
+        ink: Color(uiColor: .label), ink2: Color(UIColor { traits in
+            UIColor.secondaryLabel.resolvedColor(with: traits).withAlphaComponent(1)
+        }), ink3: pair(0x3A3A3C, 0xC7C7CC), ink4: Color(uiColor: .tertiaryLabel), line: Color(uiColor: .separator),
+        accent: pair(0x0B63CE, 0x64D2FF), accentSoft: pair(0xE8F1FC, 0x1A2A3D),
+        clay: pair(0x0B63CE, 0x006BCF), onClay: .white,
+        danger: pair(0xD70015, 0xFF6961), dangerSoft: pair(0xFDECEC, 0x3A1C1C))
+
+    static func palette(for direction: AppThemeDirection) -> Self {
+        switch direction {
+        case .warmPaper: return warmPaper
+        case .nightInkGold: return nightInkGold
+        case .editorial: return editorial
+        case .systemClear: return systemClear
+        }
+    }
+}
+
+struct ThemeMetrics {
+    let radius, heroRadius, buttonRadius, radiusField, radiusSmall, radiusPill, buttonRadiusSmall: CGFloat
+    let coverMin, coverMax, coverWidthMultiplier, inset, insetCompact, cardInset, sectionSpacing: CGFloat
+    let hairline, rule, ruleMedium, ruleHeavy, progressHeight, mastheadTracking: CGFloat
+    let space1: CGFloat = 4, space2: CGFloat = 8, space3: CGFloat = 12, space4: CGFloat = 16
+    let space5: CGFloat = 24, space6: CGFloat = 32, space7: CGFloat = 48
+    let rowMinHeight: CGFloat = 52, pageWidth: CGFloat = 720, buttonHeight: CGFloat = 50
+    let iconButtonSize: CGFloat = 44, sealDotSize: CGFloat = 6
+    let pressedOpacity: CGFloat = 0.88, disabledOpacity: CGFloat = 0.4
+
+    static func metrics(for direction: AppThemeDirection) -> Self {
+        switch direction {
+        case .warmPaper:
+            return Self(radius: 18, heroRadius: 26, buttonRadius: 14, radiusField: 14, radiusSmall: 8, radiusPill: 999, buttonRadiusSmall: 10,
+                        coverMin: 4, coverMax: 10, coverWidthMultiplier: 0.07, inset: 24, insetCompact: 20, cardInset: 22, sectionSpacing: 32,
+                        hairline: 0.5, rule: 0.75, ruleMedium: 1.5, ruleHeavy: 2.5, progressHeight: 3.5, mastheadTracking: 1.4)
+        case .nightInkGold:
+            return Self(radius: 12, heroRadius: 18, buttonRadius: 10, radiusField: 10, radiusSmall: 6, radiusPill: 999, buttonRadiusSmall: 8,
+                        coverMin: 3, coverMax: 8, coverWidthMultiplier: 0.05, inset: 24, insetCompact: 20, cardInset: 20, sectionSpacing: 32,
+                        hairline: 0.5, rule: 0.75, ruleMedium: 1.25, ruleHeavy: 2, progressHeight: 3, mastheadTracking: 1.6)
+        case .editorial:
+            return Self(radius: 4, heroRadius: 6, buttonRadius: 3, radiusField: 3, radiusSmall: 2, radiusPill: 4, buttonRadiusSmall: 3,
+                        coverMin: 2, coverMax: 4, coverWidthMultiplier: 0.03, inset: 32, insetCompact: 24, cardInset: 24, sectionSpacing: 40,
+                        hairline: 0.75, rule: 1, ruleMedium: 2, ruleHeavy: 3, progressHeight: 3, mastheadTracking: 2.8)
+        case .systemClear:
+            let pixel = 1 / UIScreen.main.scale
+            return Self(radius: 12, heroRadius: 16, buttonRadius: 10, radiusField: 10, radiusSmall: 8, radiusPill: 999, buttonRadiusSmall: 8,
+                        coverMin: 6, coverMax: 12, coverWidthMultiplier: 0.08, inset: 20, insetCompact: 16, cardInset: 16, sectionSpacing: 24,
+                        hairline: pixel, rule: pixel, ruleMedium: 1, ruleHeavy: 2, progressHeight: 4, mastheadTracking: 0.4)
+        }
+    }
+}
+
 enum Theme {
-    static let bg = dynamic(0xF8F6FB, 0x181827)
-    static let surface = dynamic(0xFFFFFF, 0x232340)
-    static let surface2 = dynamic(0xEEEAF4, 0x302F49)
-    static let surfaceSunken = dynamic(0xF2EFF6, 0x1E1E32)
-    static let ink = dynamic(0x232340, 0xFAF7FF)
-    static let ink2 = dynamic(0x423F59, 0xDED9EA)
-    static let ink3 = dynamic(0x59566D, 0xBFBBCE)
-    static let ink4 = dynamic(0x655F76, 0xAAA4BB)
-    static let line = dynamic(0xD5CFDF, 0x49475F)
-    static let lineField = Color(UIColor { traits in
-        UIColor(hex: traits.userInterfaceStyle == .dark ? 0xFAF7FF : 0x232340)
-            .withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.16 : 0.14)
-    })
-    // 日间小字用深靛；暖金实底始终配深靛文字。
-    static let accent = dynamic(0x232340, 0xFFDF97)
-    static let clayDeep = accent
-    static let accentSoft = dynamic(0xF7EBDD, 0x393344)
-    static let claySoft = accentSoft
-    static let clay = Color(hex: 0xFFDF97)
-    static let onClay = Color(hex: 0x232340)
-    static let focus = accent
-    static let danger = dynamic(0x9E2A2B, 0xF4A6A3)
-    static let dangerSoft = dynamic(0xF9EAE8, 0x362020)
+    private static var palette: ThemePalette { .palette(for: AppThemeDirection.current) }
+    private static var metrics: ThemeMetrics { .metrics(for: AppThemeDirection.current) }
+    static var bg: Color { palette.bg }
+    static var surface: Color { palette.surface }
+    static var surface2: Color { palette.surface2 }
+    static var surfaceSunken: Color { palette.surfaceSunken }
+    static var ink: Color { palette.ink }
+    static var ink2: Color { palette.ink2 }
+    static var ink3: Color { palette.ink3 }
+    static var ink4: Color { palette.ink4 }
+    static var line: Color { palette.line }
+    static var lineField: Color { palette.lineField }
+    static var accent: Color { palette.accent }
+    static var accentSoft: Color { palette.accentSoft }
+    static var clay: Color { palette.clay }
+    static var onClay: Color { palette.onClay }
+    static var danger: Color { palette.danger }
+    static var dangerSoft: Color { palette.dangerSoft }
 
-    // 语义别名：浓墨主动作面与官方陶土焦点各司其职。
-    static let rulePaint = ink
-    static let cardEdge = line
-    static let onInk = bg
-    static let onAccent = bg
-    static let link = accent
-    static let marker = clay
-    static let onMarker = onClay
-    static let readingHighlight = accentSoft
-    static let hero = accentSoft
-    static let heroInk = ink
-    static let forest = accent
-    static let onForest = onAccent
-    static let wash = accentSoft
-    static let warm = surface2
-    static let onWarm = ink2
-    static let gold = onWarm
-    static let goldSoft = warm
-    static let jade = accent
-    static let jadeSoft = accentSoft
-    static let indigo = accent
-    static let indigoSoft = accentSoft
-    static let ochre = gold
-    static let plum = accent
-    static let amberOnDark = clay
+    static var clayDeep: Color { accent }
+    static var claySoft: Color { accentSoft }
+    static var focus: Color { clay }
+    static var rulePaint: Color { ink }
+    static var cardEdge: Color { line }
+    static var onInk: Color { bg }
+    static var onAccent: Color { bg }
+    static var link: Color { accent }
+    static var marker: Color { clay }
+    static var onMarker: Color { onClay }
+    static var readingHighlight: Color { accentSoft }
+    static var hero: Color { surface }
+    static var heroInk: Color { ink }
+    static var forest: Color { accent }
+    static var onForest: Color { onAccent }
+    static var wash: Color { accentSoft }
+    static var warm: Color { surface2 }
+    static var onWarm: Color { ink2 }
+    static var gold: Color { onWarm }
+    static var goldSoft: Color { warm }
+    static var jade: Color { accent }
+    static var jadeSoft: Color { accentSoft }
+    static var indigo: Color { accent }
+    static var indigoSoft: Color { accentSoft }
+    static var ochre: Color { gold }
+    static var plum: Color { accent }
+    static var amberOnDark: Color { clay }
 
-    static let auroraGradient = LinearGradient(colors: [accent, accent], startPoint: .top, endPoint: .bottom)
-    static let accentGradient = auroraGradient
-    static let heroGradient = LinearGradient(colors: [hero, hero], startPoint: .top, endPoint: .bottom)
-    static let heroButtonInk = ink
+    static var auroraGradient: LinearGradient { LinearGradient(colors: [accent, accent], startPoint: .top, endPoint: .bottom) }
+    static var accentGradient: LinearGradient { auroraGradient }
+    static var heroGradient: LinearGradient { LinearGradient(colors: [hero, hero], startPoint: .top, endPoint: .bottom) }
+    static var heroButtonInk: Color { ink }
 
-    static let space1: CGFloat = 4
-    static let space2: CGFloat = 8
-    static let space3: CGFloat = 12
-    static let space4: CGFloat = 16
-    static let space5: CGFloat = 24
-    static let space6: CGFloat = 32
-    static let space7: CGFloat = 48
-    static let inset: CGFloat = 24
-    static let insetCompact: CGFloat = 20
-    static let cardInset: CGFloat = 20
-    static let rowMinHeight: CGFloat = 52
-    static let sectionSpacing = space6
-    static let pageWidth: CGFloat = 720
-    static let radius: CGFloat = 6
-    static let heroRadius: CGFloat = 8
-    static let buttonRadius: CGFloat = 4
-    static let radiusField: CGFloat = 4
-    static let radiusSmall: CGFloat = 3
-    /// 刊物微直角标签圆角兼容数值。
-    static let radiusPill: CGFloat = 4
-    static let buttonRadiusSmall = radiusSmall
-    static func coverRadius(_ width: CGFloat) -> CGFloat { min(4, max(2, width * 0.03)) }
-    static let buttonHeight: CGFloat = 50
-    static let iconButtonSize: CGFloat = 44
-    static let hairline: CGFloat = 0.75
-    static let progressHeight: CGFloat = 3
-    static let sealDotSize: CGFloat = 6
-    static let mastheadTracking: CGFloat = 2.2
-    static let pressedOpacity = 0.88
-    static let disabledOpacity = 0.4
-    static let ruleHeavy: CGFloat = 3
-    static let ruleMedium: CGFloat = 2
-    static let rule: CGFloat = 1
+    static var space1: CGFloat { metrics.space1 }
+    static var space2: CGFloat { metrics.space2 }
+    static var space3: CGFloat { metrics.space3 }
+    static var space4: CGFloat { metrics.space4 }
+    static var space5: CGFloat { metrics.space5 }
+    static var space6: CGFloat { metrics.space6 }
+    static var space7: CGFloat { metrics.space7 }
+    static var inset: CGFloat { metrics.inset }
+    static var insetCompact: CGFloat { metrics.insetCompact }
+    static var cardInset: CGFloat { metrics.cardInset }
+    static var rowMinHeight: CGFloat { metrics.rowMinHeight }
+    static var sectionSpacing: CGFloat { metrics.sectionSpacing }
+    static var pageWidth: CGFloat { metrics.pageWidth }
+    static var radius: CGFloat { metrics.radius }
+    static var heroRadius: CGFloat { metrics.heroRadius }
+    static var buttonRadius: CGFloat { metrics.buttonRadius }
+    static var radiusField: CGFloat { metrics.radiusField }
+    static var radiusSmall: CGFloat { metrics.radiusSmall }
+    static var radiusPill: CGFloat { metrics.radiusPill }
+    static var buttonRadiusSmall: CGFloat { metrics.buttonRadiusSmall }
+    static func coverRadius(_ width: CGFloat) -> CGFloat {
+        let m = metrics
+        return min(m.coverMax, max(m.coverMin, width * m.coverWidthMultiplier))
+    }
+    static var buttonHeight: CGFloat { metrics.buttonHeight }
+    static var iconButtonSize: CGFloat { metrics.iconButtonSize }
+    static var hairline: CGFloat { metrics.hairline }
+    static var progressHeight: CGFloat { metrics.progressHeight }
+    static var sealDotSize: CGFloat { metrics.sealDotSize }
+    static var mastheadTracking: CGFloat { metrics.mastheadTracking }
+    static var pressedOpacity: Double { Double(metrics.pressedOpacity) }
+    static var disabledOpacity: Double { Double(metrics.disabledOpacity) }
+    static var ruleHeavy: CGFloat { metrics.ruleHeavy }
+    static var ruleMedium: CGFloat { metrics.ruleMedium }
+    static var rule: CGFloat { metrics.rule }
 
     // MARK: - 动效
 
@@ -118,15 +216,18 @@ enum Theme {
         .system(size: size, weight: weight)
     }
     /// Font 不承载 tracking；配合 .mastheadStyle() 应用完整眉题样式。
-    static let masthead = Font.system(size: 12, weight: .semibold)
-    /// 统计数字沿用宋体 Regular；调用方使用 monospacedDigit() 对齐数位。
-    static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
-        serif(size, relativeTo: style)
+    static var masthead: Font {
+        AppThemeDirection.current == .systemClear ? sans(12, weight: .semibold) : serif(12, relativeTo: .caption)
     }
-    /// 栏目标签（同 masthead）。
-    static let kicker = masthead
-    /// 报刊标题：宋体 Regular，书名、页面标题、报头都用它。
-    static func headline(_ size: CGFloat) -> Font { serifBold(size, relativeTo: .title) }
+    static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
+        switch AppThemeDirection.current {
+        case .systemClear: return sans(size, weight: .semibold)
+        case .editorial: return serif(size, relativeTo: style).weight(.bold)
+        case .warmPaper, .nightInkGold: return serif(size, relativeTo: style)
+        }
+    }
+    static var kicker: Font { masthead }
+    static func headline(_ size: CGFloat) -> Font { display(size, relativeTo: .title) }
 
     // MARK: - 无图书籍的低饱和封面（真实书封始终优先）
 
@@ -139,7 +240,7 @@ enum Theme {
         default: return UIColor(hex: 0xD8CEF0)
         }
     }
-    static func coverForeground(_ color: String) -> Color { onClay }
+    static func coverForeground(_ color: String) -> Color { Color(hex: 0x232340) }
 
     /// 纯色色块（保留渐变签名，便于沿用调用处）。
     static func coverGradient(_ color: String) -> LinearGradient {
@@ -150,14 +251,6 @@ enum Theme {
         return LinearGradient(colors: [c, c], startPoint: .top, endPoint: .bottom)
     }
 
-    private static func dynamic(_ light: UInt32, _ dark: UInt32, highLight: UInt32? = nil, highDark: UInt32? = nil) -> Color {
-        Color(UIColor { traits in
-            let night = traits.userInterfaceStyle == .dark
-            let value = traits.accessibilityContrast == .high
-                ? (night ? highDark ?? dark : highLight ?? light) : (night ? dark : light)
-            return UIColor(hex: value)
-        })
-    }
 }
 
 // MARK: - 层次：宣纸画布与安静的内容表面
@@ -173,28 +266,26 @@ extension View {
     }
     func respectReducedMotion() -> some View { modifier(ReducedMotionPolicy()) }
     func glassSurface(in shape: AnyShape, interactive: Bool = false) -> some View {
-        self.background(Theme.surface, in: shape)
+        modifier(GlassSkin(interactive: interactive, shape: shape))
     }
 
     func glassCard(cornerRadius: CGFloat = Theme.radius, interactive: Bool = false) -> some View {
-        self
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: Theme.rule) }
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self.background(Theme.surface, in: shape)
+            .overlay { shape.strokeBorder(Theme.cardEdge, lineWidth: Theme.rule) }
     }
 
     /// 瑞士分栏：上方发丝线，内容直接落在纸面上。
     func columnRule(_ height: CGFloat = 1) -> some View {
-        self.overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1).accessibilityHidden(true) }
-            .padding(.top, 0)
+        self.overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: height).accessibilityHidden(true) }
     }
 
     /// v31 静息卡：日间黑 3% / 24 / y6，夜间不渲染阴影。
     func softCardShadow() -> some View { modifier(SoftCardShadow()) }
 
     func floatingPanel(cornerRadius: CGFloat = Theme.radius) -> some View {
-        self
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: Theme.rule) }
+        self.glassSurface(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: Theme.rule) }
             .modifier(FloatingPanelShadow())
     }
 
@@ -458,26 +549,21 @@ enum Icon {
     static let privacy        = "hand.raised"
 }
 
-/// 精装刊物卡硬朗纸面投影：日间 3pt 炭黑微影，夜间克制深影。
 struct SoftCardShadow: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     func body(content: Content) -> some View {
-        if colorScheme == .dark {
-            content.shadow(color: .black.opacity(0.32), radius: 0, x: 2, y: 2)
-        } else {
-            content.shadow(color: Color(hex: 0x141413).opacity(0.07), radius: 0, x: 3, y: 3)
-        }
+        if AppThemeDirection.current == .warmPaper && colorScheme == .light {
+            content.shadow(color: .black.opacity(0.03), radius: 24, y: 6)
+        } else { content }
     }
 }
 
 private struct FloatingPanelShadow: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     func body(content: Content) -> some View {
-        if colorScheme == .dark {
-            content.shadow(color: .black.opacity(0.55), radius: 18, x: 0, y: 8)
-        } else {
-            content.shadow(color: Color(hex: 0x141413).opacity(0.14), radius: 20, x: 0, y: 8)
-        }
+        if AppThemeDirection.current == .warmPaper && colorScheme == .light {
+            content.shadow(color: .black.opacity(0.06), radius: 20, y: 8)
+        } else { content }
     }
 }
 
@@ -490,14 +576,14 @@ struct SealBadge: View {
     var filled: Bool = false
     var body: some View {
         HStack(spacing: Theme.space1) {
-            Image(systemName: "ticket").accessibilityHidden(true)
+            if filled { Image(systemName: Icon.checkmark).accessibilityHidden(true) }
             Text(L(text))
         }
         .font(Theme.sans(11, weight: .semibold))
         .foregroundStyle(color)
         .padding(.horizontal, Theme.space2)
         .padding(.vertical, Theme.space1)
-        .background(background ?? Theme.accentSoft, in: Capsule())
+        .background(background ?? Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous))
     }
 }
 
@@ -507,8 +593,8 @@ struct SealBadge: View {
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     var height: CGFloat = Theme.buttonHeight
-    var fill: Color = Theme.ink
-    var foreground: Color = Theme.onInk
+    var fill: Color = AppThemeDirection.current == .warmPaper || AppThemeDirection.current == .editorial ? Theme.ink : Theme.clay
+    var foreground: Color = AppThemeDirection.current == .warmPaper || AppThemeDirection.current == .editorial ? Theme.onInk : Theme.onClay
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.sans(15, weight: .semibold))
@@ -551,11 +637,17 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// 历史签名兼容壳，避免给内容重复添加表面。
 struct GlassSkin: ViewModifier {
     var interactive = false
     var shape: AnyShape = AnyShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-    func body(content: Content) -> some View { content }
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    func body(content: Content) -> some View {
+        if AppThemeDirection.current == .systemClear && !reduceTransparency {
+            content.background(.regularMaterial, in: shape)
+        } else {
+            content.background(Theme.surface, in: shape)
+        }
+    }
 }
 
 /// 刊物筛选签：微直角矩形，选中态浓墨实底 + 顶部陶土细线提示，勾号提供形状状态通道。
@@ -563,7 +655,7 @@ struct ChipPillStyle: ButtonStyle {
     var selected: Bool
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous)
         HStack(spacing: Theme.space1) {
             if selected { Image(systemName: Icon.checkmark).font(.system(size: 12, weight: .bold)).accessibilityHidden(true) }
             configuration.label
@@ -704,7 +796,7 @@ struct RowDivider: View {
 struct InkRule: View {
     var height: CGFloat = Theme.rule
     var color: Color = Theme.line
-    var body: some View { Rectangle().fill(color).frame(height: min(height, Theme.hairline)).accessibilityHidden(true) }
+    var body: some View { Rectangle().fill(color).frame(height: height).accessibilityHidden(true) }
 }
 
 /// 刊物栏目标题：左侧陶土微章标记 + 宋体标题 + 延伸细墨线。
@@ -727,7 +819,7 @@ struct SectionTitle: View {
                 Rectangle().fill(Theme.clay).frame(width: 3, height: 14)
                     .offset(y: 1).accessibilityHidden(true)
             }
-            Text(L(text)).font(Theme.serif(20, relativeTo: .title3)).foregroundStyle(Theme.ink)
+            Text(L(text)).font(Theme.headline(20)).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let badge { SealBadge(text: badge) }
             if rule { Rectangle().fill(Theme.line).frame(height: 1).accessibilityHidden(true) }
@@ -737,16 +829,14 @@ struct SectionTitle: View {
     }
 }
 
-/// 放映前导灯带，兼作标题区的装饰分隔。
-private struct MarqueeLights: View {
+/// 标题分隔线：杂志使用粗墨线，系统风格不附加装饰。
+private struct MastheadRule: View {
     var body: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<3) { _ in Circle().fill(Theme.clay).frame(width: 4, height: 4) }
-            Spacer(minLength: 0)
+        if AppThemeDirection.current != .systemClear {
+            Rectangle().fill(AppThemeDirection.current == .editorial ? Theme.rulePaint : Theme.line)
+                .frame(height: AppThemeDirection.current == .editorial ? Theme.ruleHeavy : Theme.hairline)
+                .accessibilityHidden(true)
         }
-        .padding(.horizontal, 8).frame(height: 9)
-        .background(Theme.onClay, in: Capsule())
-        .accessibilityHidden(true)
     }
 }
 
@@ -763,7 +853,7 @@ struct PageMasthead: View {
     var action: (() -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
-            if rule { MarqueeLights() }
+            if rule { MastheadRule() }
             if kicker != nil || issue != nil || actionTitle != nil {
                 HStack {
                     if let kicker {
@@ -779,7 +869,7 @@ struct PageMasthead: View {
                 .mastheadStyle()
             }
             Text(L(title))
-                .font(Theme.serif(titleSize, relativeTo: .largeTitle))
+                .font(Theme.headline(titleSize))
                 .lineSpacing(titleSize * 0.16)
                 .minimumScaleFactor(min(1, 24 / titleSize))
                 .foregroundStyle(Theme.ink)
@@ -849,6 +939,7 @@ struct BookCoverView: View {
         // 封面是固定比例的书籍图像；可缩放的完整书名由外部标题及无障碍标签提供。
         .dynamicTypeSize(.medium)
         .frame(width: width, height: width / 0.75)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous))
         .accessibilityElement()
         .accessibilityLabel("《\(title)》封面")
     }
@@ -867,16 +958,14 @@ struct BookCoverView: View {
     private func slipPlaceholder(_ fg: Color) -> some View {
         let titleSize = min(24, max(11, width * 0.14))
         return ZStack(alignment: .leading) {
-            Theme.coverColor(color)
-            Canvas { context, size in
-                let band = CGRect(x: 0, y: size.height * 0.68, width: size.width, height: size.height * 0.32)
-                context.fill(Path(band), with: .color(Theme.onClay))
-                let diameter = band.height * 0.66
-                let lamp = CGRect(x: band.width * 0.62, y: band.minY + band.height * 0.16,
-                                  width: diameter, height: diameter)
-                context.fill(Path(ellipseIn: lamp), with: .color(Theme.clay))
-            }
-            .accessibilityHidden(true)
+            Theme.coverGradient(color)
+            VStack(spacing: 0) {
+                Spacer()
+                Rectangle().fill(fg.opacity(0.55))
+                    .frame(height: AppThemeDirection.current == .editorial ? Theme.ruleHeavy : Theme.hairline)
+                    .padding(.horizontal, width * 0.08)
+                    .padding(.bottom, width * 0.36)
+            }.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(L(title))
                     .font(Theme.serifBold(titleSize)).foregroundStyle(fg).serifEmbolden(titleSize)
@@ -893,7 +982,7 @@ struct BookCoverView: View {
             if let index {
                 Text(String(format: "%02d", index))
                     .font(Theme.sans(max(8, width * 0.075), weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(Theme.clay)
+                    .foregroundStyle(fg)
                     .padding(.leading, width * 0.08)
                     .frame(height: width / 0.75 * 0.32)
                     .frame(maxHeight: .infinity, alignment: .bottom)
@@ -924,8 +1013,9 @@ struct CoverBackdrop: View {
     @State private var average: UIColor?
     var body: some View {
         Group {
-            if image != nil { Color(uiColor: average?.backgroundForWhiteText ?? UIColor(hex: 0x262626)) }
-            else { Theme.coverColor(color) }
+            if image != nil {
+                Color(uiColor: (average ?? Theme.coverUIColor(color)).backgroundForWhiteText)
+            } else { Theme.coverGradient(color) }
         }
         .task(id: image.map(ObjectIdentifier.init)) {
             guard let image else { average = nil; return }
@@ -988,7 +1078,7 @@ struct SectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.space2) {
             Rectangle().fill(Theme.clay).frame(width: 3, height: 14)
                 .offset(y: 1).accessibilityHidden(true)
-            Text(L(title)).font(Theme.serif(20, relativeTo: .title3))
+            Text(L(title)).font(Theme.headline(20))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -1167,7 +1257,7 @@ struct SheetChrome<Content: View>: View {
             Capsule().fill(Theme.line).frame(width: Theme.space6, height: Theme.space1)
                 .accessibilityHidden(true)
             if showsHeader { HStack(spacing: Theme.space3) {
-                Text(L(title)).font(Theme.serif(20, relativeTo: .title3)).foregroundStyle(Theme.ink)
+                Text(L(title)).font(Theme.headline(20)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Theme.space2)
                 CircleIconButton(systemName: Icon.close, label: L(closeLabel), action: onClose)
@@ -1175,7 +1265,7 @@ struct SheetChrome<Content: View>: View {
             content
         }
         .padding(Theme.cardInset)
-        .background(Theme.surface, in: SheetTopShape())
+        .glassSurface(in: AnyShape(SheetTopShape()))
         .overlay { SheetTopShape().stroke(Theme.line, lineWidth: Theme.hairline).allowsHitTesting(false) }
         .clipShape(SheetTopShape())
         .modifier(FloatingPanelShadow())
@@ -1201,7 +1291,7 @@ struct EmptyState: View {
             if state == .error {
                 Image(systemName: Icon.warning).foregroundStyle(Theme.danger).accessibilityHidden(true)
             }
-            Text(L(title)).font(Theme.serif(22, relativeTo: .title2)).foregroundStyle(Theme.ink)
+            Text(L(title)).font(Theme.headline(22)).foregroundStyle(Theme.ink)
                 .padding(state == .error ? Theme.space2 : 0)
                 .background(state == .error ? Theme.dangerSoft : .clear,
                             in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
@@ -1330,11 +1420,10 @@ extension String {
 struct ThemeIcon: View {
     let symbol: String
     var size: CGFloat = 20
-    /// 兼容旧参数；v31 符号线宽统一 regular。
     var weight: Font.Weight = .regular
     var body: some View {
         Image(systemName: symbol)
-            .font(Theme.sans(size, weight: .regular))
+            .font(Theme.sans(size, weight: weight))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
@@ -1350,14 +1439,14 @@ struct EditorialIntro: View {
     var eyebrow: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
-            MarqueeLights()
+            MastheadRule()
             if let eyebrow {
                 HStack(spacing: 6) {
                     Rectangle().fill(Theme.clay).frame(width: 7, height: 7).accessibilityHidden(true)
                     Text(L(eyebrow).localUppercased).mastheadStyle(color: Theme.accent).foregroundStyle(Theme.accent)
                 }
             }
-            Text(L(title)).font(Theme.serif(28, relativeTo: .title)).foregroundStyle(Theme.ink)
+            Text(L(title)).font(Theme.headline(28)).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             if let detail {
                 Text(L(detail)).font(Theme.sans(13)).foregroundStyle(Theme.ink2)

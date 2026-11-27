@@ -354,7 +354,6 @@ struct ReaderView: View {
     @AppStorage("reader.doublePage") private var automaticDouble = true
     @AppStorage("reader.letterSpacing") private var letterSpacing = 0.0
     @AppStorage("reader.convert") private var convert = "none"
-    @AppStorage("app.appearance") private var appearance = "system"
     @AppStorage("study.paperAlwaysLight") private var paperAlwaysLight = false
     /// 自动翻页间隔（秒），0 为关闭；只在本次阅读有效
     @State private var autoTurn = 0
@@ -374,9 +373,8 @@ struct ReaderView: View {
     private var prefs: ReaderPreferences { .init(fontSize: fontSize, lineSpacing: lineSpacing, font: font, paper: paper, scrolling: scrolling, paragraphSpacing: paragraphSpacing, margin: margin, indent: indent, justified: justified, letterSpacing: letterSpacing, convert: convert) }
     /// 固定浅纸不跟随 App 的深色强调色，避免浅色控件落在浅纸上失去对比。
     private var isDarkPaper: Bool { prefs.kind.resolve(darkAppearance: colorScheme == .dark, alwaysLight: paperAlwaysLight).isDark }
-    /// 无底顶栏叠在阅读纸上，强调字随纸面解析；实体面板使用 App 的 Theme 色。
-    private var readerAccent: Color { prefs.kind.color(\.accent) }
-    /// chrome 浮层实体面：浅纸用白、深纸用炭黑（Theme.surface 深色值），不再用旧海军蓝。
+    /// 工具栏随界面主题，正文页眉随阅读纸色。
+    private var readerAccent: Color { Theme.accent }
     private var readerPanelPaper: Color { Theme.surface }
     private var chapters: [Chapter] { document.chapters }
     private var current: Chapter { chapters[min(max(0, chapter), chapters.count - 1)] }
@@ -504,7 +502,6 @@ struct ReaderView: View {
         // 工具显隐只改变覆盖层，不改变系统安全区策略。
         .persistentSystemOverlays(hideHomeIndicator ? .hidden : .automatic)
         .keepScreenAwake()
-        .background(WindowAppearance(style: prefs.kind.dark ? .dark : UIUserInterfaceStyle(appearance: appearance), restore: UIUserInterfaceStyle(appearance: appearance)))
         .animation(.snappy(duration: 0.25), value: chrome)
         .animation(Theme.smoothSpring, value: active)
         .animation(.snappy(duration: 0.2), value: following)
@@ -647,7 +644,7 @@ struct ReaderView: View {
                         Text("正在朗读")
                             .font(.caption2.weight(.medium))
                     }
-                    .foregroundStyle(readerAccent)
+                    .foregroundStyle(prefs.kind.color(\.accent))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("正在朗读")
                 }
@@ -742,11 +739,11 @@ struct ReaderView: View {
             VStack(alignment: .leading, spacing: Theme.space1) {
                 Text(chapterHeading)
                     .font(Theme.serif(17, relativeTo: .headline))
-                    .foregroundStyle(prefs.foreground)
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                 Text(chapterSubheading)
                     .font(.caption2)
-                    .foregroundStyle(prefs.secondary)
+                    .foregroundStyle(Theme.ink3)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -758,7 +755,7 @@ struct ReaderView: View {
                 model.bookmark(book.id, chapter: chapter, position: sentencePosition, excerpt: sentences.indices.contains(sentencePosition) ? sentences[sentencePosition].text : String(current.text.prefix(80)))
             } label: {
                 barIcon(Icon.bookmark(marked))
-                    .foregroundStyle(marked ? readerAccent : prefs.foreground)
+                    .foregroundStyle(marked ? readerAccent : Theme.ink)
                     .id(marked)
                     .transition(marked ? .movingParts.pop(readerAccent) : .identity)
                     .animation(.easeOut(duration: 0.25), value: marked)
@@ -768,11 +765,13 @@ struct ReaderView: View {
             .accessibilityIdentifier("reader.bookmark")
         }
         .buttonStyle(.plain)
-        .foregroundStyle(prefs.foreground)
+        .foregroundStyle(Theme.ink)
         .padding(.horizontal, Theme.insetCompact)
         .padding(.vertical, Theme.space2)
         .frame(maxWidth: 760)
         .padding(.top, Theme.space1)
+        .frame(maxWidth: .infinity)
+        .background(Theme.surface.ignoresSafeArea(edges: .top))
     }
 
     private func barIcon(_ name: String) -> some View {
@@ -1023,7 +1022,7 @@ struct ReaderView: View {
                 }
                 .font(.caption2.weight(.medium))
             }
-            .buttonStyle(.plain).foregroundStyle(readerAccent)
+            .buttonStyle(.plain).foregroundStyle(prefs.kind.color(\.accent))
             .accessibilityLabel("专注完成，查看小结")
             .accessibilityIdentifier("reader.focusFinished")
         } else {
@@ -1487,7 +1486,7 @@ private struct ReaderMediaPage: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(secondary.opacity(0.3)).frame(height: 0.5) }
             }
         }
-        .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(secondary.opacity(0.3), lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(secondary.opacity(0.3), lineWidth: 1) }
     }
 }
 /// 连续滚动：只在朗读句变化时增删高亮属性，不重设整章文字。

@@ -7,7 +7,7 @@ final class DesignFlowTests: XCTestCase {
 
     private func launch(_ scene: String, largeType: Bool = false, appearance: String = "light", original: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-fixture", "-ui-reset-preferences", "-uireview", scene, "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", "NO", "-reader.font", "system", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchArguments = ["-ui-fixture", "-ui-reset-preferences", "-uireview", scene, "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", "NO", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         if largeType { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
         return app
@@ -904,7 +904,19 @@ final class DesignFlowTests: XCTestCase {
         reveal(appearance, in: app)
         appearance.tap()
         XCTAssertTrue(app.navigationBars["外观"].waitForExistence(timeout: 5))
-        waitForReadingCondition({ app.buttons["appearance.light"].isSelected }, "浅色外观选择应在界面更新后生效")
+        func selectDirection(_ raw: String) {
+            let button = app.buttons["theme.\(raw)"]
+            reveal(button, in: app)
+            button.tap()
+            waitForReadingCondition({ app.navigationBars["外观"].exists && button.isSelected }, "切换到 \(raw) 后应留在外观页并标记已选")
+        }
+        let warm = app.buttons["theme.warmPaper"]
+        reveal(warm, in: app)
+        XCTAssertTrue(warm.isSelected)
+        for raw in ["nightInkGold", "editorial", "systemClear"] { selectDirection(raw) }
+        reveal(app.buttons["appearance.light"], in: app)
+        waitForReadingCondition({ app.buttons["appearance.light"].isSelected }, "切换方向不能改变日间模式")
+        reveal(app.buttons["appearance.dark"], in: app)
         app.buttons["appearance.dark"].tap()
         waitForReadingCondition({ app.buttons["appearance.dark"].isSelected }, "深色外观选择应在界面更新后生效")
         screenshot(app, "听页-夜间外观选择")
@@ -925,6 +937,13 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         reveal(appearance, in: app)
         appearance.tap()
+        let clear = app.buttons["theme.systemClear"]
+        reveal(clear, in: app)
+        XCTAssertTrue(clear.isSelected, "改变日夜或纸色不能重置界面方向")
+        selectDirection("warmPaper")
+        reveal(app.buttons["appearance.dark"], in: app)
+        XCTAssertTrue(app.buttons["appearance.dark"].isSelected)
+        reveal(app.buttons["appearance.light"], in: app)
         app.buttons["appearance.light"].tap()
         waitForReadingCondition({ app.buttons["appearance.light"].isSelected }, "浅色外观选择应在界面更新后生效")
         app.navigationBars["外观"].buttons.firstMatch.tap()
@@ -934,6 +953,8 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
         revealAboveDone(app.buttons["旧书"], in: app)
         XCTAssertTrue(app.buttons["旧书"].isSelected, "全局外观切换不能重置独立选择的纸色")
+        reveal(app.buttons["系统字体"], in: app)
+        XCTAssertTrue(app.buttons["系统字体"].isSelected, "方向和日夜切换不能改变正文字体")
     }
 
     func testOriginalReaderKeepsTypographyAndContentsReachable() {

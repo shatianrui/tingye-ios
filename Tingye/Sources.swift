@@ -1016,7 +1016,10 @@ private final class TransferConnection: @unchecked Sendable {
         if route == .forbidden {
             respond(403, type: "text/plain; charset=utf-8", body: Data("地址不完整。请在浏览器中输入手机传书页上显示的完整地址（含末尾口令）。".utf8))
         } else if method == "GET", route == .page {
-            respond(200, type: "text/html; charset=utf-8", body: Data(Self.page.utf8))
+            Task { @MainActor in
+                let body = Data(Self.page.utf8)
+                self.queue.async { self.respond(200, type: "text/html; charset=utf-8", body: body) }
+            }
         } else if method == "POST", route == .upload {
             let length = Int(headers["content-length"] ?? "") ?? 0
             let rawName = headers["x-file-name"].flatMap { $0.removingPercentEncoding } ?? "upload.txt"
@@ -1063,39 +1066,50 @@ private final class TransferConnection: @unchecked Sendable {
         connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { [weak self] _ in self?.connection.cancel() })
     }
 
-    static let page = """
+    @MainActor static var page: String {
+        let colors: [(String, Color)] = [
+            ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
+            ("accent", Theme.accent), ("on-accent", Theme.onAccent), ("marker", Theme.marker),
+            ("soft", Theme.accentSoft), ("danger", Theme.danger), ("line", Theme.line),
+            ("hero", Theme.hero), ("hero-ink", Theme.heroInk)
+        ]
+        func variables(_ style: UIUserInterfaceStyle) -> String {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            return colors.map { name, color in "--\(name):\(UIColor(color).resolvedColor(with: traits).cssHex)" }.joined(separator: ";")
+        }
+        return """
     <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>听页 · WiFi 传书</title>
     <style>
-    :root{color-scheme:light dark;--bg:#F8F6FB;--card:#FFFFFF;--ink:#232340;--ink3:#59566D;--accent:#232340;--marker:#FFDF97;--soft:#F7EBDD;--danger:#9E2A2B;--line:#D5CFDF}
-    @media (prefers-color-scheme:dark){:root{--bg:#181827;--card:#232340;--ink:#FAF7FF;--ink3:#BFBBCE;--accent:#FFDF97;--soft:#393344;--danger:#F4A6A3;--line:#49475F}}
+    :root{color-scheme:light dark;\(variables(.light))}
+    @media (prefers-color-scheme:dark){:root{\(variables(.dark))}}
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px "Noto Sans SC",-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;padding:48px}
     main{max-width:1000px;margin:0 auto}
-    header{background:#232340;color:#FAF7FF;border-radius:16px;padding:24px;margin-bottom:24px}header .eyebrow{color:var(--marker)}header .intro{color:#DED9EA}
+    header{background:var(--hero);color:var(--hero-ink);border-radius:\(Theme.heroRadius)px;padding:24px;margin-bottom:24px}header .eyebrow,header .intro{color:inherit}
     .eyebrow{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.14em;margin:0 0 16px;display:flex;align-items:center;gap:8px}
     .eyebrow::before{content:"";width:8px;height:8px;background:var(--marker);display:inline-block}
     h1{font:400 clamp(30px,4vw,46px)/1.35 "Noto Serif SC","Songti SC","STSong",serif;margin:0 0 14px}
     p{color:var(--ink3);margin:0;line-height:1.7}.intro{margin-bottom:4px}
     .steps{padding:0 0 0 22px;margin:0 0 28px;color:var(--ink3)}.steps li{display:list-item;background:none;border:0;min-height:0;padding:4px 0;margin:0;font-size:15px}.steps li::before{display:none}
-    #drop{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:40px 24px;text-align:center;box-shadow:3px 3px 0 rgba(20,20,19,.06);transition:.2s}
+    #drop{background:var(--card);border:1px solid var(--line);border-radius:\(Theme.radius)px;padding:40px 24px;text-align:center;transition:.2s}
     #drop.over{border-color:var(--accent);background:var(--soft)}
     h2{font:400 26px/1.5 "Noto Serif SC","Songti SC","STSong",serif;margin:0 0 12px}.formats{font-size:12px;letter-spacing:.05em}
-    button{min-height:48px;background:var(--ink);color:var(--bg);border:1px solid var(--ink);border-radius:4px;padding:12px 24px;font-family:inherit;font-size:15px;font-weight:600;line-height:1.4;cursor:pointer}
+    button{min-height:48px;background:var(--accent);color:var(--on-accent);border:1px solid var(--accent);border-radius:\(Theme.buttonRadius)px;padding:12px 24px;font-family:inherit;font-size:15px;font-weight:600;line-height:1.4;cursor:pointer}
     button:focus-visible,#drop:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
     button:disabled{opacity:.45;cursor:default}#choose{min-width:240px;margin-top:18px}
     button.secondary{background:var(--card);color:var(--ink);border:1px solid var(--line);margin:0;min-height:44px}
     .queue-title{font:400 20px/1.4 "Noto Serif SC","Songti SC",serif;border-bottom:1px solid var(--line);padding-bottom:12px;margin:28px 0 18px}
     ul{list-style:none;padding:0;margin:0}
-    #list li{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:14px;display:flex;align-items:center;gap:24px;min-height:64px;font-size:15px}
+    #list li{background:var(--card);border:1px solid var(--line);border-radius:\(Theme.radius)px;padding:16px;margin-bottom:14px;display:flex;align-items:center;gap:24px;min-height:64px;font-size:15px}
     li>div{min-width:0;overflow-wrap:anywhere}li>div:first-of-type{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(100px,1fr);align-items:center;gap:24px}
     .result{flex-basis:18%;max-width:34%;text-align:right;font-size:12px;color:var(--accent)}.result span{display:block;overflow-wrap:anywhere}.result button{margin-top:8px;padding:6px 12px}
     #clear{margin-top:16px}.footnote{font-size:12px;margin-top:24px}
     .ok{color:var(--accent);font-weight:600}.err{color:var(--danger)}.bar{height:4px;background:var(--line);border-radius:0;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);width:0}
-    @media(prefers-contrast:more){:root{--line:#595853}#drop,#list li{border-width:2px}button:focus-visible{outline-width:4px}}
+    @media(prefers-contrast:more){:root{--line:var(--ink3)}#drop,#list li{border-width:2px}button:focus-visible{outline-width:4px}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
     @media(max-width:600px){body{padding:28px 20px}h1{font-size:28px}#drop{padding:28px 16px}#choose{min-width:0;width:100%}#list li{gap:12px;padding:16px 12px}li>div:first-of-type{display:block}.bar{margin-top:10px}.result{flex-basis:30%;max-width:45%}.steps li{padding-right:8px}}
     </style></head><body><main>
-    <header><div class="eyebrow">TINGYE · 封面放映厅 / 无线传书</div><h1>把想读的书，带到身边。</h1><p class="intro">从电脑选书，回到手机开始阅读。</p></header>
+    <header><div class="eyebrow">TINGYE · 无线传书</div><h1>把想读的书，带到身边。</h1><p class="intro">从电脑选书，回到手机开始阅读。</p></header>
     <ol class="steps" aria-label="传书步骤"><li>手机与电脑连接同一 WiFi</li><li>选择文件，或拖入下方区域</li><li>等待“已加入书架”，再离开手机传书页</li></ol>
     <div id="drop"><h2>拖动书籍到这里</h2><p class="formats">EPUB · TXT · PDF · MOBI · AZW3 · CBZ · CBT · ZIP</p><button type="button" id="choose">选择文件并发送</button><input id="pick" type="file" multiple hidden></div>
     <h3 class="queue-title">传输队列</h3><ul id="list" aria-live="polite" aria-label="传书进度"></ul><button type="button" id="clear" class="secondary" hidden>清除已完成记录</button><p class="footnote">失败文件可单独重试 · 清除记录只移除已完成项<br>也支持 DOCX、Markdown、HTML 和听页备份。文件大小不限。</p></main>
@@ -1115,4 +1129,5 @@ private final class TransferConnection: @unchecked Sendable {
     x.onerror=()=>fail('连接中断，请确认手机仍在传书页');x.ontimeout=()=>fail('传输超时，请检查手机是否已收到后再重试');x.send(f)})}
     </script></body></html>
     """
+    }
 }

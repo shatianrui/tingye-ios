@@ -654,17 +654,24 @@ struct ProfileView: View {
 
 // MARK: - 外观 / 关于
 
-/// 外观选择页:跟随系统、日间、夜间。WindowAppearance 在 TingyeApp 中读取同一键并应用。
 struct AppearanceView: View {
     @AppStorage("app.appearance") private var appearance = "system"
+    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
-                Masthead(title: "封面放映厅", subtitle: "选择界面的明暗外观。书籍封面保留原色。", kicker: "外观主题", titleSize: 28)
+                Masthead(title: "界面风格", subtitle: "风格与明暗可分别选择。书籍封面保留原色。", kicker: "外观主题", titleSize: 28)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
+                    ForEach(AppThemeDirection.allCases, id: \.rawValue) { style in
+                        directionOption(style)
+                    }
+                }
+                SectionTitle(text: "明暗模式")
                 VStack(spacing: Theme.space3) {
                     appearanceOption("system", title: "跟随系统", subtitle: "随设备外观自动切换")
-                    appearanceOption("light", title: "日间", subtitle: "浅紫灰背景，深靛色文字")
-                    appearanceOption("dark", title: "夜间", subtitle: "午夜靛蓝背景，暖金色标记")
+                    appearanceOption("light", title: "日间", subtitle: "始终使用当前风格的浅色外观")
+                    appearanceOption("dark", title: "夜间", subtitle: "始终使用当前风格的深色外观")
                 }
                 Text("正文的纸色可在「阅读排版」中单独选择。")
                     .font(.caption)
@@ -679,6 +686,54 @@ struct AppearanceView: View {
         .paperBackground()
         .navigationTitle("外观")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func directionTitle(_ style: AppThemeDirection) -> String {
+        switch style {
+        case .warmPaper: L("暖纸")
+        case .nightInkGold: L("夜读墨金")
+        case .editorial: L("杂志编辑")
+        case .systemClear: L("清透系统")
+        }
+    }
+
+    private func directionOption(_ style: AppThemeDirection) -> some View {
+        let palette = ThemePalette.palette(for: style)
+        let metrics = ThemeMetrics.metrics(for: style)
+        let selected = (AppThemeDirection(rawValue: direction) ?? .warmPaper) == style
+        let shape = RoundedRectangle(cornerRadius: metrics.radius, style: .continuous)
+        return Button {
+            guard !selected else { return }
+            Haptics.selection()
+            direction = style.rawValue
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("书房").font(style == .systemClear ? .headline : Theme.serif(19))
+                    Spacer()
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected ? palette.accent : palette.ink3)
+                }
+                HStack(spacing: 5) {
+                    Image(systemName: "book.closed.fill").foregroundStyle(palette.onClay)
+                        .frame(width: 26, height: 30).background(palette.clay, in: RoundedRectangle(cornerRadius: metrics.radiusSmall))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Capsule().fill(palette.ink).frame(width: 36, height: 2)
+                        Capsule().fill(palette.ink3).frame(width: 24, height: 2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(6).background(palette.surface, in: RoundedRectangle(cornerRadius: metrics.radiusSmall))
+                Text(L(directionTitle(style))).font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(palette.ink).padding(12).background(palette.bg, in: shape)
+            .overlay { shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : metrics.rule) }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(L(directionTitle(style))))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("theme.\(style.rawValue)")
     }
 
     private func appearanceOption(_ value: String, title: String, subtitle: String) -> some View {
@@ -713,30 +768,9 @@ struct AppearanceView: View {
     }
 
     private func appearancePreview(_ value: String) -> some View {
-        let dark = value == "dark"
-        return VStack(alignment: .leading, spacing: Theme.space2) {
-            HStack(spacing: 4) {
-                Rectangle().fill(Theme.clay).frame(width: 8, height: 6)
-                Rectangle().fill(Theme.ink).frame(width: 32, height: 2)
-            }
-            RoundedRectangle(cornerRadius: Theme.radiusSmall).fill(Theme.onMarker).frame(height: Theme.space5)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 2).fill(Theme.marker).frame(width: 11, height: 16)
-                }
-            Rectangle().fill(Theme.ink3).frame(width: 40, height: Theme.progressHeight)
-            Rectangle().fill(Theme.line).frame(height: Theme.progressHeight)
-        }
-        .padding(Theme.space3).frame(width: 74, height: 98)
-        .background(Theme.bg)
-        .overlay(alignment: .trailing) {
-            if value == "system" {
-                Rectangle().fill(Theme.ink).frame(width: 30)
-                    .overlay { ThemeIcon(symbol: Icon.nightBadge, size: 14).foregroundStyle(Theme.bg) }
-            }
-        }
-        .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: Theme.rule))
-        .environment(\.colorScheme, dark ? .dark : .light)
-        .accessibilityHidden(true)
+        Image(systemName: value == "system" ? "circle.lefthalf.filled" : value == "dark" ? "moon.fill" : "sun.max.fill")
+            .font(.title3).foregroundStyle(Theme.clayDeep)
+            .frame(width: 32, height: 32).accessibilityHidden(true)
     }
 }
 

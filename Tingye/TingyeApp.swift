@@ -17,31 +17,32 @@ struct TingyeApp: App {
     }()
     init() {
         FontLibrary.registerAll()
-        let navigation = UINavigationBarAppearance()
-        navigation.configureWithOpaqueBackground()
-        navigation.backgroundColor = UIColor(Theme.bg)
-        navigation.shadowColor = UIColor(Theme.line)
-        navigation.titleTextAttributes = [.foregroundColor: UIColor(Theme.ink)]
-        navigation.largeTitleTextAttributes = [.foregroundColor: UIColor(Theme.ink)]
-        UINavigationBar.appearance().standardAppearance = navigation
-        UINavigationBar.appearance().scrollEdgeAppearance = navigation
-        UINavigationBar.appearance().compactAppearance = navigation
+        AppBars.apply(.current)
     }
-    @AppStorage("app.appearance") private var appearanceMode = "system"
     var body: some Scene {
-        WindowGroup {
-            StudyRootView()
-                #if DEBUG
-                .modifier(UIReviewAppearance())
-                #endif
-                .environmentObject(model)
-                .tint(Theme.clayDeep)
-                .paperBackground()
-                .background(WindowAppearance(style: UIUserInterfaceStyle(appearance: appearanceMode)))
-                .onOpenURL { url in
-                    model.beginImport([url])
-                }
-        }
+        WindowGroup { StudyWindow().environmentObject(model) }
+    }
+}
+
+private struct StudyWindow: View {
+    @EnvironmentObject var model: AppModel
+    @State private var path: [StudyRoute] = []
+    @State private var didDriveReview = false
+    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
+    @AppStorage("app.appearance") private var appearanceMode = "system"
+    var body: some View {
+        StudyRootView(path: $path, didDriveReview: $didDriveReview)
+            #if DEBUG
+            .modifier(UIReviewAppearance())
+            #endif
+            .tint(Theme.clayDeep)
+            .paperBackground()
+            .background(WindowAppearance(style: UIUserInterfaceStyle(appearance: appearanceMode)))
+            .id(direction)
+            .onChange(of: direction, initial: true) { _, value in
+                AppBars.apply(AppThemeDirection(rawValue: value) ?? .warmPaper)
+            }
+            .onOpenURL { model.beginImport([$0]) }
     }
 }
 
@@ -61,6 +62,8 @@ enum UIReview {
         guard isolated else { return nil }
         if ProcessInfo.processInfo.arguments.contains("-ui-reset-preferences") {
             // 仅自动化临时书库：写入可修改的初值。启动参数域会锁住 @AppStorage，无法测试用户切换。
+            UserDefaults.standard.set(AppThemeDirection.warmPaper.rawValue, forKey: AppThemeDirection.storageKey)
+            UserDefaults.standard.set("system", forKey: "reader.font")
             UserDefaults.standard.set("paper", forKey: "reader.paper")
             UserDefaults.standard.set("list", forKey: "shelf.layout")
             let args = ProcessInfo.processInfo.arguments
@@ -192,9 +195,8 @@ enum UIReview {
 }
 #endif
 
-/// StudyRootView 的编程式导航目标。目前只有「我的」一层；
-/// 统计、书摘与设置目录都在 StatsView(ji: true) 内，子页面由 StatsView 自行路由。
-enum StudyRoute: Hashable { case me }
+/// 外观页及其返回路径由窗口持有，主题重建时不丢失。
+enum StudyRoute: Hashable { case me, settings, appearance }
 
 /// v29「书房」根视图：单一 NavigationStack，书库（ShelfView 本体）为根页面，
 /// 阅读器经现有 fullScreenCover 打开；启动时自动打开上次在读的书（阅读器即首页）。
@@ -203,18 +205,30 @@ struct StudyRootView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var navigationHidden = false
-    @State private var path: [StudyRoute] = []
+    @Binding var path: [StudyRoute]
+    @Binding var didDriveReview: Bool
     @State private var readerImportToken = UUID()
     @State private var playerImportToken = UUID()
+
+    init(path: Binding<[StudyRoute]>, didDriveReview: Binding<Bool>) {
+        _path = path
+        _didDriveReview = didDriveReview
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             NavigationStack(path: $path) {
                 ShelfView()
-                    .navigationDestination(for: StudyRoute.self) { _ in
-                        // ji 版自带隐藏导航栏、无系统返回箭头，故传入返回动作：
-                        // 页眉返回按钮清空编程式导航路径，回到书库根页面。
-                        StatsView(ji: true, onBack: { path = [] })
+                    .navigationDestination(for: StudyRoute.self) { route in
+                        switch route {
+                        case .me:
+                            StatsView(ji: true, onBack: { path = [] }, openSettings: { path.append(.settings) })
+                        case .settings:
+                            SettingsDirectoryView(openAppearance: { path.append(.appearance) })
+                                .toolbar(.visible, for: .navigationBar)
+                        case .appearance:
+                            AppearanceView().toolbar(.visible, for: .navigationBar)
+                        }
                     }
                     // ShelfView 在根目录隐藏系统导航栏，故入口放在页面顶部安全区工具栏：
                     // 图标按钮 push 到「我的」（统计 / 书摘 / 设置目录均在 StatsView 内可达）。
@@ -222,7 +236,7 @@ struct StudyRootView: View {
                         HStack(spacing: Theme.space2) {
                             HStack(spacing: 6) {
                                 Rectangle().fill(Theme.clay).frame(width: 7, height: 7).accessibilityHidden(true)
-                                Text("TINGYE · COVER ROOM")
+                                Text("TINGYE · LIBRARY")
                                     .font(Theme.masthead).tracking(Theme.mastheadTracking)
                                     .foregroundStyle(Theme.ink3)
                             }
@@ -241,7 +255,6 @@ struct StudyRootView: View {
                         .padding(.horizontal, Theme.inset)
                         .background(Theme.bg)
                     }
-                    .toolbarBackground(Theme.bg, for: .navigationBar)
             }
             .background(Theme.bg)
             // 迷你播放器与现行一致挂在根结构下方；ShelfView 整理 / 搜索时经
@@ -272,9 +285,11 @@ struct StudyRootView: View {
         }
         #if DEBUG
         .task {
-            if UIReview.screen != nil {
+            if UIReview.screen != nil, !didDriveReview {
                 // 等导航栈就绪后再编程式到达走查场景（旧页签根同样等待 350ms）。
                 try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                didDriveReview = true
                 driveUIReview()
             }
         }
@@ -356,7 +371,11 @@ struct StudyRootView: View {
         }
         if screen.hasPrefix("shelf") || screen == "detail" || screen == "chapters" || screen.hasPrefix("sources") { return }
         if screen.hasPrefix("stats") || ["profile", "settings", "privacy", "appearance", "backup"].contains(screen) {
-            path = [.me]
+            switch screen {
+            case "appearance": path = [.me, .appearance]
+            case "settings": path = [.me, .settings]
+            default: path = [.me]
+            }
             return
         }
         if screen == "comic", let comic = model.entries.first(where: \.isComic) { model.open(comic); return }
@@ -405,6 +424,59 @@ private struct UIReviewAppearance: ViewModifier {
     }
 }
 #endif
+
+@MainActor private enum AppBars {
+    static func apply(_ direction: AppThemeDirection) {
+        let palette = ThemePalette.palette(for: direction)
+        let navigation = UINavigationBarAppearance()
+        let toolbar = UIToolbarAppearance()
+        let tab = UITabBarAppearance()
+        for bar: UIBarAppearance in [navigation, toolbar, tab] {
+            if direction == .systemClear {
+                bar.configureWithDefaultBackground()
+            } else {
+                bar.configureWithOpaqueBackground()
+                bar.backgroundColor = UIColor(palette.bg)
+                bar.shadowColor = UIColor(palette.line)
+            }
+        }
+        navigation.titleTextAttributes = [.foregroundColor: UIColor(palette.ink)]
+        navigation.largeTitleTextAttributes = navigation.titleTextAttributes
+        for layout in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
+            layout.normal.iconColor = UIColor(palette.ink3)
+            layout.normal.titleTextAttributes = [.foregroundColor: UIColor(palette.ink3)]
+            layout.selected.iconColor = UIColor(palette.accent)
+            layout.selected.titleTextAttributes = [.foregroundColor: UIColor(palette.accent)]
+        }
+        func update(_ bar: UINavigationBar) {
+            bar.standardAppearance = navigation; bar.scrollEdgeAppearance = navigation
+            bar.compactAppearance = navigation; bar.compactScrollEdgeAppearance = navigation
+            bar.tintColor = UIColor(palette.accent)
+        }
+        func updateToolbar(_ bar: UIToolbar) {
+            bar.standardAppearance = toolbar; bar.scrollEdgeAppearance = toolbar
+            bar.compactAppearance = toolbar; bar.compactScrollEdgeAppearance = toolbar
+            bar.tintColor = UIColor(palette.accent)
+        }
+        func updateTab(_ bar: UITabBar) {
+            bar.standardAppearance = tab; bar.scrollEdgeAppearance = tab
+            bar.tintColor = UIColor(palette.accent)
+        }
+        update(UINavigationBar.appearance()); updateToolbar(UIToolbar.appearance()); updateTab(UITabBar.appearance())
+        // appearance 代理只负责新实例；直接刷新窗口中的栏，不替换导航栈。
+        func refresh(_ view: UIView) {
+            switch view {
+            case let bar as UINavigationBar: update(bar)
+            case let bar as UIToolbar: updateToolbar(bar)
+            case let bar as UITabBar: updateTab(bar)
+            default: view.subviews.forEach(refresh)
+            }
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.windows.forEach(refresh)
+        }
+    }
+}
 
 /// 直接设定窗口外观。SwiftUI 的 preferredColorScheme 从 .dark 改回 nil 后不会恢复系统外观，深色纸切回浅色纸会停在深色。
 struct WindowAppearance: UIViewRepresentable {
