@@ -391,11 +391,12 @@ final class SafeArchive {
             }
             entries.append((path, entry))
         }
-        let reader = reader, entries = entries
+        let reader = reader
+        let capturedEntries = entries
         return try Self.blocking {
             var result: [String: Data] = [:]
-            result.reserveCapacity(entries.count)
-            for (path, entry) in entries {
+            result.reserveCapacity(capturedEntries.count)
+            for (path, entry) in capturedEntries {
                 try Task.checkCancellation()
                 let buffer = ArchiveBuffer()
                 _ = try await reader.extract(entry) { chunk in await buffer.append(chunk) }
