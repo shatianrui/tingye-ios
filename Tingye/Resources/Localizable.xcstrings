@@ -15233,30 +15233,6 @@
         }
       }
     },
-    "黑曜": {
-      "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Obsidian" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "黒曜" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "黑曜" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "黑曜" } }
-      }
-    },
-    "朱笺": {
-      "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Vermilion Paper" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "朱箋" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "朱笺" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "朱箋" } }
-      }
-    },
-    "海盐": {
-      "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Sea Salt" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "海塩" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "海盐" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "海鹽" } }
-      }
-    },
     "界面风格": {
       "localizations": {
         "en": {
@@ -15339,14 +15315,6 @@
             "value": "深色外觀"
           }
         }
-      }
-    },
-    "棉白": {
-      "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Cotton White" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "綿白" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "棉白" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "棉白" } }
       }
     },
     "暖纸与石墨，顺应每一刻的光。": {
@@ -27777,6 +27745,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "默認閱讀方式"
+          }
+        }
+      }
+    },
+    "白页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "White Page"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "白頁"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "白页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "白頁"
+          }
+        }
+      }
+    },
+    "深蓝电台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deep Blue Radio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深藍ラジオ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深蓝电台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深藍電台"
+          }
+        }
+      }
+    },
+    "红框": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Red Frame"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "赤フレーム"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "红框"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紅框"
+          }
+        }
+      }
+    },
+    "雾紫": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mist Violet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "霧紫"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雾紫"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "霧紫"
           }
         }
       }

@@ -427,6 +427,13 @@ struct ReadiumReaderView: View {
             .foregroundStyle(selected ? Theme.clayDeep : Theme.ink2)
             .frame(maxWidth: .infinity, minHeight: Theme.rowMinHeight)
             .padding(.horizontal, Theme.space1)
+            .background {
+                // 雾紫：工具按钮呈胶囊浮底，与原生阅读页一致。
+                if AppThemeDirection.current == .systemClear {
+                    Capsule().fill(selected ? Theme.accentSoft : Theme.surface2.opacity(0.6))
+                        .padding(.vertical, Theme.space1)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!enabled)

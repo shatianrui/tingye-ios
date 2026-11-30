@@ -208,7 +208,10 @@ struct SelectionPanel: View {
     }
 
     private var markTools: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let styleShape = AnyShape(AppThemeDirection.current == .editorial
+                                  ? AnyShape(Rectangle())
+                                  : AnyShape(Capsule()))
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 4) {
                 ForEach(ReaderMark.palette, id: \.key) { item in
                     Button {
@@ -238,7 +241,13 @@ struct SelectionPanel: View {
                         Label(title, systemImage: icon).font(.caption.weight(.medium))
                             .foregroundStyle(chosenStyle == style ? accent : tint)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(chosenStyle == style ? accent.opacity(0.14) : tint.opacity(0.05), in: Capsule())
+                            .background(chosenStyle == style ? accent.opacity(0.14) : tint.opacity(0.05), in: styleShape)
+                            .overlay {
+                                // 红框：样式签用直角描边代替胶囊。
+                                if AppThemeDirection.current == .editorial {
+                                    styleShape.strokeBorder(chosenStyle == style ? accent : Theme.line, lineWidth: Theme.rule)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(chosenStyle == style ? .isSelected : [])
@@ -255,7 +264,10 @@ struct SelectionPanel: View {
     }
 
     private func action(_ title: String, _ icon: String, _ run: @escaping () -> Void, prominent: Bool = false) -> some View {
-        Button(action: run) {
+        let shape = AnyShape(AppThemeDirection.current == .systemClear
+                             ? AnyShape(Capsule())
+                             : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)))
+        return Button(action: run) {
             HStack(spacing: Theme.space2) {
                 ThemeIcon(symbol: icon, size: 20)
                 Text(L(title))
@@ -263,8 +275,8 @@ struct SelectionPanel: View {
                 .font(.body.weight(.medium))
                 .foregroundStyle(prominent ? Theme.bg : Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(prominent ? Theme.ink : Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.buttonRadius))
-                .contentShape(Rectangle())
+                .background(prominent ? Theme.ink : Theme.surface2, in: shape)
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
     }

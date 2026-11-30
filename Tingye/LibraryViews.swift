@@ -690,13 +690,14 @@ struct AppearanceView: View {
 
     private func directionTitle(_ style: AppThemeDirection) -> String {
         switch style {
-        case .warmPaper: L("棉白")
-        case .nightInkGold: L("黑曜")
-        case .editorial: L("朱笺")
-        case .systemClear: L("海盐")
+        case .warmPaper: L("白页")
+        case .nightInkGold: L("深蓝电台")
+        case .editorial: L("红框")
+        case .systemClear: L("雾紫")
         }
     }
 
+    /// 四卡独立预览：每张卡固定用各自方向的色板与结构，不随当前主题变化。
     private func directionOption(_ style: AppThemeDirection) -> some View {
         let palette = ThemePalette.palette(for: style)
         let metrics = ThemeMetrics.metrics(for: style)
@@ -717,30 +718,39 @@ struct AppearanceView: View {
                 Group {
                     switch style {
                     case .warmPaper:
+                        // 白页：宋体 + 细线留白。
                         VStack(alignment: .leading, spacing: 10) {
                             Text("书房").font(Theme.serif(21))
                             Rectangle().fill(palette.accent).frame(width: 34, height: 1)
                         }.padding(.leading, 6)
                     case .nightInkGold:
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("书房").font(.headline.weight(.heavy))
-                            ForEach(0..<2) { _ in
-                                HStack(spacing: 4) {
-                                    Rectangle().fill(palette.clay).frame(width: 6)
-                                    Rectangle().fill(palette.surface2)
-                                }.frame(height: 6)
+                        // 深蓝电台：调谐刻度 + 粗字。
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 3) {
+                                ForEach(0..<12, id: \.self) { tick in
+                                    Rectangle().fill(tick == 5 ? palette.accent : palette.ink3)
+                                        .frame(width: tick == 5 ? 2 : 1, height: tick % 4 == 0 ? 10 : 6)
+                                }
                             }
+                            Text("书房").font(.system(size: 19, weight: .heavy)).foregroundStyle(palette.ink)
                         }
                     case .editorial:
+                        // 红框：直角粗框网格 + 红块编号。
                         HStack(spacing: 8) {
-                            Rectangle().fill(palette.clay).frame(width: 5, height: 32)
-                            Text("书房").font(Theme.serif(21)).tracking(2)
-                        }.overlay(alignment: .bottom) { Rectangle().fill(palette.ink).frame(height: metrics.rule) }
+                            Text("01").font(.system(size: 11, weight: .heavy))
+                                .foregroundStyle(palette.onClay)
+                                .padding(.horizontal, 6).padding(.vertical, 4)
+                                .background(palette.clay)
+                            Text("书房").font(.system(size: 19, weight: .black)).tracking(2)
+                        }
+                        .padding(6)
+                        .overlay { Rectangle().strokeBorder(palette.ink, lineWidth: metrics.ruleHeavy) }
                     case .systemClear:
-                        Label("书房", systemImage: "book").font(.system(.headline).weight(.light)).foregroundStyle(palette.accent)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(palette.surface, in: Capsule())
-                            .shadow(color: palette.ink.opacity(0.10), radius: 3, y: 2)
+                        // 雾紫：胶囊圆角。
+                        Label("书房", systemImage: "book").font(.system(.headline).weight(.semibold)).foregroundStyle(palette.onClay)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(palette.accent, in: Capsule())
+                            .shadow(color: palette.accent.opacity(0.35), radius: 6, y: 3)
                     }
                 }.frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).accessibilityHidden(true)
             }

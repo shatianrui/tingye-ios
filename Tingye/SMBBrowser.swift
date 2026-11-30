@@ -25,6 +25,31 @@ enum SMBAccess {
     }
 }
 
+/// 局域网浏览行的四套外壳：白页细线留白、电台实底刻度、红框直角粗框、雾紫胶囊浮层。
+private struct BrowserRowSkin: ViewModifier {
+    func body(content: Content) -> some View {
+        switch AppThemeDirection.current {
+        case .warmPaper:
+            content.padding(.horizontal, Theme.space1)
+        case .nightInkGold:
+            content.padding(.horizontal, Theme.space3)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).accessibilityHidden(true)
+                }
+                .padding(.vertical, Theme.space1)
+        case .editorial:
+            content.padding(.horizontal, Theme.space3)
+                .overlay { Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.rule).accessibilityHidden(true) }
+                .padding(.vertical, Theme.space1)
+        case .systemClear:
+            content.padding(.horizontal, Theme.space4)
+                .glassSurface(in: RoundedRectangle(cornerRadius: Theme.radiusPill))
+                .padding(.vertical, Theme.space1)
+        }
+    }
+}
+
 /// 一次浏览共用的 SMB 会话：首次使用时登录，之后逐层进入文件夹不再重复登录；
 /// 操作串行执行（共享连接是会话级状态），任何一步出错都登出作废，下次重新登录。浏览页全部退出后登出。
 @MainActor
@@ -107,7 +132,7 @@ struct SMBBrowser: View {
             if share == nil {
                 ForEach(shares, id: \.self) { name in
                     NavigationLink { SMBBrowser(source: source, share: name, path: "", connection: connection) } label: {
-                        HairlineRow(title: name, symbol: Icon.folder)
+                        shareRow(name)
                     }
                 }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -145,12 +170,18 @@ struct SMBBrowser: View {
 
     private func join(_ name: String) -> String { path.isEmpty ? name : path + "/" + name }
 
+    /// 共享列表沿用条目行的四套排版。
+    private func shareRow(_ name: String) -> some View {
+        row(SMBEntry(name: name, isFolder: true, size: 0))
+    }
+
     private func row(_ item: SMBEntry) -> some View {
         let importable = ImportableFile.accepts(item.name)
         return HairlineRow(title: item.name,
             detail: item.isFolder ? "文件夹" : ByteCountFormatter.string(fromByteCount: Int64(item.size), countStyle: .file),
             value: item.isFolder ? nil : (importable ? "导入" : "不支持此格式"),
             symbol: item.isFolder ? Icon.folder : Icon.document)
+            .modifier(BrowserRowSkin())
     }
 
     private func load() async {

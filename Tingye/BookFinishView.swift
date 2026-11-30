@@ -88,6 +88,12 @@ struct BookFinishView: View {
     private var header: some View {
         (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space4)) : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.space4))) {
             BookCoverView(title: entry.title, color: entry.color, author: entry.author, image: model.covers[entry.id], width: 84)
+                .overlay {
+                    // 红框方向给封面加直角粗框。
+                    if AppThemeDirection.current == .editorial {
+                        Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.ruleMedium)
+                    }
+                }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.space2) {
                 Text("全书读完").font(.caption).foregroundStyle(Theme.clayDeep)
@@ -133,7 +139,7 @@ struct BookFinishView: View {
             }
         }
         .padding(.leading, Theme.space4).frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .leading) { Rectangle().fill(Theme.clay).frame(width: Theme.progressHeight) }
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.clay).frame(width: Theme.ruleHeavy) }
         .foregroundStyle(Theme.ink)
     }
 

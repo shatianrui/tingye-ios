@@ -40,11 +40,14 @@ struct MenuSettingsView: View {
                                 save()
                             })) {
                                 HStack(spacing: Theme.space3) {
-                                    Text(String(format: "%02d", (order.firstIndex(of: tool) ?? 0) + 1)).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.clayDeep).monospacedDigit()
+                                    Text(String(format: "%02d", (order.firstIndex(of: tool) ?? 0) + 1))
+                                        .font(.system(size: 15, weight: AppThemeDirection.current == .warmPaper ? .medium : .bold))
+                                        .foregroundStyle(Theme.clayDeep).monospacedDigit()
                                     Text(tool.rawValue)
                                     if tool == SelectionTool.visible(order: order, hidden: hidden).first {
                                         Text("默认").font(.caption2.weight(.medium)).foregroundStyle(Theme.clayDeep)
-                                            .padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1).background(Theme.claySoft, in: Capsule())
+                                            .padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
+                                            .background(Theme.claySoft, in: RoundedRectangle(cornerRadius: AppThemeDirection.current == .editorial ? 0 : Theme.radiusPill))
                                     }
                                 }
                             }

@@ -175,7 +175,9 @@ struct StatsView: View {
                 }
                 Text(Self.preciseDuration(seconds)).font(Theme.display(36, relativeTo: .largeTitle))
                     .minimumScaleFactor(0.6).lineLimit(1).monospacedDigit()
-                Rectangle().fill(Theme.line).frame(height: 1).accessibilityHidden(true)
+                Rectangle().fill(AppThemeDirection.current == .editorial ? Theme.ink : Theme.line)
+                    .frame(height: AppThemeDirection.current == .editorial ? Theme.ruleMedium : Theme.hairline)
+                    .accessibilityHidden(true)
                 ViewThatFits(in: .horizontal) {
                     HStack { Text("累计读完 \(finished) 本"); Spacer(); Text("连续阅读 \(streak) 天") }
                     VStack(alignment: .leading, spacing: Theme.space2) { Text("累计读完 \(finished) 本"); Text("连续阅读 \(streak) 天") }
@@ -222,11 +224,25 @@ struct StatsView: View {
                 }
             }
             .onChange(of: period) { _, _ in offset = 0 }
-            if AppThemeDirection.current == .editorial {
+            switch AppThemeDirection.current {
+            case .editorial:
+                // 红框：直角网格，粗墨线分区，红色粗线标出图表区。
                 header
-                Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).accessibilityHidden(true)
+                Rectangle().fill(Theme.ink).frame(height: Theme.ruleMedium).accessibilityHidden(true)
                 chart
-            } else {
+                Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).accessibilityHidden(true)
+            case .nightInkGold:
+                // 深蓝电台：刻度式分区线 + 粗字头部。
+                VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
+                    .paperPanel()
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).accessibilityHidden(true) }
+            case .warmPaper:
+                // 白页：细线与留白，不加卡壳。
+                VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
+                    .padding(.vertical, Theme.space2)
+                    .overlay(alignment: .top) { RowDivider() }
+            case .systemClear:
+                // 雾紫：胶囊圆角卡片。
                 VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
                     .paperPanel()
             }
@@ -485,12 +501,15 @@ struct StatsView: View {
             }
             Chart(points, id: \.date) { point in
                 BarMark(x: .value("日期", point.date, unit: unit), y: .value("分钟", point.minutes))
-                    .foregroundStyle(calendar.isDate(point.date, inSameDayAs: period == .day ? interval.start : Date()) ? Theme.ink2 : Theme.surface2)
+                    .foregroundStyle(calendar.isDate(point.date, inSameDayAs: period == .day ? interval.start : Date())
+                                     ? (AppThemeDirection.current == .editorial ? Theme.accent : Theme.ink2)
+                                     : Theme.surface2)
                     .cornerRadius(Theme.radiusSmall)
             }
             .chartXScale(domain: displayed.start...displayed.end)
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
                 AxisValueLabel().foregroundStyle(Theme.ink2)
+                if AppThemeDirection.current == .nightInkGold { AxisGridLine().foregroundStyle(Theme.line) }
             } }
             .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Theme.ink2) } }
             .frame(height: 150)

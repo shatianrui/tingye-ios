@@ -34,7 +34,7 @@ struct TxtRulesView: View {
                         }
                     }
                 }
-            } header: { Text("TXT 分章") } footer: { Text("超过这个字数的章节会在段落处继续切分，避免整本书只有一章。") }
+            } header: { sectionHeader("TXT 分章") } footer: { sectionFooter("超过这个字数的章节会在段落处继续切分，避免整本书只有一章。") }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
             Section {
                 ruleRow(name: "内置规则", pattern: "", selected: active.isEmpty)
@@ -42,7 +42,7 @@ struct TxtRulesView: View {
                     ruleRow(name: pattern, pattern: pattern, selected: active == pattern)
                         .swipeActions { Button("删除", role: .destructive) { remove(pattern) } }
                 }
-            } header: { Text("使用中的规则") } footer: { Text("轻点选用。内置规则识别「第X章 / 回 / 卷」「Chapter N」与 Markdown 标题。") }
+            } header: { sectionHeader("使用中的规则") } footer: { sectionFooter("轻点选用。内置规则识别「第X章 / 回 / 卷」「Chapter N」与 Markdown 标题。") }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
             Section {
                 PaperCard {
@@ -73,7 +73,7 @@ struct TxtRulesView: View {
                         }
                     }
                 }
-            } header: { Text("添加规则") } footer: { Text("每行开头匹配到的文字作为章节标题。错误的规则可能导致章节错乱，可随时换回内置规则。") }
+            } header: { sectionHeader("添加规则") } footer: { sectionFooter("每行开头匹配到的文字作为章节标题。错误的规则可能导致章节错乱，可随时换回内置规则。") }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
             Section {
                 PaperCard {
@@ -84,19 +84,50 @@ struct TxtRulesView: View {
                         ForEach(Array(previewTitles.enumerated()), id: \.offset) { index, title in
                             HairlineRow {
                                 HStack(spacing: Theme.space3) {
-                                    Text(String(format: "%02d", index + 1)).font(Theme.sans(15)).foregroundStyle(Theme.ink3).monospacedDigit()
+                                    Text(String(format: "%02d", index + 1))
+                                        .font(Theme.sans(15, weight: AppThemeDirection.current == .warmPaper ? .regular : .bold))
+                                        .foregroundStyle(Theme.ink3).monospacedDigit()
                                     Text(title).font(Theme.serif(17)).lineLimit(1)
                                 }
                             }
                         }
                     }
                 }
-            } header: { Text("预览（\(previewTitles.count) 章）") }
+            } header: { sectionHeader("预览（\(previewTitles.count) 章）") }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
         }
         .tint(Theme.clayDeep).foregroundStyle(Theme.ink)
         .editorialList().paperBackground()
         .navigationTitle("TXT 分章规则").navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// 区块眉题：白页宋体细线、电台粗字刻度、红框直角粗墨线、雾紫胶囊字。
+    private func sectionHeader(_ title: String) -> some View {
+        let direction = AppThemeDirection.current
+        return VStack(alignment: .leading, spacing: Theme.space1) {
+            HStack(spacing: Theme.space2) {
+                if direction == .nightInkGold {
+                    Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy, height: Theme.space4)
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(direction == .warmPaper ? Theme.serif(15, relativeTo: .subheadline)
+                          : Theme.sans(13, weight: direction == .systemClear ? .semibold : .heavy))
+                    .tracking(direction == .editorial ? 1.5 : 0)
+                    .foregroundStyle(direction == .warmPaper ? Theme.ink2 : Theme.ink)
+            }
+            if direction == .editorial {
+                Rectangle().fill(Theme.ink).frame(height: Theme.rule).accessibilityHidden(true)
+            } else if direction == .warmPaper {
+                Rectangle().fill(Theme.line).frame(height: Theme.hairline).accessibilityHidden(true)
+            }
+        }
+        .textCase(nil)
+    }
+
+    private func sectionFooter(_ text: String) -> some View {
+        Text(text).font(Theme.sans(13)).foregroundStyle(Theme.ink3).textCase(nil)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func ruleRow(name: String, pattern: String, selected: Bool) -> some View {
@@ -110,6 +141,11 @@ struct TxtRulesView: View {
                         if selected { ThemeIcon(symbol: Icon.checkmark, size: 18).foregroundStyle(Theme.clayDeep) }
                     }
                     .frame(minHeight: Theme.iconButtonSize).contentShape(Rectangle())
+                }
+            }
+            .overlay(alignment: .leading) {
+                if selected, AppThemeDirection.current == .nightInkGold {
+                    Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).accessibilityHidden(true)
                 }
             }
         }

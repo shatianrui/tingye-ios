@@ -991,7 +991,7 @@ private struct ICloudTransferCard: View {
             }
             .padding(AppThemeDirection.current == .systemClear ? Theme.cardInset : 0)
             .background(AppThemeDirection.current == .systemClear ? Theme.surface : .clear,
-                        in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: AppThemeDirection.current == .systemClear ? Theme.radiusPill : Theme.radius, style: .continuous))
             if !transfer.detail.isEmpty {
                 Text(transfer.detail).font(Theme.sans(14)).foregroundStyle(transfer.stage == .failed ? Theme.danger : Theme.ink3)
                     .padding(Theme.space2).background(transfer.stage == .failed ? Theme.dangerSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))

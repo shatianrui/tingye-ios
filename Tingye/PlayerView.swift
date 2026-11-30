@@ -134,7 +134,7 @@ struct PlayerView: View {
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
     }
 
-    /// 只滚动正文，换句不会把卡片顶部的状态一起滚走。
+    /// 只滚动正文，换句不会把卡片顶部的状态一起滚走。容器随四套阅读 chrome 风格。
     private var followingReadingContent: some View {
         VStack(alignment: .leading, spacing: Theme.space1) {
             readingStatus
@@ -165,8 +165,30 @@ struct PlayerView: View {
         }
         .padding(Theme.cardInset)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.hairline) }
+        .background {
+            switch AppThemeDirection.current {
+            case .warmPaper:
+                Theme.surface
+            case .nightInkGold:
+                RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
+            case .editorial:
+                Rectangle().fill(Theme.surface)
+            case .systemClear:
+                RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
+            }
+        }
+        .overlay {
+            switch AppThemeDirection.current {
+            case .warmPaper:
+                VStack { Spacer(); InkRule() }
+            case .nightInkGold:
+                RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule)
+            case .editorial:
+                Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
+            case .systemClear:
+                RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: Theme.hairline)
+            }
+        }
         .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space2)
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
     }
@@ -174,12 +196,14 @@ struct PlayerView: View {
     // MARK: 紧凑书名栏
 
     private func hero(_ book: Book, coverWidth: CGFloat, compact: Bool = false) -> some View {
+        let direction = AppThemeDirection.current
         let coverLayout = compact ? AnyLayout(HStackLayout(spacing: Theme.space3)) : AnyLayout(VStackLayout(spacing: Theme.space3))
+        let centered = direction == .nightInkGold && !compact
         return VStack(alignment: .leading, spacing: compact ? Theme.space2 : Theme.space3) {
             HStack {
                 Button { dismiss() } label: {
                     HStack(spacing: Theme.space2) {
-                        Text("正在听").font(Theme.serif(28, relativeTo: .title))
+                        Text("正在听").font(direction == .nightInkGold ? .system(.title, weight: .heavy) : Theme.serif(28, relativeTo: .title))
                         ThemeIcon(symbol: Icon.collapse, size: 20)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
@@ -214,16 +238,23 @@ struct PlayerView: View {
                 Button { showingCover = true } label: {
                     BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
+                        .overlay(alignment: .leading) {
+                            // 红框：封面左缘书脊线。
+                            if direction == .editorial {
+                                Rectangle().fill(Theme.ink.opacity(0.82)).frame(width: 6)
+                                    .accessibilityHidden(true).allowsHitTesting(false)
+                            }
+                        }
                         .softCardShadow()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("查看《\(book.title)》封面")
                 .accessibilityIdentifier("player.cover")
-                VStack(alignment: compact ? .leading : .center, spacing: compact ? Theme.space1 : Theme.space3) {
+                VStack(alignment: centered ? .center : .leading, spacing: compact ? Theme.space1 : Theme.space3) {
                     Text(book.title)
-                        .font(Theme.serif(22, relativeTo: .title2))
+                        .font(direction == .nightInkGold ? .system(.title2, weight: .heavy) : Theme.serif(22, relativeTo: .title2))
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        .multilineTextAlignment(compact ? .leading : .center)
+                        .multilineTextAlignment(centered ? .center : .leading)
                     Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
                         .font(Theme.sans(13)).foregroundStyle(Theme.ink3)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
@@ -231,9 +262,27 @@ struct PlayerView: View {
                         .accessibilityIdentifier("player.currentChapter")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: compact ? .leading : .center)
+            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
             .padding(Theme.space2)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
+            .background {
+                switch direction {
+                case .warmPaper:
+                    // 白页：封面与书名直接落在纸面，细线收底。
+                    VStack { Spacer(); InkRule() }
+                case .nightInkGold:
+                    RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
+                case .editorial:
+                    Rectangle().fill(Theme.surface)
+                case .systemClear:
+                    RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
+                }
+            }
+            .overlay {
+                if direction == .editorial {
+                    Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .foregroundStyle(Theme.ink)
 
         }
@@ -337,19 +386,27 @@ struct PlayerView: View {
         VStack(spacing: Theme.space2) {
             switch AppThemeDirection.current {
             case .warmPaper:
+                // 白页：细线压顶，进度在上、播放在中、工具收底，无卡壳。
+                InkRule()
                 SentenceProgressControl(player: player)
                 transportRow
                 footer
             case .nightInkGold:
-                transportRow
+                // 深蓝电台：播放键常驻在设备条内，进度居下沿。
+                transportRow.readingControlSurface()
                 SentenceProgressControl(player: player)
                 footer
             case .editorial:
+                // 红框：工具排先声夺人，粗线分隔后进度与播放收进直角框。
                 footer
                 RowDivider()
-                SentenceProgressControl(player: player)
-                transportRow
+                VStack(spacing: Theme.space2) {
+                    SentenceProgressControl(player: player)
+                    transportRow
+                }
+                .readingControlSurface()
             case .systemClear:
+                // 雾紫：播放运输排装进圆角浮层胶囊区。
                 SentenceProgressControl(player: player)
                 transportRow.readingControlSurface()
                 footer
@@ -447,17 +504,43 @@ struct PlayerView: View {
         .buttonStyle(.plain)
     }
 
-    /// 播放工具：微直角刊物格，选中态采用浓墨实底配象牙字。
+    /// 播放工具随四套风格：白页文字式无底、电台方角实底、红框直角描边、雾紫胶囊。
     private func footerItem(_ symbol: String, _ title: String, highlighted: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+        let direction = AppThemeDirection.current
+        let shape = AnyShape(direction == .systemClear
+                             ? AnyShape(Capsule())
+                             : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)))
         return Label { Text(L(title)).fixedSize(horizontal: false, vertical: true) }
               icon: { ThemeIcon(symbol: symbol, size: 16) }
             .font(Theme.sans(13, weight: highlighted ? .semibold : .regular))
-            .foregroundStyle(highlighted ? Theme.bg : Theme.ink2)
+            .foregroundStyle(highlighted ? (direction == .warmPaper ? Theme.accent : (direction == .systemClear ? Theme.onClay : Theme.bg)) : Theme.ink2)
             .padding(.horizontal, Theme.space2)
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize)
-            .background(highlighted ? Theme.ink : Theme.surface, in: shape)
-            .overlay { shape.strokeBorder(highlighted ? Theme.ink : Theme.line, lineWidth: Theme.rule) }
+            .background {
+                switch direction {
+                case .warmPaper:
+                    // 白页：文字式工具，选中只加一条细下划线，不铺底色。
+                    if highlighted {
+                        VStack { Spacer(); Rectangle().fill(Theme.accent).frame(height: Theme.ruleMedium) }
+                    }
+                case .nightInkGold:
+                    shape.fill(highlighted ? Theme.ink : Theme.surface2)
+                case .editorial:
+                    shape.fill(highlighted ? Theme.ink : Theme.surface)
+                case .systemClear:
+                    shape.fill(highlighted ? Theme.clay : Theme.surface2)
+                }
+            }
+            .overlay {
+                switch direction {
+                case .editorial:
+                    shape.strokeBorder(highlighted ? Theme.ink : Theme.accent.opacity(0.55), lineWidth: Theme.rule)
+                case .nightInkGold:
+                    shape.strokeBorder(highlighted ? Theme.ink : Theme.line, lineWidth: Theme.rule)
+                case .warmPaper, .systemClear:
+                    EmptyView()
+                }
+            }
             .contentShape(shape)
             .accessibilityAddTraits(highlighted ? .isSelected : [])
     }

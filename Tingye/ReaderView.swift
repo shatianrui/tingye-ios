@@ -852,7 +852,8 @@ struct ReaderView: View {
     }
 
     private var morePanel: some View {
-        ScrollView {
+        let shape = RoundedRectangle(cornerRadius: AppThemeDirection.current == .editorial ? 0 : Theme.radius)
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(moreShowsAutoTurn ? "自动翻页" : "阅读工具")
                     .font(Theme.serif(20)).foregroundStyle(Theme.ink)
@@ -866,8 +867,11 @@ struct ReaderView: View {
         .frame(maxHeight: 540)
         .background(readerPanelPaper)
         .foregroundStyle(Theme.ink)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-        .overlay { RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: 1) }
+        .clipShape(shape)
+        .overlay {
+            shape.strokeBorder(AppThemeDirection.current == .editorial ? Theme.accent : Theme.line,
+                               lineWidth: AppThemeDirection.current == .editorial ? Theme.ruleMedium : 1)
+        }
     }
 
     @ViewBuilder
@@ -960,6 +964,13 @@ struct ReaderView: View {
         }
         .foregroundStyle(selected ? Theme.accent : Theme.ink2)
         .frame(maxWidth: .infinity, minHeight: Theme.rowMinHeight)
+        .background {
+            // 雾紫：工具按钮呈胶囊浮底，选中用强调软底；其余方向保持无底。
+            if AppThemeDirection.current == .systemClear {
+                Capsule().fill(selected ? Theme.accentSoft : Theme.surface2.opacity(0.6))
+                    .padding(.horizontal, Theme.space1).padding(.vertical, Theme.space1)
+            }
+        }
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -1048,12 +1059,11 @@ struct ReaderView: View {
         return "专注 · 还剩 \(Int(ceil(seconds / 60))) 分钟"
     }
 
-    /// 阅读中的听条只承担播放状态与切换；精细控制统一在听书页。
+    /// 阅读中的听条只承担播放状态与切换；精细控制统一在听书页。容器随四套阅读 chrome 风格。
     private var listeningStrip: some View {
         listeningControls(showsPlayerLink: true)
             .padding(Theme.space2)
-            .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.radius))
-            .overlay(alignment: .top) { RowDivider() }
+            .readingControlSurface()
             .contentShape(Rectangle())
             .onTapGesture { }
     }
@@ -2434,21 +2444,38 @@ private struct MoreTypographyView: View {
 }
 
 extension View {
+    /// 第六轮阅读工具条：白页细线纸面 / 深蓝电台常驻条 / 红框直角粗框 / 雾紫圆角浮层。
     @ViewBuilder func readingControlSurface() -> some View {
         switch AppThemeDirection.current {
         case .warmPaper:
             self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
                 .background(Theme.surface)
+        .overlay(alignment: .bottom) {
+            if AppThemeDirection.current == .warmPaper {
+                Rectangle().fill(Theme.line).frame(height: Theme.hairline)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
         case .nightInkGold:
-            self.background(Theme.surface2).overlay(alignment: .leading) {
-                Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).allowsHitTesting(false).accessibilityHidden(true)
-            }
+            self.padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
+                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.radius))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                .overlay(alignment: .bottom) {
+                    // 电台常驻感：底缘一道强调色粗线，像设备面板的指示条。
+                    Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy)
+                        .padding(.horizontal, Theme.space3)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
         case .editorial:
-            self.background(Theme.surface).overlay(alignment: .top) {
-                Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).allowsHitTesting(false).accessibilityHidden(true)
-            }.overlay(alignment: .bottom) {
-                Rectangle().fill(Theme.ink).frame(height: Theme.rule).allowsHitTesting(false).accessibilityHidden(true)
-            }
+            self.padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
+                .background(Theme.surface)
+                .overlay {
+                    Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
         case .systemClear:
             self.floatingPanel(cornerRadius: Theme.heroRadius).padding(.horizontal, Theme.space2)
         }

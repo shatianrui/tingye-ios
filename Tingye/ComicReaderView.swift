@@ -159,8 +159,30 @@ struct ComicReaderView: View {
                             .font(.caption2).foregroundStyle(Theme.ink3).padding(.vertical, Theme.space2)
                     }
                     .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule) }
+                    .background {
+                        switch AppThemeDirection.current {
+                        case .warmPaper:
+                            Theme.surface
+                        case .nightInkGold:
+                            RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
+                        case .editorial:
+                            Rectangle().fill(Theme.surface)
+                        case .systemClear:
+                            RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
+                        }
+                    }
+                    .overlay {
+                        switch AppThemeDirection.current {
+                        case .warmPaper:
+                            VStack { InkRule(); Spacer() }
+                        case .nightInkGold:
+                            RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule)
+                        case .editorial:
+                            Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
+                        case .systemClear:
+                            RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: Theme.hairline)
+                        }
+                    }
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: typeSize.isAccessibilitySize ? 320 : 220)
@@ -193,16 +215,26 @@ struct ComicReaderView: View {
         .onDisappear { model.setReadingSurface(book.id, visible: false) }
     }
     private func comicAction(_ icon: String, _ title: String, selected: Bool = false) -> some View {
-        VStack(spacing: Theme.space2) {
+        let direction = AppThemeDirection.current
+        let shape = AnyShape(direction == .systemClear
+                             ? AnyShape(Capsule())
+                             : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)))
+        return VStack(spacing: Theme.space2) {
             ThemeIcon(symbol: icon, size: 24)
             Text(L(title)).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(selected ? Theme.clayDeep : Theme.ink2)
         .frame(maxWidth: .infinity, minHeight: 58)
         .padding(.vertical, Theme.space1)
-        .background(selected ? Theme.claySoft : Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.buttonRadius))
-        .overlay { RoundedRectangle(cornerRadius: Theme.buttonRadius).strokeBorder(Theme.line, lineWidth: Theme.hairline) }
-        .contentShape(Rectangle())
+        .background(selected ? Theme.claySoft : Theme.surface2, in: shape)
+        .overlay {
+            if direction == .editorial {
+                shape.strokeBorder(selected ? Theme.accent : Theme.line, lineWidth: Theme.rule)
+            } else if direction != .systemClear {
+                shape.strokeBorder(Theme.line, lineWidth: Theme.hairline)
+            }
+        }
+        .contentShape(shape)
     }
     private func pageStep(_ delta: Int, _ title: String, _ icon: String) -> some View {
         let enabled = (0..<count).contains(page + delta)

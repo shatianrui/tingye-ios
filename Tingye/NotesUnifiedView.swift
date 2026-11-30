@@ -114,6 +114,12 @@ struct NotesUnifiedView: View {
                         ShareLink(item: Self.markdown(group.entry)) { Label("导出", systemImage: Icon.share).font(.caption.weight(.medium)).foregroundStyle(Theme.link).frame(minHeight: Theme.iconButtonSize) }
                             .accessibilityLabel("导出《\(group.entry.title)》摘记")
                     }
+                    .overlay(alignment: .bottom) {
+                        // 红框方向用粗墨线分隔书目组。
+                        if AppThemeDirection.current == .editorial {
+                            Rectangle().fill(Theme.ink).frame(height: Theme.ruleMedium).offset(y: Theme.space1).accessibilityHidden(true)
+                        }
+                    }
                 }
             }
         }

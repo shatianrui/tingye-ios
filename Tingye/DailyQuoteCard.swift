@@ -122,32 +122,40 @@ struct DailyQuote: Equatable, Sendable {
 
 // MARK: - 摘句卡片（分享图）
 
-/// 摘句分享海报沿用分享时的界面主题。
+/// 摘句分享海报沿用分享时的界面主题：白页细线留白、电台刻度粗字、红框直角粗框、雾紫胶囊圆角。
 struct QuoteShareCard: View {
     let text: String
     let title: String
     var author = ""
     var chapter = ""
+    private var direction: AppThemeDirection { .current }
+    private var ruleColor: Color { direction == .editorial ? Theme.ink : Theme.line }
+    private var ruleHeight: CGFloat { direction == .editorial ? Theme.ruleMedium : 1 }
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
             HStack {
                 Label("听页 · 今日摘句", systemImage: Icon.quote)
-                    .font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.accent)
+                    .font(.system(size: 18, weight: direction == .warmPaper ? .semibold : .heavy)).foregroundStyle(Theme.accent)
                 Spacer()
                 Text(Date().formatted(.dateTime.year().month(.twoDigits).day(.twoDigits)))
                     .font(.system(size: 16)).monospacedDigit().foregroundStyle(Theme.ink3)
             }
-            Rectangle().fill(Theme.line).frame(height: 1)
+            Rectangle().fill(ruleColor).frame(height: ruleHeight)
             Text(text)
                 .font(Theme.display(quoteSize)).lineSpacing(quoteSize * 0.4)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, Theme.sectionSpacing)
-                .padding(.horizontal, AppThemeDirection.current == .systemClear ? Theme.cardInset : 0)
+                .padding(.horizontal, direction == .systemClear || direction == .editorial ? Theme.cardInset : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(AppThemeDirection.current == .systemClear ? Theme.surface : .clear,
+                .background(direction == .systemClear ? Theme.surface : .clear,
                             in: RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
+                .overlay {
+                    if direction == .editorial {
+                        Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy)
+                    }
+                }
             VStack(alignment: .leading, spacing: 10) {
-                Rectangle().fill(Theme.marker).frame(width: 56, height: 4)
+                Rectangle().fill(Theme.marker).frame(width: 56, height: direction == .editorial ? Theme.ruleHeavy : 4)
                 Text("《\(title)》").font(Theme.display(26))
                 let byline = [author, chapter].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !byline.isEmpty {
@@ -155,7 +163,7 @@ struct QuoteShareCard: View {
                 }
             }
             Spacer(minLength: 48)
-            Rectangle().fill(Theme.line).frame(height: 1)
+            Rectangle().fill(ruleColor).frame(height: ruleHeight)
             Text("TINGYE · DAILY QUOTE").font(.system(size: 14, weight: .semibold)).tracking(2.5)
                 .foregroundStyle(Theme.accent)
         }
@@ -164,6 +172,11 @@ struct QuoteShareCard: View {
         .frame(minHeight: 1125, alignment: .top)
         .foregroundStyle(Theme.ink)
         .background(Theme.bg)
+        .overlay {
+            if direction == .editorial {
+                Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).padding(Theme.space3)
+            }
+        }
     }
 
     /// 渲染为分享图；失败返回 nil（调用方退回纯文字分享）。

@@ -51,16 +51,28 @@ struct ReadingCalendarView: View {
     private var weekdayRow: some View {
         HStack(spacing: 0) {
             ForEach(Self.weekdaySymbols(calendar), id: \.self) { day in
-                Text(day).font(Theme.sans(13)).foregroundStyle(Theme.ink3).frame(maxWidth: .infinity)
+                Text(day).font(AppThemeDirection.current == .nightInkGold ? Theme.sans(13, weight: .bold) : Theme.sans(13))
+                    .foregroundStyle(Theme.ink3).frame(maxWidth: .infinity)
             }
         }
         .accessibilityHidden(true)
     }
 
+    /// 红框用直角格，雾紫用胶囊圆角，其余沿用方向圆角。
+    private var cellRadius: CGFloat {
+        switch AppThemeDirection.current {
+        case .editorial: return 0
+        case .systemClear: return Theme.radiusPill
+        default: return Theme.radiusSmall
+        }
+    }
+    private var gridLineWidth: CGFloat { AppThemeDirection.current == .editorial ? Theme.rule : Theme.hairline }
+    private var gridLineColor: Color { AppThemeDirection.current == .editorial ? Theme.ink : Theme.line }
+
     private var grid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.offset) { _, date in
-                if let date { dayCell(date) } else { Color.clear.frame(height: Theme.space7).overlay { Rectangle().strokeBorder(Theme.line, lineWidth: Theme.hairline) } }
+                if let date { dayCell(date) } else { Color.clear.frame(height: Theme.space7).overlay { Rectangle().strokeBorder(gridLineColor, lineWidth: gridLineWidth) } }
             }
         }
     }
@@ -73,15 +85,23 @@ struct ReadingCalendarView: View {
         return Button { selected = date } label: {
             VStack(spacing: Theme.space1) {
                 Text("\(calendar.component(.day, from: date))")
-                    .font(Theme.sans(15)).monospacedDigit()
+                    .font(AppThemeDirection.current == .nightInkGold ? Theme.sans(15, weight: .bold) : Theme.sans(15)).monospacedDigit()
                 Rectangle().fill(minutes >= goalMinutes ? Theme.ink : .clear).frame(width: Theme.space3, height: Theme.ruleMedium)
             }
             .foregroundStyle(future ? Theme.ink4 : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: Theme.space7)
-            .background(minutes > 0 ? Theme.claySoft : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-            .overlay { Rectangle().strokeBorder(Theme.line, lineWidth: Theme.hairline) }
-            .overlay { if today { Circle().strokeBorder(Theme.clay, lineWidth: Theme.rule).padding(Theme.space1) } }
-            .overlay { if isSelected { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.ink2, lineWidth: Theme.rule) } }
+            .background(minutes > 0 ? Theme.claySoft : .clear, in: RoundedRectangle(cornerRadius: cellRadius))
+            .overlay { Rectangle().strokeBorder(gridLineColor, lineWidth: gridLineWidth) }
+            .overlay {
+                if today {
+                    if AppThemeDirection.current == .editorial {
+                        Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium).padding(Theme.space1)
+                    } else {
+                        Circle().strokeBorder(Theme.clay, lineWidth: Theme.rule).padding(Theme.space1)
+                    }
+                }
+            }
+            .overlay { if isSelected { RoundedRectangle(cornerRadius: cellRadius).strokeBorder(Theme.ink2, lineWidth: Theme.rule) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

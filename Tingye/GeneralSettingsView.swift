@@ -95,24 +95,46 @@ struct SettingsPage<Content: View>: View {
     }
 }
 
+/// 设置分组按四套视觉语言排版：白页无卡壳细线留白 / 电台实底面板左侧刻度 /
+/// 红框直角粗框配粗墨眉线 / 雾紫胶囊浮层把眉题收进卡内。
 struct SettingsGroup<Content: View>: View {
     var title: String? = nil
     var footer: String? = nil
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
-            if let title, AppThemeDirection.current != .systemClear { SectionHeader(title: title) }
-            PaperCard {
+            switch AppThemeDirection.current {
+            case .warmPaper:
+                if let title { SectionHeader(title: title) }
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.horizontal, Theme.space1)
+                    .padding(.vertical, Theme.space2)
+            case .nightInkGold:
+                if let title { SectionHeader(title: title) }
+                PaperCard { VStack(alignment: .leading, spacing: 0) { content } }
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy)
+                            .accessibilityHidden(true)
+                    }
+            case .editorial:
+                if let title {
+                    SectionHeader(title: title)
+                    Rectangle().fill(Theme.ink).frame(height: Theme.ruleMedium).accessibilityHidden(true)
+                }
+                PaperCard { VStack(alignment: .leading, spacing: 0) { content } }
+            case .systemClear:
                 VStack(alignment: .leading, spacing: 0) {
-                    if let title, AppThemeDirection.current == .systemClear {
+                    if let title {
                         SectionHeader(title: title).padding(.horizontal, Theme.cardInset).padding(.top, Theme.space3)
                     }
                     content
                 }
+                .paperPanel()
             }
             if let footer {
                 Text(L(footer)).font(Theme.sans(13)).foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AppThemeDirection.current == .warmPaper ? Theme.space1 : 0)
             }
         }
         .buttonStyle(.plain)

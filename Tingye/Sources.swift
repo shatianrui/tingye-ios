@@ -1067,7 +1067,15 @@ private final class TransferConnection: @unchecked Sendable {
     }
 
     @MainActor static var page: String {
-        let inkButton = AppThemeDirection.current == .warmPaper || AppThemeDirection.current == .editorial
+        let direction = AppThemeDirection.current
+        // 白页与红框用墨底按钮；电台与雾紫用各自的主色实底。
+        let inkButton = direction == .warmPaper || direction == .editorial
+        let serifHead = direction == .warmPaper
+        let headFont = serifHead
+            ? "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
+            : "inherit"
+        let headWeight = serifHead ? 400 : (direction == .systemClear ? 700 : 900)
+        let barRadius = direction == .systemClear ? 999 : 0
         let colors: [(String, Color)] = [
             ("button", inkButton ? Theme.ink : Theme.clay), ("on-button", inkButton ? Theme.onInk : Theme.onClay),
             ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
@@ -1086,16 +1094,44 @@ private final class TransferConnection: @unchecked Sendable {
         case "dark": schemeCSS = ":root{color-scheme:dark;\(variables(.dark))}"
         default: schemeCSS = ":root{color-scheme:light dark;\(variables(.light))}@media(prefers-color-scheme:dark){:root{\(variables(.dark))}}"
         }
+        // 四套结构：白页细线留白宋体 / 电台刻度粗字 / 红框直角网格 / 雾紫胶囊圆角。
         let layoutCSS: String
-        switch AppThemeDirection.current {
+        switch direction {
         case .warmPaper:
-            layoutCSS = "header{background:transparent;color:var(--ink);padding:32px 0}header::after{content:'';display:block;background:var(--accent);width:52px;height:2px;margin-top:20px}"
+            layoutCSS = """
+            body{padding:56px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 28px;border-bottom:\(Theme.hairline)px solid var(--line)}
+            header::after{content:'';display:block;background:var(--accent);width:44px;height:\(Theme.hairline)px;margin-top:20px}
+            .eyebrow{font-family:\(headFont);font-weight:400;letter-spacing:.16em}.eyebrow::before{width:6px;height:6px}
+            #drop{background:transparent;border:0;border-top:\(Theme.hairline)px solid var(--line);border-bottom:\(Theme.hairline)px solid var(--line);border-radius:0;padding:44px 0}
+            #list li{background:transparent;border:0;border-bottom:\(Theme.hairline)px solid var(--line);border-radius:0;padding:18px 0;margin-bottom:0}
+            .queue-title{border-bottom:\(Theme.hairline)px solid var(--line)}
+            """
         case .nightInkGold:
-            layoutCSS = "h1,h2,.queue-title{font-family:inherit;font-weight:800}.eyebrow{letter-spacing:.06em}header,#drop{padding:16px}#list li{min-height:48px;margin-bottom:5px}"
+            layoutCSS = """
+            header{background:var(--hero);color:var(--hero-ink);border-left:\(Theme.ruleHeavy)px solid var(--accent);padding:18px 20px}
+            .eyebrow{letter-spacing:.06em;font-weight:800}.eyebrow::before{width:4px;height:14px}
+            #drop{border-left:\(Theme.ruleHeavy)px solid var(--accent)}
+            #list li{min-height:52px;margin-bottom:6px;border-left:\(Theme.rule)px solid var(--line)}
+            .queue-title{border-bottom:\(Theme.ruleMedium)px solid var(--line)}
+            .bar{height:\(Theme.progressHeight)px}
+            """
         case .editorial:
-            layoutCSS = "header{border-left:8px solid var(--marker);border-bottom:2px solid var(--ink)}.queue-title{border-bottom:2px solid var(--ink)}"
+            layoutCSS = """
+            header{border:\(Theme.ruleMedium)px solid var(--ink);border-left:\(Theme.space2)px solid var(--marker);border-radius:0;padding:20px}
+            .eyebrow{letter-spacing:.24em;font-weight:900}.eyebrow::before{width:12px;height:12px}
+            #drop{border:\(Theme.ruleMedium)px solid var(--ink);border-radius:0}
+            #list li{border:\(Theme.rule)px solid var(--ink);border-radius:0;margin-bottom:-\(Theme.rule)px}
+            .queue-title{border-bottom:\(Theme.ruleMedium)px solid var(--ink);letter-spacing:.04em}
+            button{border-width:\(Theme.ruleMedium)px;font-weight:800}
+            """
         case .systemClear:
-            layoutCSS = "h1,h2,.queue-title{font-family:system-ui,sans-serif;font-weight:300}header,#drop,#list li{box-shadow:0 5px 18px color-mix(in srgb,var(--ink) 9%,transparent)}"
+            layoutCSS = """
+            header,#drop,#list li{border-radius:\(Theme.radius)px;box-shadow:0 6px 20px color-mix(in srgb,var(--ink) 10%,transparent)}
+            header{background:color-mix(in srgb,var(--hero) 82%,transparent);backdrop-filter:blur(18px)}
+            #drop,#list li{background:color-mix(in srgb,var(--card) 86%,transparent)}
+            .eyebrow{letter-spacing:.04em;font-weight:600}.eyebrow::before{border-radius:999px}
+            .bar{border-radius:999px}.bar i{border-radius:999px}
+            """
         }
         return """
     <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1107,26 +1143,27 @@ private final class TransferConnection: @unchecked Sendable {
     header{background:var(--hero);color:var(--hero-ink);border-radius:\(Theme.heroRadius)px;padding:24px;margin-bottom:24px}header .eyebrow,header .intro{color:inherit}
     .eyebrow{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.14em;margin:0 0 16px;display:flex;align-items:center;gap:8px}
     .eyebrow::before{content:"";width:8px;height:8px;background:var(--marker);display:inline-block}
-    h1{font:400 clamp(30px,4vw,46px)/1.35 "Noto Serif SC","Songti SC","STSong",serif;margin:0 0 14px}
+    h1{font:\(headWeight) clamp(30px,4vw,46px)/1.35 \(headFont);margin:0 0 14px}
     p{color:var(--ink3);margin:0;line-height:1.7}.intro{margin-bottom:4px}
     .steps{padding:0 0 0 22px;margin:0 0 28px;color:var(--ink3)}.steps li{display:list-item;background:none;border:0;min-height:0;padding:4px 0;margin:0;font-size:15px}.steps li::before{display:none}
     #drop{background:var(--card);border:1px solid var(--line);border-radius:\(Theme.radius)px;padding:40px 24px;text-align:center;transition:.2s}
     #drop.over{border-color:var(--accent);background:var(--soft)}
-    h2{font:400 26px/1.5 "Noto Serif SC","Songti SC","STSong",serif;margin:0 0 12px}.formats{font-size:12px;letter-spacing:.05em}
+    h2{font:\(headWeight) 26px/1.5 \(headFont);margin:0 0 12px}.formats{font-size:12px;letter-spacing:.05em}
     button{min-height:48px;background:var(--button);color:var(--on-button);border:1px solid var(--button);border-radius:\(Theme.buttonRadius)px;padding:12px 24px;font-family:inherit;font-size:15px;font-weight:600;line-height:1.4;cursor:pointer}
     button:focus-visible,#drop:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
     button:disabled{opacity:.45;cursor:default}#choose{min-width:240px;margin-top:18px}
     button.secondary{background:var(--card);color:var(--ink);border:1px solid var(--line);margin:0;min-height:44px}
-    .queue-title{font:400 20px/1.4 "Noto Serif SC","Songti SC",serif;border-bottom:1px solid var(--line);padding-bottom:12px;margin:28px 0 18px}
+    .queue-title{font:\(headWeight) 20px/1.4 \(headFont);border-bottom:1px solid var(--line);padding-bottom:12px;margin:28px 0 18px}
     ul{list-style:none;padding:0;margin:0}
     #list li{background:var(--card);border:1px solid var(--line);border-radius:\(Theme.radius)px;padding:16px;margin-bottom:14px;display:flex;align-items:center;gap:24px;min-height:64px;font-size:15px}
     li>div{min-width:0;overflow-wrap:anywhere}li>div:first-of-type{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(100px,1fr);align-items:center;gap:24px}
     .result{flex-basis:18%;max-width:34%;text-align:right;font-size:12px;color:var(--accent)}.result span{display:block;overflow-wrap:anywhere}.result button{margin-top:8px;padding:6px 12px}
     #clear{margin-top:16px}.footnote{font-size:12px;margin-top:24px}
-    .ok{color:var(--accent);font-weight:600}.err{color:var(--danger)}.bar{height:4px;background:var(--line);border-radius:0;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);width:0}
+    .ok{color:var(--accent);font-weight:600}.err{color:var(--danger)}.bar{height:4px;background:var(--line);border-radius:\(barRadius)px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);width:0}
     \(layoutCSS)
     @media(prefers-contrast:more){:root{--line:var(--ink3)}#drop,#list li{border-width:2px}button:focus-visible{outline-width:4px}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+    @media(prefers-reduced-transparency:reduce){header,#drop,#list li{background:var(--card);backdrop-filter:none}}
     @media(max-width:600px){body{padding:28px 20px}h1{font-size:28px}#drop{padding:28px 16px}#choose{min-width:0;width:100%}#list li{gap:12px;padding:16px 12px}li>div:first-of-type{display:block}.bar{margin-top:10px}.result{flex-basis:30%;max-width:45%}.steps li{padding-right:8px}}
     </style></head><body><main>
     <header><div class="eyebrow">TINGYE · 无线传书</div><h1>把想读的书，带到身边。</h1><p class="intro">从电脑选书，回到手机开始阅读。</p></header>
