@@ -213,28 +213,54 @@ final class DesignFlowTests: XCTestCase {
         return nil
     }
 
+    /// 无障碍树回报的 CGRect 经像素换算可能带极小浮点尾差（如 44pt 报成 43.99999999999994）。
+    private func assertMinimumTapHeight(_ element: XCUIElement, minimum: CGFloat = 44, tolerance: CGFloat = 0.01,
+                                        file: StaticString = #filePath, line: UInt = #line) {
+        let height = element.frame.height
+        XCTAssertGreaterThanOrEqual(height, minimum - tolerance,
+                                    "可点按控件高度应不少于 \(minimum)pt（实测 \(height)pt）",
+                                    file: file, line: line)
+    }
+
+    /// 正文视口延伸在 chrome 覆盖层下方；小屏或辅助听书增高底面板时，
+    /// 原视口中心可能已落在面板内。返回扣除顶栏与底面板后实际露出的正文区域。
+    private func exposedReadingViewport(for frame: CGRect, in app: XCUIApplication,
+                                        file: StaticString = #filePath, line: UInt = #line) -> CGRect? {
+        let viewport = frame.intersection(app.frame)
+        let back = app.buttons["reader.back"]
+        let tools = app.scrollViews["reader.tools"]
+        let top = back.exists ? max(viewport.minY, back.frame.maxY) : viewport.minY
+        let bottom = tools.exists ? min(viewport.maxY, tools.frame.minY) : viewport.maxY
+        guard !viewport.isNull, viewport.width > 1, bottom - top > 1 else {
+            XCTFail("阅读工具覆盖层之间应有可点按的正文区域", file: file, line: line)
+            return nil
+        }
+        return CGRect(x: viewport.minX, y: top, width: viewport.width, height: bottom - top)
+    }
+
     private func tapReadingCenter(in app: XCUIApplication, frame: CGRect) {
         // 双页时第一张纸页的中央属于上一页区；使用整个窗口的中央 x。
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: app.frame.width / 2, dy: frame.midY - app.frame.minY)).tap()
     }
 
+    /// 原生分页热区（ReaderView.textContent）：相对分页容器宽度，x < 28% 上一页、x > 72% 下一页、中间开关工具。
+    /// 在扣除顶底工具覆盖后的露出区域内取两侧 28% 边带中点（14% / 86%），并扣除 app.frame.origin。
+    private func tapPagedReaderTurn(forward: Bool, in app: XCUIApplication, frame: CGRect,
+                                    file: StaticString = #filePath, line: UInt = #line) {
+        guard let exposed = exposedReadingViewport(for: frame, in: app, file: file, line: line) else { return }
+        let leftMargin = exposed.minX - app.frame.minX
+        let containerWidth = max(exposed.width, app.frame.width - leftMargin * 2)
+        let x = exposed.minX + containerWidth * (forward ? 0.86 : 0.14)
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: x - app.frame.minX, dy: exposed.midY - app.frame.minY)).tap()
+    }
+
     private func setReadingTools(_ visible: Bool, in app: XCUIApplication, frame: CGRect,
                                  file: StaticString = #filePath, line: UInt = #line) {
         let more = app.buttons["reader.more"]
         if more.exists != visible {
-            // 正文视口延伸在 chrome 覆盖层下方；辅助听书会增高底面板，
-            // 原视口中心可能已落在面板内。只点实际露出的正文中央，不能穿透面板控件。
-            let viewport = frame.intersection(app.frame)
-            let back = app.buttons["reader.back"]
-            let tools = app.scrollViews["reader.tools"]
-            let top = back.exists ? max(viewport.minY, back.frame.maxY) : viewport.minY
-            let bottom = tools.exists ? min(viewport.maxY, tools.frame.minY) : viewport.maxY
-            guard !viewport.isNull, bottom - top > 1 else {
-                XCTFail("阅读工具覆盖层之间应有可点按的正文区域", file: file, line: line)
-                return
-            }
-            let exposed = CGRect(x: viewport.minX, y: top, width: viewport.width, height: bottom - top)
+            guard let exposed = exposedReadingViewport(for: frame, in: app, file: file, line: line) else { return }
             tapReadingCenter(in: app, frame: exposed)
         }
         // 与 openReaderMorePanel / waitForReadingCondition 使用同一 15 秒口径。
@@ -383,7 +409,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(read.waitForExistence(timeout: 15))
         waitForReadingCondition({ read.isHittable && app.buttons["study.heroFocus"].isHittable }, "续读卡两项动作应完成布局")
         XCTAssertTrue(read.label.contains("继续阅读"))
-        XCTAssertGreaterThanOrEqual(read.frame.height, 44)
+        assertMinimumTapHeight(read)
         XCTAssertTrue(app.buttons["study.heroFocus"].isHittable, "专注是大卡上的第二动作；听书已收拢为辅助入口，不再与续读并列")
         waitForReadingCondition({ app.staticTexts["study.heroTitle"].label == "一本用来检查长标题和阅读体验的书" }, "大卡应是最近在读的书")
         waitForReadingCondition({ app.staticTexts["study.heroChapter"].label == "第 1 / 2 章" }, "大卡应显示阅读进度")
@@ -445,17 +471,17 @@ final class DesignFlowTests: XCTestCase {
 
     func testPagedReaderChromeDoesNotReflowOrMoveReadingPosition() throws {
         let app = launch("reader")
-        XCTAssertTrue(app.buttons["reader.more"].waitForExistence(timeout: 15))
+        let more = app.buttons["reader.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 15))
+        waitForReadingCondition({ more.isHittable }, "阅读工具应显示且可点按")
         let capture = { self.nativeLayout(in: app) }
         let first = try captureReaderLayout(capture)
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: first.viewport.maxX - 12, dy: first.viewport.midY)).tap()
+        tapPagedReaderTurn(forward: true, in: app, frame: first.viewport)
         waitForReadingCondition({ capture().map { $0.text != first.text } == true }, "必须实际翻到另一页正文")
         let reading = try captureReaderLayout(capture)
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2", "应在章内非首页验证分页稳定")
         try assertReaderChromePreservesLayout(in: app, baseline: reading, capture: capture, name: "固定正文-分页")
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: reading.viewport.minX + 12, dy: reading.viewport.midY)).tap()
+        tapPagedReaderTurn(forward: false, in: app, frame: reading.viewport)
         waitForReadingCondition({ capture()?.text == first.text }, "工具开关后上一页应回到原来那一页文字")
     }
 
@@ -507,7 +533,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(reading.isHittable)
         XCTAssertTrue(app.buttons["detail.listen"].isHittable)
         XCTAssertLessThan(reading.frame.minY, app.buttons["detail.listen"].frame.minY)
-        XCTAssertGreaterThanOrEqual(reading.frame.height, 44)
+        assertMinimumTapHeight(reading)
         reading.tap()
         XCTAssertTrue(app.buttons["reader.contents"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2", "打开应恢复本书阅读进度")
@@ -863,7 +889,7 @@ final class DesignFlowTests: XCTestCase {
             XCTAssertTrue(button.isHittable)
             XCTAssertTrue(tools.frame.intersection(app.frame).contains(button.frame), "滚动后工具按钮必须完整露出，不能只露出图标就算可点击")
             XCTAssertTrue(app.buttons["reader.back"].isHittable)
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            assertMinimumTapHeight(button)
             // 边距口径以代码为准：构建 136 起底部工具面板贴边全宽，chapterBar 工具格的水平内边距就是 16
             // （ReaderView.chapterBar 的 .padding(.horizontal, 16)）；云端实测 minX 恰为 16.0，
             // 原阈值 20 是旧浮层面板时期的口径，已过期。此处仍要求按钮完整落在 16 边距内、不被撑出屏幕。
