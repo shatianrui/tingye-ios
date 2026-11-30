@@ -78,6 +78,7 @@
 		80EE7426B420AD1363C1B66C /* ReadiumPublicationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00FFF9AECE6193CFC6B548C4; };
 		70CB9BDE35442479F552225D /* ReaderRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB5969E135A8DFD835C08187 /* ReaderRouter.swift */; };
 		24B8229D1F81C77906F7012C /* EPUBNavigatorHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72D6D93D3C4FA3C31867D466 /* EPUBNavigatorHost.swift */; };
+		E1F2A3B4C5D647890A1B2C3D /* EPUBFixtureWebKit.m in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D647890A1B2C4E /* EPUBFixtureWebKit.m */; };
 		1863220B58CF6D853EB8826C /* ReadiumReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38535B2252C98B7AC1A84232 /* ReadiumReaderView.swift */; };
 		CD9F8B88FF560100DEB8630A /* ReadiumPreferencesBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC74ACA5C81E19C8E0DD0721 /* ReadiumPreferencesBridge.swift */; };
 		03D04C3BBB7AC643579A704C /* ReadiumFontProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF22F0F30E62E347ACAF3CEA /* ReadiumFontProvider.swift */; };
@@ -174,6 +175,7 @@
 		00FFF9AECE6193CFC6B548C4 /* ReadiumPublicationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadiumPublicationTests.swift; sourceTree = "<group>"; };
 		FB5969E135A8DFD835C08187 /* ReaderRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderRouter.swift; sourceTree = "<group>"; };
 		72D6D93D3C4FA3C31867D466 /* EPUBNavigatorHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPUBNavigatorHost.swift; sourceTree = "<group>"; };
+		E1F2A3B4C5D647890A1B2C4E /* EPUBFixtureWebKit.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EPUBFixtureWebKit.m; sourceTree = "<group>"; };
 		38535B2252C98B7AC1A84232 /* ReadiumReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadiumReaderView.swift; sourceTree = "<group>"; };
 		BC74ACA5C81E19C8E0DD0721 /* ReadiumPreferencesBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadiumPreferencesBridge.swift; sourceTree = "<group>"; };
 		CF22F0F30E62E347ACAF3CEA /* ReadiumFontProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadiumFontProvider.swift; sourceTree = "<group>"; };
@@ -343,7 +345,7 @@
 			);
 			sourceTree = "<group>";
 		};
-		BA2117B8ACBB2BBC70538C6F /* Readium */ = {isa = PBXGroup; children = (1A735B2AADC54FC0B741BED1 /* StoredLocator.swift */, B9B8861EAE4A1D1250FE469F /* TextDOMIndex.swift */, 30634F5EB23E72E8C422A7BA /* LocatorBridge.swift */, 50734DCF7783BDF4ED5A9B7C /* LocatorMigration.swift */, 9941A7B6AFA7E98BDEB35DFB /* ReadiumAnnotations.swift */, 001AE40C2B3DC45E94BA4761 /* EPUBDisplayTransform.swift */, EB954FF0C305979CA8161C09 /* EPUBTextSnapshotBuilder.swift */, CF22F0F30E62E347ACAF3CEA /* ReadiumFontProvider.swift */, BC74ACA5C81E19C8E0DD0721 /* ReadiumPreferencesBridge.swift */, 38535B2252C98B7AC1A84232 /* ReadiumReaderView.swift */, 2E248C6CA56B9B41B0E76089 /* ReadiumSpeechBridge.swift */, 72D6D93D3C4FA3C31867D466 /* EPUBNavigatorHost.swift */, FB5969E135A8DFD835C08187 /* ReaderRouter.swift */, A477030EF5C296DB3CA5D7A4 /* ReadiumService.swift */, AE149761829B7071AAD434DF /* PublicationStore.swift */, BE3F69C29B0A95321AFE176D /* PublicationMap.swift */, 8427F4B464B173E93B5F4C90 /* LegacyEPUBBuilder.swift */,); path = Readium; sourceTree = "<group>"; };
+		BA2117B8ACBB2BBC70538C6F /* Readium */ = {isa = PBXGroup; children = (1A735B2AADC54FC0B741BED1 /* StoredLocator.swift */, B9B8861EAE4A1D1250FE469F /* TextDOMIndex.swift */, 30634F5EB23E72E8C422A7BA /* LocatorBridge.swift */, 50734DCF7783BDF4ED5A9B7C /* LocatorMigration.swift */, 9941A7B6AFA7E98BDEB35DFB /* ReadiumAnnotations.swift */, 001AE40C2B3DC45E94BA4761 /* EPUBDisplayTransform.swift */, EB954FF0C305979CA8161C09 /* EPUBTextSnapshotBuilder.swift */, CF22F0F30E62E347ACAF3CEA /* ReadiumFontProvider.swift */, BC74ACA5C81E19C8E0DD0721 /* ReadiumPreferencesBridge.swift */, 38535B2252C98B7AC1A84232 /* ReadiumReaderView.swift */, 2E248C6CA56B9B41B0E76089 /* ReadiumSpeechBridge.swift */, 72D6D93D3C4FA3C31867D466 /* EPUBNavigatorHost.swift */, E1F2A3B4C5D647890A1B2C4E /* EPUBFixtureWebKit.m */, FB5969E135A8DFD835C08187 /* ReaderRouter.swift */, A477030EF5C296DB3CA5D7A4 /* ReadiumService.swift */, AE149761829B7071AAD434DF /* PublicationStore.swift */, BE3F69C29B0A95321AFE176D /* PublicationMap.swift */, 8427F4B464B173E93B5F4C90 /* LegacyEPUBBuilder.swift */,); path = Readium; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -513,6 +515,7 @@
 				7AB789C76E9D9022F2BD0A16 /* PublicationStore.swift in Sources */,
 				70CB9BDE35442479F552225D /* ReaderRouter.swift in Sources */,
 				24B8229D1F81C77906F7012C /* EPUBNavigatorHost.swift in Sources */,
+				E1F2A3B4C5D647890A1B2C3D /* EPUBFixtureWebKit.m in Sources */,
 				1863220B58CF6D853EB8826C /* ReadiumReaderView.swift in Sources */,
 				CD9F8B88FF560100DEB8630A /* ReadiumPreferencesBridge.swift in Sources */,
 				03D04C3BBB7AC643579A704C /* ReadiumFontProvider.swift in Sources */,
