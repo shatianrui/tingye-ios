@@ -143,11 +143,8 @@ jobs:
     timeout-minutes: 180
     env:
       # App Store Connect 要求用 Xcode 26 或更新的 SDK 上传。与单元测试使用同一套。
+      # job 级 env 不能使用 runner 上下文。路径在下面的步骤用 RUNNER_TEMP 写入 GITHUB_ENV。
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      SIGNING_KEYCHAIN: ${{ runner.temp }}/tingye-signing.keychain-db
-      SIGNING_DIR: ${{ runner.temp }}/tingye-signing
-      ARCHIVE_PATH: ${{ runner.temp }}/Tingye.xcarchive
-      EXPORT_DIR: ${{ runner.temp }}/export
       ASC_APP_ID: "6808449893"
       ASC_BUNDLE_ID: com.shatianrui.wereader
       ASC_TEAM_ID: H22S27JV83
@@ -158,6 +155,16 @@ jobs:
       ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
     steps:
+      - name: Prepare runner paths
+        run: |
+          set -euo pipefail
+          {
+            echo "SIGNING_KEYCHAIN=$RUNNER_TEMP/tingye-signing.keychain-db"
+            echo "SIGNING_DIR=$RUNNER_TEMP/tingye-signing"
+            echo "ARCHIVE_PATH=$RUNNER_TEMP/Tingye.xcarchive"
+            echo "EXPORT_DIR=$RUNNER_TEMP/export"
+          } >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@v4
 
