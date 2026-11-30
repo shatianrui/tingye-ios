@@ -58,6 +58,11 @@ def redact(text: str) -> str:
         "[redacted jwt]",
         text,
     )
+    text = re.sub(
+        r'"profileContent"\s*:\s*"[^"]*"',
+        '"profileContent":"[redacted profile]"',
+        text,
+    )
     return text
 
 
@@ -190,6 +195,116 @@ def prepare_export_options(source: dict, team_id: str) -> dict:
     # local Xcode uploads.
     prepared["destination"] = "export"
     return prepared
+
+
+def manual_export_options(team_id: str, bundle_id: str, profile_name: str) -> dict:
+    """Runtime export plist for a classic App Store profile. Does not read the committed file."""
+    if not re.fullmatch(r"[A-Z0-9]{10}", team_id or ""):
+        raise ASCError("ASC_TEAM_ID is missing or not a 10-character team id")
+    if not bundle_id or bundle_id != bundle_id.strip() or any(char in bundle_id for char in "\n\r"):
+        raise ASCError("ASC_BUNDLE_ID is missing")
+    if not profile_name or profile_name != profile_name.strip() or any(char in profile_name for char in "\n\r"):
+        raise ASCError("Provisioning profile name is missing")
+    return {
+        "destination": "export",
+        "method": "app-store-connect",
+        "teamID": team_id,
+        "signingStyle": "manual",
+        "signingCertificate": "Apple Distribution",
+        "provisioningProfiles": {bundle_id: profile_name},
+        "uploadSymbols": True,
+        "manageAppVersionAndBuildNumber": False,
+    }
+
+
+APPLE_RESOURCE_ID_RE = re.compile(r"^[A-Za-z0-9]{10}$")
+
+
+def _profile_certificate_ids(profile: dict) -> set[str]:
+    certificates = ((profile.get("relationships") or {}).get("certificates") or {}).get("data") or []
+    return {item.get("id") for item in certificates if item.get("id")}
+
+
+def _profile_bundle_resource_id(profile: dict) -> str:
+    bundle = ((profile.get("relationships") or {}).get("bundleId") or {}).get("data") or {}
+    return bundle.get("id") or ""
+
+
+def profile_matches(profile: dict, bundle_resource_id: str, certificate_id: str) -> bool:
+    attributes = profile.get("attributes") or {}
+    if attributes.get("profileState") != "ACTIVE":
+        return False
+    if attributes.get("profileType") != "IOS_APP_STORE":
+        return False
+    if _profile_bundle_resource_id(profile) != bundle_resource_id:
+        return False
+    return certificate_id in _profile_certificate_ids(profile)
+
+
+def choose_app_store_profile(profiles: list[dict], bundle_resource_id: str, certificate_id: str, preferred_name: str) -> dict | None:
+    matches = [profile for profile in profiles if profile_matches(profile, bundle_resource_id, certificate_id)]
+    preferred = [profile for profile in matches if (profile.get("attributes") or {}).get("name") == preferred_name]
+    if preferred:
+        return preferred[0]
+    if not matches:
+        return None
+    return sorted(matches, key=lambda profile: (profile.get("attributes") or {}).get("name") or "")[0]
+
+
+def install_provisioning_profile(profile: dict, directory: Path) -> Path:
+    attributes = profile.get("attributes") or {}
+    uuid = attributes.get("uuid") or ""
+    if not UUID_RE.fullmatch(uuid):
+        raise ASCError("Provisioning profile uuid is missing")
+    if attributes.get("profileState") not in {None, "ACTIVE"}:
+        raise ASCError(f"Provisioning profile state is {attributes.get('profileState')}")
+    encoded = attributes.get("profileContent") or ""
+    try:
+        raw = base64.b64decode("".join(str(encoded).split()), validate=True)
+    except Exception as exc:
+        raise ASCError("Provisioning profile content was not valid base64") from exc
+    # A .mobileprovision file is a CMS blob. Do not log these bytes.
+    if len(raw) < 64 or raw[:1] != b"\x30":
+        raise ASCError("Provisioning profile content is not a signed mobileprovision")
+    directory.mkdir(parents=True, exist_ok=True)
+    os.chmod(directory, 0o755)
+    destination = directory / f"{uuid}.mobileprovision"
+    destination.write_bytes(raw)
+    os.chmod(destination, 0o644)
+    return destination
+
+
+def ensure_app_store_profile(client: ASCClient, directory: Path, name: str, bundle_resource_id: str, certificate_id: str) -> dict:
+    if not name or any(char in name for char in "\n\r"):
+        raise ASCError("ASC_PROFILE_NAME is missing")
+    if not APPLE_RESOURCE_ID_RE.fullmatch(bundle_resource_id or ""):
+        raise ASCError("ASC_BUNDLE_RESOURCE_ID is missing or not a bundle id resource id")
+    if not APPLE_RESOURCE_ID_RE.fullmatch(certificate_id or ""):
+        raise ASCError("ASC_DISTRIBUTION_CERTIFICATE_ID is missing or not a certificate id")
+    profiles = client.list_ios_app_store_profiles()
+    chosen = choose_app_store_profile(profiles, bundle_resource_id, certificate_id, name)
+    if chosen is None:
+        same_name = [profile for profile in profiles if (profile.get("attributes") or {}).get("name") == name]
+        if same_name:
+            state = (same_name[0].get("attributes") or {}).get("profileState")
+            raise ASCError(
+                f"Provisioning profile {name!r} already exists with state {state} "
+                "but does not match this bundle and distribution certificate"
+            )
+        print(f"Creating App Store profile {name!r}", file=sys.stderr)
+        chosen = client.create_app_store_profile(name, bundle_resource_id, certificate_id)
+    attributes = chosen.get("attributes") or {}
+    if not attributes.get("profileContent"):
+        chosen = client.get_profile(chosen["id"])
+        attributes = chosen.get("attributes") or {}
+    path = install_provisioning_profile(chosen, directory)
+    profile_name = attributes.get("name") or name
+    uuid = attributes.get("uuid")
+    print(
+        f"Using provisioning profile {profile_name!r} ({uuid}), {path.stat().st_size} bytes",
+        file=sys.stderr,
+    )
+    return {"name": profile_name, "uuid": uuid}
 
 
 def verify_ipa_metadata(path: Path, bundle_id: str, marketing: str, build: str) -> None:
@@ -426,6 +541,51 @@ class ASCClient:
         body = {"data": [{"type": "builds", "id": build_id}]}
         return self.request("POST", f"/v1/betaGroups/{group_id}/relationships/builds", body)
 
+    def list_ios_app_store_profiles(self) -> list[dict]:
+        profiles = []
+        query = urllib.parse.urlencode(
+            {
+                "filter[profileType]": "IOS_APP_STORE",
+                "include": "bundleId,certificates",
+                "limit": "200",
+            }
+        )
+        url = f"/v1/profiles?{query}"
+        while url:
+            _status, payload = self.request("GET", url, None)
+            profiles.extend(payload.get("data") or [])
+            nxt = (payload.get("links") or {}).get("next")
+            if nxt and nxt.startswith("/"):
+                nxt = API_HOST + nxt
+            url = nxt
+        return profiles
+
+    def get_profile(self, profile_id: str) -> dict:
+        if not profile_id or "/" in profile_id:
+            raise ASCError("Provisioning profile id is missing")
+        _status, payload = self.request("GET", f"/v1/profiles/{urllib.parse.quote(profile_id)}", None)
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, dict):
+            raise ASCError("App Store Connect did not return the provisioning profile")
+        return data
+
+    def create_app_store_profile(self, name: str, bundle_resource_id: str, certificate_id: str) -> dict:
+        body = {
+            "data": {
+                "type": "profiles",
+                "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
+                "relationships": {
+                    "bundleId": {"data": {"type": "bundleIds", "id": bundle_resource_id}},
+                    "certificates": {"data": [{"type": "certificates", "id": certificate_id}]},
+                },
+            }
+        }
+        _status, payload = self.request("POST", "/v1/profiles", body)
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, dict):
+            raise ASCError("App Store Connect did not return the created provisioning profile")
+        return data
+
     def beta_group_ids(self, build_id: str) -> list[str]:
         url = f"/v1/builds/{urllib.parse.quote(build_id)}/relationships/betaGroups?limit=200"
         found = []
@@ -442,9 +602,19 @@ class ASCClient:
 
 
 def _allowed(method: str, path: str) -> bool:
-    if method == "GET" and (path == "/v1/builds" or path.startswith("/v1/builds/") or path.startswith("/v1/betaGroups/")):
+    if method == "GET" and path in {"/v1/builds", "/v1/profiles", "/v1/certificates", "/v1/bundleIds"}:
+        return True
+    if method == "GET" and (
+        path.startswith("/v1/builds/")
+        or path.startswith("/v1/betaGroups/")
+        or path.startswith("/v1/profiles/")
+        or path.startswith("/v1/certificates/")
+        or path.startswith("/v1/bundleIds/")
+    ):
         return True
     if method == "PATCH" and re.fullmatch(r"/v1/builds/[^/]+", path):
+        return True
+    if method == "POST" and path == "/v1/profiles":
         return True
     if method == "POST" and re.fullmatch(r"/v1/betaGroups/[^/]+/relationships/builds", path):
         return True
@@ -568,13 +738,19 @@ def _client_from_env() -> ASCClient:
     return ASCClient(_env("ASC_API_KEY_PATH"), _env("ASC_KEY_ID"), _env("ASC_ISSUER_ID"))
 
 
-def _write_github_output(pairs: dict) -> None:
-    path = os.environ.get("GITHUB_OUTPUT")
+def _write_github_file(env_name: str, pairs: dict) -> None:
+    path = os.environ.get(env_name)
     if not path:
         return
     with open(path, "a", encoding="utf-8") as handle:
         for key, value in pairs.items():
+            if any(char in str(value) for char in "\n\r"):
+                raise ASCError(f"Refusing to export {key} because it contains a newline")
             handle.write(f"{key}={value}\n")
+
+
+def _write_github_output(pairs: dict) -> None:
+    _write_github_file("GITHUB_OUTPUT", pairs)
 
 
 def command_print_marketing_version(_args) -> None:
@@ -600,6 +776,36 @@ def command_prepare_export_options(args) -> None:
         ),
         file=sys.stderr,
     )
+
+
+def command_write_manual_export_options(args) -> None:
+    prepared = manual_export_options(_env("ASC_TEAM_ID"), _env("ASC_BUNDLE_ID"), _env("TINGYE_PROFILE_NAME"))
+    Path(args.dst).write_bytes(plistlib.dumps(prepared, fmt=plistlib.FMT_XML))
+    print(
+        "Manual export options: destination=export method=app-store-connect "
+        f"teamID={prepared['teamID']} signingStyle=manual profile={_env('TINGYE_PROFILE_NAME')!r}",
+        file=sys.stderr,
+    )
+
+
+def command_ensure_app_store_profile(_args) -> None:
+    directory = Path(
+        os.environ.get("ASC_PROVISIONING_PROFILES_DIR")
+        or (Path.home() / "Library/MobileDevice/Provisioning Profiles")
+    )
+    result = ensure_app_store_profile(
+        _client_from_env(),
+        directory,
+        _env("ASC_PROFILE_NAME"),
+        _env("ASC_BUNDLE_RESOURCE_ID"),
+        _env("ASC_DISTRIBUTION_CERTIFICATE_ID"),
+    )
+    _write_github_output({"profile_name": result["name"], "profile_uuid": result["uuid"]})
+    _write_github_file(
+        "GITHUB_ENV",
+        {"TINGYE_PROFILE_NAME": result["name"], "TINGYE_PROFILE_UUID": result["uuid"]},
+    )
+    print(result["name"])
 
 
 def command_next_build_number(_args) -> None:
@@ -658,6 +864,9 @@ def build_parser() -> argparse.ArgumentParser:
     prepare = commands.add_parser("prepare-export-options")
     prepare.add_argument("--src", required=True)
     prepare.add_argument("--dst", required=True)
+    manual = commands.add_parser("write-manual-export-options")
+    manual.add_argument("--dst", required=True)
+    commands.add_parser("ensure-app-store-profile")
     commands.add_parser("next-build-number")
     commands.add_parser("assert-build-unused")
     verify = commands.add_parser("verify-ipa")
@@ -676,6 +885,8 @@ def main(argv: list[str] | None = None) -> int:
     handlers = {
         "print-marketing-version": command_print_marketing_version,
         "prepare-export-options": command_prepare_export_options,
+        "write-manual-export-options": command_write_manual_export_options,
+        "ensure-app-store-profile": command_ensure_app_store_profile,
         "next-build-number": command_next_build_number,
         "assert-build-unused": command_assert_build_unused,
         "verify-ipa": command_verify_ipa,

@@ -4,6 +4,7 @@ import base64
 import importlib.util
 import io
 import json
+import os
 import plistlib
 import subprocess
 import tempfile
@@ -57,6 +58,23 @@ def client(responses, key_path):
         clock=clock,
     )
     return api, transport, clock
+
+
+def _profile(profile_id, name, state, uuid, certificate_id="4GLN8ZD897", bundle_id="6Q65MB2K5A"):
+    return {
+        "type": "profiles",
+        "id": profile_id,
+        "attributes": {
+            "name": name,
+            "profileState": state,
+            "profileType": "IOS_APP_STORE",
+            "uuid": uuid,
+        },
+        "relationships": {
+            "bundleId": {"data": {"type": "bundleIds", "id": bundle_id}},
+            "certificates": {"data": [{"type": "certificates", "id": certificate_id}]},
+        },
+    }
 
 
 def ec_key(directory):
@@ -178,6 +196,114 @@ class ASCTestFlightTests(unittest.TestCase):
         broken = dict(source, manageAppVersionAndBuildNumber=True)
         with self.assertRaises(asc.ASCError):
             asc.prepare_export_options(broken, "H22S27JV83")
+
+    def test_manual_export_options_use_the_classic_profile_name(self):
+        options = asc.manual_export_options("H22S27JV83", "com.shatianrui.wereader", "Tingye GitHub Actions App Store")
+        self.assertEqual(options["destination"], "export")
+        self.assertEqual(options["method"], "app-store-connect")
+        self.assertEqual(options["signingStyle"], "manual")
+        self.assertEqual(options["signingCertificate"], "Apple Distribution")
+        self.assertEqual(options["provisioningProfiles"], {"com.shatianrui.wereader": "Tingye GitHub Actions App Store"})
+        self.assertTrue(options["uploadSymbols"])
+        self.assertFalse(options["manageAppVersionAndBuildNumber"])
+
+    def test_app_store_profile_prefers_named_profile_and_ignores_invalid_ones(self):
+        preferred = _profile("7X9MQ27868", "Tingye GitHub Actions App Store", "ACTIVE", "4380c579-965f-4051-a9bc-2ee77fab582a")
+        other = _profile("AAAAAAAAAA", "Other App Store", "ACTIVE", "11111111-1111-1111-1111-111111111111")
+        invalid = _profile(
+            "6G34UD9G6Z", "Tingye AppStore", "INVALID", "22222222-2222-2222-2222-222222222222", certificate_id="69CBHJAL7T"
+        )
+        chosen = asc.choose_app_store_profile(
+            [other, invalid, preferred], "6Q65MB2K5A", "4GLN8ZD897", "Tingye GitHub Actions App Store"
+        )
+        self.assertEqual(chosen["id"], "7X9MQ27868")
+        self.assertIsNone(asc.choose_app_store_profile([invalid], "6Q65MB2K5A", "4GLN8ZD897", "Tingye GitHub Actions App Store"))
+
+    def test_ensure_profile_installs_existing_profile_without_printing_bytes_or_creating_another(self):
+        raw = b"\x30" + os.urandom(127)
+        encoded = base64.b64encode(raw).decode()
+        existing = _profile("7X9MQ27868", "Tingye GitHub Actions App Store", "ACTIVE", "4380c579-965f-4051-a9bc-2ee77fab582a")
+        existing["attributes"]["profileContent"] = encoded
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            api, transport, _clock = client([(200, {"data": [existing], "links": {}})], key_path)
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                result = asc.ensure_app_store_profile(
+                    api,
+                    Path(directory) / "profiles",
+                    "Tingye GitHub Actions App Store",
+                    "6Q65MB2K5A",
+                    "4GLN8ZD897",
+                )
+            self.assertEqual(result["name"], "Tingye GitHub Actions App Store")
+            self.assertEqual(result["uuid"], "4380c579-965f-4051-a9bc-2ee77fab582a")
+            installed = Path(directory) / "profiles" / "4380c579-965f-4051-a9bc-2ee77fab582a.mobileprovision"
+            self.assertEqual(installed.read_bytes(), raw)
+            self.assertNotIn(encoded, stderr.getvalue())
+            self.assertNotIn("POST", [call["method"] for call in transport.calls])
+            self.assertNotIn("DELETE", [call["method"] for call in transport.calls])
+
+    def test_existing_name_that_does_not_match_is_left_alone(self):
+        stale = _profile(
+            "6G34UD9G6Z",
+            "Tingye GitHub Actions App Store",
+            "INVALID",
+            "22222222-2222-2222-2222-222222222222",
+            certificate_id="69CBHJAL7T",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            api, transport, _clock = client([(200, {"data": [stale], "links": {}}) ], key_path)
+            with self.assertRaisesRegex(asc.ASCError, "does not match"):
+                asc.ensure_app_store_profile(
+                    api,
+                    Path(directory) / "profiles",
+                    "Tingye GitHub Actions App Store",
+                    "6Q65MB2K5A",
+                    "4GLN8ZD897",
+                )
+            self.assertEqual([call["method"] for call in transport.calls], ["GET"])
+
+    def test_ensure_profile_creates_one_when_none_match_and_refuses_certificate_creation(self):
+        raw = b"\x30" + b"profile-bytes" + b"\x00" * 64
+        encoded = base64.b64encode(raw).decode()
+        created = _profile("NEWPROFILE", "Tingye GitHub Actions App Store", "ACTIVE", "33333333-3333-3333-3333-333333333333")
+        created["attributes"]["profileContent"] = encoded
+        invalid = _profile(
+            "6G34UD9G6Z", "Tingye AppStore", "INVALID", "22222222-2222-2222-2222-222222222222", certificate_id="69CBHJAL7T"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            api, transport, _clock = client(
+                [(200, {"data": [invalid], "links": {}}), (201, {"data": created})],
+                key_path,
+            )
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                result = asc.ensure_app_store_profile(
+                    api,
+                    Path(directory) / "profiles",
+                    "Tingye GitHub Actions App Store",
+                    "6Q65MB2K5A",
+                    "4GLN8ZD897",
+                )
+            self.assertEqual(result["uuid"], "33333333-3333-3333-3333-333333333333")
+            post = [call for call in transport.calls if call["method"] == "POST"]
+            self.assertEqual(len(post), 1)
+            self.assertTrue(post[0]["url"].endswith("/v1/profiles"))
+            body = post[0]["body"]["data"]
+            self.assertEqual(body["attributes"], {"name": "Tingye GitHub Actions App Store", "profileType": "IOS_APP_STORE"})
+            self.assertEqual(body["relationships"]["bundleId"]["data"]["id"], "6Q65MB2K5A")
+            self.assertEqual(body["relationships"]["certificates"]["data"], [{"type": "certificates", "id": "4GLN8ZD897"}])
+            self.assertNotIn("profileContent", body["attributes"])
+            self.assertNotIn(encoded, stderr.getvalue())
+            self.assertTrue((Path(directory) / "profiles" / "33333333-3333-3333-3333-333333333333.mobileprovision").is_file())
+
+            with self.assertRaisesRegex(asc.ASCError, "Refusing"):
+                api.request("POST", "/v1/certificates", {"data": {}})
+            with self.assertRaisesRegex(asc.ASCError, "Refusing"):
+                api.request("DELETE", "/v1/profiles/6G34UD9G6Z", None)
 
     def test_ipa_metadata_rejects_unsigned_or_wrong_build(self):
         info = {
@@ -327,6 +453,14 @@ class ASCTestFlightTests(unittest.TestCase):
         self.assertNotIn("BEGIN CERTIFICATE", workflow + script)
         self.assertIn("betaAppReviewSubmissions", script)
         self.assertNotIn("testFlightInternalTestingOnly", workflow)
+        self.assertIn("CODE_SIGN_STYLE=Manual", workflow)
+        self.assertNotIn("CODE_SIGN_STYLE=Automatic", workflow)
+        self.assertNotIn("allowProvisioningUpdates", workflow)
+        self.assertIn("ensure-app-store-profile", workflow)
+        self.assertIn("write-manual-export-options", workflow)
+        self.assertIn("Tingye GitHub Actions App Store", workflow)
+        self.assertIn("6Q65MB2K5A", workflow)
+        self.assertIn("4GLN8ZD897", workflow)
 
 
 if __name__ == "__main__":
