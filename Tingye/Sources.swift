@@ -440,6 +440,7 @@ struct WebDAVBrowser: View {
             detail: item.isFolder ? "文件夹" : item.size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) },
             value: item.isFolder ? nil : (importable ? "导入" : "不支持此格式"),
             symbol: item.isFolder ? Icon.folder : Icon.document)
+            .modifier(RemoteRowSkin())
     }
     private func load() async {
         loading = true; defer { loading = false }
@@ -573,6 +574,7 @@ struct OPDSBrowser: View {
                                 SourceActionRow(icon: Icon.folder, title: entry.title,
                                                 subtitle: entry.summary.isEmpty ? "浏览书目" : entry.summary, isCard: false, disclosure: false)
                             }
+                            .modifier(RemoteRowSkin())
                         }
                     }
                 }
@@ -627,6 +629,7 @@ struct OPDSBrowser: View {
             .padding(.vertical, Theme.space2)
             .contentShape(Rectangle())
         }
+        .modifier(RemoteRowSkin())
     }
     private func load(_ target: URL?, searchResults: Bool = false) async {
         guard let target else { error = "OPDS 地址无效。"; loading = false; return }
@@ -760,6 +763,13 @@ struct WiFiTransferView: View {
                             .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                             .foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
+                            .background(Theme.surfaceSunken, in: RoundedRectangle(cornerRadius: Theme.radiusField))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: Theme.radiusField)
+                                    .strokeBorder(AppThemeDirection.current == .editorial ? Theme.ink : Theme.lineField,
+                                                  lineWidth: AppThemeDirection.current == .editorial ? Theme.rule : Theme.hairline)
+                            }
                             Text("完整链接包含本次传书凭证")
                             .font(.caption).foregroundStyle(Theme.ink2)
                             Button {
@@ -791,7 +801,11 @@ struct WiFiTransferView: View {
                         .font(.caption).foregroundStyle(Theme.accent).monospacedDigit()
                 }
                 .padding(.vertical, Theme.space3)
-                .overlay(alignment: .bottom) { RowDivider() }
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(AppThemeDirection.current == .editorial ? Theme.ink : Theme.line)
+                        .frame(height: AppThemeDirection.current == .editorial ? Theme.ruleMedium : Theme.hairline)
+                        .accessibilityHidden(true)
+                }
                 if server.received.isEmpty {
                     Text("还没有收到文件。\n从电脑选择文件，接收后会自动加入书库。")
                         .font(.caption).foregroundStyle(Theme.ink2)

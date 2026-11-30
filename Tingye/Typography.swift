@@ -135,6 +135,7 @@ struct MyFontsView: View {
                         }
                         .contentShape(Rectangle())
                         }
+                        .modifier(RemoteRowSkin())
                     }
                     .buttonStyle(.plain)
                     .swipeActions {

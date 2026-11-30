@@ -25,8 +25,9 @@ enum SMBAccess {
     }
 }
 
-/// 局域网浏览行的四套外壳：白页细线留白、电台实底刻度、红框直角粗框、雾紫胶囊浮层。
-private struct BrowserRowSkin: ViewModifier {
+/// 远程浏览行的四套外壳：白页细线留白、电台实底刻度、红框直角粗框、雾紫胶囊浮层。
+/// SMB / WebDAV / OPDS 三个浏览器共用。
+struct RemoteRowSkin: ViewModifier {
     func body(content: Content) -> some View {
         switch AppThemeDirection.current {
         case .warmPaper:
@@ -132,7 +133,7 @@ struct SMBBrowser: View {
             if share == nil {
                 ForEach(shares, id: \.self) { name in
                     NavigationLink { SMBBrowser(source: source, share: name, path: "", connection: connection) } label: {
-                        HairlineRow(title: name, symbol: Icon.folder).modifier(BrowserRowSkin())
+                        HairlineRow(title: name, symbol: Icon.folder).modifier(RemoteRowSkin())
                     }
                 }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -176,7 +177,7 @@ struct SMBBrowser: View {
             detail: item.isFolder ? "文件夹" : ByteCountFormatter.string(fromByteCount: Int64(item.size), countStyle: .file),
             value: item.isFolder ? nil : (importable ? "导入" : "不支持此格式"),
             symbol: item.isFolder ? Icon.folder : Icon.document)
-            .modifier(BrowserRowSkin())
+            .modifier(RemoteRowSkin())
     }
 
     private func load() async {

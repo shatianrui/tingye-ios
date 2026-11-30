@@ -864,6 +864,11 @@ struct FontLicenseView: View {
                             .padding(Theme.space4)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
+                                    .strokeBorder(AppThemeDirection.current == .editorial ? Theme.ink : Theme.line,
+                                                  lineWidth: AppThemeDirection.current == .editorial ? Theme.rule : Theme.hairline)
+                            }
                     }
                 }
                 Text("两款字体均以 SIL Open Font License 1.1 授权,可自由用于阅读与嵌入。")
