@@ -15233,88 +15233,28 @@
         }
       }
     },
-    "夜读墨金": {
+    "黑曜": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Midnight ink and gold"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "夜の墨と金"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "夜读墨金"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "夜讀墨金"
-          }
-        }
+        "en": { "stringUnit": { "state": "translated", "value": "Obsidian" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "黒曜" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "黑曜" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "黑曜" } }
       }
     },
-    "杂志编辑": {
+    "朱笺": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Magazine editorial"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "雑誌風レイアウト"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "杂志编辑"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "雜誌編輯"
-          }
-        }
+        "en": { "stringUnit": { "state": "translated", "value": "Vermilion Paper" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "朱箋" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "朱笺" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "朱箋" } }
       }
     },
-    "清透系统": {
+    "海盐": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clean system style"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "透明感のあるシステムスタイル"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清透系统"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清透系統"
-          }
-        }
+        "en": { "stringUnit": { "state": "translated", "value": "Sea Salt" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "海塩" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "海盐" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "海鹽" } }
       }
     },
     "界面风格": {
@@ -15401,32 +15341,12 @@
         }
       }
     },
-    "暖纸": {
+    "棉白": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Warm paper"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "温かな紙"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暖纸"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暖紙"
-          }
-        }
+        "en": { "stringUnit": { "state": "translated", "value": "Cotton White" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "綿白" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "棉白" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "棉白" } }
       }
     },
     "暖纸与石墨，顺应每一刻的光。": {

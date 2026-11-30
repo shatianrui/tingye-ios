@@ -91,7 +91,7 @@ struct BookFinishView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.space2) {
                 Text("全书读完").font(.caption).foregroundStyle(Theme.clayDeep)
-                Text(entry.title).font(Theme.serif(23, relativeTo: .title2)).foregroundStyle(Theme.ink)
+                Text(entry.title).font(Theme.display(23, relativeTo: .title2)).foregroundStyle(Theme.ink)
                 Text(entry.author.isEmpty ? L("佚名") : entry.author).font(.caption).foregroundStyle(Theme.ink2)
                 Text(statsLine).font(.caption).foregroundStyle(Theme.ink2)
                     .accessibilityIdentifier("finish.statsLine")

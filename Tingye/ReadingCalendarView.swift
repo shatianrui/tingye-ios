@@ -13,7 +13,7 @@ struct ReadingCalendarView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: Theme.space5) {
+                VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
                     Masthead(title: "阅读日历", subtitle: "选择一天，看看那天读过的书。", titleSize: 28)
                     header
                     ScrollView(.horizontal) {
@@ -38,7 +38,7 @@ struct ReadingCalendarView: View {
                 .accessibilityLabel("上个月")
             Spacer()
             Text(month.formatted(.dateTime.year().month(.wide).locale(Locale.app)))
-                .font(Theme.serif(24, relativeTo: .title2))
+                .font(Theme.display(24, relativeTo: .title2))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button { shift(1) } label: { ThemeIcon(symbol: Icon.disclosure, size: 18).frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize) }
@@ -98,7 +98,7 @@ struct ReadingCalendarView: View {
             Text(selected.formatted(.dateTime.month().day().weekday(.wide).locale(Locale.app)))
                 .font(Theme.sans(13)).tracking(0.6).foregroundStyle(Theme.clayDeep)
             HStack(alignment: .firstTextBaseline, spacing: Theme.space2) {
-                Text("\(minutes)").font(Theme.serif(40, relativeTo: .largeTitle)).monospacedDigit()
+                Text("\(minutes)").font(Theme.display(40, relativeTo: .largeTitle)).monospacedDigit()
                 Text("分钟").font(.subheadline).foregroundStyle(Theme.ink2)
                 Spacer()
                 if minutes >= goalMinutes { Text("达成目标").font(Theme.sans(13)).foregroundStyle(Theme.clayDeep) }
@@ -109,7 +109,7 @@ struct ReadingCalendarView: View {
             ForEach(books, id: \.0) { title, seconds in
                 HairlineRow {
                     HStack {
-                        Text(title.isEmpty ? "未命名" : "《\(title)》").font(Theme.serif(17)).lineLimit(1)
+                        Text(title.isEmpty ? "未命名" : "《\(title)》").font(Theme.display(17)).lineLimit(1)
                         Spacer()
                         Text("\(max(1, Int(seconds / 60))) 分").font(.footnote).monospacedDigit().foregroundStyle(Theme.ink2)
                     }

@@ -316,9 +316,10 @@ struct ShelfView: View {
         let preferred = projectedID ?? model.lastReadingBook?.id
         let index = books.firstIndex { $0.id == preferred } ?? 0
         let entry = books[index]
-        return VStack(spacing: 8) {
-            Text("正在阅读 · \(index + 1) / \(books.count)").font(.caption.monospacedDigit()).foregroundStyle(Theme.heroInk)
-            ZStack {
+        let direction = AppThemeDirection.current
+        let countLabel = Text("正在阅读 · \(index + 1) / \(books.count)")
+            .font(.caption.monospacedDigit()).foregroundStyle(Theme.accent)
+        let cover = ZStack {
                 RoundedRectangle(cornerRadius: Theme.coverRadius(112)).fill(Theme.surface2).frame(width: 112, height: 146).rotationEffect(.degrees(-9)).offset(x: -8)
                 RoundedRectangle(cornerRadius: Theme.coverRadius(112)).fill(Theme.line).frame(width: 112, height: 146).rotationEffect(.degrees(7)).offset(x: 8)
                 TabView(selection: Binding(get: { entry.id }, set: { projectedID = $0 })) {
@@ -338,7 +339,8 @@ struct ShelfView: View {
                     reelArrow("下一本", "chevron.right", enabled: index + 1 < books.count) { projectedID = books[index + 1].id }
                 }
             }.frame(height: 156)
-            Text(entry.title).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+        let details = VStack(alignment: direction == .warmPaper ? .center : .leading, spacing: Theme.space2) {
+            Text(entry.title).font(direction == .nightInkGold ? .headline.weight(.heavy) : Theme.display(22, relativeTo: .title3)).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("study.heroTitle")
             Text(entry.author.isEmpty ? "作者未注明" : entry.author).font(.subheadline)
             if entry.started && entry.chapterCount > 0 {
@@ -356,8 +358,33 @@ struct ShelfView: View {
                 }.frame(minHeight: 44).accessibilityIdentifier("study.heroFocus")
             }
         }
-        .buttonStyle(.plain).multilineTextAlignment(.center).foregroundStyle(Theme.heroInk)
-        .padding(12).frame(maxWidth: .infinity)
+        return Group {
+            switch direction {
+            case .warmPaper:
+                VStack(spacing: Theme.space4) { countLabel; cover; details }
+            case .nightInkGold:
+                VStack(alignment: .leading, spacing: Theme.space2) {
+                    countLabel
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Theme.space3) { cover.frame(width: 154); details.fixedSize(horizontal: true, vertical: false) }
+                        VStack(alignment: .leading) { cover; details }
+                    }
+                }
+            case .editorial:
+                VStack(alignment: .leading, spacing: Theme.space3) {
+                    countLabel; RowDivider(); details; cover
+                }
+            case .systemClear:
+                VStack(alignment: .leading, spacing: 0) {
+                    cover
+                    VStack(alignment: .leading, spacing: Theme.space2) { countLabel; details }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(Theme.cardInset)
+                        .floatingPanel(cornerRadius: Theme.heroRadius)
+                }
+            }
+        }
+        .buttonStyle(.plain).foregroundStyle(Theme.heroInk)
+        .padding(Theme.cardInset).frame(maxWidth: .infinity)
         .background(Theme.hero, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
     }
 
@@ -1020,11 +1047,15 @@ struct ShelfView: View {
             ForEach(Array(sorted.enumerated()), id: \.element.id) { index, row in
                 HairlineRow {
                     bookCell(row) {
+                        let cover = CoverView(title: row.title, color: row.color, author: row.author, image: model.covers[row.id], width: AppThemeDirection.current == .nightInkGold ? 44 : 60)
                         HStack(spacing: Theme.space4) {
-                            CoverView(title: row.title, color: row.color, author: row.author, image: model.covers[row.id], width: 60)
+                            if AppThemeDirection.current == .editorial {
+                                Text(String(format: "%02d", index + 1)).font(.caption.monospacedDigit()).foregroundStyle(Theme.accent).accessibilityHidden(true)
+                            }
+                            if AppThemeDirection.current != .systemClear { cover }
                             VStack(alignment: .leading, spacing: Theme.space1) {
                                 Text(row.title)
-                                .font(Theme.serif(17))
+                                .font(AppThemeDirection.current == .nightInkGold ? .headline.weight(.heavy) : Theme.display(17, relativeTo: .headline))
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                 Text(listSubtitle(row))
@@ -1045,8 +1076,9 @@ struct ShelfView: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            if AppThemeDirection.current == .systemClear { cover }
                         }
-                        .padding(.vertical, Theme.space4)
+                        .padding(.vertical, AppThemeDirection.current == .nightInkGold ? Theme.space2 : Theme.space4)
                         .frame(minHeight: Theme.rowMinHeight)
                         .contentShape(Rectangle())
                     }

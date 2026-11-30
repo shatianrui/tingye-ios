@@ -771,7 +771,7 @@ struct ReaderView: View {
         .frame(maxWidth: 760)
         .padding(.top, Theme.space1)
         .frame(maxWidth: .infinity)
-        .background(Theme.surface.ignoresSafeArea(edges: .top))
+        .readingControlSurface()
     }
 
     private func barIcon(_ name: String) -> some View {
@@ -2216,7 +2216,7 @@ struct ReadingPreferencesView: View {
                             }
                         } label: {
                             HStack(spacing: Theme.space1) {
-                                Text(ReaderPaper(rawValue: paper)?.name ?? "暖纸")
+                                Text(L((ReaderPaper(rawValue: paper) ?? .paper).name))
                                 Image(systemName: Icon.collapse).font(.caption2)
                             }
                             .font(.caption).frame(minHeight: 44)
@@ -2429,6 +2429,28 @@ private struct MoreTypographyView: View {
                 Text("\(Int(value.wrappedValue))").font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.ink3)
             }
             ReaderPreferenceSlider(value: value, in: range, step: 1).accessibilityLabel(name)
+        }
+    }
+}
+
+extension View {
+    @ViewBuilder func readingControlSurface() -> some View {
+        switch AppThemeDirection.current {
+        case .warmPaper:
+            self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
+                .background(Theme.surface)
+        case .nightInkGold:
+            self.background(Theme.surface2).overlay(alignment: .leading) {
+                Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        case .editorial:
+            self.background(Theme.surface).overlay(alignment: .top) {
+                Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).allowsHitTesting(false).accessibilityHidden(true)
+            }.overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.ink).frame(height: Theme.rule).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        case .systemClear:
+            self.floatingPanel(cornerRadius: Theme.heroRadius).padding(.horizontal, Theme.space2)
         }
     }
 }

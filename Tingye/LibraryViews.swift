@@ -99,7 +99,7 @@ struct BookDetailView: View {
             CoverView(title: entry.title, color: entry.color, author: entry.author, image: model.covers[entry.id], width: 104)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.space3) {
-                Text(entry.title).font(Theme.serif(28, relativeTo: .title)).foregroundStyle(Theme.ink)
+                Text(entry.title).font(Theme.display(28, relativeTo: .title)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(entry.author.isEmpty ? "佚名" : entry.author) · \(entry.format) · \(max(1, entry.chapterCount)) \(chapterUnit(entry))")
                     .font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3)
@@ -690,10 +690,10 @@ struct AppearanceView: View {
 
     private func directionTitle(_ style: AppThemeDirection) -> String {
         switch style {
-        case .warmPaper: L("暖纸")
-        case .nightInkGold: L("夜读墨金")
-        case .editorial: L("杂志编辑")
-        case .systemClear: L("清透系统")
+        case .warmPaper: L("棉白")
+        case .nightInkGold: L("黑曜")
+        case .editorial: L("朱笺")
+        case .systemClear: L("海盐")
         }
     }
 
@@ -709,29 +709,47 @@ struct AppearanceView: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("书房").font(style == .systemClear ? .headline : Theme.serif(19))
+                    Text(directionTitle(style)).font(.subheadline.weight(.semibold))
                     Spacer()
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(selected ? palette.accent : palette.ink3)
                 }
-                HStack(spacing: 5) {
-                    Image(systemName: "book.closed.fill").foregroundStyle(palette.onClay)
-                        .frame(width: 26, height: 30).background(palette.clay, in: RoundedRectangle(cornerRadius: metrics.radiusSmall))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Capsule().fill(palette.ink).frame(width: 36, height: 2)
-                        Capsule().fill(palette.ink3).frame(width: 24, height: 2)
+                Group {
+                    switch style {
+                    case .warmPaper:
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("书房").font(Theme.serif(21))
+                            Rectangle().fill(palette.accent).frame(width: 34, height: 1)
+                        }.padding(.leading, 6)
+                    case .nightInkGold:
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("书房").font(.headline.weight(.heavy))
+                            ForEach(0..<2) { _ in
+                                HStack(spacing: 4) {
+                                    Rectangle().fill(palette.clay).frame(width: 6)
+                                    Rectangle().fill(palette.surface2)
+                                }.frame(height: 6)
+                            }
+                        }
+                    case .editorial:
+                        HStack(spacing: 8) {
+                            Rectangle().fill(palette.clay).frame(width: 5, height: 32)
+                            Text("书房").font(Theme.serif(21)).tracking(2)
+                        }.overlay(alignment: .bottom) { Rectangle().fill(palette.ink).frame(height: metrics.rule) }
+                    case .systemClear:
+                        Label("书房", systemImage: "book").font(.system(.headline).weight(.light)).foregroundStyle(palette.accent)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(palette.surface, in: Capsule())
+                            .shadow(color: palette.ink.opacity(0.10), radius: 3, y: 2)
                     }
-                    Spacer(minLength: 0)
-                }
-                .padding(6).background(palette.surface, in: RoundedRectangle(cornerRadius: metrics.radiusSmall))
-                Text(L(directionTitle(style))).font(.subheadline.weight(.semibold))
+                }.frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).accessibilityHidden(true)
             }
             .foregroundStyle(palette.ink).padding(12).background(palette.bg, in: shape)
             .overlay { shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : metrics.rule) }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(L(directionTitle(style))))
+        .accessibilityLabel(Text(directionTitle(style)))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("theme.\(style.rawValue)")
     }
@@ -863,7 +881,7 @@ struct FontLicenseView: View {
 struct PrivacyPolicyView: View {
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.space3) {
+            VStack(alignment: .leading, spacing: Theme.cardInset) {
                 Masthead(title: "你的阅读，属于你", subtitle: "了解书籍、语音服务、备份与本机隐私保护。", titleSize: 28)
                 policy("数据存储", "听页是纯本地应用,没有账号,也不连接听页服务器。书籍、阅读进度与阅读时长保存在本设备。iCloud Drive 备份由你手动触发,包含当前书架的书籍、资源、进度与书签,由 Apple 账号管理。开启「自动同步阅读进度」时,每本书读到的章节与句子序号(及更新时间、由书名、作者、格式与章数生成的匹配摘要)会通过 iCloud 在你的设备间同步,不含书籍内容,可随时关闭;同步时间由系统决定。")
                 policy("阅读统计", "阅读时长按日记录在本设备,仅用于统计图表展示,不会自动上传。")

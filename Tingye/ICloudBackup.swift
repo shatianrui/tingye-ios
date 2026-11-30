@@ -976,7 +976,7 @@ private struct ICloudTransferCard: View {
                        state: transfer.stage == .failed ? .error : transfer.running ? .loading : transfer.stage == .done ? .success : .empty,
                        badge: transfer.countText)
             if let fraction = transfer.fraction, transfer.running {
-                ProgressLine(value: fraction, track: Theme.line, tint: Theme.ink3, height: Theme.progressHeight).accessibilityLabel(transfer.activity)
+                ProgressLine(value: fraction, track: Theme.surface2, tint: Theme.accent, height: Theme.progressHeight).accessibilityLabel(transfer.activity)
             } else if transfer.running {
                 Text("此步骤无法预估进度").font(.caption).foregroundStyle(Theme.ink3)
             }
@@ -989,6 +989,9 @@ private struct ICloudTransferCard: View {
                     }.accessibilityElement(children: .combine)
                 }
             }
+            .padding(AppThemeDirection.current == .systemClear ? Theme.cardInset : 0)
+            .background(AppThemeDirection.current == .systemClear ? Theme.surface : .clear,
+                        in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
             if !transfer.detail.isEmpty {
                 Text(transfer.detail).font(Theme.sans(14)).foregroundStyle(transfer.stage == .failed ? Theme.danger : Theme.ink3)
                     .padding(Theme.space2).background(transfer.stage == .failed ? Theme.dangerSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))

@@ -260,7 +260,7 @@ private struct SourceActionRow: View {
         HStack(spacing: Theme.space4) {
             ThemeIcon(symbol: icon).foregroundStyle(Theme.ink2)
             VStack(alignment: .leading, spacing: Theme.space1) {
-                Text(L(title)).font(Theme.serif(20)).foregroundStyle(Theme.ink)
+                Text(L(title)).font(Theme.display(20)).foregroundStyle(Theme.ink)
                 Text(L(subtitle)).font(Theme.sans(13)).foregroundStyle(Theme.ink3)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -614,7 +614,7 @@ struct OPDSBrowser: View {
                 .frame(width: 44, height: 63)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.coverRadius(44), style: .continuous))
                 VStack(alignment: .leading, spacing: Theme.space2) {
-                    Text(entry.title).font(Theme.serif(17, relativeTo: .headline)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(entry.title).font(Theme.display(17, relativeTo: .headline)).foregroundStyle(Theme.ink).lineLimit(2)
                     if !entry.author.isEmpty { Text(entry.author).font(.caption).foregroundStyle(Theme.ink3).lineLimit(1) }
                     SealBadge(text: acquisition.fileExtension.uppercased())
                 }
@@ -753,7 +753,7 @@ struct WiFiTransferView: View {
                     VStack(alignment: .leading, spacing: Theme.space4) {
                         ThemeIcon(symbol: Icon.wifi, size: 40).foregroundStyle(Theme.ink2)
                         Text(server.address == nil ? "连接同一 WiFi" : "等待电脑连接")
-                        .font(Theme.serif(20)).foregroundStyle(Theme.ink)
+                        .font(Theme.display(20)).foregroundStyle(Theme.ink)
                         if let address = server.address {
                             Text("在电脑浏览器打开").font(.caption).foregroundStyle(Theme.ink2)
                             Text(address).font(.subheadline.weight(.medium)).monospacedDigit()
@@ -1067,7 +1067,9 @@ private final class TransferConnection: @unchecked Sendable {
     }
 
     @MainActor static var page: String {
+        let inkButton = AppThemeDirection.current == .warmPaper || AppThemeDirection.current == .editorial
         let colors: [(String, Color)] = [
+            ("button", inkButton ? Theme.ink : Theme.clay), ("on-button", inkButton ? Theme.onInk : Theme.onClay),
             ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
             ("accent", Theme.accent), ("on-accent", Theme.onAccent), ("marker", Theme.marker),
             ("soft", Theme.accentSoft), ("danger", Theme.danger), ("line", Theme.line),
@@ -1077,12 +1079,29 @@ private final class TransferConnection: @unchecked Sendable {
             let traits = UITraitCollection(userInterfaceStyle: style)
             return colors.map { name, color in "--\(name):\(UIColor(color).resolvedColor(with: traits).cssHex)" }.joined(separator: ";")
         }
+        let appearance = UserDefaults.standard.string(forKey: "app.appearance")
+        let schemeCSS: String
+        switch appearance {
+        case "light": schemeCSS = ":root{color-scheme:light;\(variables(.light))}"
+        case "dark": schemeCSS = ":root{color-scheme:dark;\(variables(.dark))}"
+        default: schemeCSS = ":root{color-scheme:light dark;\(variables(.light))}@media(prefers-color-scheme:dark){:root{\(variables(.dark))}}"
+        }
+        let layoutCSS: String
+        switch AppThemeDirection.current {
+        case .warmPaper:
+            layoutCSS = "header{background:transparent;color:var(--ink);padding:32px 0}header::after{content:'';display:block;background:var(--accent);width:52px;height:2px;margin-top:20px}"
+        case .nightInkGold:
+            layoutCSS = "h1,h2,.queue-title{font-family:inherit;font-weight:800}.eyebrow{letter-spacing:.06em}header,#drop{padding:16px}#list li{min-height:48px;margin-bottom:5px}"
+        case .editorial:
+            layoutCSS = "header{border-left:8px solid var(--marker);border-bottom:2px solid var(--ink)}.queue-title{border-bottom:2px solid var(--ink)}"
+        case .systemClear:
+            layoutCSS = "h1,h2,.queue-title{font-family:system-ui,sans-serif;font-weight:300}header,#drop,#list li{box-shadow:0 5px 18px color-mix(in srgb,var(--ink) 9%,transparent)}"
+        }
         return """
     <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>听页 · WiFi 传书</title>
     <style>
-    :root{color-scheme:light dark;\(variables(.light))}
-    @media (prefers-color-scheme:dark){:root{\(variables(.dark))}}
+    \(schemeCSS)
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px "Noto Sans SC",-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;padding:48px}
     main{max-width:1000px;margin:0 auto}
     header{background:var(--hero);color:var(--hero-ink);border-radius:\(Theme.heroRadius)px;padding:24px;margin-bottom:24px}header .eyebrow,header .intro{color:inherit}
@@ -1094,7 +1113,7 @@ private final class TransferConnection: @unchecked Sendable {
     #drop{background:var(--card);border:1px solid var(--line);border-radius:\(Theme.radius)px;padding:40px 24px;text-align:center;transition:.2s}
     #drop.over{border-color:var(--accent);background:var(--soft)}
     h2{font:400 26px/1.5 "Noto Serif SC","Songti SC","STSong",serif;margin:0 0 12px}.formats{font-size:12px;letter-spacing:.05em}
-    button{min-height:48px;background:var(--accent);color:var(--on-accent);border:1px solid var(--accent);border-radius:\(Theme.buttonRadius)px;padding:12px 24px;font-family:inherit;font-size:15px;font-weight:600;line-height:1.4;cursor:pointer}
+    button{min-height:48px;background:var(--button);color:var(--on-button);border:1px solid var(--button);border-radius:\(Theme.buttonRadius)px;padding:12px 24px;font-family:inherit;font-size:15px;font-weight:600;line-height:1.4;cursor:pointer}
     button:focus-visible,#drop:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
     button:disabled{opacity:.45;cursor:default}#choose{min-width:240px;margin-top:18px}
     button.secondary{background:var(--card);color:var(--ink);border:1px solid var(--line);margin:0;min-height:44px}
@@ -1105,6 +1124,7 @@ private final class TransferConnection: @unchecked Sendable {
     .result{flex-basis:18%;max-width:34%;text-align:right;font-size:12px;color:var(--accent)}.result span{display:block;overflow-wrap:anywhere}.result button{margin-top:8px;padding:6px 12px}
     #clear{margin-top:16px}.footnote{font-size:12px;margin-top:24px}
     .ok{color:var(--accent);font-weight:600}.err{color:var(--danger)}.bar{height:4px;background:var(--line);border-radius:0;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);width:0}
+    \(layoutCSS)
     @media(prefers-contrast:more){:root{--line:var(--ink3)}#drop,#list li{border-width:2px}button:focus-visible{outline-width:4px}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
     @media(max-width:600px){body{padding:28px 20px}h1{font-size:28px}#drop{padding:28px 16px}#choose{min-width:0;width:100%}#list li{gap:12px;padding:16px 12px}li>div:first-of-type{display:block}.bar{margin-top:10px}.result{flex-basis:30%;max-width:45%}.steps li{padding-right:8px}}

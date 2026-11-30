@@ -335,9 +335,25 @@ struct PlayerView: View {
 
     private var controls: some View {
         VStack(spacing: Theme.space2) {
-            SentenceProgressControl(player: player)
-            transportRow
-            footer
+            switch AppThemeDirection.current {
+            case .warmPaper:
+                SentenceProgressControl(player: player)
+                transportRow
+                footer
+            case .nightInkGold:
+                transportRow
+                SentenceProgressControl(player: player)
+                footer
+            case .editorial:
+                footer
+                RowDivider()
+                SentenceProgressControl(player: player)
+                transportRow
+            case .systemClear:
+                SentenceProgressControl(player: player)
+                transportRow.readingControlSurface()
+                footer
+            }
             returnToReader
         }
         .padding(.top, Theme.space2).padding(.bottom, Theme.space2)

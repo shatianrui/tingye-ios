@@ -42,6 +42,12 @@ private struct StudyWindow: View {
             .onChange(of: direction, initial: true) { _, value in
                 AppBars.apply(AppThemeDirection(rawValue: value) ?? .warmPaper)
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.reduceTransparencyStatusDidChangeNotification)) { _ in
+                AppBars.apply(.current)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIContentSizeCategory.didChangeNotification)) { _ in
+                AppBars.apply(.current)
+            }
             .onOpenURL { model.beginImport([$0]) }
     }
 }
@@ -432,16 +438,34 @@ private struct UIReviewAppearance: ViewModifier {
         let toolbar = UIToolbarAppearance()
         let tab = UITabBarAppearance()
         for bar: UIBarAppearance in [navigation, toolbar, tab] {
-            if direction == .systemClear {
-                bar.configureWithDefaultBackground()
-            } else {
-                bar.configureWithOpaqueBackground()
+            bar.configureWithOpaqueBackground()
+            switch direction {
+            case .warmPaper:
                 bar.backgroundColor = UIColor(palette.bg)
+                bar.shadowColor = .clear
+            case .nightInkGold:
+                bar.backgroundColor = UIColor(palette.surfaceSunken)
+                bar.shadowColor = UIColor(palette.line)
+            case .editorial:
+                bar.backgroundColor = UIColor(palette.bg)
+                bar.shadowColor = UIColor(palette.accent)
+            case .systemClear:
+                bar.backgroundEffect = UIAccessibility.isReduceTransparencyEnabled ? nil : UIBlurEffect(style: .systemThinMaterial)
+                bar.backgroundColor = UIColor(palette.surface).withAlphaComponent(UIAccessibility.isReduceTransparencyEnabled ? 1 : 0.78)
                 bar.shadowColor = UIColor(palette.line)
             }
         }
-        navigation.titleTextAttributes = [.foregroundColor: UIColor(palette.ink)]
-        navigation.largeTitleTextAttributes = navigation.titleTextAttributes
+        func titleFont(_ size: CGFloat, style: UIFont.TextStyle) -> UIFont {
+            let base: UIFont
+            switch direction {
+            case .warmPaper, .editorial: base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
+            case .nightInkGold: base = .systemFont(ofSize: size, weight: .bold)
+            case .systemClear: base = .systemFont(ofSize: size, weight: .light)
+            }
+            return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
+        }
+        navigation.titleTextAttributes = [.foregroundColor: UIColor(palette.ink), .font: titleFont(17, style: .headline)]
+        navigation.largeTitleTextAttributes = [.foregroundColor: UIColor(palette.ink), .font: titleFont(34, style: .largeTitle)]
         for layout in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
             layout.normal.iconColor = UIColor(palette.ink3)
             layout.normal.titleTextAttributes = [.foregroundColor: UIColor(palette.ink3)]
@@ -537,6 +561,7 @@ struct MiniPlayer: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("展开听书页：\(book.title)，\(subtitle)")
+                    .accessibilityValue(player.progress.formatted(.percent.precision(.fractionLength(0))))
                     .accessibilityIdentifier("miniPlayer.open")
 
                     if let entry = model.entries.first(where: { $0.id == book.id }) {
@@ -584,7 +609,7 @@ struct MiniPlayer: View {
             .background(Theme.surface)
             .overlay(alignment: .top) { Rectangle().fill(Theme.ink).frame(height: 1.5).accessibilityHidden(true) }
             .overlay(alignment: .bottom) {
-                ProgressBar(value: player.progress, track: Theme.surface2, tint: Theme.clay, height: 2.5)
+                ProgressBar(value: player.progress, track: Theme.surface2, tint: Theme.accent, height: 2.5)
                     .padding(.horizontal, Theme.space4)
                     .accessibilityHidden(true)
             }

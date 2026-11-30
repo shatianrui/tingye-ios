@@ -43,27 +43,18 @@ final class NativeCoreTests: XCTestCase {
     @MainActor func testV31PaletteResolvesToSpecifiedColors() {
         forEachThemeTrait { direction, traits in
             let dark = traits.userInterfaceStyle == .dark
-            let expected: [UIColor]
-            switch direction {
-            case .warmPaper, .nightInkGold, .editorial:
-                let values: [UInt32]
-                switch (direction, dark) {
-                case (.warmPaper, false): values = [0xFAF9F5,0xFFFFFF,0xF0EEE6,0xF3F1E9,0x141413,0x3D3D3A,0x595853,0x87867F,0xE6E3D9,0xA6482B,0xF8ECE6,0xD97757,0x141413,0x9E2A2B,0xF9EAE8]
-                case (.warmPaper, true): values = [0x141413,0x1C1B19,0x262522,0x181715,0xFAF9F5,0xD5D3CA,0xABA89E,0x78756C,0x2E2C29,0xECA085,0x2E201B,0xD97757,0x141413,0xF4A6A3,0x362020]
-                case (.nightInkGold, false): values = [0xF4EFE4,0xFFFBF3,0xEAE3D4,0xEDE7DA,0x1A1712,0x3F3A32,0x5C564C,0x7A7368,0xDDD6C7,0x7A5C16,0xF3E6C4,0xC4A24A,0x1A1712,0x9E2A2B,0xF9EAE8]
-                case (.nightInkGold, true): values = [0x12110E,0x1C1A16,0x26231E,0x0E0D0B,0xF3EDE0,0xD4CCB8,0xA89F8A,0x7A7364,0x3A362E,0xE8CC7A,0x2A2418,0xC4A24A,0x12110E,0xF4A6A3,0x362020]
-                case (.editorial, false): values = [0xF3F0E8,0xFFFDF8,0xE8E4DA,0xECE9E1,0x1C1B19,0x3A3935,0x5A5852,0x7A7872,0xD4D0C6,0x8F2D2A,0xF3E6E4,0x8F2D2A,0xFFFDF8,0x9E2A2B,0xF9EAE8]
-                case (.editorial, true): values = [0x141311,0x1E1D1A,0x2A2925,0x10100E,0xF4F0E6,0xD4D0C4,0xA8A49A,0x7C786E,0x3A3832,0xE8A09A,0x2E1C1B,0xC45C56,0x10100E,0xF4A6A3,0x362020]
-                default: return XCTFail("未知色板 \(direction)")
-                }
-                expected = values.map { UIColor(hex: $0) }
-            case .systemClear:
-                expected = [.systemBackground, .secondarySystemBackground, .tertiarySystemBackground, .systemGroupedBackground,
-                            .label, UIColor.secondaryLabel.resolvedColor(with: traits).withAlphaComponent(1), UIColor(hex: dark ? 0xC7C7CC : 0x3A3A3C), .tertiaryLabel, .separator,
-                            UIColor(hex: dark ? 0x64D2FF : 0x0B63CE), UIColor(hex: dark ? 0x1A2A3D : 0xE8F1FC),
-                            UIColor(hex: dark ? 0x006BCF : 0x0B63CE), .white, UIColor(hex: dark ? 0xFF6961 : 0xD70015),
-                            UIColor(hex: dark ? 0x3A1C1C : 0xFDECEC)]
+            let values: [UInt32]
+            switch (direction, dark) {
+            case (.warmPaper, false): values = [0xF8F6F1,0xFFFEFB,0xEEECE7,0xF2F0EB,0x242320,0x44423F,0x5D5A55,0x67635D,0xDDDAD2,0x234BC2,0xE6ECFC,0x234BC2,0xFFFFFF,0x9E2A2B,0xF9EAE8]
+            case (.warmPaper, true): values = [0x1A1917,0x242320,0x302E2A,0x161513,0xF8F6F1,0xDFDDD6,0xBDB9AF,0xA7A499,0x48453E,0xA9C0FF,0x27324C,0xA9C0FF,0x142342,0xF4A6A3,0x362020]
+            case (.nightInkGold, false): values = [0xEFF0F1,0xFAFBFC,0xDCDFE2,0xE4E6E8,0x17191D,0x393E44,0x50565D,0x5B6167,0xBEC4C8,0x405710,0xE2EEC8,0xC3EE57,0x1C250D,0x9E2A2B,0xF9EAE8]
+            case (.nightInkGold, true): values = [0x16181C,0x202328,0x2C3036,0x101216,0xF2F4F6,0xD9DFE4,0xB4BCC3,0xA7B0B7,0x484D53,0xC3EE57,0x313B24,0xC3EE57,0x161C0D,0xF4A6A3,0x362020]
+            case (.editorial, false): values = [0xF8F0E4,0xFFF7EB,0xEEE0CE,0xF2E7D8,0x31231E,0x4F3930,0x624D43,0x705D50,0xCDB7A3,0xA43128,0xF5DED1,0xA43128,0xFFF9EF,0x9E2A2B,0xF9EAE8]
+            case (.editorial, true): values = [0x211B18,0x2B231F,0x392E28,0x191411,0xFAEFDF,0xE2CFC0,0xCBB4A4,0xBBA391,0x59483D,0xFFAB99,0x492A23,0xFFAB99,0x391C17,0xF4A6A3,0x362020]
+            case (.systemClear, false): values = [0xEFF7F6,0xFAFFFE,0xDBEBE8,0xE5F1EF,0x163330,0x304F4B,0x496460,0x516965,0xBBD7D2,0x126761,0xD8EFEB,0x126761,0xFFFFFF,0xD70015,0xFDECEC]
+            case (.systemClear, true): values = [0x112626,0x193232,0x254040,0x0C2020,0xEFFAF7,0xD2E9E4,0xB5CEC7,0xA2C0BB,0x45625E,0x8AE0D3,0x214640,0x8AE0D3,0x0B322E,0xFF6961,0x3A1C1C]
             }
+            let expected = values.map { UIColor(hex: $0) }
             let tokens: [(String, Color)] = [("bg", Theme.bg), ("surface", Theme.surface), ("surface2", Theme.surface2),
                 ("surfaceSunken", Theme.surfaceSunken), ("ink", Theme.ink), ("ink2", Theme.ink2), ("ink3", Theme.ink3),
                 ("ink4", Theme.ink4), ("line", Theme.line), ("accent", Theme.accent), ("accentSoft", Theme.accentSoft),
@@ -95,10 +86,10 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(AppThemeDirection.current, .warmPaper)
             let traits = UITraitCollection(userInterfaceStyle: .light)
             let cases: [(AppThemeDirection, String, CGFloat, CGFloat, UIColor)] = [
-                (.warmPaper, "warmPaper", 18, 24, UIColor(hex: 0xFAF9F5)),
-                (.nightInkGold, "nightInkGold", 12, 24, UIColor(hex: 0xF4EFE4)),
-                (.editorial, "editorial", 4, 32, UIColor(hex: 0xF3F0E8)),
-                (.systemClear, "systemClear", 12, 20, .systemBackground)
+                (.warmPaper, "warmPaper", 16, 28, UIColor(hex: 0xF8F6F1)),
+                (.nightInkGold, "nightInkGold", 6, 18, UIColor(hex: 0xEFF0F1)),
+                (.editorial, "editorial", 0, 30, UIColor(hex: 0xF8F0E4)),
+                (.systemClear, "systemClear", 20, 22, UIColor(hex: 0xEFF7F6))
             ]
             XCTAssertEqual(Set(AppThemeDirection.allCases.map(\.rawValue)), Set(cases.map { $0.1 }))
             for (direction, raw, radius, inset, bg) in cases + [cases[0]] {

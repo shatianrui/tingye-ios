@@ -74,7 +74,7 @@ struct StorageView: View {
         return VStack(alignment: .leading, spacing: Theme.space3) {
             GeometryReader { geometry in
                 HStack(spacing: 0) {
-                    Rectangle().fill(Theme.clay).frame(width: geometry.size.width * CGFloat(books) / CGFloat(total))
+                    Rectangle().fill(Theme.accent).frame(width: geometry.size.width * CGFloat(books) / CGFloat(total))
                     Rectangle().fill(Theme.surface2).frame(width: geometry.size.width * CGFloat(cache) / CGFloat(total))
                     Rectangle().fill(Theme.line).frame(width: geometry.size.width * CGFloat(other) / CGFloat(total))
                 }.clipShape(Capsule())
@@ -89,7 +89,7 @@ struct StorageView: View {
 
     private func usageLegend(books: Int64, cache: Int64, other: Int64) -> some View {
         Group {
-            legend("书籍 · " + StorageUsage.format(books), color: Theme.clay)
+            legend("书籍 · " + StorageUsage.format(books), color: Theme.accent)
             legend("缓存 · " + StorageUsage.format(cache), color: Theme.surface2)
             legend("其他 · " + StorageUsage.format(other), color: Theme.line)
         }.font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3)

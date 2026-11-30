@@ -139,11 +139,16 @@ struct QuoteShareCard: View {
             }
             Rectangle().fill(Theme.line).frame(height: 1)
             Text(text)
-                .font(Theme.serifBold(quoteSize)).lineSpacing(quoteSize * 0.4)
-                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 36)
+                .font(Theme.display(quoteSize)).lineSpacing(quoteSize * 0.4)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, Theme.sectionSpacing)
+                .padding(.horizontal, AppThemeDirection.current == .systemClear ? Theme.cardInset : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppThemeDirection.current == .systemClear ? Theme.surface : .clear,
+                            in: RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
             VStack(alignment: .leading, spacing: 10) {
                 Rectangle().fill(Theme.marker).frame(width: 56, height: 4)
-                Text("《\(title)》").font(Theme.serifBold(26))
+                Text("《\(title)》").font(Theme.display(26))
                 let byline = [author, chapter].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !byline.isEmpty {
                     Text(byline).font(.system(size: 18)).foregroundStyle(Theme.ink3)
@@ -154,7 +159,7 @@ struct QuoteShareCard: View {
             Text("TINGYE · DAILY QUOTE").font(.system(size: 14, weight: .semibold)).tracking(2.5)
                 .foregroundStyle(Theme.accent)
         }
-        .padding(64)
+        .padding(Theme.cardInset * 2.5)
         .frame(width: 900, alignment: .leading)
         .frame(minHeight: 1125, alignment: .top)
         .foregroundStyle(Theme.ink)

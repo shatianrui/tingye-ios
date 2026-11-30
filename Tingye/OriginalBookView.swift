@@ -361,7 +361,7 @@ struct OriginalBookView: UIViewRepresentable {
         view.tintColor = UIColor(accent)
         view.scrollView.indicatorStyle = preferences.kind.dark ? .white : .default
         let typoKey = "\(preferences.font)-\(Int(preferences.fontSize.rounded()))-\(Int(preferences.lineSpacing.rounded()))-\(Int(preferences.paragraphSpacing.rounded()))-\(preferences.letterSpacing)-\(preferences.indent)-\(preferences.justified)"
-        let key = "\(book.id)-\(chapter)-\(color)-\(paperHex)-\(accentHex)-\(typoKey)-\(html.hashValue)-\(css.hashValue)"
+        let key = "\(book.id)-\(chapter)-\(color)-\(paperHex)-\(accentHex)-\(AppThemeDirection.current.rawValue)-\(typoKey)-\(html.hashValue)-\(css.hashValue)"
         let highlightColor = preferences.highlight.resolvedColor(with: view.traitCollection).cssHex
         let highlightKey = "\(key)-\(String(describing: highlight))-\(highlightColor)"
         let text = book.chapters.indices.contains(chapter) ? book.chapters[chapter].text : ""
@@ -389,7 +389,15 @@ struct OriginalBookView: UIViewRepresentable {
         coordinator.key = key; coordinator.loaded = false
         coordinator.pendingPosition = readingPosition
         coordinator.resources?.update(book)
-        view.loadHTMLString(OriginalDocument.html(html, css: css, color: color, background: "transparent", paper: paperHex, preferences: preferences, accent: accentHex), baseURL: nil)
+        let linkDecoration: String
+        switch AppThemeDirection.current {
+        case .warmPaper: linkDecoration = "text-underline-offset:.2em"
+        case .nightInkGold: linkDecoration = "font-weight:700;text-decoration-thickness:2px"
+        case .editorial: linkDecoration = "text-decoration-style:double;text-underline-offset:.18em"
+        case .systemClear: linkDecoration = "text-decoration-style:dotted;text-underline-offset:.16em"
+        }
+        let appStyles = "#ty-reader-book a[href]{text-decoration-line:underline;\(linkDecoration)} #ty-reader-book a:focus-visible{outline:2px solid currentColor;outline-offset:2px}"
+        view.loadHTMLString(OriginalDocument.html(html, css: css + "\n" + appStyles, color: color, background: "transparent", paper: paperHex, preferences: preferences, accent: accentHex), baseURL: nil)
     }
     final class Coordinator: NSObject, WKNavigationDelegate, UIGestureRecognizerDelegate {
         var key = ""

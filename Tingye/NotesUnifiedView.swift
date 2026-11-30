@@ -108,7 +108,7 @@ struct NotesUnifiedView: View {
                 } header: {
                     HStack(spacing: Theme.space2) {
                         BookCoverView(title: group.entry.title, color: group.entry.color, image: model.covers[group.entry.id], width: 24)
-                        Text(group.entry.title).font(Theme.serif(17)).foregroundStyle(Theme.ink).textCase(nil)
+                        Text(group.entry.title).font(Theme.display(17, relativeTo: .headline)).foregroundStyle(Theme.ink).textCase(nil)
                         SealBadge(text: "\(group.items.count) 条", color: Theme.ink3, background: Theme.surface2)
                         Spacer()
                         ShareLink(item: Self.markdown(group.entry)) { Label("导出", systemImage: Icon.share).font(.caption.weight(.medium)).foregroundStyle(Theme.link).frame(minHeight: Theme.iconButtonSize) }
@@ -150,7 +150,7 @@ struct NotesUnifiedView: View {
                             item.highlight.map { Color(uiColor: ReaderMark.uiColor($0.color)) }
                             ?? (item.kind == .bookmark ? Theme.line : Theme.clay)
                         )
-                        .frame(width: item.kind == .bookmark ? 2 : 3.5)
+                        .frame(width: item.kind == .bookmark ? Theme.ruleMedium : max(2, Theme.ruleHeavy))
                         VStack(alignment: .leading, spacing: Theme.space2) {
                             Label(item.kind.rawValue, systemImage: item.kind == .bookmark ? "bookmark" : (item.kind == .note ? "pencil" : "highlighter"))
                                 .font(.caption.weight(.medium)).foregroundStyle(Theme.ink3)

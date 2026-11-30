@@ -145,7 +145,7 @@ struct StatsView: View {
                 VStack(alignment: .leading, spacing: Theme.space3) {
                     Text("今日摘句").font(.caption2.weight(.medium))
                     Text("把日子过慢一点，\n让喜欢的文字多停留一会儿。")
-                        .font(Theme.serif(20, relativeTo: .title3)).lineSpacing(7)
+                        .font(Theme.display(20, relativeTo: .title3)).lineSpacing(7)
                     Text("听页 · 今日阅读寄语").font(.caption).foregroundStyle(Theme.ink3)
                 }
                 .foregroundStyle(Theme.ink3)
@@ -173,7 +173,7 @@ struct StatsView: View {
                     Rectangle().fill(Theme.clay).frame(width: 7, height: 7).accessibilityHidden(true)
                     Text("这个月，读听了").font(Theme.masthead).tracking(Theme.mastheadTracking).foregroundStyle(Theme.accent)
                 }
-                Text(Self.preciseDuration(seconds)).font(Theme.serif(36, relativeTo: .largeTitle))
+                Text(Self.preciseDuration(seconds)).font(Theme.display(36, relativeTo: .largeTitle))
                     .minimumScaleFactor(0.6).lineLimit(1).monospacedDigit()
                 Rectangle().fill(Theme.line).frame(height: 1).accessibilityHidden(true)
                 ViewThatFits(in: .horizontal) {
@@ -209,7 +209,7 @@ struct StatsView: View {
     }
 
     private var statisticsContent: some View {
-        VStack(alignment: .leading, spacing: Theme.space5) {
+        VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
             Masthead(title: "阅读足迹", subtitle: "每一段读与听，都算数。", titleSize: 28)
             collectionSummary
             if period != .all { periodNavigation }
@@ -222,8 +222,14 @@ struct StatsView: View {
                 }
             }
             .onChange(of: period) { _, _ in offset = 0 }
-            VStack(alignment: .leading, spacing: Theme.space4) { header; chart }
-                .paperPanel()
+            if AppThemeDirection.current == .editorial {
+                header
+                Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).accessibilityHidden(true)
+                chart
+            } else {
+                VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
+                    .paperPanel()
+            }
             goalCard
             sessionsCard
             Button("导出阅读记录") { exportStats() }
@@ -248,7 +254,7 @@ struct StatsView: View {
             Text(period == .day && offset == 0 ? "今天读听时长" : "本期读听时长")
                 .font(.caption).foregroundStyle(Theme.ink2)
             Text(Self.preciseDuration(totalSeconds))
-                .font(Theme.serif(durationSize, relativeTo: .largeTitle)).monospacedDigit()
+                .font(Theme.display(durationSize, relativeTo: .largeTitle)).monospacedDigit()
                 .minimumScaleFactor(0.6).lineLimit(1)
                 .foregroundStyle(Theme.ink)
             summaryLayout {
@@ -348,7 +354,7 @@ struct StatsView: View {
                 .font(.caption)
                 .foregroundStyle(Theme.ink2)
             HStack(alignment: .firstTextBaseline, spacing: Theme.space1) {
-                Text("\(value)").font(Theme.serif(30, relativeTo: .title2)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text("\(value)").font(Theme.display(30, relativeTo: .title2)).monospacedDigit().foregroundStyle(Theme.ink)
                 Text(L(unit)).font(.caption).foregroundStyle(Theme.ink3)
             }
         }
@@ -363,7 +369,7 @@ struct StatsView: View {
         let fraction = min(1, today / Double(max(1, goalMinutes) * 60))
         return VStack(alignment: .leading, spacing: Theme.space3) {
             HStack {
-                Text("每日目标").font(Theme.serif(20, relativeTo: .title3))
+                Text("每日目标").font(Theme.display(20, relativeTo: .title3))
                 Spacer()
                 Button("修改") { editGoal() }.font(.caption).frame(minHeight: Theme.iconButtonSize)
             }
@@ -506,7 +512,7 @@ struct StatsView: View {
         if period == .day || period == .week {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text("逐次记录").font(Theme.serif(20, relativeTo: .title3))
+                    Text("逐次记录").font(Theme.display(20, relativeTo: .title3))
                     Spacer()
                     Button("查看日历") { showingCalendar = true }
                         .font(.caption).frame(minHeight: Theme.iconButtonSize)
@@ -560,10 +566,10 @@ struct StatsView: View {
                     ForEach(Array(rows.enumerated()), id: \.element.key) { index, row in
                         let entry = model.entries.first { $0.id == row.key }
                         HStack(spacing: Theme.space3) {
-                            Text(String(format: "%02d", index + 1)).font(Theme.serif(30, relativeTo: .largeTitle)).monospacedDigit()
+                            Text(String(format: "%02d", index + 1)).font(Theme.display(30, relativeTo: .largeTitle)).monospacedDigit()
                                 .foregroundStyle(index == 0 ? Theme.clayDeep : Theme.ink).frame(width: 34, alignment: .leading)
                             BookCoverView(title: entry?.title ?? row.value.title, color: entry?.color ?? "gray", image: model.covers[row.key], width: 34)
-                            Text(entry?.title ?? row.value.title).font(Theme.serif(17)).lineLimit(1)
+                            Text(entry?.title ?? row.value.title).font(Theme.display(17)).lineLimit(1)
                             Spacer(minLength: 8)
                             Text(Self.durationText(row.value.seconds)).font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.ink2)
                         }

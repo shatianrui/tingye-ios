@@ -204,8 +204,7 @@ struct SelectionPanel: View {
         .padding(.top, Theme.space2)
         .padding(.bottom, Theme.space4)
         .frame(maxWidth: 520)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
-        .floatingPanel()
+        .readingControlSurface()
     }
 
     private var markTools: some View {

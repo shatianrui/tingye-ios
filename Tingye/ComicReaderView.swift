@@ -102,8 +102,7 @@ struct ComicReaderView: View {
                     .accessibilityLabel("更多漫画操作")
                 }
                 .padding(Theme.space3)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule) }
+                .readingControlSurface()
                 Spacer(minLength: 8)
                 ScrollView {
                     VStack(spacing: Theme.space1) {

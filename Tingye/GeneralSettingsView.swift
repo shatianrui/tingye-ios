@@ -101,8 +101,15 @@ struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
-            if let title { SectionHeader(title: title) }
-            PaperCard { VStack(alignment: .leading, spacing: 0) { content } }
+            if let title, AppThemeDirection.current != .systemClear { SectionHeader(title: title) }
+            PaperCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let title, AppThemeDirection.current == .systemClear {
+                        SectionHeader(title: title).padding(.horizontal, Theme.cardInset).padding(.top, Theme.space3)
+                    }
+                    content
+                }
+            }
             if let footer {
                 Text(L(footer)).font(Theme.sans(13)).foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
