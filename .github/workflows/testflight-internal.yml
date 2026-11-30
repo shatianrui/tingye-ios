@@ -264,12 +264,23 @@ jobs:
             name="$1"
             url="$2"
             dest="$SIGNING_DIR/wwdr/$name"
+            import_log="$SIGNING_DIR/wwdr/$name.import.log"
             if ! curl -fsSL --retry 3 --retry-delay 2 --max-time 60 -o "$dest" "$url"; then
               echo "Could not download $name" >&2
               exit 1
             fi
-            security import "$dest" -k "$SIGNING_KEYCHAIN" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
-            echo "Imported $name"
+            # System.keychain is on the search list, so WWDR and Apple root
+            # certificates that macOS already trusts make `security import`
+            # fail with "already exists" even when -k is the temporary keychain.
+            if security import "$dest" -k "$SIGNING_KEYCHAIN" -T /usr/bin/codesign -T /usr/bin/security >"$import_log" 2>&1; then
+              echo "Imported $name"
+            elif grep -q "The specified item already exists in the keychain" "$import_log"; then
+              echo "Already present in the keychain search list: $name"
+            else
+              cat "$import_log" >&2
+              echo "Could not import $name" >&2
+              exit 1
+            fi
           }
           import_cert AppleWWDRCAG3.cer https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
           import_cert AppleWWDRCAG4.cer https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer
