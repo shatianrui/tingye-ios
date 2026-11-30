@@ -2256,6 +2256,7 @@ struct ReadingPreferencesView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(item.name)
+                            .accessibilityIdentifier("reader.paper.\(item.rawValue)")
                             .accessibilityAddTraits(paper == item.rawValue ? .isSelected : [])
                         }
                     }
