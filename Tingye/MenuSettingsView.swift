@@ -57,7 +57,10 @@ struct MenuSettingsView: View {
                     }.listRowSeparator(.hidden).listRowBackground(Color.clear)
                 }
                 .onMove { from, to in order.move(fromOffsets: from, toOffset: to); save() }
-            } header: { Text("选中文字后的面板") } footer: { Text("拖动调整顺序，排在最前且显示的分组会默认打开。至少保留一个分组。") }
+            } header: { sectionHeader("选中文字后的面板") } footer: {
+                Text("拖动调整顺序，排在最前且显示的分组会默认打开。至少保留一个分组。")
+                    .font(Theme.sans(13)).foregroundStyle(Theme.ink3).textCase(nil)
+            }
             .listRowBackground(Color.clear)
             Section {
                 PaperCard {
@@ -73,6 +76,30 @@ struct MenuSettingsView: View {
         .background(Theme.bg)
         .navigationTitle("菜单")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// 区块眉题跟随四套：白页宋体细线、电台刻度粗字、红框直角粗墨线、雾紫半粗字。
+    private func sectionHeader(_ title: String) -> some View {
+        let direction = AppThemeDirection.current
+        return VStack(alignment: .leading, spacing: Theme.space1) {
+            HStack(spacing: Theme.space2) {
+                if direction == .nightInkGold {
+                    Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy, height: Theme.space4)
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(direction == .warmPaper ? Theme.serif(15, relativeTo: .subheadline)
+                          : Theme.sans(13, weight: direction == .systemClear ? .semibold : .heavy))
+                    .tracking(direction == .editorial ? 1.5 : 0)
+                    .foregroundStyle(direction == .warmPaper ? Theme.ink2 : Theme.ink)
+            }
+            if direction == .editorial {
+                Rectangle().fill(Theme.ink).frame(height: Theme.rule).accessibilityHidden(true)
+            } else if direction == .warmPaper {
+                Rectangle().fill(Theme.line).frame(height: Theme.hairline).accessibilityHidden(true)
+            }
+        }
+        .textCase(nil)
     }
 
     private func save() {
