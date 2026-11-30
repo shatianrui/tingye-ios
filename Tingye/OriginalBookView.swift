@@ -285,7 +285,6 @@ private final class OriginalReaderWebView: WKWebView {
 }
 
 struct OriginalBookView: UIViewRepresentable {
-    @Environment(\.appTheme) private var appTheme
     let html: String
     let css: String
     let book: Book
@@ -356,8 +355,8 @@ struct OriginalBookView: UIViewRepresentable {
         coordinator.onToggleChrome = onToggleChrome; coordinator.onManualPage = onManualPage; coordinator.onEdgeTurn = onEdgeTurn
         coordinator.onPositionChange = onPositionChange
         coordinator.requestPosition(readingPosition, revision: positionRevision)
-        let accent = accent ?? appTheme.accent
-        let color = UIColor(foreground ?? appTheme.ink).resolvedColor(with: view.traitCollection).cssHex
+        let accent = accent ?? Theme.accent
+        let color = UIColor(foreground ?? Theme.ink).resolvedColor(with: view.traitCollection).cssHex
         let paperHex = UIColor(paper).resolvedColor(with: view.traitCollection).cssHex
         let accentHex = UIColor(accent).resolvedColor(with: view.traitCollection).cssHex
         view.tintColor = UIColor(accent)

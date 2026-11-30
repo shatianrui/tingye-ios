@@ -207,50 +207,22 @@ struct SelectionPanel: View {
         .readingControlSurface()
     }
 
+    private static let styleOptions: [(key: String, title: String, icon: String)] = [
+        ("background", "浅底", Icon.highlight),
+        ("underline", "直线", Icon.underlineStyle),
+        ("wavy", "波浪线", Icon.wavyStyle),
+    ]
+
     private var markTools: some View {
-        let styleShape = AnyShape(AppThemeDirection.current == .editorial
-                                  ? AnyShape(Rectangle())
-                                  : AnyShape(Capsule()))
-        return VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 4) {
                 ForEach(ReaderMark.palette, id: \.key) { item in
-                    Button {
-                        chosenColor = item.key
-                        lastColor = item.key
-                    } label: {
-                        VStack(spacing: 4) {
-                            Circle().fill(Color(uiColor: UIColor(hex: item.hex)))
-                                .frame(width: 24, height: 24)
-                                .overlay { if chosenColor == item.key { Image(systemName: Icon.checkmark).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onAccent).padding(2).background(Theme.accent, in: Circle()) } }
-                            Text(item.name).font(.caption2)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(chosenColor == item.key ? accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: Theme.buttonRadius))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(item.name)色标注")
-                    .accessibilityAddTraits(chosenColor == item.key ? .isSelected : [])
+                    colorButton(item)
                 }
             }
             HStack(spacing: 6) {
-                ForEach([("background", "浅底", Icon.highlight), ("underline", "直线", Icon.underlineStyle), ("wavy", "波浪线", Icon.wavyStyle)], id: \.0) { style, title, icon in
-                    Button {
-                        chosenStyle = style
-                        lastStyle = style
-                    } label: {
-                        Label(title, systemImage: icon).font(.caption.weight(.medium))
-                            .foregroundStyle(chosenStyle == style ? accent : tint)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(chosenStyle == style ? accent.opacity(0.14) : tint.opacity(0.05), in: styleShape)
-                            .overlay {
-                                // 红框：样式签用直角描边代替胶囊。
-                                if AppThemeDirection.current == .editorial {
-                                    styleShape.strokeBorder(chosenStyle == style ? accent : Theme.line, lineWidth: Theme.rule)
-                                }
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(chosenStyle == style ? .isSelected : [])
+                ForEach(Self.styleOptions, id: \.key) { item in
+                    styleButton(style: item.key, title: item.title, icon: item.icon)
                 }
             }
             action(existing == nil ? "添加标注" : "保存标注", Icon.checkmark, { onMark(chosenColor, chosenStyle) }, prominent: true)
@@ -263,10 +235,70 @@ struct SelectionPanel: View {
         }
     }
 
+    private func colorButton(_ item: (key: String, name: String, hex: UInt32)) -> some View {
+        let isSelected = chosenColor == item.key
+        let swatchBg: Color = isSelected ? accent.opacity(0.10) : .clear
+        return Button {
+            chosenColor = item.key
+            lastColor = item.key
+        } label: {
+            VStack(spacing: 4) {
+                Circle().fill(Color(uiColor: UIColor(hex: item.hex)))
+                    .frame(width: 24, height: 24)
+                    .overlay {
+                        if isSelected {
+                            Image(systemName: Icon.checkmark)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Theme.onAccent)
+                                .padding(2)
+                                .background(Theme.accent, in: Circle())
+                        }
+                    }
+                Text(item.name).font(.caption2)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(swatchBg, in: RoundedRectangle(cornerRadius: Theme.buttonRadius))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(item.name)色标注")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func styleButton(style: String, title: String, icon: String) -> some View {
+        let isSelected = chosenStyle == style
+        let isEditorial = AppThemeDirection.current == .editorial
+        let fg: Color = isSelected ? accent : tint
+        let fill: Color = isSelected ? accent.opacity(0.14) : tint.opacity(0.05)
+        let border: Color = isSelected ? accent : Theme.line
+        return Button {
+            chosenStyle = style
+            lastStyle = style
+        } label: {
+            Label(title, systemImage: icon).font(.caption.weight(.medium))
+                .foregroundStyle(fg)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background {
+                    if isEditorial {
+                        Rectangle().fill(fill)
+                    } else {
+                        Capsule().fill(fill)
+                    }
+                }
+                .overlay {
+                    // 红框：样式签用直角描边代替胶囊。
+                    if isEditorial {
+                        Rectangle().strokeBorder(border, lineWidth: Theme.rule)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     private func action(_ title: String, _ icon: String, _ run: @escaping () -> Void, prominent: Bool = false) -> some View {
-        let shape = AnyShape(AppThemeDirection.current == .systemClear
-                             ? AnyShape(Capsule())
-                             : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)))
+        let shape = AppThemeDirection.current == .systemClear
+            ? AnyShape(Capsule())
+            : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
         return Button(action: run) {
             HStack(spacing: Theme.space2) {
                 ThemeIcon(symbol: icon, size: 20)

@@ -216,9 +216,8 @@ struct ComicReaderView: View {
     }
     private func comicAction(_ icon: String, _ title: String, selected: Bool = false) -> some View {
         let direction = AppThemeDirection.current
-        let shape = AnyShape(direction == .systemClear
-                             ? AnyShape(Capsule())
-                             : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)))
+        let rect = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+        let shape = direction == .systemClear ? AnyShape(Capsule()) : AnyShape(rect)
         return VStack(spacing: Theme.space2) {
             ThemeIcon(symbol: icon, size: 24)
             Text(L(title)).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -229,9 +228,9 @@ struct ComicReaderView: View {
         .background(selected ? Theme.claySoft : Theme.surface2, in: shape)
         .overlay {
             if direction == .editorial {
-                shape.strokeBorder(selected ? Theme.accent : Theme.line, lineWidth: Theme.rule)
+                rect.strokeBorder(selected ? Theme.accent : Theme.line, lineWidth: Theme.rule)
             } else if direction != .systemClear {
-                shape.strokeBorder(Theme.line, lineWidth: Theme.hairline)
+                rect.strokeBorder(Theme.line, lineWidth: Theme.hairline)
             }
         }
         .contentShape(shape)

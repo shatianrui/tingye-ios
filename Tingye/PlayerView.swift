@@ -507,13 +507,15 @@ struct PlayerView: View {
     /// 播放工具随四套风格：白页文字式无底、电台方角实底、红框直角描边、雾紫胶囊。
     private func footerItem(_ symbol: String, _ title: String, highlighted: Bool = false) -> some View {
         let direction = AppThemeDirection.current
-        let shape = AnyShape(direction == .systemClear
-                             ? AnyShape(Capsule())
-                             : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)))
+        let rect = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+        let shape = direction == .systemClear ? AnyShape(Capsule()) : AnyShape(rect)
+        let foreground: Color = highlighted
+            ? (direction == .warmPaper ? Theme.accent : (direction == .systemClear ? Theme.onClay : Theme.bg))
+            : Theme.ink2
         return Label { Text(L(title)).fixedSize(horizontal: false, vertical: true) }
               icon: { ThemeIcon(symbol: symbol, size: 16) }
             .font(Theme.sans(13, weight: highlighted ? .semibold : .regular))
-            .foregroundStyle(highlighted ? (direction == .warmPaper ? Theme.accent : (direction == .systemClear ? Theme.onClay : Theme.bg)) : Theme.ink2)
+            .foregroundStyle(foreground)
             .padding(.horizontal, Theme.space2)
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize)
             .background {
@@ -524,19 +526,19 @@ struct PlayerView: View {
                         VStack { Spacer(); Rectangle().fill(Theme.accent).frame(height: Theme.ruleMedium) }
                     }
                 case .nightInkGold:
-                    shape.fill(highlighted ? Theme.ink : Theme.surface2)
+                    rect.fill(highlighted ? Theme.ink : Theme.surface2)
                 case .editorial:
-                    shape.fill(highlighted ? Theme.ink : Theme.surface)
+                    rect.fill(highlighted ? Theme.ink : Theme.surface)
                 case .systemClear:
-                    shape.fill(highlighted ? Theme.clay : Theme.surface2)
+                    Capsule().fill(highlighted ? Theme.clay : Theme.surface2)
                 }
             }
             .overlay {
                 switch direction {
                 case .editorial:
-                    shape.strokeBorder(highlighted ? Theme.ink : Theme.accent.opacity(0.55), lineWidth: Theme.rule)
+                    rect.strokeBorder(highlighted ? Theme.ink : Theme.accent.opacity(0.55), lineWidth: Theme.rule)
                 case .nightInkGold:
-                    shape.strokeBorder(highlighted ? Theme.ink : Theme.line, lineWidth: Theme.rule)
+                    rect.strokeBorder(highlighted ? Theme.ink : Theme.line, lineWidth: Theme.rule)
                 case .warmPaper, .systemClear:
                     EmptyView()
                 }

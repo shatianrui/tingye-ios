@@ -98,7 +98,6 @@ enum FontLibrary {
 
 /// 我的字体：导入、预览、选用、删除
 struct MyFontsView: View {
-    @Environment(\.appTheme) private var appTheme
     @AppStorage("reader.font") private var font = "system"
     @EnvironmentObject var model: AppModel
     @State private var fonts = FontLibrary.fonts
@@ -110,12 +109,12 @@ struct MyFontsView: View {
             Section {
                 PaperCard {
                 VStack(alignment: .leading, spacing: Theme.space3) {
-                    Label("让文字更合心意", systemImage: Icon.fonts).font(.headline).foregroundStyle(appTheme.ink)
+                    Label("让文字更合心意", systemImage: Icon.fonts).font(.headline).foregroundStyle(Theme.ink)
                     Text("山静似太古，日长如小年。")
-                        .font(Theme.serif(22)).foregroundStyle(appTheme.ink)
+                        .font(Theme.serif(22)).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("在阅读排版中选用内置字体，也可以导入自己的字体。原文阅读与文字模式共用字体偏好。")
-                        .font(.footnote).foregroundStyle(appTheme.ink2)
+                        .font(.footnote).foregroundStyle(Theme.ink2)
                 }
                 }
             }.listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -128,11 +127,11 @@ struct MyFontsView: View {
                         HairlineRow {
                         HStack {
                             VStack(alignment: .leading, spacing: Theme.space1) {
-                                Text(item.name).font(.subheadline).foregroundStyle(appTheme.ink3)
-                                Text("山静似太古，日长如小年。").font(.custom(item.postScript, size: 19)).foregroundStyle(appTheme.ink)
+                                Text(item.name).font(.subheadline).foregroundStyle(Theme.ink3)
+                                Text("山静似太古，日长如小年。").font(.custom(item.postScript, size: 19)).foregroundStyle(Theme.ink)
                             }
                             Spacer()
-                            if font == "custom:" + item.postScript { ThemeIcon(symbol: Icon.checkmark, size: 18).foregroundStyle(appTheme.accent) }
+                            if font == "custom:" + item.postScript { ThemeIcon(symbol: Icon.checkmark, size: 18).foregroundStyle(Theme.accent) }
                         }
                         .contentShape(Rectangle())
                         }
@@ -146,7 +145,7 @@ struct MyFontsView: View {
                         } label: { Label("删除", systemImage: Icon.delete) }
                     }
                 }
-                Button { importing = true } label: { HairlineRow { Label("导入字体文件", systemImage: Icon.addFont).foregroundStyle(appTheme.accent) } }
+                Button { importing = true } label: { HairlineRow { Label("导入字体文件", systemImage: Icon.addFont).foregroundStyle(Theme.accent) } }
             } footer: {
                 Text("支持 TTF、OTF、TTC。字体只保存在这台设备，只用于正文，请确认字体授权允许个人使用。左滑删除。")
             }

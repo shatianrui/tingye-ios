@@ -391,7 +391,7 @@ final class SafeArchive {
             }
             entries.append((path, entry))
         }
-        let reader = reader
+        let reader = reader, entries = entries
         return try Self.blocking {
             var result: [String: Data] = [:]
             result.reserveCapacity(entries.count)
