@@ -9017,6 +9017,34 @@
         }
       }
     },
+    "听页书库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TINGYE LIBRARY"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聴頁ライブラリ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "听页书库"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聽頁書庫"
+          }
+        }
+      }
+    },
     "听页已上锁": {
       "localizations": {
         "en": {

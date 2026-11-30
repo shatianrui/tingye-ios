@@ -132,7 +132,7 @@ struct SMBBrowser: View {
             if share == nil {
                 ForEach(shares, id: \.self) { name in
                     NavigationLink { SMBBrowser(source: source, share: name, path: "", connection: connection) } label: {
-                        shareRow(name)
+                        HairlineRow(title: name, symbol: Icon.folder).modifier(BrowserRowSkin())
                     }
                 }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -169,11 +169,6 @@ struct SMBBrowser: View {
     }
 
     private func join(_ name: String) -> String { path.isEmpty ? name : path + "/" + name }
-
-    /// 共享列表沿用条目行的四套排版。
-    private func shareRow(_ name: String) -> some View {
-        row(SMBEntry(name: name, isFolder: true, size: 0))
-    }
 
     private func row(_ item: SMBEntry) -> some View {
         let importable = ImportableFile.accepts(item.name)
