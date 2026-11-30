@@ -3697,6 +3697,34 @@
         }
       }
     },
+    "书房": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Study"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書斎"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书房"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書房"
+          }
+        }
+      }
+    },
     "书架": {
       "localizations": {
         "en": {
@@ -15313,34 +15341,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "深色外觀"
-          }
-        }
-      }
-    },
-    "暖纸与石墨，顺应每一刻的光。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Warm paper and graphite, in tune with the light."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "温かな紙と墨色が、光に寄り添う。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暖纸与石墨，顺应每一刻的光。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暖紙與石墨，順應每一刻的光。"
           }
         }
       }
