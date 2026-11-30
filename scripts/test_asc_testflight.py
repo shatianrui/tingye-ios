@@ -1,0 +1,329 @@
+"""Linux checks for the internal TestFlight helper. No Apple credentials."""
+
+import base64
+import importlib.util
+import io
+import json
+import plistlib
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from contextlib import redirect_stderr
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("asc_testflight", Path(__file__).with_name("asc_testflight.py"))
+asc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(asc)
+
+ROOT = Path(__file__).resolve().parents[1]
+GROUP_ID = "3f8178a2-c46e-4086-a3a5-40af2ec7a78e"
+APP_ID = "6808449893"
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
+class FakeTransport:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def __call__(self, method, url, headers, body):
+        self.calls.append({"method": method, "url": url, "body": body, "authorization": headers.get("Authorization", "")})
+        if not self.responses:
+            raise AssertionError(f"unexpected {method} {url}")
+        status, payload = self.responses.pop(0)
+        return status, payload, {}
+
+
+def client(responses, key_path):
+    clock = Clock()
+    transport = FakeTransport(responses)
+    api = asc.ASCClient(
+        key_path,
+        "A" * 10,
+        "11111111-1111-1111-1111-111111111111",
+        transport=transport,
+        sleep=clock.sleep,
+        clock=clock,
+    )
+    return api, transport, clock
+
+
+def ec_key(directory):
+    path = Path(directory) / "AuthKey_test.p8"
+    subprocess.check_call(
+        ["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return path
+
+
+def der_integer(value):
+    encoded = value.to_bytes((value.bit_length() + 8) // 8 or 1, "big")
+    if encoded[0] & 0x80:
+        encoded = b"\x00" + encoded
+    return b"\x02" + bytes([len(encoded)]) + encoded
+
+
+def raw_to_der(raw):
+    r = int.from_bytes(raw[:32], "big")
+    s = int.from_bytes(raw[32:], "big")
+    body = der_integer(r) + der_integer(s)
+    return b"\x30" + bytes([len(body)]) + body
+
+
+def build_resource(build_id, state, marketing, uploaded="2026-11-30T00:00:00Z", encryption=False):
+    return {
+        "data": [
+            {
+                "type": "builds",
+                "id": build_id,
+                "attributes": {
+                    "version": "174",
+                    "processingState": state,
+                    "uploadedDate": uploaded,
+                    "usesNonExemptEncryption": encryption,
+                },
+                "relationships": {"preReleaseVersion": {"data": {"type": "preReleaseVersions", "id": "pre-1"}}},
+            }
+        ],
+        "included": [
+            {"type": "preReleaseVersions", "id": "pre-1", "attributes": {"version": marketing}}
+        ],
+    }
+
+
+class ASCTestFlightTests(unittest.TestCase):
+    def test_jwt_is_es256_and_does_not_echo_the_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            public = Path(directory) / "public.pem"
+            subprocess.check_call(
+                ["openssl", "ec", "-in", str(key_path), "-pubout", "-out", str(public)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            token = asc.make_asc_jwt(str(key_path), "ABCD123456", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", now=1_700_000_000)
+            header, payload, signature = token.split(".")
+            self.assertEqual(json.loads(base64.urlsafe_b64decode(header + "==")), {
+                "alg": "ES256", "kid": "ABCD123456", "typ": "JWT",
+            })
+            body = json.loads(base64.urlsafe_b64decode(payload + "=="))
+            self.assertEqual(body["aud"], "appstoreconnect-v1")
+            self.assertEqual(body["exp"] - body["iat"], 15 * 60)
+            signing_input = f"{header}.{payload}".encode()
+            raw = base64.urlsafe_b64decode(signature + "==")
+            der_path = Path(directory) / "sig.der"
+            der_path.write_bytes(raw_to_der(raw))
+            verified = subprocess.run(
+                ["openssl", "dgst", "-sha256", "-verify", str(public), "-signature", str(der_path)],
+                input=signing_input,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(verified.returncode, 0, verified.stderr.decode())
+            self.assertNotIn("BEGIN", token)
+
+    def test_next_build_number_clears_xcode_cloud_and_existing_builds(self):
+        self.assertEqual(asc.next_cfbundle_version(["158", "173"], 173), 174)
+        self.assertEqual(asc.next_cfbundle_version(["190", "99.2"], 173), 191)
+        self.assertEqual(asc.next_cfbundle_version(["173.9"], 173), 174)
+        with self.assertRaises(asc.ASCError):
+            asc.next_cfbundle_version([], 173)
+        with self.assertRaises(asc.ASCError):
+            asc.next_cfbundle_version(["build-173"], 173)
+
+    def test_version_scan_includes_expired_builds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            page = {
+                "data": [{"id": "b1", "attributes": {"version": "170"}}],
+                "links": {"next": "https://api.appstoreconnect.apple.com/v1/builds?cursor=2"},
+            }
+            last = {"data": [{"id": "b2", "attributes": {"version": "180"}}], "links": {}}
+            expired = {"data": [{"id": "b3", "attributes": {"version": "176"}}], "links": {}}
+            api, transport, _clock = client([(200, page), (200, last), (200, expired)], key_path)
+            versions = api.list_build_versions(APP_ID)
+            self.assertEqual(versions, ["170", "180", "176"])
+            self.assertEqual(asc.next_cfbundle_version(versions, 173), 181)
+            self.assertIn("filter%5Bexpired%5D=false", transport.calls[0]["url"])
+            self.assertIn("filter%5Bexpired%5D=true", transport.calls[-1]["url"])
+            self.assertTrue(all("Bearer " in call["authorization"] for call in transport.calls))
+
+    def test_export_options_keep_app_store_signing_and_write_a_local_ipa(self):
+        source = {
+            "destination": "upload",
+            "method": "app-store-connect",
+            "teamID": "H22S27JV83",
+            "signingStyle": "automatic",
+            "uploadSymbols": True,
+            "manageAppVersionAndBuildNumber": False,
+        }
+        prepared = asc.prepare_export_options(source, "H22S27JV83")
+        self.assertEqual(prepared["destination"], "export")
+        self.assertEqual(source["destination"], "upload")
+        self.assertTrue(prepared["uploadSymbols"])
+        self.assertFalse(prepared["manageAppVersionAndBuildNumber"])
+        broken = dict(source, manageAppVersionAndBuildNumber=True)
+        with self.assertRaises(asc.ASCError):
+            asc.prepare_export_options(broken, "H22S27JV83")
+
+    def test_ipa_metadata_rejects_unsigned_or_wrong_build(self):
+        info = {
+            "CFBundleIdentifier": "com.shatianrui.wereader",
+            "CFBundleShortVersionString": "1.26.0",
+            "CFBundleVersion": "174",
+            "ITSAppUsesNonExemptEncryption": False,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "Tingye.ipa"
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr("Payload/Tingye.app/Info.plist", plistlib.dumps(info))
+                archive.writestr("Payload/Tingye.app/embedded.mobileprovision", b"profile")
+            path.write_bytes(buffer.getvalue())
+            asc.verify_ipa_metadata(path, "com.shatianrui.wereader", "1.26.0", "174")
+            unsigned = Path(directory) / "unsigned.ipa"
+            with zipfile.ZipFile(unsigned, "w") as archive:
+                archive.writestr("Payload/Tingye.app/Info.plist", plistlib.dumps(info))
+            with self.assertRaisesRegex(asc.ASCError, "mobileprovision"):
+                asc.verify_ipa_metadata(unsigned, "com.shatianrui.wereader", "1.26.0", "174")
+
+    def test_altool_product_errors_fail_even_when_the_exit_code_is_zero(self):
+        plist = plistlib.dumps({
+            "product-errors": [{"message": "The bundle version must be higher."}],
+            "success-message": "",
+        }).decode()
+        with self.assertRaisesRegex(asc.ASCError, "bundle version"):
+            asc.check_altool_output(plist, 0, "upload")
+        ok = plistlib.dumps({"success-message": "No errors uploading 'Tingye.ipa'"}).decode()
+        asc.check_altool_output("progress\n" + ok + "\ntrailing", 0, "upload")
+        with self.assertRaises(asc.ASCError):
+            asc.check_altool_output(ok, 1, "upload")
+
+    def test_external_group_and_failed_processing_never_assign(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            external = {"data": {"id": GROUP_ID, "attributes": {"name": "TRSha", "isInternalGroup": False}}}
+            api, transport, _clock = client([(200, external)], key_path)
+            with self.assertRaisesRegex(asc.ASCError, "not an internal"):
+                asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 30, 5)
+            self.assertEqual([call["method"] for call in transport.calls], ["GET"])
+
+            failed = build_resource("build-1", "FAILED", "1.26.0")
+            internal = {"data": {"id": GROUP_ID, "attributes": {"name": "TRSha", "isInternalGroup": True}}}
+            api, transport, _clock = client([(200, internal), (200, failed)], key_path)
+            with self.assertRaisesRegex(asc.ASCError, "FAILED"):
+                asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 30, 5)
+            self.assertNotIn("POST", [call["method"] for call in transport.calls])
+
+    def test_assign_waits_for_processing_then_adds_only_the_internal_group(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            internal = {"data": {"id": GROUP_ID, "attributes": {"name": "TRSha", "isInternalGroup": True}}}
+            processing = build_resource("build-1", "PROCESSING", "1.26.0", encryption=False)
+            valid = build_resource("build-1", "VALID", "1.26.0", encryption=False)
+            members = {"data": [{"type": "betaGroups", "id": GROUP_ID}]}
+            api, transport, clock = client(
+                [(200, internal), (200, processing), (200, valid), (204, None), (200, members)],
+                key_path,
+            )
+            with redirect_stderr(io.StringIO()):
+                build_id = asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 60, 15)
+            self.assertEqual(build_id, "build-1")
+            self.assertGreaterEqual(clock.t, 15)
+            post = [call for call in transport.calls if call["method"] == "POST"]
+            self.assertEqual(len(post), 1)
+            self.assertTrue(post[0]["url"].endswith(f"/v1/betaGroups/{GROUP_ID}/relationships/builds"))
+            self.assertEqual(post[0]["body"], {"data": [{"type": "builds", "id": "build-1"}]})
+            self.assertNotIn("reviewSubmissions", post[0]["url"])
+
+    def test_missing_compliance_is_set_false_and_conflict_requires_membership(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            internal = {"data": {"id": GROUP_ID, "attributes": {"name": "TRSha", "isInternalGroup": True}}}
+            valid = build_resource("build-9", "VALID", "1.26.0", encryption=None)
+            refreshed = {"data": {"id": "build-9", "attributes": {"usesNonExemptEncryption": False}}}
+            members = {"data": [{"type": "betaGroups", "id": GROUP_ID}]}
+            api, transport, _clock = client(
+                [(200, internal), (200, valid), (200, {}), (200, refreshed), (204, None), (200, members)],
+                key_path,
+            )
+            with redirect_stderr(io.StringIO()):
+                asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 10, 1)
+            patch = [call for call in transport.calls if call["method"] == "PATCH"]
+            self.assertEqual(patch[0]["body"]["data"]["attributes"], {"usesNonExemptEncryption": False})
+
+            conflict = {"errors": [{"status": "409", "detail": "already exists"}]}
+            api, transport, _clock = client(
+                [(200, internal), (200, build_resource("build-9", "VALID", "1.26.0")), (409, conflict), (200, {"data": []})],
+                key_path,
+            )
+            with self.assertRaisesRegex(asc.ASCError, "was not added"):
+                asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 10, 1)
+
+    def test_review_endpoints_are_refused_and_errors_drop_credentials(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            api, _transport, _clock = client([], key_path)
+            with self.assertRaisesRegex(asc.ASCError, "review"):
+                api.request("POST", "/v1/reviewSubmissions", {"data": {}})
+            with self.assertRaisesRegex(asc.ASCError, "Refusing"):
+                api.request("POST", "/v1/builds", {"data": {}})
+            secret = "-----BEGIN PRIVATE KEY-----\nsecret\n-----END PRIVATE KEY-----"
+            token = "eyJhbGciOiJFUzI1NiJ9.eyJhdWQiOiJhcHAifQ.signaturevalue"
+            cleaned = asc.redact(f"failed {secret} {token}")
+            self.assertNotIn("secret", cleaned)
+            self.assertNotIn("eyJ", cleaned)
+
+    def test_duplicate_build_is_refused_before_upload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            api, _transport, _clock = client([(200, build_resource("build-1", "VALID", "1.26.0"))], key_path)
+            with self.assertRaisesRegex(asc.ASCError, "already exists"):
+                asc.assert_build_unused(api, APP_ID, "1.26.0", "174")
+
+    def test_project_marketing_version_is_single_and_current(self):
+        text = (ROOT / "Tingye.xcodeproj/project.pbxproj").read_text()
+        self.assertEqual(asc.read_marketing_version(text), "1.26.0")
+
+    def test_workflow_gates_upload_on_both_test_jobs_and_stores_no_key_material(self):
+        workflow = (ROOT / ".github/workflows/testflight-internal.yml").read_text()
+        script = (ROOT / "scripts/asc_testflight.py").read_text()
+        on_block = workflow.split("jobs:", 1)[0]
+        self.assertIn("workflow_dispatch:", on_block)
+        self.assertNotIn("\n  pull_request:", on_block)
+        self.assertNotIn("\n  push:", on_block)
+        self.assertIn("needs: [unit-tests, ui-tests]", workflow)
+        self.assertIn("if: success()", workflow)
+        self.assertNotIn("continue-on-error", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
+        for name in (
+            "APPLE_DISTRIBUTION_CERTIFICATE_BASE64",
+            "APPLE_DISTRIBUTION_P12_PASSWORD",
+            "APP_STORE_CONNECT_API_KEY",
+            "APP_STORE_CONNECT_KEY_ID",
+            "APP_STORE_CONNECT_ISSUER_ID",
+        ):
+            self.assertIn(name, workflow)
+        self.assertIn("3f8178a2-c46e-4086-a3a5-40af2ec7a78e", workflow)
+        self.assertIn("TRSha", workflow)
+        self.assertNotIn("BEGIN PRIVATE KEY", workflow + script)
+        self.assertNotIn("BEGIN CERTIFICATE", workflow + script)
+        self.assertIn("betaAppReviewSubmissions", script)
+        self.assertNotIn("testFlightInternalTestingOnly", workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()

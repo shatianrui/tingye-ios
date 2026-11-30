@@ -1,0 +1,694 @@
+#!/usr/bin/env python3
+"""App Store Connect helpers for the internal TestFlight workflow.
+
+The workflow passes key material through the environment and a private-key
+file. This script does not contain certificates, private keys, passwords, or
+API key values, and it never prints them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import plistlib
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+API_HOST = "https://api.appstoreconnect.apple.com"
+FORBIDDEN_PATH_PARTS = (
+    "betaAppReviewSubmissions",
+    "betaAppReviewDetails",
+    "reviewSubmissions",
+    "appStoreVersionSubmissions",
+    "customerReviews",
+)
+EXPORT_REQUIRED = {
+    "method": "app-store-connect",
+    "signingStyle": "automatic",
+    "uploadSymbols": True,
+    "manageAppVersionAndBuildNumber": False,
+}
+UUID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+
+
+class ASCError(Exception):
+    """A failure that should stop the workflow. The message is safe to log."""
+
+
+def redact(text: str) -> str:
+    text = re.sub(
+        r"-----BEGIN [A-Z0-9 ]+-----.*?-----END [A-Z0-9 ]+-----",
+        "[redacted key]",
+        text,
+        flags=re.S,
+    )
+    text = re.sub(
+        r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
+        "[redacted jwt]",
+        text,
+    )
+    return text
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _der_to_raw_ecdsa(der: bytes) -> bytes:
+    """Convert an OpenSSL DER ECDSA signature to the raw R||S form JWT uses."""
+    if len(der) < 8 or der[0] != 0x30:
+        raise ASCError("Could not sign the App Store Connect token")
+    index = 2
+    if der[1] & 0x80:
+        length_bytes = der[1] & 0x7F
+        index = 2 + length_bytes
+    if index >= len(der) or der[index] != 0x02:
+        raise ASCError("Could not sign the App Store Connect token")
+    index += 1
+    r_length = der[index]
+    index += 1
+    r = der[index : index + r_length]
+    index += r_length
+    if index >= len(der) or der[index] != 0x02:
+        raise ASCError("Could not sign the App Store Connect token")
+    index += 1
+    s_length = der[index]
+    index += 1
+    s = der[index : index + s_length]
+
+    def component(value: bytes) -> bytes:
+        value = value.lstrip(b"\x00") or b"\x00"
+        if len(value) > 32:
+            raise ASCError("Could not sign the App Store Connect token")
+        return value.rjust(32, b"\x00")
+
+    return component(r) + component(s)
+
+
+def make_asc_jwt(key_path: str, key_id: str, issuer_id: str, now: int | None = None) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9]{10}", key_id or ""):
+        raise ASCError("APP_STORE_CONNECT_KEY_ID is missing or not a 10-character key id")
+    if not UUID_RE.fullmatch(issuer_id or ""):
+        raise ASCError("APP_STORE_CONNECT_ISSUER_ID is missing or not a UUID")
+    issued = int(time.time() if now is None else now)
+    header = _b64url(
+        json.dumps({"alg": "ES256", "kid": key_id, "typ": "JWT"}, separators=(",", ":")).encode()
+    )
+    payload = _b64url(
+        json.dumps(
+            {
+                "iss": issuer_id,
+                "iat": issued,
+                "exp": issued + 15 * 60,
+                "aud": "appstoreconnect-v1",
+            },
+            separators=(",", ":"),
+        ).encode()
+    )
+    signing_input = f"{header}.{payload}".encode()
+    try:
+        result = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-sign", key_path],
+            input=signing_input,
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise ASCError("openssl is required to sign the App Store Connect token") from exc
+    if result.returncode != 0 or not result.stdout:
+        raise ASCError("Could not sign the App Store Connect token. Check APP_STORE_CONNECT_API_KEY.")
+    signature = _b64url(_der_to_raw_ecdsa(result.stdout))
+    return f"{header}.{payload}.{signature}"
+
+
+def read_marketing_version(project_text: str) -> str:
+    versions = {item.strip().strip('"') for item in re.findall(r"MARKETING_VERSION = ([^;]+);", project_text)}
+    if len(versions) != 1:
+        raise ASCError(f"MARKETING_VERSION values disagree: {sorted(versions)}")
+    version = versions.pop()
+    if not re.fullmatch(r"\d+(?:\.\d+){1,2}", version):
+        raise ASCError(f"Unexpected MARKETING_VERSION {version!r}")
+    return version
+
+
+def parse_bundle_version(raw: str) -> tuple[int, ...] | None:
+    parts = str(raw).strip().split(".")
+    if not parts or any(not part.isdigit() for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def next_cfbundle_version(versions: list[str], min_used: int) -> int:
+    """Return an integer CFBundleVersion above every known build and min_used.
+
+    Apple compares CFBundleVersion component by component. A single integer
+    N is greater than every version whose first component is less than N, so
+    N is one more than the highest first component we have seen. min_used is
+    the highest build already known to exist even if a query page is short
+    (Xcode Cloud has used builds through at least 173).
+    """
+    if min_used < 1:
+        raise ASCError("ASC_MIN_USED_BUILD must be a positive integer")
+    if not versions:
+        raise ASCError("App Store Connect returned no builds; refusing to invent a CFBundleVersion")
+    highest = min_used
+    for raw in versions:
+        parsed = parse_bundle_version(raw)
+        if parsed is None:
+            raise ASCError(f"Unparseable CFBundleVersion {raw!r}")
+        highest = max(highest, parsed[0])
+    chosen = highest + 1
+    if chosen <= min_used or len(str(chosen)) > 18:
+        raise ASCError("Refusing a CFBundleVersion that is not a fresh numeric build")
+    return chosen
+
+
+def prepare_export_options(source: dict, team_id: str) -> dict:
+    if not isinstance(source, dict):
+        raise ASCError("ExportOptions.plist is not a dictionary")
+    if not re.fullmatch(r"[A-Z0-9]{10}", team_id or ""):
+        raise ASCError("ASC_TEAM_ID is missing or not a 10-character team id")
+    for key, expected in EXPORT_REQUIRED.items():
+        if source.get(key) != expected:
+            raise ASCError(f"ExportOptions.plist {key} must stay {expected!r}")
+    if source.get("teamID") != team_id:
+        raise ASCError("ExportOptions.plist teamID does not match ASC_TEAM_ID")
+    prepared = dict(source)
+    # Export a file first so signing, upload, and TestFlight assignment fail
+    # as separate steps. The committed plist keeps destination=upload for
+    # local Xcode uploads.
+    prepared["destination"] = "export"
+    return prepared
+
+
+def verify_ipa_metadata(path: Path, bundle_id: str, marketing: str, build: str) -> None:
+    try:
+        archive = zipfile.ZipFile(path)
+    except zipfile.BadZipFile as exc:
+        raise ASCError("Signed IPA is not a zip archive") from exc
+    with archive:
+        apps = set()
+        for name in archive.namelist():
+            parts = name.split("/")
+            if len(parts) >= 2 and parts[0] == "Payload" and parts[1].endswith(".app"):
+                apps.add(parts[1])
+        if apps != {"Tingye.app"}:
+            raise ASCError(f"IPA payload is {sorted(apps)}, expected Tingye.app")
+        info_name = "Payload/Tingye.app/Info.plist"
+        profile_name = "Payload/Tingye.app/embedded.mobileprovision"
+        names = set(archive.namelist())
+        if info_name not in names:
+            raise ASCError("IPA is missing Payload/Tingye.app/Info.plist")
+        if profile_name not in names:
+            raise ASCError("IPA is missing embedded.mobileprovision; refusing an unsigned package")
+        info = plistlib.loads(archive.read(info_name))
+    if info.get("CFBundleIdentifier") != bundle_id:
+        raise ASCError("IPA bundle id does not match the Tingye app")
+    if info.get("CFBundleShortVersionString") != marketing:
+        raise ASCError(
+            f"IPA marketing version is {info.get('CFBundleShortVersionString')!r}, expected {marketing}"
+        )
+    if str(info.get("CFBundleVersion")) != str(build):
+        raise ASCError(f"IPA CFBundleVersion is {info.get('CFBundleVersion')!r}, expected {build}")
+    if info.get("ITSAppUsesNonExemptEncryption") is not False:
+        raise ASCError("IPA must set ITSAppUsesNonExemptEncryption to false")
+
+
+def check_altool_output(text: str, exit_code: int, action: str) -> None:
+    cleaned = text.replace("\x00", "")
+    start = cleaned.find("<?xml")
+    if start == -1:
+        start = cleaned.find("<plist")
+    errors = []
+    success = ""
+    if start != -1:
+        fragment = cleaned[start:].encode()
+        end = fragment.find(b"</plist>")
+        if end != -1:
+            fragment = fragment[: end + len(b"</plist>")]
+        try:
+            payload = plistlib.loads(fragment)
+        except Exception as exc:
+            raise ASCError(f"altool {action} output was not a readable plist ({exc.__class__.__name__})") from exc
+        errors = payload.get("product-errors") or []
+        success = str(payload.get("success-message") or "")
+    elif "No errors uploading" in cleaned or "UPLOAD SUCCEEDED" in cleaned or "No errors validating" in cleaned:
+        success = cleaned
+    messages = []
+    for item in errors:
+        if isinstance(item, dict):
+            detail = item.get("message") or (item.get("userInfo") or {}).get("NSLocalizedDescription") or item
+            messages.append(str(detail))
+        else:
+            messages.append(str(item))
+    if messages:
+        raise ASCError(redact(f"altool {action} failed: " + "; ".join(messages))[:4000])
+    if exit_code != 0:
+        raise ASCError(f"altool {action} exited {exit_code}")
+    if not success:
+        raise ASCError(f"altool {action} did not report success")
+    lowered = success.lower()
+    if action == "upload" and "upload" not in lowered and "no errors" not in lowered:
+        raise ASCError("altool upload did not report success")
+    if action == "validate" and "validat" not in lowered and "no errors" not in lowered:
+        raise ASCError("altool validate did not report success")
+
+
+def _error_summary(payload) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    parts = []
+    for item in payload.get("errors") or []:
+        if not isinstance(item, dict):
+            continue
+        bits = [str(item.get("status") or ""), str(item.get("code") or ""), str(item.get("title") or ""), str(item.get("detail") or "")]
+        parts.append(" ".join(bit for bit in bits if bit).strip())
+    return redact("; ".join(parts))[:2000]
+
+
+class ASCClient:
+    def __init__(self, key_path, key_id, issuer_id, transport=None, sleep=time.sleep, clock=time.monotonic):
+        self.key_path = key_path
+        self.key_id = key_id
+        self.issuer_id = issuer_id
+        self.transport = transport or self._urllib_transport
+        self.sleep = sleep
+        self.clock = clock
+
+    def _token(self) -> str:
+        return make_asc_jwt(self.key_path, self.key_id, self.issuer_id)
+
+    def _urllib_transport(self, method, url, headers, body):
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                raw = response.read()
+                payload = json.loads(raw.decode()) if raw else None
+                return response.status, payload, {}
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode("utf-8", "replace")
+            try:
+                payload = json.loads(raw) if raw else None
+            except json.JSONDecodeError:
+                payload = {"errors": [{"detail": raw[:500]}]}
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            return exc.code, payload, {"Retry-After": retry_after}
+
+    def request(self, method: str, url: str, body=None):
+        if url.startswith("/"):
+            url = API_HOST + url
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme != "https" or parsed.netloc != "api.appstoreconnect.apple.com":
+            raise ASCError("Refusing a request that is not to App Store Connect")
+        if any(part in parsed.path for part in FORBIDDEN_PATH_PARTS):
+            raise ASCError("Refusing App Store review or external beta submission")
+        if not _allowed(method, parsed.path):
+            raise ASCError(f"Refusing {method} {parsed.path}")
+        delay = 2
+        last_error = "App Store Connect request failed"
+        for attempt in range(5):
+            headers = {
+                "Authorization": f"Bearer {self._token()}",
+                "Accept": "application/json",
+            }
+            if body is not None:
+                headers["Content-Type"] = "application/json"
+            status, payload, response_headers = self.transport(method, url, headers, body)
+            if status == 429 or status >= 500:
+                last_error = f"App Store Connect returned HTTP {status}"
+                if attempt == 4:
+                    break
+                retry_after = response_headers.get("Retry-After")
+                try:
+                    wait = min(int(retry_after), 60) if retry_after else delay
+                except (TypeError, ValueError):
+                    wait = delay
+                self.sleep(wait)
+                delay = min(delay * 2, 60)
+                continue
+            if status >= 400:
+                summary = _error_summary(payload)
+                detail = f": {summary}" if summary else ""
+                raise ASCError(f"App Store Connect {method} {parsed.path} failed with HTTP {status}{detail}")
+            if payload is None:
+                payload = {}
+            return status, payload
+        raise ASCError(last_error)
+
+    def list_build_versions(self, app_id: str) -> list[str]:
+        if not re.fullmatch(r"\d{6,12}", app_id or ""):
+            raise ASCError("ASC_APP_ID is missing or not an App Store Connect app id")
+        versions = []
+        # Ask for expired and unexpired builds separately. A build number that
+        # has already been uploaded still cannot be reused after it expires.
+        for expired in ("false", "true"):
+            query = urllib.parse.urlencode(
+                {
+                    "filter[app]": app_id,
+                    "filter[expired]": expired,
+                    "fields[builds]": "version",
+                    "limit": "200",
+                }
+            )
+            url = f"/v1/builds?{query}"
+            while url:
+                _status, payload = self.request("GET", url, None)
+                for item in payload.get("data") or []:
+                    version = (item.get("attributes") or {}).get("version")
+                    if version is None:
+                        raise ASCError("App Store Connect returned a build without a version")
+                    versions.append(str(version))
+                nxt = (payload.get("links") or {}).get("next")
+                if nxt and nxt.startswith("/"):
+                    nxt = API_HOST + nxt
+                url = nxt
+        return versions
+
+    def builds_with_version(self, app_id: str, build_number: str):
+        query = urllib.parse.urlencode(
+            {
+                "filter[app]": app_id,
+                "filter[version]": str(build_number),
+                "include": "preReleaseVersion",
+                "fields[builds]": "version,processingState,uploadedDate,usesNonExemptEncryption",
+                "fields[preReleaseVersions]": "version",
+                "limit": "20",
+            }
+        )
+        _status, payload = self.request("GET", f"/v1/builds?{query}", None)
+        return payload.get("data") or [], payload.get("included") or []
+
+    def get_build(self, build_id: str):
+        if not build_id:
+            raise ASCError("Missing App Store Connect build id")
+        query = urllib.parse.urlencode(
+            {"fields[builds]": "version,processingState,uploadedDate,usesNonExemptEncryption"}
+        )
+        _status, payload = self.request("GET", f"/v1/builds/{urllib.parse.quote(build_id)}?{query}", None)
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, dict):
+            raise ASCError("App Store Connect did not return the build")
+        return data
+
+    def get_beta_group(self, group_id: str):
+        if not UUID_RE.fullmatch(group_id or ""):
+            raise ASCError("ASC_GROUP_ID is missing or not a UUID")
+        query = urllib.parse.urlencode({"fields[betaGroups]": "name,isInternalGroup,hasAccessToAllBuilds"})
+        _status, payload = self.request("GET", f"/v1/betaGroups/{group_id}?{query}", None)
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, dict):
+            raise ASCError("App Store Connect did not return the TestFlight group")
+        return data
+
+    def patch_encryption(self, build_id: str):
+        body = {
+            "data": {
+                "type": "builds",
+                "id": build_id,
+                "attributes": {"usesNonExemptEncryption": False},
+            }
+        }
+        return self.request("PATCH", f"/v1/builds/{urllib.parse.quote(build_id)}", body)
+
+    def add_build_to_group(self, group_id: str, build_id: str):
+        body = {"data": [{"type": "builds", "id": build_id}]}
+        return self.request("POST", f"/v1/betaGroups/{group_id}/relationships/builds", body)
+
+    def beta_group_ids(self, build_id: str) -> list[str]:
+        url = f"/v1/builds/{urllib.parse.quote(build_id)}/relationships/betaGroups?limit=200"
+        found = []
+        while url:
+            _status, payload = self.request("GET", url, None)
+            for item in payload.get("data") or []:
+                if item.get("type") == "betaGroups" and item.get("id"):
+                    found.append(item["id"])
+            nxt = (payload.get("links") or {}).get("next")
+            if nxt and nxt.startswith("/"):
+                nxt = API_HOST + nxt
+            url = nxt
+        return found
+
+
+def _allowed(method: str, path: str) -> bool:
+    if method == "GET" and (path == "/v1/builds" or path.startswith("/v1/builds/") or path.startswith("/v1/betaGroups/")):
+        return True
+    if method == "PATCH" and re.fullmatch(r"/v1/builds/[^/]+", path):
+        return True
+    if method == "POST" and re.fullmatch(r"/v1/betaGroups/[^/]+/relationships/builds", path):
+        return True
+    return False
+
+
+def assert_internal_group(group: dict, group_id: str, group_name: str) -> None:
+    if group.get("id") != group_id:
+        raise ASCError("TestFlight group id did not match the requested internal group")
+    attributes = group.get("attributes") or {}
+    if attributes.get("name") != group_name:
+        actual = attributes.get("name")
+        raise ASCError(f"Refusing to distribute: group name is {actual!r}, expected {group_name!r}")
+    if attributes.get("isInternalGroup") is not True:
+        raise ASCError("Refusing to distribute: the group is not an internal TestFlight group")
+
+
+def _matching_builds(builds, included, marketing: str):
+    pre_versions = {
+        item.get("id"): (item.get("attributes") or {}).get("version")
+        for item in included
+        if item.get("type") == "preReleaseVersions"
+    }
+    matched = []
+    other_trains = []
+    for build in builds:
+        relationship = ((build.get("relationships") or {}).get("preReleaseVersion") or {}).get("data") or {}
+        train = pre_versions.get(relationship.get("id"))
+        if train == marketing:
+            matched.append(build)
+        elif train:
+            other_trains.append((train, build))
+    return matched, other_trains
+
+
+def assert_build_unused(client: ASCClient, app_id: str, marketing: str, build_number: str) -> None:
+    builds, included = client.builds_with_version(app_id, build_number)
+    matched, other = _matching_builds(builds, included, marketing)
+    if matched or other or builds:
+        raise ASCError(
+            f"CFBundleVersion {build_number} already exists on App Store Connect; refusing to upload a duplicate"
+        )
+
+
+def ensure_encryption_flag(client: ASCClient, build: dict) -> None:
+    attributes = build.get("attributes") or {}
+    current = attributes.get("usesNonExemptEncryption", None)
+    if current is True:
+        raise ASCError("Build declares non-exempt encryption; refusing to change export compliance")
+    if current is False:
+        return
+    build_id = build["id"]
+    try:
+        client.patch_encryption(build_id)
+    except ASCError:
+        refreshed = client.get_build(build_id)
+        if (refreshed.get("attributes") or {}).get("usesNonExemptEncryption") is False:
+            return
+        raise
+    refreshed = client.get_build(build_id)
+    if (refreshed.get("attributes") or {}).get("usesNonExemptEncryption") is not False:
+        raise ASCError("Build encryption compliance is still unset after declaring no non-exempt encryption")
+
+
+def wait_for_valid_build(client: ASCClient, app_id: str, marketing: str, build_number: str, timeout: float, interval: float):
+    deadline = client.clock() + timeout
+    while True:
+        builds, included = client.builds_with_version(app_id, build_number)
+        matched, other = _matching_builds(builds, included, marketing)
+        if other and not matched:
+            train = other[0][0]
+            raise ASCError(f"CFBundleVersion {build_number} is already used by marketing version {train}")
+        if matched:
+            matched.sort(key=lambda item: (item.get("attributes") or {}).get("uploadedDate") or "")
+            chosen = matched[-1]
+            state = (chosen.get("attributes") or {}).get("processingState")
+            print(f"Build {build_number} processingState={state}", file=sys.stderr)
+            if state in {"FAILED", "INVALID"}:
+                raise ASCError(f"App Store Connect rejected build {build_number} ({state})")
+            if state == "VALID":
+                return chosen
+        else:
+            print(f"Build {build_number} is not listed yet", file=sys.stderr)
+        if client.clock() >= deadline:
+            raise ASCError(f"Timed out waiting for build {build_number} to finish processing")
+        client.sleep(interval)
+
+
+def assign_internal_group(client: ASCClient, app_id: str, marketing: str, build_number: str, group_id: str, group_name: str, timeout: float, interval: float) -> str:
+    group = client.get_beta_group(group_id)
+    assert_internal_group(group, group_id, group_name)
+    build = wait_for_valid_build(client, app_id, marketing, build_number, timeout, interval)
+    ensure_encryption_flag(client, build)
+    build_id = build["id"]
+    try:
+        client.add_build_to_group(group_id, build_id)
+    except ASCError as exc:
+        # A repeat add can conflict once the relationship exists. Membership
+        # is checked below either way; a conflict without membership fails.
+        if "HTTP 409" not in str(exc):
+            raise
+        print("Build relationship returned HTTP 409; checking membership", file=sys.stderr)
+    members = client.beta_group_ids(build_id)
+    if group_id not in members:
+        raise ASCError(f"Build {build_number} was not added to internal group {group_name}")
+    print(
+        f"Added CFBundleVersion {build_number} ({marketing}) to internal group {group_name}",
+        file=sys.stderr,
+    )
+    return build_id
+
+
+def _env(name: str) -> str:
+    value = os.environ.get(name, "")
+    if not value:
+        raise ASCError(f"Missing {name}")
+    return value
+
+
+def _client_from_env() -> ASCClient:
+    return ASCClient(_env("ASC_API_KEY_PATH"), _env("ASC_KEY_ID"), _env("ASC_ISSUER_ID"))
+
+
+def _write_github_output(pairs: dict) -> None:
+    path = os.environ.get("GITHUB_OUTPUT")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as handle:
+        for key, value in pairs.items():
+            handle.write(f"{key}={value}\n")
+
+
+def command_print_marketing_version(_args) -> None:
+    text = Path("Tingye.xcodeproj/project.pbxproj").read_text()
+    version = read_marketing_version(text)
+    print(version)
+    _write_github_output({"marketing_version": version})
+
+
+def command_prepare_export_options(args) -> None:
+    source = plistlib.loads(Path(args.src).read_bytes())
+    prepared = prepare_export_options(source, _env("ASC_TEAM_ID"))
+    destination = Path(args.dst)
+    destination.write_bytes(plistlib.dumps(prepared, fmt=plistlib.FMT_XML))
+    print(
+        "Export options: destination={destination} method={method} teamID={team} signingStyle={style} uploadSymbols={symbols} manageAppVersionAndBuildNumber={manage}".format(
+            destination=prepared["destination"],
+            method=prepared["method"],
+            team=prepared["teamID"],
+            style=prepared["signingStyle"],
+            symbols=prepared["uploadSymbols"],
+            manage=prepared["manageAppVersionAndBuildNumber"],
+        ),
+        file=sys.stderr,
+    )
+
+
+def command_next_build_number(_args) -> None:
+    client = _client_from_env()
+    min_used = int(_env("ASC_MIN_USED_BUILD"))
+    versions = client.list_build_versions(_env("ASC_APP_ID"))
+    chosen = next_cfbundle_version(versions, min_used)
+    print(f"Saw {len(versions)} App Store Connect builds; selected CFBundleVersion {chosen}", file=sys.stderr)
+    print(chosen)
+    _write_github_output({"build_number": str(chosen)})
+
+
+def command_assert_build_unused(_args) -> None:
+    client = _client_from_env()
+    assert_build_unused(client, _env("ASC_APP_ID"), _env("TINGYE_MARKETING_VERSION"), _env("TINGYE_BUILD_NUMBER"))
+    print(f"CFBundleVersion {_env('TINGYE_BUILD_NUMBER')} is unused", file=sys.stderr)
+
+
+def command_verify_ipa(args) -> None:
+    verify_ipa_metadata(
+        Path(args.ipa),
+        _env("ASC_BUNDLE_ID"),
+        _env("TINGYE_MARKETING_VERSION"),
+        _env("TINGYE_BUILD_NUMBER"),
+    )
+    print("IPA metadata matches the selected version", file=sys.stderr)
+
+
+def command_check_altool(args) -> None:
+    text = Path(args.log).read_text(errors="replace")
+    check_altool_output(text, int(args.exit_code), args.action)
+    print(f"altool {args.action} succeeded", file=sys.stderr)
+
+
+def command_assign_internal_group(_args) -> None:
+    client = _client_from_env()
+    timeout = float(os.environ.get("ASC_POLL_TIMEOUT_SECONDS", "2700"))
+    interval = float(os.environ.get("ASC_POLL_INTERVAL_SECONDS", "30"))
+    build_id = assign_internal_group(
+        client,
+        _env("ASC_APP_ID"),
+        _env("TINGYE_MARKETING_VERSION"),
+        _env("TINGYE_BUILD_NUMBER"),
+        _env("ASC_GROUP_ID"),
+        _env("ASC_GROUP_NAME"),
+        timeout,
+        interval,
+    )
+    _write_github_output({"build_id": build_id})
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Internal TestFlight helpers for Tingye CI")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("print-marketing-version")
+    prepare = commands.add_parser("prepare-export-options")
+    prepare.add_argument("--src", required=True)
+    prepare.add_argument("--dst", required=True)
+    commands.add_parser("next-build-number")
+    commands.add_parser("assert-build-unused")
+    verify = commands.add_parser("verify-ipa")
+    verify.add_argument("--ipa", required=True)
+    check = commands.add_parser("check-altool")
+    check.add_argument("--action", required=True, choices=("validate", "upload"))
+    check.add_argument("--exit-code", required=True)
+    check.add_argument("--log", required=True)
+    commands.add_parser("assign-internal-group")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    handlers = {
+        "print-marketing-version": command_print_marketing_version,
+        "prepare-export-options": command_prepare_export_options,
+        "next-build-number": command_next_build_number,
+        "assert-build-unused": command_assert_build_unused,
+        "verify-ipa": command_verify_ipa,
+        "check-altool": command_check_altool,
+        "assign-internal-group": command_assign_internal_group,
+    }
+    try:
+        handlers[args.command](args)
+    except ASCError as exc:
+        print(redact(str(exc)), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
