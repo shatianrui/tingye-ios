@@ -966,6 +966,26 @@ struct ICloudBackupView: View {
 
 }
 
+/// 阶段清单外壳：白页细线留白、电台左侧刻度、红框直角粗框、雾紫胶囊浮层。
+private struct TransferStepsSkin: ViewModifier {
+    func body(content: Content) -> some View {
+        switch AppThemeDirection.current {
+        case .warmPaper:
+            content.padding(.vertical, Theme.space2)
+                .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: Theme.hairline).accessibilityHidden(true) }
+        case .nightInkGold:
+            content.padding(.leading, Theme.space3)
+                .overlay(alignment: .leading) { Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).accessibilityHidden(true) }
+        case .editorial:
+            content.padding(Theme.space3)
+                .overlay { Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.rule).accessibilityHidden(true) }
+        case .systemClear:
+            content.padding(Theme.cardInset)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous))
+        }
+    }
+}
+
 /// 手动备份 / 还原的阶段清单、真实计数与操作按钮。
 private struct ICloudTransferCard: View {
     @EnvironmentObject var model: AppModel
@@ -989,9 +1009,7 @@ private struct ICloudTransferCard: View {
                     }.accessibilityElement(children: .combine)
                 }
             }
-            .padding(AppThemeDirection.current == .systemClear ? Theme.cardInset : 0)
-            .background(AppThemeDirection.current == .systemClear ? Theme.surface : .clear,
-                        in: RoundedRectangle(cornerRadius: AppThemeDirection.current == .systemClear ? Theme.radiusPill : Theme.radius, style: .continuous))
+            .modifier(TransferStepsSkin())
             if !transfer.detail.isEmpty {
                 Text(transfer.detail).font(Theme.sans(14)).foregroundStyle(transfer.stage == .failed ? Theme.danger : Theme.ink3)
                     .padding(Theme.space2).background(transfer.stage == .failed ? Theme.dangerSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))

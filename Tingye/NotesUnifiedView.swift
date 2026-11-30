@@ -107,6 +107,10 @@ struct NotesUnifiedView: View {
                     }
                 } header: {
                     HStack(spacing: Theme.space2) {
+                        if AppThemeDirection.current == .nightInkGold {
+                            Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy, height: Theme.space5)
+                                .accessibilityHidden(true)
+                        }
                         BookCoverView(title: group.entry.title, color: group.entry.color, image: model.covers[group.entry.id], width: 24)
                         Text(group.entry.title).font(Theme.display(17, relativeTo: .headline)).foregroundStyle(Theme.ink).textCase(nil)
                         SealBadge(text: "\(group.items.count) 条", color: Theme.ink3, background: Theme.surface2)
@@ -115,9 +119,14 @@ struct NotesUnifiedView: View {
                             .accessibilityLabel("导出《\(group.entry.title)》摘记")
                     }
                     .overlay(alignment: .bottom) {
-                        // 红框方向用粗墨线分隔书目组。
-                        if AppThemeDirection.current == .editorial {
+                        // 红框粗墨线、白页发丝线分隔书目组；电台与雾紫由刻度与卡片承担分区。
+                        switch AppThemeDirection.current {
+                        case .editorial:
                             Rectangle().fill(Theme.ink).frame(height: Theme.ruleMedium).offset(y: Theme.space1).accessibilityHidden(true)
+                        case .warmPaper:
+                            Rectangle().fill(Theme.line).frame(height: Theme.hairline).offset(y: Theme.space1).accessibilityHidden(true)
+                        default:
+                            EmptyView()
                         }
                     }
                 }
