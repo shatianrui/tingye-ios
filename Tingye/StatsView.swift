@@ -636,23 +636,30 @@ struct StatsView: View {
 /// 设置目录独立持有下一层路由，返回外观或阅读排版时仍停留在目录。
 /// 不能复用「我的」的 destination state，否则 SwiftUI 会替换设置目录这一层。
 struct SettingsDirectoryView: View {
-    let openAppearance: () -> Void
-    init(openAppearance: @escaping () -> Void) { self.openAppearance = openAppearance }
-
     @EnvironmentObject var model: AppModel
     @AppStorage("app.appearance") private var appearance = "system"
+    @AppStorage(GeneralSettings.resumeOnLaunchKey) private var resumeOnLaunch = false
+    @AppStorage(GeneralSettings.goalNoticeKey) private var goalNotice = true
+    @AppStorage(GeneralSettings.hapticsKey) private var haptics = true
+    @AppStorage(GeneralSettings.keepAwakeKey) private var keepAwake = true
     @State private var settingsRoute: SettingsDestination?
     @State private var showingImportHub = false
     @State private var importHubToken = UUID()
 
-    private var appearanceName: String { ["system": "跟随系统", "light": "日间", "dark": "夜间"][appearance] ?? "跟随系统" }
-
     var body: some View {
-        SettingsPage(title: "设置", detail: "阅读、声音与数据，各有自己的位置。") {
+        SettingsPage(title: "设置", detail: "外观、阅读、声音与数据，一页直达。") {
+            SettingsGroup(title: "外观", footer: "主题改变界面颜色与字体；正文纸色在「阅读排版」中单独选择。") {
+                ThemePickerGrid()
+                HStack(spacing: Theme.space2) {
+                    appearanceChip("system", title: "跟随系统")
+                    appearanceChip("light", title: "日间")
+                    appearanceChip("dark", title: "夜间")
+                }
+                .padding(.top, Theme.space2)
+            }
             SettingsGroup(title: "阅读") {
-                settingsEntry(icon: Icon.typography, title: "阅读排版", subtitle: "字号、行距、纸色与翻页方式") { settingsRoute = .reading }
+                settingsEntry(icon: Icon.typography, title: "阅读排版", subtitle: "字号、纸色、字体与翻页方式") { settingsRoute = .reading }
                     .accessibilityIdentifier("profile.reading")
-                settingsEntry(icon: Icon.fonts, title: "字体管理", subtitle: "查看与导入自己的字体") { settingsRoute = .fonts }
                 settingsEntry(icon: Icon.list, title: "菜单", subtitle: "选中文字后的操作顺序与显示") { settingsRoute = .menu }
                     .accessibilityIdentifier("profile.menu")
                 settingsEntry(icon: Icon.contents, title: "TXT 分章规则", subtitle: "自定义规则与章节最大字数") { settingsRoute = .txtRules }
@@ -660,9 +667,11 @@ struct SettingsDirectoryView: View {
             }
             SettingsGroup(title: "听书与声音") {
                 settingsEntry(icon: Icon.voice, title: "声音与朗读", value: model.player.voiceLabel) { settingsRoute = .voice }
+                    .accessibilityIdentifier("profile.voice")
             }
             SettingsGroup(title: "书库与导入") {
                 settingsEntry(icon: Icon.discover, title: "传书与导入", subtitle: "WiFi 传书、WebDAV 与 OPDS") { showingImportHub = true }
+                    .accessibilityIdentifier("profile.import")
             }
             SettingsGroup(title: "数据与备份") {
                 settingsEntry(icon: Icon.cloud, title: "备份与同步", subtitle: "书库备份与阅读进度同步") { settingsRoute = .backup }
@@ -671,11 +680,16 @@ struct SettingsDirectoryView: View {
                     .accessibilityIdentifier("profile.storage")
             }
             SettingsGroup(title: "通用") {
-                settingsEntry(icon: Icon.appearance, title: "外观", value: appearanceName) { openAppearance() }
-                    .accessibilityIdentifier("profile.appearance")
-                settingsEntry(icon: Icon.settings, title: "通用设置", subtitle: "启动续读、目标提示、震动反馈") { settingsRoute = .general }
+                HairlineRow { Toggle("启动时自动继续上次阅读", isOn: $resumeOnLaunch).accessibilityIdentifier("general.resumeOnLaunch") }
+                HairlineRow { Toggle("达成每日目标时提示", isOn: $goalNotice).accessibilityIdentifier("general.goalNotice") }
+                HairlineRow { Toggle("震动反馈", isOn: $haptics).accessibilityIdentifier("general.haptics") }
+                HairlineRow(showsDivider: false) { Toggle("阅读与听书时保持屏幕常亮", isOn: $keepAwake).accessibilityIdentifier("general.keepAwake") }
+                settingsEntry(icon: Icon.settings, title: "更多通用设置", subtitle: "语言、漫画默认方向、Home 指示条") { settingsRoute = .general }
                     .accessibilityIdentifier("profile.general")
-                settingsEntry(icon: Icon.settings, title: "隐私与关于", subtitle: "应用锁、隐藏书籍、隐私与版本") { settingsRoute = .profile }
+            }
+            SettingsGroup(title: "隐私与关于") {
+                settingsEntry(icon: Icon.lock(), title: "隐私与关于", subtitle: "应用锁、隐藏书籍、隐私与版本") { settingsRoute = .profile }
+                    .accessibilityIdentifier("profile.privacy")
             }
             Text("听页 · 书籍保存在本机").font(Theme.sans(13)).foregroundStyle(Theme.ink3)
         }
@@ -695,6 +709,16 @@ struct SettingsDirectoryView: View {
             model.releaseFileImportPresentation(importHubToken)
         }) { ImportHubView().environmentObject(model).tint(Theme.clayDeep) }
 
+    }
+
+    private func appearanceChip(_ value: String, title: String) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(Theme.pressSpring) { appearance = value }
+        } label: { Text(L(title)) }
+        .buttonStyle(ChipPillStyle(selected: appearance == value))
+        .accessibilityAddTraits(appearance == value ? .isSelected : [])
+        .accessibilityIdentifier("appearance.\(value)")
     }
 
     private func settingsEntry(icon: String, title: String, subtitle: String? = nil, value: String? = nil, action: @escaping () -> Void) -> some View {

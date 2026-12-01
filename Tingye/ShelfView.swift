@@ -18,6 +18,7 @@ struct ShelfView: View {
     @State private var showingImportResults = false
     @State private var searching = false
     @State private var showingGroups = false
+    @State private var showingViewOptions = false
     @AppStorage("shelf.recentSearches") private var savedSearches = ""
     @FocusState private var searchFocused: Bool
     @State private var editing = false
@@ -676,7 +677,7 @@ struct ShelfView: View {
                 Button { showingGroups.toggle() } label: {
                     Text("分组")
                 }.buttonStyle(ChipPillStyle(selected: showingGroups)).accessibilityAddTraits(showingGroups ? .isSelected : [])
-                libraryOptions
+                viewOptionsButton
             }
         }
     }
@@ -752,11 +753,11 @@ struct ShelfView: View {
             HStack(spacing: Theme.space2) {
                 Text(searching ? "找到 \(sorted.count) 本书" : "全部 \(sorted.count)").font(.caption).foregroundStyle(Theme.ink2)
                 Spacer(minLength: Theme.space1)
-                if !searching { filterMenu; sortMenu; layoutMenu; organizeButton }
+                if !searching { viewOptionsButton; organizeButton }
             }
             VStack(alignment: .leading, spacing: Theme.space1) {
                 Text(summary).font(.caption).foregroundStyle(Theme.ink2)
-                HStack(spacing: Theme.space2) { filterMenu; sortMenu; layoutMenu; organizeButton }
+                HStack(spacing: Theme.space2) { viewOptionsButton; organizeButton }
             }
         }
     }
@@ -767,59 +768,98 @@ struct ShelfView: View {
             .accessibilityLabel("整理书库").accessibilityIdentifier("shelf.organize")
     }
 
-    private var filterMenu: some View {
-        Menu {
-            Picker("阅读状态", selection: $filter) {
-                Text("全部状态").tag("全部")
-                Text("在读").tag("在读")
-                Text("待读").tag("未开卷")
-                Text("读完").tag("读完")
-            }
-            Picker("分类", selection: $category) {
-                Text("全部分类").tag(String?.none)
-                ForEach(categories, id: \.self) { Text($0).tag(Optional($0)) }
-            }
-            if hasFilters { Button("清除筛选") { filter = "全部"; category = nil } }
-        } label: {
-            optionLabel(Icon.filter, hasFilters ? "筛选 · \((filter == "全部" ? 0 : 1) + (category == nil ? 0 : 1))" : "筛选")
+    /// 视图选项面板：筛选/排序/视图三个系统菜单与隐藏书籍合并为一张 sheet，
+    /// 全部签带稳定标识，UI 测试不再穿越系统菜单。
+    private var viewOptionsButton: some View {
+        Button { showingViewOptions = true } label: {
+            optionLabel(Icon.filter, hasFilters ? "视图 · 筛选中" : "视图")
                 .foregroundStyle(hasFilters ? Theme.accent : Theme.ink2)
         }
-        .accessibilityLabel("筛选书籍")
-        .accessibilityValue(hasFilters ? [filter == "全部" ? nil : filter, category].compactMap { $0 }.joined(separator: "，") : "全部状态与分类")
-        .accessibilityIdentifier("shelf.filter")
-    }
-
-    private var sortMenu: some View {
-        Menu {
-            Picker("排序", selection: $model.sortOrder) {
-                // 原生菜单的选项使用 Text，避免自定义图标视图使系统菜单丢失标题。
-                Text("最近阅读").tag("recent")
-                Text("书名").tag("title")
-                Text("作者").tag("author")
-                Text("添加时间").tag("added")
-                Text("手动排序").tag("manual")
-            }
-        } label: { optionLabel(Icon.sort, "排序") }
-        .foregroundStyle(Theme.ink2)
-        .accessibilityLabel("排序：\(sortLabel)")
-        .accessibilityIdentifier("shelf.sort")
-    }
-
-    private var layoutMenu: some View {
-        Menu {
-            if typeSize.isAccessibilitySize {
-                Text("大字号下使用列表，原有显示偏好保持不变。")
-            } else {
-                Picker("显示方式", selection: $layout) {
-                    Text("封面网格").tag("grid")
-                    Text("书目列表").tag("list")
+        .accessibilityLabel("筛选、排序与显示方式")
+        .accessibilityValue(hasFilters ? [filter == "全部" ? nil : filter, category].compactMap { $0 }.joined(separator: "，") : "全部状态与分类，\(sortLabel)")
+        .accessibilityIdentifier("shelf.viewOptions")
+        .sheet(isPresented: $showingViewOptions) {
+            SheetChrome(title: "书架视图", onClose: { showingViewOptions = false }) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.space5) {
+                        optionGroup("阅读状态") {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: Theme.space2) { filterChips }
+                                VStack(alignment: .leading, spacing: Theme.space2) { filterChips }
+                            }
+                        }
+                        optionGroup("分类") {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: Theme.space2) { categoryChips }
+                            }
+                        }
+                        optionGroup("排序") {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: Theme.space2) { sortChips }
+                                VStack(alignment: .leading, spacing: Theme.space2) { sortChips }
+                            }
+                        }
+                        optionGroup("显示方式") {
+                            HStack(spacing: Theme.space2) {
+                                optionChip("封面网格", selected: !useList, id: "shelf.layout.grid") { layout = "grid" }
+                                optionChip("书目列表", selected: useList, id: "shelf.layout.list") { layout = "list" }
+                            }
+                            .disabled(typeSize.isAccessibilitySize)
+                        }
+                        optionGroup("隐藏书籍") {
+                            if model.hiddenUnlocked {
+                                optionChip("收起隐藏书籍", selected: false, id: "shelf.hidden") { model.hiddenUnlocked = false }
+                            } else {
+                                optionChip("显示隐藏书籍", selected: false, id: "shelf.hidden") { Task { await model.unlockHidden() } }
+                            }
+                        }
+                        if hasFilters {
+                            Button("清除筛选") { filter = "全部"; category = nil }
+                                .buttonStyle(SecondaryButtonStyle())
+                                .accessibilityIdentifier("shelf.clearFilters")
+                        }
+                    }
+                    .padding(.vertical, Theme.space2)
                 }
             }
-        } label: { optionLabel(useList ? Icon.list : Icon.grid, "视图") }
-        .foregroundStyle(Theme.ink2)
-        .accessibilityLabel("显示方式：\(useList ? "列表" : "网格")")
-        .accessibilityHint(typeSize.isAccessibilitySize ? "大字号下使用列表，原有显示偏好保持不变" : "切换封面网格或书目列表")
-        .accessibilityIdentifier("shelf.layout")
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func optionGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Theme.space2) {
+            Text(title).mastheadStyle()
+            content()
+        }
+    }
+
+    private func optionChip(_ title: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(L(title)) }
+            .buttonStyle(ChipPillStyle(selected: selected))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier(id)
+    }
+
+    @ViewBuilder private var filterChips: some View {
+        optionChip("全部", selected: filter == "全部", id: "shelf.filter.all") { filter = "全部" }
+        optionChip("在读", selected: filter == "在读", id: "shelf.filter.reading") { filter = "在读" }
+        optionChip("待读", selected: filter == "未开卷", id: "shelf.filter.pending") { filter = "未开卷" }
+        optionChip("读完", selected: filter == "读完", id: "shelf.filter.finished") { filter = "读完" }
+    }
+
+    @ViewBuilder private var categoryChips: some View {
+        optionChip("全部分类", selected: category == nil, id: "shelf.category.all") { category = nil }
+        ForEach(categories, id: \.self) { name in
+            optionChip(name, selected: category == name, id: "shelf.category.\(name)") { category = name }
+        }
+    }
+
+    @ViewBuilder private var sortChips: some View {
+        optionChip("最近阅读", selected: model.sortOrder == "recent", id: "shelf.sort.recent") { model.sortOrder = "recent" }
+        optionChip("书名", selected: model.sortOrder == "title", id: "shelf.sort.title") { model.sortOrder = "title" }
+        optionChip("作者", selected: model.sortOrder == "author", id: "shelf.sort.author") { model.sortOrder = "author" }
+        optionChip("添加时间", selected: model.sortOrder == "added", id: "shelf.sort.added") { model.sortOrder = "added" }
+        optionChip("手动排序", selected: model.sortOrder == "manual", id: "shelf.sort.manual") { model.sortOrder = "manual" }
     }
 
     private func optionLabel(_ icon: String, _ text: String) -> some View {
@@ -832,21 +872,6 @@ struct ShelfView: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
         .overlay { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.line, lineWidth: Theme.rule) }
         .contentShape(Rectangle())
-    }
-
-    private var libraryOptions: some View {
-        Menu {
-            if model.hiddenUnlocked {
-                Button { model.hiddenUnlocked = false } label: { Label { Text("收起隐藏书籍") } icon: { ThemeIcon(symbol: Icon.visibilityAction(currentlyVisible: true)) } }
-            } else {
-                Button { Task { await model.unlockHidden() } } label: { Label { Text("显示隐藏书籍") } icon: { ThemeIcon(symbol: Icon.visibilityAction(currentlyVisible: false)) } }
-            }
-        } label: {
-            Label { Text("更多") } icon: { ThemeIcon(symbol: Icon.more) }.font(.caption)
-                .foregroundStyle(Theme.ink2).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize).contentShape(Rectangle())
-        }
-        .accessibilityLabel("更多书架操作")
-        .accessibilityIdentifier("shelf.more")
     }
 
     // MARK: 主入口：添加、搜索、整理
@@ -873,7 +898,7 @@ struct ShelfView: View {
                 }
                 .disabled(visibleKindEntries.isEmpty)
                 .accessibilityIdentifier("shelf.organize")
-                libraryOptions
+                viewOptionsButton
             }
         }
     }

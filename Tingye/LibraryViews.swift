@@ -654,38 +654,16 @@ struct ProfileView: View {
 
 // MARK: - 外观 / 关于
 
-struct AppearanceView: View {
-    @AppStorage("app.appearance") private var appearance = "system"
+/// 共享主题选择网格：外观页与设置单页共用同一组卡片与 theme.* 标识。
+struct ThemePickerGrid: View {
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(.dynamicTypeSize) private var typeSize
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
-                Masthead(title: "界面风格", subtitle: "风格与明暗可分别选择。书籍封面保留原色。", kicker: "外观主题", titleSize: 28)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
-                    ForEach(AppThemeDirection.allCases, id: \.rawValue) { style in
-                        directionOption(style)
-                    }
-                }
-                SectionTitle(text: "明暗模式")
-                VStack(spacing: Theme.space3) {
-                    appearanceOption("system", title: "跟随系统", subtitle: "随设备外观自动切换")
-                    appearanceOption("light", title: "日间", subtitle: "始终使用当前风格的浅色外观")
-                    appearanceOption("dark", title: "夜间", subtitle: "始终使用当前风格的深色外观")
-                }
-                Text("正文的纸色可在「阅读排版」中单独选择。")
-                    .font(.caption)
-                    .foregroundStyle(Theme.ink3)
-                    .padding(.horizontal, Theme.space1)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
+            ForEach(AppThemeDirection.allCases, id: .rawValue) { style in
+                directionOption(style)
             }
-            .padding(.horizontal, Theme.inset)
-            .padding(.vertical, Theme.space5)
-            .frame(maxWidth: 600)
-            .frame(maxWidth: .infinity)
         }
-        .paperBackground()
-        .navigationTitle("外观")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func directionTitle(_ style: AppThemeDirection) -> String {
@@ -800,6 +778,37 @@ struct AppearanceView: View {
         .accessibilityLabel(Text(directionTitle(style)))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("theme.\(style.rawValue)")
+    }
+}
+
+struct AppearanceView: View {
+    @AppStorage("app.appearance") private var appearance = "system"
+    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
+                Masthead(title: "界面风格", subtitle: "风格与明暗可分别选择。书籍封面保留原色。", kicker: "外观主题", titleSize: 28)
+                ThemePickerGrid()
+                SectionTitle(text: "明暗模式")
+                VStack(spacing: Theme.space3) {
+                    appearanceOption("system", title: "跟随系统", subtitle: "随设备外观自动切换")
+                    appearanceOption("light", title: "日间", subtitle: "始终使用当前风格的浅色外观")
+                    appearanceOption("dark", title: "夜间", subtitle: "始终使用当前风格的深色外观")
+                }
+                Text("正文的纸色可在「阅读排版」中单独选择。")
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink3)
+                    .padding(.horizontal, Theme.space1)
+            }
+            .padding(.horizontal, Theme.inset)
+            .padding(.vertical, Theme.space5)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
+        }
+        .paperBackground()
+        .navigationTitle("外观")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func appearanceOption(_ value: String, title: String, subtitle: String) -> some View {

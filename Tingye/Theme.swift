@@ -1417,6 +1417,7 @@ struct SheetChrome<Content: View>: View {
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Theme.space2)
                 CircleIconButton(systemName: Icon.close, label: L(closeLabel), action: onClose)
+                    .accessibilityIdentifier("sheet.close")
             } }
             content
         }

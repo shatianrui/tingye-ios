@@ -14,6 +14,9 @@ struct PlayerView: View {
     var fromReader = false
     @State private var settings = false
     @State private var chaptersSheet = false
+    @State private var morePanelShown = false
+    @State private var ratePanelShown = false
+    @State private var sleepPanelShown = false
     @State private var endingListening = false
     @State private var showingContext = false
     /// 句子流可见高度与当前句高度：长句会被底部控制区挡住，换句时据此把当前句滚进视野。
@@ -211,21 +214,15 @@ struct PlayerView: View {
                 .accessibilityLabel("收起播放器")
                 .accessibilityIdentifier("player.collapse")
                 Spacer(minLength: 12)
-                Menu {
-                    Button { showingCover = true } label: { Label("查看封面", systemImage: Icon.emptyBook) }
-                    Button { chaptersSheet = true } label: { Label("听书目录", systemImage: Icon.contents) }
-                        .accessibilityIdentifier("player.chapters")
-                    Toggle("显示前后文", isOn: $showingContext)
-                    Button { toggleListeningBookmark(book) } label: { Label(listeningBookmarked(book) ? "移除听到处书签" : "为听到处加书签", systemImage: Icon.bookmark(listeningBookmarked(book))) }
-                        .accessibilityIdentifier("player.bookmarkListening")
-                    Divider()
-                    Button(role: .destructive) { endingListening = true } label: { Label("结束听书", systemImage: Icon.stopListening) }
-                        .accessibilityIdentifier("player.endListening")
-                } label: {
+                Button { morePanelShown = true } label: {
                     ThemeIcon(symbol: Icon.more, size: 24).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("更多听书操作")
                 .accessibilityIdentifier("player.more")
+                .sheet(isPresented: $morePanelShown) {
+                    playerMorePanel(book)
+                        .presentationDetents([.medium])
+                }
             }
             .buttonStyle(.plain)
             HStack {
@@ -473,35 +470,82 @@ struct PlayerView: View {
     }
 
     private var footer: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: Theme.space3) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 5), spacing: Theme.space3) {
             Button { chaptersSheet = true } label: { footerItem(Icon.contents, "目录") }
                 .accessibilityLabel("听书目录，第 \(player.chapter + 1) 章")
                 .accessibilityIdentifier("player.contents")
-            Menu {
-                Picker("语速", selection: Binding(get: { player.rate }, set: { player.changeRate($0) })) {
-                    ForEach([0.5, 0.75, 0.8, 1.0, 1.2, 1.25, 1.5, 1.75, 2.0], id: \.self) { value in
-                        Text(value.rateText + "×").tag(value)
-                    }
-                }
-            } label: { footerItem(Icon.rate, "\(player.rate.rateText)×", highlighted: player.rate != 1.0) }
-            .accessibilityLabel("语速，当前 \(player.rate.rateText) 倍")
-            .accessibilityIdentifier("player.rate")
+            Button { ratePanelShown = true } label: { footerItem(Icon.rate, "\(player.rate.rateText)×", highlighted: player.rate != 1.0) }
+                .accessibilityLabel("语速，当前 \(player.rate.rateText) 倍")
+                .accessibilityIdentifier("player.rate")
+                .sheet(isPresented: $ratePanelShown) { ratePanel.presentationDetents([.medium]) }
             Button { settings = true } label: { footerItem(Icon.speaker, "声音") }
                 .accessibilityLabel("声音设置，当前 \(player.voiceLabel)")
                 .accessibilityIdentifier("player.voice")
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                Menu {
-                    Button("关闭定时") { player.setSleep(minutes: 0) }.disabled(player.sleepUntil == nil)
-                    ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                        Button("\(minutes) 分钟后停止") { player.setSleep(minutes: minutes) }
-                    }
-                } label: { footerItem(Icon.sleepTimer, sleepLabel(at: context.date), highlighted: player.sleepUntil != nil) }
-                .accessibilityLabel("定时停止")
-                .accessibilityValue(player.sleepUntil == nil ? "未开启" : sleepLabel(at: context.date))
-                .accessibilityIdentifier("player.sleep")
+                Button { sleepPanelShown = true } label: { footerItem(Icon.sleepTimer, sleepLabel(at: context.date), highlighted: player.sleepUntil != nil) }
+                    .accessibilityLabel("定时停止")
+                    .accessibilityValue(player.sleepUntil == nil ? "未开启" : sleepLabel(at: context.date))
+                    .accessibilityIdentifier("player.sleep")
+                    .sheet(isPresented: $sleepPanelShown) { sleepPanel.presentationDetents([.medium]) }
             }
+            VStack(spacing: 4) {
+                AirPlayButton().frame(width: 44, height: 44)
+                Text("音频输出").font(.caption2).foregroundStyle(Theme.ink2)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("音频输出")
         }
         .buttonStyle(.plain)
+    }
+
+    /// 语速/定时/更多操作改为带稳定标识的面板，UI 测试不再穿越系统菜单。
+    private var ratePanel: some View {
+        SheetChrome(title: "语速", onClose: { ratePanelShown = false }) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: Theme.space2) {
+                ForEach([0.5, 0.75, 0.8, 1.0, 1.2, 1.25, 1.5, 1.75, 2.0], id: \.self) { value in
+                    Button { player.changeRate(value); ratePanelShown = false } label: { Text(value.rateText + "×") }
+                        .buttonStyle(ChipPillStyle(selected: player.rate == value))
+                        .accessibilityAddTraits(player.rate == value ? .isSelected : [])
+                        .accessibilityIdentifier("player.rate.\(value.rateText)")
+                }
+            }
+        }
+    }
+
+    private var sleepPanel: some View {
+        SheetChrome(title: "定时停止", onClose: { sleepPanelShown = false }) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: Theme.space2) {
+                Button { player.setSleep(minutes: 0); sleepPanelShown = false } label: { Text("关闭定时") }
+                    .buttonStyle(ChipPillStyle(selected: player.sleepUntil == nil))
+                    .accessibilityIdentifier("player.sleep.off")
+                ForEach([15, 30, 45, 60], id: \.self) { minutes in
+                    Button { player.setSleep(minutes: minutes); sleepPanelShown = false } label: { Text("\(minutes) 分钟") }
+                        .buttonStyle(ChipPillStyle(selected: false))
+                        .accessibilityIdentifier("player.sleep.\(minutes)")
+                }
+            }
+        }
+    }
+
+    private func playerMorePanel(_ book: Book) -> some View {
+        SheetChrome(title: "听书操作", onClose: { morePanelShown = false }) {
+            VStack(spacing: 0) {
+                playerMoreRow(Icon.emptyBook, "查看封面", id: "player.cover") { showingCover = true; morePanelShown = false }
+                playerMoreRow(Icon.contents, "听书目录", id: "player.chapters") { chaptersSheet = true; morePanelShown = false }
+                HairlineRow { Toggle("显示前后文", isOn: $showingContext).accessibilityIdentifier("player.context") }
+                playerMoreRow(Icon.bookmark(listeningBookmarked(book)), listeningBookmarked(book) ? "移除听到处书签" : "为听到处加书签", id: "player.bookmarkListening") { toggleListeningBookmark(book); morePanelShown = false }
+                playerMoreRow(Icon.stopListening, "结束听书", id: "player.endListening") { endingListening = true; morePanelShown = false }
+            }
+        }
+    }
+
+    private func playerMoreRow(_ icon: String, _ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HairlineRow(title: title, symbol: icon, disclosure: false)
+        }
+        .buttonStyle(PressButtonStyle(scale: 0.99))
+        .accessibilityIdentifier(id)
     }
 
     /// 播放工具随四套风格：白页文字式无底、电台方角实底、红框直角描边、雾紫胶囊。
@@ -866,16 +910,7 @@ struct VoiceSettingsView: View {
                 .accessibilityIdentifier("voice.cloud")
             }
             .listRowBackground(Theme.surface)
-            Section {
-                HStack {
-                    Text("音频输出").font(.subheadline.weight(.medium))
-                    Spacer(minLength: 8)
-                    AirPlayButton().frame(width: 44, height: 44)
-                }
-                .accessibilityElement(children: .contain)
-            }
-            .listRowBackground(Theme.surface)
-            // 底部保存栏会盖住最后一行。留出与保存栏相当的滚动余量，AirPlay 才能完整露出来。
+            // 底部保存栏会盖住最后一行。留出与保存栏相当的滚动余量。
             Section {
                 Color.clear.frame(height: 76).accessibilityHidden(true)
             }

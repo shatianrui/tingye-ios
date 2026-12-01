@@ -763,6 +763,13 @@ struct ReaderView: View {
             .accessibilityLabel(marked ? "移除当前位置的书签" : "为当前位置添加书签")
             .accessibilityAddTraits(marked ? .isSelected : [])
             .accessibilityIdentifier("reader.bookmark")
+            Button { sheet = .search } label: { barIcon(Icon.search) }
+                .accessibilityLabel("书内搜索")
+                .accessibilityIdentifier("reader.search")
+            Button { toggleNightMode() } label: { barIcon(Icon.dayNight(isDark: isDarkPaper)) }
+                .accessibilityLabel(isDarkPaper ? "切换日间纸色" : "切换夜间纸色")
+                .accessibilityIdentifier("reader.dayNight")
+            moreMenu
         }
         .buttonStyle(.plain)
         .foregroundStyle(Theme.ink)
@@ -816,7 +823,10 @@ struct ReaderView: View {
                         .accessibilityIdentifier("reader.preferences")
                     readerAction(Icon.note, "摘记", selected: sheet == .notes) { sheet = .notes }
                         .accessibilityLabel("查看本书摘记").accessibilityIdentifier("reader.notes")
-                    moreMenu
+                    readerAction(active ? Icon.listening : Icon.listen, active ? "听书中" : "听书", selected: active) {
+                        if active { sheet = .focus } else { startReadingAloud() }
+                    }
+                    .accessibilityIdentifier(active ? "reader.openPlayer" : "reader.startListening")
                 }
                 if active {
                     listeningControls(showsPlayerLink: true)
@@ -835,7 +845,7 @@ struct ReaderView: View {
     /// （readerPanelPaper，与底部面板同色）、圆角 Theme.radius、Theme.line 描边；
     /// 分区、条目、动作与无障碍标识与原 Menu 逐一一致，仅呈现容器不同。
     private var moreMenu: some View {
-        Button { morePresented = true } label: { readerActionLabel(Icon.more, "更多") }
+        Button { morePresented = true } label: { barIcon(Icon.more) }
             .buttonStyle(.plain)
             .accessibilityLabel("更多阅读操作")
             .accessibilityIdentifier("reader.more")
@@ -876,32 +886,22 @@ struct ReaderView: View {
 
     @ViewBuilder
     private var morePanelRows: some View {
-        moreSectionHeader("查找与整理")
-        moreRow(Icon.search, "书内搜索", identifier: "reader.search") { sheet = .search }
         if document.isPDF {
             moreSectionHeader("PDF 阅读")
             moreRow(Icon.readingDirection, pdfTextMode ? "切回原版页面" : "文字阅读（可跟随朗读）", identifier: "reader.pdfTextMode") { setPDFTextMode(!pdfTextMode) }
         }
-        moreSectionHeader("阅读外观")
-        moreRow(Icon.dayNight(isDark: isDarkPaper), isDarkPaper ? "切换日间纸色" : "切换夜间纸色", identifier: "reader.dayNight") { toggleNightMode() }
         if !showsPDFPages && !scrolling {
             moreSectionHeader("阅读方式")
             moreRow(Icon.autoTurn, "自动翻页", trailing: autoTurn == 0 ? "关闭" : "每 \(autoTurn) 秒", closesPanel: false) { moreShowsAutoTurn = true }
         }
-        moreSectionHeader("辅助听书")
-        moreRow(Icon.listen, "从当前阅读位置听", identifier: "reader.startListening") { startReadingAloud() }
         if active {
-            moreRow(Icon.listening, "跟随朗读位置") { following = true; followSpeech() }
-            moreRow(Icon.listen, "听书设置与控制", identifier: "reader.openPlayer") { sheet = .focus }
-            moreRow(Icon.stopListening, "结束辅助听书") { endingListening = true }
+            moreSectionHeader("辅助听书")
+            moreRow(Icon.listening, "跟随朗读位置", identifier: "reader.followSpeech") { following = true; followSpeech() }
         }
         moreSectionHeader("书房")
-        if focusEnabled {
-            moreRow(Icon.sleepTimer, focusStore.phase == .running && focusStore.bookID == book.id ? "查看专注会话" : "开始专注", identifier: "reader.focusSession") { focusPresented = true }
-        }
         moreRow(Icon.checkmark, "读完收尾", identifier: "reader.finish") { presentFinish() }
         moreSectionHeader("书籍")
-        moreRow(Icon.share, "导出备份") { shareBook() }
+        moreRow(Icon.share, "导出备份", identifier: "reader.export") { shareBook() }
     }
 
     /// 自动翻页子页：与主列表同一容器，选项行以主题强调色对勾标记当前值，选定后关面板。
@@ -1092,6 +1092,13 @@ struct ReaderView: View {
             .buttonStyle(PressButtonStyle(scale: 0.94))
             .accessibilityLabel(player.playing ? "暂停朗读" : "继续朗读")
             .accessibilityIdentifier("reader.toggle")
+            Button { endingListening = true } label: {
+                ThemeIcon(symbol: Icon.stopListening, size: 20)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("结束辅助听书")
+            .accessibilityIdentifier("reader.stopListening")
         }
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 52)

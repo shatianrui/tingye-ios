@@ -230,7 +230,7 @@ struct StudyRootView: View {
                         case .me:
                             StatsView(ji: true, onBack: { path = [] }, openSettings: { path.append(.settings) })
                         case .settings:
-                            SettingsDirectoryView(openAppearance: { path.append(.appearance) })
+                            SettingsDirectoryView()
                                 .toolbar(.visible, for: .navigationBar)
                         case .appearance:
                             AppearanceView().toolbar(.visible, for: .navigationBar)
@@ -246,6 +246,15 @@ struct StudyRootView: View {
                                     Text("听页书库").font(Theme.sans(17, weight: .black)).tracking(1.5)
                                         .foregroundStyle(Theme.ink)
                                     Spacer()
+                                    NavigationLink(value: StudyRoute.settings) {
+                                        ThemeIcon(symbol: Icon.settings, size: 19)
+                                            .foregroundStyle(Theme.ink)
+                                            .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(PressButtonStyle(scale: 0.92))
+                                    .accessibilityLabel("设置")
+                                    .accessibilityIdentifier("study.openSettings")
                                     NavigationLink(value: StudyRoute.me) {
                                         Label("我的", systemImage: Icon.profile)
                                             .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
@@ -274,6 +283,15 @@ struct StudyRootView: View {
                                     }
                                     .accessibilityHidden(true)
                                     Spacer()
+                                    NavigationLink(value: StudyRoute.settings) {
+                                        ThemeIcon(symbol: Icon.settings, size: 19)
+                                            .foregroundStyle(Theme.ink)
+                                            .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(PressButtonStyle(scale: 0.92))
+                                    .accessibilityLabel("设置")
+                                    .accessibilityIdentifier("study.openSettings")
                                     NavigationLink(value: StudyRoute.me) {
                                         Label("我的", systemImage: Icon.profile)
                                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)

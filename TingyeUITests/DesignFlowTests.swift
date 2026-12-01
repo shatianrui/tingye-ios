@@ -280,32 +280,13 @@ final class DesignFlowTests: XCTestCase {
     private func openReaderMorePanel(_ app: XCUIApplication, expect row: String,
                                      file: StaticString = #filePath, line: UInt = #line) {
         let target = app.buttons[row]
-        // 面板首行（书内搜索）在，说明面板已经弹开。
-        func panelOpen() -> Bool { app.buttons["书内搜索"].exists }
-        if !panelOpen() {
+        if !target.exists {
             let more = app.buttons["reader.more"]
             XCTAssertTrue(more.waitForExistence(timeout: 15), "更多按钮应存在", file: file, line: line)
             more.tap()
         }
-        if target.waitForExistence(timeout: 10) { return }
-        // 面板已开但条目不在可视区：在面板里向上滚一程再找（真实用户在大字号下同样要滚）。
-        // 面板宽度固定 300 点，据此避开正文与工具条这些整宽滚动区。
-        for panel in app.scrollViews.allElementsBoundByIndex
-        where panel.identifier != "reader.tools" && panel.frame.width > 0 && panel.frame.width <= 340 {
-            for _ in 0..<3 {
-                panel.swipeUp()
-                if target.exists { return }
-            }
-        }
-        // 还是没找到：面板多半根本没弹出来，再按一次「更多」。
-        if !panelOpen() {
-            let more = app.buttons["reader.more"]
-            if more.exists && more.isHittable {
-                more.tap()
-                if target.waitForExistence(timeout: 10) { return }
-            }
-        }
-        XCTFail("更多面板未出现「\(row)」", file: file, line: line)
+        // 瘦身后更多面板至多 6 行，无需面板内滚动。
+        XCTAssertTrue(target.waitForExistence(timeout: 10), "更多面板未出现「\(row)」", file: file, line: line)
     }
 
     private func assertReaderChromePreservesLayout(in app: XCUIApplication, baseline: ReaderLayoutCapture,
@@ -628,16 +609,12 @@ final class DesignFlowTests: XCTestCase {
     func testReaderKeepsActionSlotsAndChapterNavigationDoesNotSeekAudio() throws {
         let app = launch("reader")
         XCTAssertTrue(app.buttons["reader.notes"].waitForExistence(timeout: 15))
-        let ids = ["reader.contents", "reader.preferences", "reader.notes", "reader.more"]
+        let ids = ["reader.contents", "reader.preferences", "reader.notes"]
         let positions = ids.map { app.buttons[$0].frame.midX }
-        XCTAssertFalse(app.buttons["reader.listen"].exists, "常驻工具应优先目录、排版与摘记")
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", "从当前阅读位置听")).count, 0,
-                       "辅助听书只应收在更多面板，不能在底面板重复暴露")
-        openReaderMorePanel(app, expect: "从当前阅读位置听")
-        let start = app.buttons["从当前阅读位置听"]
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", "从当前阅读位置听")).count, 1,
-                       "打开更多后全界面也只能有一个同名动作")
-        start.tap()
+        let listen = app.buttons["reader.startListening"]
+        XCTAssertTrue(listen.waitForExistence(timeout: 5), "底栏第四键应是听书直达")
+        let listenX = listen.frame.midX
+        listen.tap()
         XCTAssertTrue(app.buttons["reader.toggle"].waitForExistence(timeout: 5))
         setReadingTools(false, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
         waitForReadingCondition({
@@ -664,6 +641,7 @@ final class DesignFlowTests: XCTestCase {
         for (index, id) in ids.enumerated() {
             XCTAssertEqual(app.buttons[id].frame.midX, positions[index], accuracy: 1, "播放状态不能改变功能键的位置")
         }
+        XCTAssertEqual(app.buttons["reader.openPlayer"].frame.midX, listenX, accuracy: 1, "听书键位置不能因状态改变")
         XCTAssertEqual(app.buttons.matching(identifier: "reader.expandPlayer").count, 1)
         XCTAssertTrue(app.buttons["reader.toggle"].label.contains("继续"))
         app.buttons["reader.nextChapter"].tap()
@@ -728,8 +706,9 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["reader.notes"].waitForExistence(timeout: 15))
         openReaderNotesAndReturn(in: app)
         XCTAssertFalse(app.buttons["reader.toggle"].exists)
-        openReaderMorePanel(app, expect: "书内搜索")
-        app.buttons["书内搜索"].tap()
+        let search = app.buttons["reader.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
         let field = app.searchFields["搜索章节与全文"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertTrue(field.isHittable, "激活搜索后应直接显示可输入的搜索框")
@@ -749,63 +728,34 @@ final class DesignFlowTests: XCTestCase {
         screenshot(app, "阅读优先-摘记直达与书内搜索")
     }
 
-    func testReaderMoreGroupsDayNightAndKeepsBookmarkSeparate() {
+    func testReaderDayNightAndSearchAreOnTopBarAndMoreIsShort() {
         let app = launch("reader")
-        XCTAssertTrue(app.buttons["reader.more"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["reader.dayNight"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["reader.search"].isHittable)
         XCTAssertTrue(app.buttons["reader.bookmark"].isHittable)
-        // UIKit 系统菜单的 Section 子项不一定保留 SwiftUI identifier，按可见名称操作。
-        openReaderMorePanel(app, expect: "切换夜间纸色")
-        app.buttons["切换夜间纸色"].tap()
-        openReaderMorePanel(app, expect: "切换日间纸色")
-        screenshot(app, "功能键-更多阅读操作与夜间切换")
+        app.buttons["reader.dayNight"].tap()
+        XCTAssertTrue(app.buttons["reader.dayNight"].waitForExistence(timeout: 5))
+        openReaderMorePanel(app, expect: "reader.finish")
+        XCTAssertTrue(app.buttons["reader.export"].exists)
+        screenshot(app, "功能键-顶栏日夜搜索与瘦身更多")
     }
 
-    func testShelfSeparatesFilterSortAndLayoutAndProtectsDeletion() {
+    func testShelfViewOptionsPanelFiltersSortsAndProtectsDeletion() {
         let app = launch("shelf")
-        // SwiftUI Menu 可出现在快照的 Button 或 PopUpButton 下。
-        func tools(_ id: String) -> XCUIElementQuery {
-            app.descendants(matching: .any).matching(identifier: id)
-        }
-        let filter = tools("shelf.filter").firstMatch
-        let sort = tools("shelf.sort").firstMatch
-        let layout = tools("shelf.layout").firstMatch
-        XCTAssertTrue(filter.waitForExistence(timeout: 15))
-        // 「更多」在分类栏，筛选、排序和视图在下一行。分别滚动到每个目标再检查。
-        for id in ["shelf.more", "shelf.filter", "shelf.sort", "shelf.layout"] {
-            let query = tools(id)
-            let control = query.firstMatch
-            reveal(control, in: app)
-            XCTAssertEqual(query.count, 1, id)
-            XCTAssertTrue(control.elementType == .button || control.elementType == .popUpButton, id)
-            XCTAssertTrue(control.isHittable, id)
-        }
-        // 新版添加入口位于书目末尾，浏览工具仍固定在列表前。
+        let options = app.buttons["shelf.viewOptions"]
+        XCTAssertTrue(options.waitForExistence(timeout: 15))
+        reveal(options, in: app)
         XCTAssertEqual(app.buttons.matching(identifier: "import.book").count, 1)
-        let add = app.buttons["import.book"]
-        reveal(add, in: app)
-        XCTAssertTrue(add.isHittable)
-        for _ in 0..<10 {
-            if filter.isHittable { break }
-            app.swipeDown()
-        }
-        XCTAssertTrue(filter.isHittable)
-        filter.tap()
-        app.buttons["待读"].tap()
+        options.tap()
+        XCTAssertTrue(app.buttons["shelf.filter.pending"].waitForExistence(timeout: 5))
+        app.buttons["shelf.filter.pending"].tap()
         XCTAssertTrue(app.buttons["shelf.clearFilters"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["book.detail.ui-long"].exists)
-        XCTAssertEqual(tools("shelf.sort").count, 1, "筛选后不能复制一份浏览工具")
-        let clear = app.buttons["shelf.clearFilters"]
-        reveal(clear, in: app)
-        clear.tap()
-        reveal(sort, in: app)
-        sort.tap()
-        app.buttons["书名"].tap()
-        XCTAssertTrue(sort.label.contains("书名"))
-        reveal(layout, in: app)
-        layout.tap()
-        app.buttons["封面网格"].tap()
-        XCTAssertTrue(layout.label.contains("网格"))
-        screenshot(app, "功能键-书架筛选排序与显示分层")
+        app.buttons["shelf.clearFilters"].tap()
+        app.buttons["shelf.sort.title"].tap()
+        app.buttons["shelf.layout.grid"].tap()
+        app.buttons["sheet.close"].tap()
+        XCTAssertTrue(app.buttons["book.detail.ui-long"].waitForExistence(timeout: 5))
+        screenshot(app, "功能键-书架视图选项面板")
         app.buttons["shelf.organize"].tap()
         XCTAssertFalse(app.buttons["shelf.delete"].isEnabled)
         app.buttons["shelf.selectAll"].tap()
@@ -825,31 +775,22 @@ final class DesignFlowTests: XCTestCase {
         let positions = ids.map { app.buttons[$0].frame.midX }
         XCTAssertEqual(positions, positions.sorted())
         for id in ids { XCTAssertTrue(app.buttons[id].isHittable) }
-        app.buttons["player.voice"].tap()
-        XCTAssertTrue(app.navigationBars["声音与朗读"].waitForExistence(timeout: 5))
-        let save = app.buttons["voice.save"]
-        let lists = app.collectionViews.allElementsBoundByIndex.filter { $0.frame.height > 200 }
-        let list = lists.max { $0.frame.height < $1.frame.height } ?? app
-        // 最后一行是懒加载的，系统按钮标签又会是 AirPlay 或「隔空播放」。先滚到底再按固定标识找。
-        var route = audioOutput(in: app, above: save)
-        for _ in 0..<12 {
-            if let route { break }
-            list.swipeUp()
-            route = audioOutput(in: app, above: save)
-        }
-        let found = try XCTUnwrap(route, "音频输出应露在保存栏上方")
-        XCTAssertTrue(found.isHittable, "音频输出应露在保存栏上方")
-        screenshot(app, "功能键-声音与播放设备")
-        app.buttons["取消声音设置，不保存修改"].tap()
+        // 音频输出常驻工具排，不再藏进声音设置深处。
+        XCTAssertTrue(app.buttons["voice.audioOutput"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["player.toggle"].label.contains("继续"))
+        app.buttons["player.rate"].tap()
+        XCTAssertTrue(app.buttons["player.rate.1.25"].waitForExistence(timeout: 5))
+        app.buttons["player.rate.1.25"].tap()
         XCTAssertTrue(app.buttons["player.toggle"].label.contains("继续"))
         app.buttons["player.sleep"].tap()
-        app.buttons["15 分钟后停止"].tap()
+        XCTAssertTrue(app.buttons["player.sleep.15"].waitForExistence(timeout: 5))
+        app.buttons["player.sleep.15"].tap()
         XCTAssertTrue((app.buttons["player.sleep"].value as? String)?.contains("15") == true)
         app.buttons["player.sleep"].tap()
-        app.buttons["关闭定时"].tap()
+        app.buttons["player.sleep.off"].tap()
         XCTAssertEqual(app.buttons["player.sleep"].value as? String, "未开启")
         XCTAssertTrue(app.buttons["player.toggle"].label.contains("继续"))
-        screenshot(app, "功能键-听书四项常用工具")
+        screenshot(app, "功能键-听书工具排与语速定时面板")
     }
 
     func testMiniPlayerOnlyExpandsAndTogglesAndEndNeedsConfirmation() {
@@ -879,7 +820,7 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("reader", largeType: true)
         XCTAssertTrue(app.buttons["reader.back"].waitForExistence(timeout: 15))
         let tools = app.scrollViews["reader.tools"]
-        for id in ["reader.contents", "reader.preferences", "reader.notes", "reader.more"] {
+        for id in ["reader.contents", "reader.preferences", "reader.notes", "reader.startListening"] {
             let button = app.buttons[id]
             for _ in 0..<5 {
                 let visible = tools.frame.intersection(app.frame)
@@ -898,7 +839,8 @@ final class DesignFlowTests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(app.buttons["reader.bookmark"].frame.maxX, app.frame.maxX - 12)
         screenshot(app, "功能键-最大字号阅读工具")
-        openReaderMorePanel(app, expect: "切换夜间纸色")
+        XCTAssertTrue(app.buttons["reader.dayNight"].isHittable)
+        app.buttons["reader.dayNight"].tap()
     }
 
     func testMarginProfileAndReadingStatsRemainAvailable() {
@@ -921,33 +863,27 @@ final class DesignFlowTests: XCTestCase {
     }
 
     func testMarginAppearanceKeepsReadingTypographyIndependent() {
-        let app = launch("stats")
-        let settings = app.buttons["profile.settings"]
+        let app = launch("shelf")
+        // 简化动线：书架齿轮 1 击直达设置单页，主题与日夜就在页内。
+        let settings = app.buttons["study.openSettings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 15))
         settings.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        let appearance = app.buttons["profile.appearance"]
-        reveal(appearance, in: app)
-        appearance.tap()
-        XCTAssertTrue(app.navigationBars["外观"].waitForExistence(timeout: 5))
         func selectDirection(_ raw: String) {
             let button = app.buttons["theme.\(raw)"]
             reveal(button, in: app)
             button.tap()
-            waitForReadingCondition({ app.navigationBars["外观"].exists && button.isSelected }, "切换到 \(raw) 后应留在外观页并标记已选")
+            waitForReadingCondition({ app.navigationBars["设置"].exists && button.isSelected }, "切换到 \(raw) 后应留在设置页并标记已选")
         }
         let warm = app.buttons["theme.warmPaper"]
         reveal(warm, in: app)
         XCTAssertTrue(warm.isSelected)
-        for raw in ["nightInkGold", "editorial", "systemClear"] { selectDirection(raw) }
+        for raw in ["nightInkGold", "editorial", "systemClear", "moonWhite", "teaSmoke", "pineSoot", "oledCyan"] { selectDirection(raw) }
         reveal(app.buttons["appearance.light"], in: app)
         waitForReadingCondition({ app.buttons["appearance.light"].isSelected }, "切换方向不能改变日间模式")
-        reveal(app.buttons["appearance.dark"], in: app)
         app.buttons["appearance.dark"].tap()
         waitForReadingCondition({ app.buttons["appearance.dark"].isSelected }, "深色外观选择应在界面更新后生效")
         screenshot(app, "听页-夜间外观选择")
-        app.navigationBars["外观"].buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         let reading = app.buttons["profile.reading"]
         reveal(reading, in: app)
         reading.tap()
@@ -961,19 +897,14 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ paper.isSelected }, "麦笺应保存为当前纸色")
         app.buttons["完成"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        reveal(appearance, in: app)
-        appearance.tap()
         let clear = app.buttons["theme.systemClear"]
         reveal(clear, in: app)
         XCTAssertTrue(clear.isSelected, "改变日夜或纸色不能重置界面方向")
         selectDirection("warmPaper")
         reveal(app.buttons["appearance.dark"], in: app)
         XCTAssertTrue(app.buttons["appearance.dark"].isSelected)
-        reveal(app.buttons["appearance.light"], in: app)
         app.buttons["appearance.light"].tap()
         waitForReadingCondition({ app.buttons["appearance.light"].isSelected }, "浅色外观选择应在界面更新后生效")
-        app.navigationBars["外观"].buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         reveal(reading, in: app)
         reading.tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
@@ -1045,7 +976,7 @@ final class DesignFlowTests: XCTestCase {
     func testPDFReaderKeepsReadingToolsAndNotesReachable() {
         let app = launch("reader-pdf")
         XCTAssertTrue(app.buttons["reader.notes"].waitForExistence(timeout: 15))
-        for id in ["reader.contents", "reader.preferences", "reader.notes", "reader.more"] {
+        for id in ["reader.contents", "reader.preferences", "reader.notes", "reader.startListening"] {
             XCTAssertTrue(app.buttons[id].isHittable)
         }
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2")
