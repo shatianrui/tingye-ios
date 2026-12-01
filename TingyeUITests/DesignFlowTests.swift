@@ -5,12 +5,47 @@ import XCTest
 final class DesignFlowTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    override func tearDownWithError() throws {
+        // 启动超时后进程可能已经退出，也可能还留在模拟器里。先按 bundle 结束，
+        // 避免下一条用例让 DTServiceHub 去 SIGSTOP 一个已经不存在的 pid。
+        XCUIApplication().terminate()
+    }
+
     private func launch(_ scene: String, largeType: Bool = false, appearance: String = "light", original: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-fixture", "-ui-reset-preferences", "-uireview", scene, "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", "NO", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         if largeType { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
-        app.launch()
+        // 模拟器刚起来时，Xcode 第一次把 App 交到调试服务会整段超时，进程随即消失。
+        // 紧接着的下一次启动仍拿着那个已死的 pid 去发 SIGSTOP（ESRCH），于是连着失败。
+        // 第三条用例只要先终止残留进程就能正常拉起。这里把这三步收进同一次启动。
+        for attempt in 1...3 {
+            app.terminate()
+            if attempt > 1 { RunLoop.current.run(until: Date().addingTimeInterval(1)) }
+            if launchOnce(app) { return app }
+        }
+        XCTFail("应用在三次启动后仍未进入前台")
         return app
+    }
+
+    /// 只吞掉 Xcode / DTServiceHub 的启动交棒失败。产品断言仍按原样失败。
+    private func launchOnce(_ app: XCUIApplication) -> Bool {
+        var options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        options.issueMatcher = { issue in
+            let text = "\(issue.compactDescription) \(issue.detailedDescription ?? "")"
+            return text.contains("Timed out while launching")
+                || text.contains("Failed to launch")
+                || text.contains("Failed to get background assertion")
+                || text.contains("Failed to send signal")
+        }
+        var handedOff = false
+        XCTExpectFailure("模拟器首次拉起可能尚未就绪", options: options) {
+            app.launch()
+            handedOff = true
+        }
+        guard handedOff else { return false }
+        if app.state == .runningForeground { return true }
+        return app.wait(for: .runningForeground, timeout: 5)
     }
     private func screenshot(_ app: XCUIApplication, _ name: String, wholeScreen: Bool = false) {
         let attachment = XCTAttachment(screenshot: wholeScreen ? XCUIScreen.main.screenshot() : app.screenshot())
