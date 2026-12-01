@@ -225,24 +225,24 @@ struct StatsView: View {
             }
             .onChange(of: period) { _, _ in offset = 0 }
             switch AppThemeDirection.current {
-            case .editorial:
-                // 红框：直角网格，粗墨线分区，红色粗线标出图表区。
+            case .editorial, .moonWhite:
+                // 红框/月白：直角网格，规线分区，强调粗线标出图表区。
                 header
                 Rectangle().fill(Theme.ink).frame(height: Theme.ruleMedium).accessibilityHidden(true)
                 chart
                 Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).accessibilityHidden(true)
-            case .nightInkGold:
-                // 深蓝电台：刻度式分区线 + 粗字头部。
+            case .nightInkGold, .oledCyan:
+                // 深蓝电台/玄青：刻度式分区线 + 粗字头部。
                 VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
                     .paperPanel()
                     .overlay(alignment: .top) { Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).accessibilityHidden(true) }
-            case .warmPaper:
-                // 白页：细线与留白，不加卡壳。
+            case .warmPaper, .pineSoot:
+                // 白页/松烟：细线与留白，不加卡壳。
                 VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
                     .padding(.vertical, Theme.space2)
                     .overlay(alignment: .top) { RowDivider() }
-            case .systemClear:
-                // 雾紫：胶囊圆角卡片。
+            case .systemClear, .teaSmoke:
+                // 雾紫/茶烟：胶囊圆角卡片。
                 VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
                     .paperPanel()
             }
@@ -509,7 +509,7 @@ struct StatsView: View {
             .chartXScale(domain: displayed.start...displayed.end)
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
                 AxisValueLabel().foregroundStyle(Theme.ink2)
-                if AppThemeDirection.current == .nightInkGold { AxisGridLine().foregroundStyle(Theme.line) }
+                if AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan { AxisGridLine().foregroundStyle(Theme.line) }
             } }
             .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Theme.ink2) } }
             .frame(height: 150)

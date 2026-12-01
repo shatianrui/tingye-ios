@@ -970,16 +970,16 @@ struct ICloudBackupView: View {
 private struct TransferStepsSkin: ViewModifier {
     func body(content: Content) -> some View {
         switch AppThemeDirection.current {
-        case .warmPaper:
+        case .warmPaper, .pineSoot:
             content.padding(.vertical, Theme.space2)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: Theme.hairline).accessibilityHidden(true) }
-        case .nightInkGold:
+        case .nightInkGold, .oledCyan:
             content.padding(.leading, Theme.space3)
                 .overlay(alignment: .leading) { Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).accessibilityHidden(true) }
-        case .editorial:
+        case .editorial, .moonWhite:
             content.padding(Theme.space3)
                 .overlay { Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.rule).accessibilityHidden(true) }
-        case .systemClear:
+        case .systemClear, .teaSmoke:
             content.padding(Theme.cardInset)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous))
         }

@@ -161,25 +161,25 @@ struct ComicReaderView: View {
                     .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
                     .background {
                         switch AppThemeDirection.current {
-                        case .warmPaper:
+                        case .warmPaper, .pineSoot:
                             Theme.surface
-                        case .nightInkGold:
+                        case .nightInkGold, .oledCyan:
                             RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
-                        case .editorial:
+                        case .editorial, .moonWhite:
                             Rectangle().fill(Theme.surface)
-                        case .systemClear:
+                        case .systemClear, .teaSmoke:
                             RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
                         }
                     }
                     .overlay {
                         switch AppThemeDirection.current {
-                        case .warmPaper:
+                        case .warmPaper, .pineSoot:
                             VStack { InkRule(); Spacer() }
-                        case .nightInkGold:
+                        case .nightInkGold, .oledCyan:
                             RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule)
-                        case .editorial:
+                        case .editorial, .moonWhite:
                             Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
-                        case .systemClear:
+                        case .systemClear, .teaSmoke:
                             RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: Theme.hairline)
                         }
                     }

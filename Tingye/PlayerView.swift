@@ -167,25 +167,25 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background {
             switch AppThemeDirection.current {
-            case .warmPaper:
+            case .warmPaper, .pineSoot:
                 Theme.surface
-            case .nightInkGold:
+            case .nightInkGold, .oledCyan:
                 RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
-            case .editorial:
+            case .editorial, .moonWhite:
                 Rectangle().fill(Theme.surface)
-            case .systemClear:
+            case .systemClear, .teaSmoke:
                 RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
             }
         }
         .overlay {
             switch AppThemeDirection.current {
-            case .warmPaper:
+            case .warmPaper, .pineSoot:
                 VStack { Spacer(); InkRule() }
-            case .nightInkGold:
+            case .nightInkGold, .oledCyan:
                 RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule)
-            case .editorial:
+            case .editorial, .moonWhite:
                 Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
-            case .systemClear:
+            case .systemClear, .teaSmoke:
                 RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: Theme.hairline)
             }
         }
@@ -266,14 +266,14 @@ struct PlayerView: View {
             .padding(Theme.space2)
             .background {
                 switch direction {
-                case .warmPaper:
-                    // 白页：封面与书名直接落在纸面，细线收底。
+                case .warmPaper, .pineSoot:
+                    // 白页/松烟：封面与书名直接落在纸面，细线收底。
                     VStack { Spacer(); InkRule() }
-                case .nightInkGold:
+                case .nightInkGold, .oledCyan:
                     RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
-                case .editorial:
+                case .editorial, .moonWhite:
                     Rectangle().fill(Theme.surface)
-                case .systemClear:
+                case .systemClear, .teaSmoke:
                     RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
                 }
             }
@@ -385,19 +385,19 @@ struct PlayerView: View {
     private var controls: some View {
         VStack(spacing: Theme.space2) {
             switch AppThemeDirection.current {
-            case .warmPaper:
-                // 白页：细线压顶，进度在上、播放在中、工具收底，无卡壳。
+            case .warmPaper, .pineSoot:
+                // 白页/松烟：细线压顶，进度在上、播放在中、工具收底，无卡壳。
                 InkRule()
                 SentenceProgressControl(player: player)
                 transportRow
                 footer
-            case .nightInkGold:
-                // 深蓝电台：播放键常驻在设备条内，进度居下沿。
+            case .nightInkGold, .oledCyan:
+                // 深蓝电台/玄青：播放键常驻在设备条内，进度居下沿。
                 transportRow.readingControlSurface()
                 SentenceProgressControl(player: player)
                 footer
-            case .editorial:
-                // 红框：工具排先声夺人，粗线分隔后进度与播放收进直角框。
+            case .editorial, .moonWhite:
+                // 红框/月白：工具排先声夺人，粗线分隔后进度与播放收进直角框。
                 footer
                 RowDivider()
                 VStack(spacing: Theme.space2) {
@@ -405,8 +405,8 @@ struct PlayerView: View {
                     transportRow
                 }
                 .readingControlSurface()
-            case .systemClear:
-                // 雾紫：播放运输排装进圆角浮层胶囊区。
+            case .systemClear, .teaSmoke:
+                // 雾紫/茶烟：播放运输排装进圆角浮层胶囊区。
                 SentenceProgressControl(player: player)
                 transportRow.readingControlSurface()
                 footer
@@ -520,26 +520,26 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize)
             .background {
                 switch direction {
-                case .warmPaper:
-                    // 白页：文字式工具，选中只加一条细下划线，不铺底色。
+                case .warmPaper, .pineSoot:
+                    // 白页/松烟：文字式工具，选中只加一条细下划线，不铺底色。
                     if highlighted {
                         VStack { Spacer(); Rectangle().fill(Theme.accent).frame(height: Theme.ruleMedium) }
                     }
-                case .nightInkGold:
+                case .nightInkGold, .oledCyan:
                     rect.fill(highlighted ? Theme.ink : Theme.surface2)
-                case .editorial:
+                case .editorial, .moonWhite:
                     rect.fill(highlighted ? Theme.ink : Theme.surface)
-                case .systemClear:
+                case .systemClear, .teaSmoke:
                     Capsule().fill(highlighted ? Theme.clay : Theme.surface2)
                 }
             }
             .overlay {
                 switch direction {
-                case .editorial:
+                case .editorial, .moonWhite:
                     rect.strokeBorder(highlighted ? Theme.ink : Theme.accent.opacity(0.55), lineWidth: Theme.rule)
-                case .nightInkGold:
+                case .nightInkGold, .oledCyan:
                     rect.strokeBorder(highlighted ? Theme.ink : Theme.line, lineWidth: Theme.rule)
-                case .warmPaper, .systemClear:
+                case .warmPaper, .systemClear, .pineSoot, .teaSmoke:
                     EmptyView()
                 }
             }

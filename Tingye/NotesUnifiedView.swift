@@ -107,7 +107,7 @@ struct NotesUnifiedView: View {
                     }
                 } header: {
                     HStack(spacing: Theme.space2) {
-                        if AppThemeDirection.current == .nightInkGold {
+                        if AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan {
                             Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy, height: Theme.space5)
                                 .accessibilityHidden(true)
                         }

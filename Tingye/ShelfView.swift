@@ -339,10 +339,10 @@ struct ShelfView: View {
         // 白页的封面直接从纸面上立起；其余方向沿用两张衬底书页。
         let cover = ZStack {
             switch direction {
-            case .warmPaper, .editorial:
-                // 白页封面独立立在纸面上；红框封面衬底交给 softCardShadow 的硬偏移投影。
+            case .warmPaper, .editorial, .pineSoot, .moonWhite:
+                // 白页/松烟封面独立立在纸面上；红框/月白封面衬底交给 softCardShadow 的硬偏移投影。
                 EmptyView()
-            case .nightInkGold, .systemClear:
+            case .nightInkGold, .systemClear, .oledCyan, .teaSmoke:
                 RoundedRectangle(cornerRadius: Theme.coverRadius(112)).fill(Theme.surface2).frame(width: 112, height: 146).rotationEffect(.degrees(-9)).offset(x: -8)
                 RoundedRectangle(cornerRadius: Theme.coverRadius(112)).fill(Theme.line).frame(width: 112, height: 146).rotationEffect(.degrees(7)).offset(x: 8)
             }
@@ -365,8 +365,8 @@ struct ShelfView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         return Group {
             switch direction {
-            case .warmPaper:
-                // 白页：超大宋体书名左对齐压在前景，封面偏右压住页面右缘；无卡片，只留细线分区。
+            case .warmPaper, .pineSoot:
+                // 白页/松烟：超大宋体书名左对齐压在前景，封面偏右压住页面右缘；无卡片，只留细线分区。
                 // 辅助大字号下封面回到书名上方独立成行，避免文字被挤成竖排。
                 VStack(alignment: .leading, spacing: Theme.space4) {
                     countLabel
@@ -388,8 +388,8 @@ struct ShelfView: View {
                     InkRule()
                 }
                 .padding(.vertical, Theme.space3)
-            case .nightInkGold:
-                // 深蓝电台：封面居中坐在刻度圆环上，粗系统标题，横排滑选相邻书。
+            case .nightInkGold, .oledCyan:
+                // 深蓝电台/玄青：封面居中坐在刻度圆环上，粗系统标题，横排滑选相邻书。
                 VStack(spacing: Theme.space3) {
                     HStack {
                         countLabel
@@ -410,8 +410,8 @@ struct ShelfView: View {
                 }
                 .padding(Theme.cardInset)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
-            case .editorial:
-                // 红框：直角粗框 + 硬阴影，编号错位压角，封面带书脊线。
+            case .editorial, .moonWhite:
+                // 红框/月白：直角框 + 硬阴影，编号错位压角，封面带书脊线。
                 VStack(alignment: .leading, spacing: Theme.space3) {
                     countLabel
                     RowDivider()
@@ -451,8 +451,8 @@ struct ShelfView: View {
                 .background(Theme.surface)
                 .overlay { Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleHeavy) }
                 .softCardShadow()
-            case .systemClear:
-                // 雾紫：封面悬浮软影（softCardShadow 提供日间淡紫浮影），信息与动作装进圆角浮层，按钮呈胶囊。
+            case .systemClear, .teaSmoke:
+                // 雾紫/茶烟：封面悬浮软影，信息与动作装进圆角浮层，按钮呈胶囊。
                 VStack(alignment: .leading, spacing: 0) {
                     cover
                         .frame(width: 168)
@@ -480,6 +480,10 @@ struct ShelfView: View {
         case .nightInkGold: return .system(.title2, weight: .heavy)
         case .editorial: return Theme.serif(24, relativeTo: .title2)
         case .systemClear: return .system(.title2, weight: .light)
+        case .moonWhite: return .system(.title2, weight: .semibold, design: .monospaced)
+        case .teaSmoke: return .system(.title2, weight: .bold, design: .rounded)
+        case .pineSoot: return Theme.serif(28, relativeTo: .largeTitle)
+        case .oledCyan: return .system(.title2, weight: .heavy)
         }
     }
 
@@ -488,7 +492,7 @@ struct ShelfView: View {
     private func heroActions(_ entry: ShelfEntry, direction: AppThemeDirection) -> some View {
         let continueTitle = entry.started ? "继续阅读" : "开始阅读"
         switch direction {
-        case .warmPaper:
+        case .warmPaper, .pineSoot:
             adaptiveRow {
                 Button { Haptics.light(); model.open(entry) } label: {
                     HStack(spacing: Theme.space1) {
@@ -510,7 +514,7 @@ struct ShelfView: View {
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }.accessibilityIdentifier("study.heroFocus")
             }
-        case .nightInkGold, .editorial:
+        case .nightInkGold, .editorial, .oledCyan, .moonWhite:
             adaptiveRow {
                 Button { Haptics.light(); model.open(entry) } label: {
                     Text(continueTitle).font(.headline).padding(.horizontal, 18)
@@ -526,7 +530,7 @@ struct ShelfView: View {
                 .overlay { RoundedRectangle(cornerRadius: Theme.buttonRadius).strokeBorder(Theme.ink2, lineWidth: Theme.rule) }
                 .accessibilityIdentifier("study.heroFocus")
             }
-        case .systemClear:
+        case .systemClear, .teaSmoke:
             adaptiveRow {
                 Button { Haptics.light(); model.open(entry) } label: {
                     Text(continueTitle).font(.subheadline.weight(.semibold)).padding(.horizontal, Theme.space5)
@@ -1279,7 +1283,7 @@ struct ShelfView: View {
             ForEach(Array(sorted.enumerated()), id: \.element.id) { index, row in
                 HairlineRow {
                     bookCell(row) {
-                        let cover = CoverView(title: row.title, color: row.color, author: row.author, image: model.covers[row.id], width: AppThemeDirection.current == .nightInkGold ? 44 : 60)
+                        let cover = CoverView(title: row.title, color: row.color, author: row.author, image: model.covers[row.id], width: (AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan) ? 44 : 60)
                             .overlay(alignment: .leading) {
                                 // 红框：列表小封面也带书脊线。
                                 if AppThemeDirection.current == .editorial {
@@ -1288,16 +1292,16 @@ struct ShelfView: View {
                                 }
                             }
                         HStack(spacing: Theme.space4) {
-                            if AppThemeDirection.current == .editorial {
+                            if AppThemeDirection.current == .editorial || AppThemeDirection.current == .moonWhite {
                                 // 编号错位：向左上偏移压住行首，制造刊目错位感。
                                 Text(String(format: "%02d", index + 1)).font(.caption.monospacedDigit()).foregroundStyle(Theme.accent)
                                     .offset(x: -Theme.space1, y: -Theme.space2)
                                     .accessibilityHidden(true)
                             }
-                            if AppThemeDirection.current != .systemClear { cover }
+                            if AppThemeDirection.current != .systemClear && AppThemeDirection.current != .teaSmoke { cover }
                             VStack(alignment: .leading, spacing: Theme.space1) {
                                 Text(row.title)
-                                .font(AppThemeDirection.current == .nightInkGold ? .headline.weight(.heavy) : Theme.display(17, relativeTo: .headline))
+                                .font((AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan) ? .headline.weight(.heavy) : Theme.display(17, relativeTo: .headline))
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                 Text(listSubtitle(row))
@@ -1318,9 +1322,9 @@ struct ShelfView: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            if AppThemeDirection.current == .systemClear { cover }
+                            if AppThemeDirection.current == .systemClear || AppThemeDirection.current == .teaSmoke { cover }
                         }
-                        .padding(.vertical, AppThemeDirection.current == .nightInkGold ? Theme.space2 : Theme.space4)
+                        .padding(.vertical, (AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan) ? Theme.space2 : Theme.space4)
                         .frame(minHeight: Theme.rowMinHeight)
                         .contentShape(Rectangle())
                     }

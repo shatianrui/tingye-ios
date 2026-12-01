@@ -85,7 +85,7 @@ struct TxtRulesView: View {
                             HairlineRow {
                                 HStack(spacing: Theme.space3) {
                                     Text(String(format: "%02d", index + 1))
-                                        .font(Theme.sans(15, weight: AppThemeDirection.current == .warmPaper ? .regular : .bold))
+                                        .font(Theme.sans(15, weight: (AppThemeDirection.current == .warmPaper || AppThemeDirection.current == .pineSoot) ? .regular : .bold))
                                         .foregroundStyle(Theme.ink3).monospacedDigit()
                                     Text(title).font(Theme.serif(17)).lineLimit(1)
                                 }
@@ -144,7 +144,7 @@ struct TxtRulesView: View {
                 }
             }
             .overlay(alignment: .leading) {
-                if selected, AppThemeDirection.current == .nightInkGold {
+                if selected, AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan {
                     Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).accessibilityHidden(true)
                 }
             }

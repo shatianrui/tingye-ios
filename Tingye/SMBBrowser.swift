@@ -30,20 +30,20 @@ enum SMBAccess {
 struct RemoteRowSkin: ViewModifier {
     func body(content: Content) -> some View {
         switch AppThemeDirection.current {
-        case .warmPaper:
+        case .warmPaper, .pineSoot:
             content.padding(.horizontal, Theme.space1)
-        case .nightInkGold:
+        case .nightInkGold, .oledCyan:
             content.padding(.horizontal, Theme.space3)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
                 .overlay(alignment: .leading) {
                     Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).accessibilityHidden(true)
                 }
                 .padding(.vertical, Theme.space1)
-        case .editorial:
+        case .editorial, .moonWhite:
             content.padding(.horizontal, Theme.space3)
                 .overlay { Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.rule).accessibilityHidden(true) }
                 .padding(.vertical, Theme.space1)
-        case .systemClear:
+        case .systemClear, .teaSmoke:
             content.padding(.horizontal, Theme.space4)
                 .glassSurface(in: RoundedRectangle(cornerRadius: Theme.radiusPill))
                 .padding(.vertical, Theme.space1)

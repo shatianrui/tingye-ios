@@ -106,25 +106,25 @@ struct SettingsGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             switch AppThemeDirection.current {
-            case .warmPaper:
+            case .warmPaper, .pineSoot:
                 if let title { SectionHeader(title: title) }
                 VStack(alignment: .leading, spacing: 0) { content }
                     .padding(.horizontal, Theme.space1)
                     .padding(.vertical, Theme.space2)
-            case .nightInkGold:
+            case .nightInkGold, .oledCyan:
                 if let title { SectionHeader(title: title) }
                 PaperCard { VStack(alignment: .leading, spacing: 0) { content } }
                     .overlay(alignment: .leading) {
                         Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy)
                             .accessibilityHidden(true)
                     }
-            case .editorial:
+            case .editorial, .moonWhite:
                 if let title {
                     SectionHeader(title: title)
                     Rectangle().fill(Theme.ink).frame(height: Theme.ruleMedium).accessibilityHidden(true)
                 }
                 PaperCard { VStack(alignment: .leading, spacing: 0) { content } }
-            case .systemClear:
+            case .systemClear, .teaSmoke:
                 VStack(alignment: .leading, spacing: 0) {
                     if let title {
                         SectionHeader(title: title).padding(.horizontal, Theme.cardInset).padding(.top, Theme.space3)
@@ -136,7 +136,7 @@ struct SettingsGroup<Content: View>: View {
             if let footer {
                 Text(L(footer)).font(Theme.sans(13)).foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, AppThemeDirection.current == .warmPaper ? Theme.space1 : 0)
+                    .padding(.horizontal, (AppThemeDirection.current == .warmPaper || AppThemeDirection.current == .pineSoot) ? Theme.space1 : 0)
             }
         }
         .buttonStyle(.plain)

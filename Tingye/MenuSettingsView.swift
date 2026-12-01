@@ -41,7 +41,7 @@ struct MenuSettingsView: View {
                             })) {
                                 HStack(spacing: Theme.space3) {
                                     Text(String(format: "%02d", (order.firstIndex(of: tool) ?? 0) + 1))
-                                        .font(.system(size: 15, weight: AppThemeDirection.current == .warmPaper ? .medium : .bold))
+                                        .font(.system(size: 15, weight: (AppThemeDirection.current == .warmPaper || AppThemeDirection.current == .pineSoot) ? .medium : .bold))
                                         .foregroundStyle(Theme.clayDeep).monospacedDigit()
                                     Text(tool.rawValue)
                                     if tool == SelectionTool.visible(order: order, hidden: hidden).first {

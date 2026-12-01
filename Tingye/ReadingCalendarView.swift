@@ -51,7 +51,7 @@ struct ReadingCalendarView: View {
     private var weekdayRow: some View {
         HStack(spacing: 0) {
             ForEach(Self.weekdaySymbols(calendar), id: \.self) { day in
-                Text(day).font(AppThemeDirection.current == .nightInkGold ? Theme.sans(13, weight: .bold) : Theme.sans(13))
+                Text(day).font((AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan) ? Theme.sans(13, weight: .bold) : Theme.sans(13))
                     .foregroundStyle(Theme.ink3).frame(maxWidth: .infinity)
             }
         }
@@ -85,7 +85,7 @@ struct ReadingCalendarView: View {
         return Button { selected = date } label: {
             VStack(spacing: Theme.space1) {
                 Text("\(calendar.component(.day, from: date))")
-                    .font(AppThemeDirection.current == .nightInkGold ? Theme.sans(15, weight: .bold) : Theme.sans(15)).monospacedDigit()
+                    .font((AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan) ? Theme.sans(15, weight: .bold) : Theme.sans(15)).monospacedDigit()
                 Rectangle().fill(minutes >= goalMinutes ? Theme.ink : .clear).frame(width: Theme.space3, height: Theme.ruleMedium)
             }
             .foregroundStyle(future ? Theme.ink4 : Theme.ink)

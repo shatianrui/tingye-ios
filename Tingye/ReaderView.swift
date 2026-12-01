@@ -966,7 +966,7 @@ struct ReaderView: View {
         .frame(maxWidth: .infinity, minHeight: Theme.rowMinHeight)
         .background {
             // 雾紫：工具按钮呈胶囊浮底，选中用强调软底；其余方向保持无底。
-            if AppThemeDirection.current == .systemClear {
+            if AppThemeDirection.current == .systemClear || AppThemeDirection.current == .teaSmoke {
                 Capsule().fill(selected ? Theme.accentSoft : Theme.surface2.opacity(0.6))
                     .padding(.horizontal, Theme.space1).padding(.vertical, Theme.space1)
             }
@@ -2448,16 +2448,16 @@ extension View {
     /// 第六轮阅读工具条：白页细线纸面 / 深蓝电台常驻条 / 红框直角粗框 / 雾紫圆角浮层。
     @ViewBuilder func readingControlSurface() -> some View {
         switch AppThemeDirection.current {
-        case .warmPaper:
+        case .warmPaper, .pineSoot:
             self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
                 .background(Theme.surface)
         .overlay(alignment: .bottom) {
-            if AppThemeDirection.current == .warmPaper {
+            if AppThemeDirection.current == .warmPaper || AppThemeDirection.current == .pineSoot {
                 Rectangle().fill(Theme.line).frame(height: Theme.hairline)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        case .nightInkGold:
+        case .nightInkGold, .oledCyan:
             self.padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
                 .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.radius))
                 .overlay {
@@ -2470,14 +2470,14 @@ extension View {
                         .padding(.horizontal, Theme.space3)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
-        case .editorial:
+        case .editorial, .moonWhite:
             self.padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
                 .background(Theme.surface)
                 .overlay {
                     Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
-        case .systemClear:
+        case .systemClear, .teaSmoke:
             self.floatingPanel(cornerRadius: Theme.heroRadius).padding(.horizontal, Theme.space2)
         }
     }

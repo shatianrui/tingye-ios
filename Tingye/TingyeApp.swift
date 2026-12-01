@@ -468,19 +468,19 @@ private struct UIReviewAppearance: ViewModifier {
         for bar: UIBarAppearance in [navigation, toolbar, tab] {
             bar.configureWithOpaqueBackground()
             switch direction {
-            case .warmPaper:
-                // 白页：无分隔的温白纸面。
+            case .warmPaper, .pineSoot:
+                // 白页/松烟：无分隔的纸面。
                 bar.backgroundColor = UIColor(palette.bg)
                 bar.shadowColor = .clear
-            case .nightInkGold:
-                // 深蓝电台：深蓝实底，细线仅作分隔。
+            case .nightInkGold, .oledCyan, .moonWhite:
+                // 深蓝电台/玄青/月白：实底，细线仅作分隔。
                 bar.backgroundColor = UIColor(palette.bg)
                 bar.shadowColor = UIColor(palette.line)
             case .editorial:
                 // 红框：纸面底 + 粗墨线分隔。
                 bar.backgroundColor = UIColor(palette.bg)
                 bar.shadowColor = UIColor(palette.ink)
-            case .systemClear:
+            case .systemClear, .teaSmoke:
                 // 雾紫：半透材质；系统「降低透明度」开启时回退实底。
                 bar.backgroundEffect = UIAccessibility.isReduceTransparencyEnabled ? nil : UIBlurEffect(style: .systemThinMaterial)
                 bar.backgroundColor = UIColor(palette.surface).withAlphaComponent(UIAccessibility.isReduceTransparencyEnabled ? 1 : 0.78)
@@ -497,10 +497,10 @@ private struct UIReviewAppearance: ViewModifier {
         func titleFont(_ size: CGFloat, style: UIFont.TextStyle) -> UIFont {
             let base: UIFont
             switch direction {
-            case .warmPaper: base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
-            case .nightInkGold: base = .systemFont(ofSize: size, weight: .heavy)
+            case .warmPaper, .pineSoot: base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
+            case .nightInkGold, .oledCyan: base = .systemFont(ofSize: size, weight: .heavy)
             case .editorial: base = .systemFont(ofSize: size, weight: .black)
-            case .systemClear: base = .systemFont(ofSize: size, weight: .semibold)
+            case .systemClear, .teaSmoke, .moonWhite: base = .systemFont(ofSize: size, weight: .semibold)
             }
             return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
         }

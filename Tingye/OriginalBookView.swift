@@ -392,16 +392,16 @@ struct OriginalBookView: UIViewRepresentable {
         coordinator.resources?.update(book)
         let linkDecoration: String
         switch AppThemeDirection.current {
-        case .warmPaper:
-            // 白页：细下划线，贴近铅字批注。
+        case .warmPaper, .pineSoot:
+            // 白页/松烟：细下划线，贴近铅字批注。
             linkDecoration = "text-decoration-thickness:1px;text-underline-offset:.22em"
-        case .nightInkGold:
-            // 深蓝电台：粗体粗线，像台标一样醒目。
+        case .nightInkGold, .oledCyan:
+            // 深蓝电台/玄青：粗体粗线，像台标一样醒目。
             linkDecoration = "font-weight:700;text-decoration-thickness:2px;text-underline-offset:.14em"
-        case .editorial:
-            // 红框：双粗线，刊物校对记号。
+        case .editorial, .moonWhite:
+            // 红框/月白：双粗线，刊物校对记号。
             linkDecoration = "text-decoration-style:double;text-decoration-thickness:1.5px;text-underline-offset:.2em"
-        case .systemClear:
+        case .systemClear, .teaSmoke:
             // 雾紫：圆点虚线，轻盈系统感。
             linkDecoration = "text-decoration-style:dotted;text-decoration-thickness:1.5px;text-underline-offset:.18em"
         }

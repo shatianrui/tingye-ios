@@ -429,7 +429,7 @@ struct ReadiumReaderView: View {
             .padding(.horizontal, Theme.space1)
             .background {
                 // 雾紫：工具按钮呈胶囊浮底，与原生阅读页一致。
-                if AppThemeDirection.current == .systemClear {
+                if AppThemeDirection.current == .systemClear || AppThemeDirection.current == .teaSmoke {
                     Capsule().fill(selected ? Theme.accentSoft : Theme.surface2.opacity(0.6))
                         .padding(.vertical, Theme.space1)
                 }

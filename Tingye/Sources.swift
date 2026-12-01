@@ -1111,7 +1111,7 @@ private final class TransferConnection: @unchecked Sendable {
         // 四套结构：白页细线留白宋体 / 电台刻度粗字 / 红框直角网格 / 雾紫胶囊圆角。
         let layoutCSS: String
         switch direction {
-        case .warmPaper:
+        case .warmPaper, .pineSoot:
             layoutCSS = """
             body{padding:56px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 28px;border-bottom:\(Theme.hairline)px solid var(--line)}
             header::after{content:'';display:block;background:var(--accent);width:44px;height:\(Theme.hairline)px;margin-top:20px}
@@ -1120,7 +1120,7 @@ private final class TransferConnection: @unchecked Sendable {
             #list li{background:transparent;border:0;border-bottom:\(Theme.hairline)px solid var(--line);border-radius:0;padding:18px 0;margin-bottom:0}
             .queue-title{border-bottom:\(Theme.hairline)px solid var(--line)}
             """
-        case .nightInkGold:
+        case .nightInkGold, .oledCyan:
             layoutCSS = """
             header{background:var(--hero);color:var(--hero-ink);border-left:\(Theme.ruleHeavy)px solid var(--accent);padding:18px 20px}
             .eyebrow{letter-spacing:.06em;font-weight:800}.eyebrow::before{width:4px;height:14px}
@@ -1129,7 +1129,7 @@ private final class TransferConnection: @unchecked Sendable {
             .queue-title{border-bottom:\(Theme.ruleMedium)px solid var(--line)}
             .bar{height:\(Theme.progressHeight)px}
             """
-        case .editorial:
+        case .editorial, .moonWhite:
             layoutCSS = """
             header{border:\(Theme.ruleMedium)px solid var(--ink);border-left:\(Theme.space2)px solid var(--marker);border-radius:0;padding:20px}
             .eyebrow{letter-spacing:.24em;font-weight:900}.eyebrow::before{width:12px;height:12px}
@@ -1138,7 +1138,7 @@ private final class TransferConnection: @unchecked Sendable {
             .queue-title{border-bottom:\(Theme.ruleMedium)px solid var(--ink);letter-spacing:.04em}
             button{border-width:\(Theme.ruleMedium)px;font-weight:800}
             """
-        case .systemClear:
+        case .systemClear, .teaSmoke:
             layoutCSS = """
             header,#drop,#list li{border-radius:\(Theme.radius)px;box-shadow:0 6px 20px color-mix(in srgb,var(--ink) 10%,transparent)}
             header{background:color-mix(in srgb,var(--hero) 82%,transparent);backdrop-filter:blur(18px)}

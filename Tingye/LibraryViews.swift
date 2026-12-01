@@ -694,6 +694,10 @@ struct AppearanceView: View {
         case .nightInkGold: L("深蓝电台")
         case .editorial: L("红框")
         case .systemClear: L("雾紫")
+        case .moonWhite: L("月白")
+        case .teaSmoke: L("茶烟")
+        case .pineSoot: L("松烟")
+        case .oledCyan: L("玄青")
         }
     }
 
@@ -751,6 +755,40 @@ struct AppearanceView: View {
                             .padding(.horizontal, 14).padding(.vertical, 8)
                             .background(palette.accent, in: Capsule())
                             .shadow(color: palette.accent.opacity(0.35), radius: 6, y: 3)
+                    case .moonWhite:
+                        // 月白：发丝分栏 + 等宽编号。
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                Text("01").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(palette.accent)
+                                Rectangle().fill(palette.line).frame(height: 1)
+                            }
+                            Text("书房").font(.system(size: 19, weight: .semibold)).foregroundStyle(palette.ink)
+                            Rectangle().fill(palette.accent).frame(width: 24, height: 2)
+                        }.padding(.leading, 6)
+                    case .teaSmoke:
+                        // 茶烟：圆体胶囊签。
+                        Label("书房", systemImage: "cup.and.saucer")
+                            .font(.system(.headline, design: .rounded).weight(.semibold)).foregroundStyle(palette.onClay)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(palette.accent, in: Capsule())
+                    case .pineSoot:
+                        // 松烟：宋体题签 + 朱砂方印。
+                        HStack(spacing: 8) {
+                            Text("印").font(Theme.serif(12)).foregroundStyle(palette.onClay)
+                                .frame(width: 22, height: 22).background(palette.clay)
+                            Text("书房").font(Theme.serif(21)).foregroundStyle(palette.ink)
+                        }.padding(.leading, 6)
+                    case .oledCyan:
+                        // 玄青：荧光刻度 + 粗黑字。
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 3) {
+                                ForEach(0..<8, id: \.self) { tick in
+                                    Rectangle().fill(tick < 5 ? palette.accent : palette.line)
+                                        .frame(width: 2, height: tick % 2 == 0 ? 10 : 6)
+                                }
+                            }
+                            Text("书房").font(.system(size: 19, weight: .heavy)).foregroundStyle(palette.ink)
+                        }
                     }
                 }.frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).accessibilityHidden(true)
             }

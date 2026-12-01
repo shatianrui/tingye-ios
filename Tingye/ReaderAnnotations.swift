@@ -296,7 +296,7 @@ struct SelectionPanel: View {
     }
 
     private func action(_ title: String, _ icon: String, _ run: @escaping () -> Void, prominent: Bool = false) -> some View {
-        let shape = AppThemeDirection.current == .systemClear
+        let shape = AppThemeDirection.current == .systemClear || AppThemeDirection.current == .teaSmoke
             ? AnyShape(Capsule())
             : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
         return Button(action: run) {

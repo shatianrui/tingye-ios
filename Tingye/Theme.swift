@@ -4,6 +4,8 @@ import CoreImage
 
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case warmPaper, nightInkGold, editorial, systemClear
+    /// 第 7 轮新增四套：月白（瑞士极简）/ 茶烟（暖咖圆融）/ 松烟（夜书房朱砂）/ 玄青（OLED 荧光）。
+    case moonWhite, teaSmoke, pineSoot, oledCyan
     var id: String { rawValue }
     var directionTitle: String {
         switch self {
@@ -11,6 +13,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .nightInkGold: return "深蓝电台"
         case .editorial: return "红框"
         case .systemClear: return "雾紫"
+        case .moonWhite: return "月白"
+        case .teaSmoke: return "茶烟"
+        case .pineSoot: return "松烟"
+        case .oledCyan: return "玄青"
         }
     }
     static let storageKey = "app.uiDirection"
@@ -66,12 +72,49 @@ struct ThemePalette {
         clay: pair(0x5B3E8F, 0xB79CE8), onClay: pair(0xFFFFFF, 0x241A38),
         danger: pair(0xB3261E, 0xFF6961), dangerSoft: pair(0xF7E4E2, 0x3A1C1C))
 
+    private static let moonWhite = Self(
+        bg: pair(0xF2F5F6, 0x0C1418), surface: pair(0xFFFFFF, 0x142026),
+        surface2: pair(0xE8EDEF, 0x1D2C33), surfaceSunken: pair(0xEBEFF1, 0x101A1F),
+        ink: pair(0x16232A, 0xEAF2F4), ink2: pair(0x3D515C, 0xB7C8CE),
+        ink3: pair(0x51656F, 0x9FB3BA), ink4: pair(0x7E9099, 0x6B8088), line: pair(0xCFD9DD, 0x2A3B43),
+        accent: pair(0x2F6D80, 0x8FC6D4), accentSoft: pair(0xE0EBEE, 0x16303A),
+        clay: pair(0x2F6D80, 0x7FB9C9), onClay: pair(0xFFFFFF, 0x08141A),
+        danger: pair(0xA63A46, 0xF0A8B0), dangerSoft: pair(0xF5E5E7, 0x382428))
+    private static let teaSmoke = Self(
+        bg: pair(0xF7F1E8, 0x171310), surface: pair(0xFFFDF9, 0x211C16),
+        surface2: pair(0xF0E7DA, 0x2C251D), surfaceSunken: pair(0xF3EBDF, 0x1C1712),
+        ink: pair(0x33291F, 0xF1E9DC), ink2: pair(0x6B5D4C, 0xC4B7A4),
+        ink3: pair(0x6E5F51, 0xB3A493), ink4: pair(0x8A7A66, 0x82745F), line: pair(0xE3D7C6, 0x383024),
+        accent: pair(0x566428, 0xC3D18A), accentSoft: pair(0xE9EDD9, 0x2A3018),
+        clay: pair(0x566428, 0xB4C37C), onClay: pair(0xFFFFFF, 0x171A0C),
+        danger: pair(0xA54035, 0xE8A79B), dangerSoft: pair(0xF6E4DF, 0x3A2620))
+    private static let pineSoot = Self(
+        bg: pair(0xF4F1E8, 0x0F1512), surface: pair(0xFCFAF3, 0x17201B),
+        surface2: pair(0xEAE5D6, 0x202B24), surfaceSunken: pair(0xEFEADC, 0x131A16),
+        ink: pair(0x1F2A22, 0xEDE8D8), ink2: pair(0x47564A, 0xB9C0AC),
+        ink3: pair(0x5A695C, 0xA4AE9B), ink4: pair(0x6F7C72, 0x717C6E), line: pair(0xD9D3BF, 0x2C3830),
+        accent: pair(0xB03E28, 0xE8836A), accentSoft: pair(0xF5E3DC, 0x33201A),
+        clay: pair(0xB03E28, 0xD96A50), onClay: pair(0xFFF9F2, 0x1A0F0A),
+        danger: pair(0x9B2C3C, 0xF0A8A0), dangerSoft: pair(0xF4E4E6, 0x382422))
+    private static let oledCyan = Self(
+        bg: pair(0xF0F6F7, 0x05080A), surface: pair(0xFFFFFF, 0x0C1216),
+        surface2: pair(0xE3EDEF, 0x141E23), surfaceSunken: pair(0xE8F0F1, 0x080D10),
+        ink: pair(0x0E1B1E, 0xE8F6F8), ink2: pair(0x33484D, 0xA9C4CA),
+        ink3: pair(0x476066, 0x8FAAB1), ink4: pair(0x75898E, 0x5E767C), line: pair(0xC8D8DB, 0x1E3038),
+        accent: pair(0x0C6B84, 0x22D3EE), accentSoft: pair(0xDCF0F4, 0x0A2E36),
+        clay: pair(0x0C6B84, 0x22D3EE), onClay: pair(0xFFFFFF, 0x03141A),
+        danger: pair(0xB3261E, 0xFF6B61), dangerSoft: pair(0xF7E4E2, 0x3A1C1C))
+
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
         case .warmPaper: return warmPaper
         case .nightInkGold: return nightInkGold
         case .editorial: return editorial
         case .systemClear: return systemClear
+        case .moonWhite: return moonWhite
+        case .teaSmoke: return teaSmoke
+        case .pineSoot: return pineSoot
+        case .oledCyan: return oledCyan
         }
     }
 }
@@ -104,6 +147,22 @@ struct ThemeMetrics {
             return Self(radius: 20, heroRadius: 26, buttonRadius: 999, radiusField: 20, radiusSmall: 12, radiusPill: 999, buttonRadiusSmall: 999,
                         coverMin: 6, coverMax: 12, coverWidthMultiplier: 0.08, inset: 20, insetCompact: 16, cardInset: 20, sectionSpacing: 28,
                         hairline: 0.5, rule: 0.75, ruleMedium: 1.25, ruleHeavy: 2, progressHeight: 4, mastheadTracking: 0.4)
+        case .moonWhite:
+            return Self(radius: 4, heroRadius: 6, buttonRadius: 4, radiusField: 4, radiusSmall: 2, radiusPill: 4, buttonRadiusSmall: 2,
+                        coverMin: 2, coverMax: 3, coverWidthMultiplier: 0.03, inset: 26, insetCompact: 20, cardInset: 22, sectionSpacing: 36,
+                        hairline: 0.5, rule: 0.75, ruleMedium: 1, ruleHeavy: 1.5, progressHeight: 2, mastheadTracking: 2.4)
+        case .teaSmoke:
+            return Self(radius: 22, heroRadius: 28, buttonRadius: 999, radiusField: 16, radiusSmall: 12, radiusPill: 999, buttonRadiusSmall: 999,
+                        coverMin: 6, coverMax: 14, coverWidthMultiplier: 0.1, inset: 20, insetCompact: 16, cardInset: 20, sectionSpacing: 28,
+                        hairline: 0.5, rule: 0.75, ruleMedium: 1.25, ruleHeavy: 2, progressHeight: 5, mastheadTracking: 0.6)
+        case .pineSoot:
+            return Self(radius: 6, heroRadius: 8, buttonRadius: 6, radiusField: 6, radiusSmall: 3, radiusPill: 6, buttonRadiusSmall: 3,
+                        coverMin: 2, coverMax: 4, coverWidthMultiplier: 0.04, inset: 24, insetCompact: 18, cardInset: 18, sectionSpacing: 30,
+                        hairline: 0.5, rule: 0.75, ruleMedium: 1.25, ruleHeavy: 2, progressHeight: 3, mastheadTracking: 1.8)
+        case .oledCyan:
+            return Self(radius: 2, heroRadius: 4, buttonRadius: 2, radiusField: 2, radiusSmall: 1, radiusPill: 2, buttonRadiusSmall: 1,
+                        coverMin: 1, coverMax: 2, coverWidthMultiplier: 0.02, inset: 20, insetCompact: 14, cardInset: 14, sectionSpacing: 24,
+                        hairline: 0.5, rule: 1, ruleMedium: 1.5, ruleHeavy: 3, progressHeight: 2, mastheadTracking: 1.0)
         }
     }
 }
@@ -228,6 +287,10 @@ enum Theme {
         case .nightInkGold: return sans(12, weight: .bold)
         case .editorial: return sans(12, weight: .heavy)
         case .warmPaper: return serif(12, relativeTo: .caption)
+        case .moonWhite: return sans(12, weight: .semibold)
+        case .teaSmoke: return .system(size: 12, weight: .semibold, design: .rounded)
+        case .pineSoot: return serif(12, relativeTo: .caption)
+        case .oledCyan: return sans(12, weight: .bold)
         }
     }
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
@@ -236,6 +299,10 @@ enum Theme {
         case .nightInkGold: return .system(size: size, weight: .heavy)
         case .editorial: return .system(size: size, weight: .black)
         case .warmPaper: return serif(size, relativeTo: style)
+        case .moonWhite: return .system(size: size, weight: .semibold, design: .monospaced)
+        case .teaSmoke: return .system(size: size, weight: .bold, design: .rounded)
+        case .pineSoot: return serif(size, relativeTo: style)
+        case .oledCyan: return .system(size: size, weight: .heavy, design: .monospaced)
         }
     }
     static var kicker: Font { masthead }
@@ -284,18 +351,18 @@ extension View {
     @ViewBuilder func glassCard(cornerRadius: CGFloat = Theme.radius, interactive: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         switch AppThemeDirection.current {
-        case .warmPaper:
-            // 白页：无卡片。内容直接落在纸面上，只留一道发丝细线。
+        case .warmPaper, .pineSoot:
+            // 白页/松烟：无卡片。内容直接落在纸面上，只留一道发丝细线。
             self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
-        case .nightInkGold:
-            // 深蓝电台：深海实底面板 + 细描边，刻度感由 ThemeSignature 的左侧粗线承担。
+        case .nightInkGold, .oledCyan:
+            // 深蓝电台/玄青：实底面板 + 细描边，刻度感由 ThemeSignature 的左侧粗线承担。
             self.background(Theme.surface, in: shape)
                 .overlay { shape.strokeBorder(Theme.line, lineWidth: Theme.hairline) }
-        case .editorial:
-            // 红框：直角粗框 2.5pt，硬偏移阴影由 softCardShadow 提供。
+        case .editorial, .moonWhite:
+            // 红框/月白：直角框线（月白取细规线），硬偏移阴影由 softCardShadow 提供。
             self.background(Theme.surface, in: shape)
                 .overlay { shape.strokeBorder(Theme.line, lineWidth: Theme.ruleMedium) }
-        case .systemClear:
+        case .systemClear, .teaSmoke:
             self.glassSurface(in: shape, interactive: interactive)
                 .overlay { shape.strokeBorder(Theme.line, lineWidth: Theme.hairline) }
         }
@@ -585,6 +652,8 @@ struct SoftCardShadow: ViewModifier {
             content.shadow(color: Theme.ink.opacity(colorScheme == .light ? 0.14 : 0.4), radius: 0, x: 6, y: 6)
         case .systemClear where colorScheme == .light:
             content.shadow(color: Theme.accent.opacity(0.16), radius: 16, y: 8)
+        case .teaSmoke where colorScheme == .light:
+            content.shadow(color: Theme.ink.opacity(0.08), radius: 14, y: 6)
         default:
             content
         }
@@ -599,6 +668,8 @@ private struct FloatingPanelShadow: ViewModifier {
             content.shadow(color: Theme.ink.opacity(colorScheme == .light ? 0.14 : 0.4), radius: 0, x: 8, y: 8)
         case .systemClear:
             content.shadow(color: Color(hex: 0x281C42).opacity(colorScheme == .light ? 0.22 : 0.5), radius: 18, y: 10)
+        case .teaSmoke:
+            content.shadow(color: Theme.ink.opacity(colorScheme == .light ? 0.1 : 0.4), radius: 16, y: 8)
         case .nightInkGold:
             content.shadow(color: .black.opacity(colorScheme == .light ? 0.35 : 0.5), radius: 16, y: 8)
         default:
@@ -881,22 +952,22 @@ struct ThemeSignature<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         switch AppThemeDirection.current {
-        case .warmPaper:
-            // 白页：无卡壳，眉题下一道细线，内容直接落在纸面。
+        case .warmPaper, .pineSoot:
+            // 白页/松烟：无卡壳，眉题下一道细线，内容直接落在纸面。
             VStack(alignment: .leading, spacing: Theme.space2) {
                 content
                 if rule { InkRule(height: Theme.hairline) }
             }.padding(.vertical, Theme.space2)
-        case .nightInkGold:
-            // 深蓝电台：左侧刻度粗线 + 深海面板。
+        case .nightInkGold, .oledCyan:
+            // 深蓝电台/玄青：左侧刻度粗线 + 实底面板。
             content.padding(Theme.space2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
                 .overlay(alignment: .leading) {
                     if rule { Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).accessibilityHidden(true).allowsHitTesting(false) }
                 }
-        case .editorial:
-            // 红框：粗红短杠 + 墨色粗线，直角排印。
+        case .editorial, .moonWhite:
+            // 红框/月白：粗短杠 + 规线，直角排印。
             VStack(alignment: .leading, spacing: Theme.space2) {
                 if rule {
                     HStack(spacing: Theme.space2) {
@@ -906,7 +977,7 @@ struct ThemeSignature<Content: View>: View {
                 }
                 content.frame(maxWidth: .infinity, alignment: .leading)
             }
-        case .systemClear:
+        case .systemClear, .teaSmoke:
             content.padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassSurface(in: RoundedRectangle(cornerRadius: Theme.heroRadius))
