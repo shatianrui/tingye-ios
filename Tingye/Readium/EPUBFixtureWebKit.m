@@ -21,16 +21,22 @@ static BOOL TingyeShouldSkipAppSSO(NSURL *url) {
     return ![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"];
 }
 
-static void TingyeDisableExtensibleSSO(WKWebViewConfiguration *config) {
+static void TingyeConfigureOfflineNavigation(WKWebViewConfiguration *config, NSString *scheme) {
     WKPreferences *preferences = config.preferences;
+    if ([scheme.lowercaseString isEqualToString:@"readium"]) {
+        // On iOS 26.4 the response policy can wait for Safe Browsing even after
+        // the local EPUB scheme handler has supplied the chapter bytes.
+        preferences.fraudulentWebsiteWarningEnabled = NO;
+    }
     SEL setter = NSSelectorFromString(@"_setExtensibleSSOEnabled:");
     NSMethodSignature *signature = [preferences methodSignatureForSelector:setter];
-    if (!signature) return;
-    NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
-    invocation.selector = setter;
-    BOOL enabled = NO;
-    [invocation setArgument:&enabled atIndex:2];
-    [invocation invokeWithTarget:preferences];
+    if (signature) {
+        NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature];
+        invocation.selector = setter;
+        BOOL enabled = NO;
+        [invocation setArgument:&enabled atIndex:2];
+        [invocation invokeWithTarget:preferences];
+    }
     // Write back in case the getter handed out a copy.
     config.preferences = preferences;
 }
@@ -44,7 +50,7 @@ static void TingyeInstallAppSSOBypass(void);
 static void TingyeRegisterScheme(id self, SEL _cmd, id handler, NSString *scheme) {
     TingyeInstallAppSSOBypass();
     ((void (*)(id, SEL, id, NSString *))tingyeOriginalRegister)(self, _cmd, handler, scheme);
-    if (handler) TingyeDisableExtensibleSSO((WKWebViewConfiguration *)self);
+    if (handler) TingyeConfigureOfflineNavigation((WKWebViewConfiguration *)self, scheme);
 }
 
 typedef void (^TingyeSOCompletion)(BOOL);
