@@ -22,6 +22,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 API_HOST = "https://api.appstoreconnect.apple.com"
 FORBIDDEN_PATH_PARTS = (
@@ -145,6 +146,40 @@ def read_marketing_version(project_text: str) -> str:
     if not re.fullmatch(r"\d+(?:\.\d+){1,2}", version):
         raise ASCError(f"Unexpected MARKETING_VERSION {version!r}")
     return version
+
+
+def archive_signing_project(project_text: str, bundle_id: str, identity: str, profile_name: str) -> str:
+    """Apply manual signing to the app's Release configuration in the runner's checkout."""
+    configurations = re.finditer(
+        r"^\t\t[A-F0-9]{24} /\* Release \*/ = \{\n"
+        r"\t{3}isa = XCBuildConfiguration;\n\t{3}buildSettings = \{\n"
+        r"(?P<settings>(?:\t{4}[^\n]*\n)*)\t{3}\};\n\t{3}name = Release;\n\t{2}\};$",
+        project_text,
+        re.MULTILINE,
+    )
+    bundle_setting = rf'^\t{{4}}PRODUCT_BUNDLE_IDENTIFIER = (?:{re.escape(bundle_id)}|"{re.escape(bundle_id)}");$'
+    matches = [match for match in configurations if re.search(bundle_setting, match["settings"], re.MULTILINE)]
+    if len(matches) != 1:
+        raise ASCError("Expected exactly one Release build configuration for the Tingye app bundle id")
+    match = matches[0]
+    settings = match["settings"]
+    automatic = "\t\t\t\tCODE_SIGN_STYLE = Automatic;\n"
+    if settings.count(automatic) != 1 or re.search(
+        r'^\t{4}"?(?:CODE_SIGN_STYLE["\[]|CODE_SIGN_IDENTITY\b|PROVISIONING_PROFILE(?:_SPECIFIER)?\b)',
+        settings,
+        re.MULTILINE,
+    ):
+        raise ASCError("Unexpected signing settings in the Tingye Release build configuration")
+    manual = (
+        f"\t\t\t\tCODE_SIGN_IDENTITY = {json.dumps(identity, ensure_ascii=False)};\n"
+        "\t\t\t\tCODE_SIGN_STYLE = Manual;\n"
+        f"\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = {json.dumps(profile_name, ensure_ascii=False)};\n"
+    )
+    return (
+        project_text[:match.start("settings")]
+        + settings.replace(automatic, manual)
+        + project_text[match.end("settings"):]
+    )
 
 
 def parse_bundle_version(raw: str) -> tuple[int, ...] | None:
@@ -338,6 +373,52 @@ def verify_ipa_metadata(path: Path, bundle_id: str, marketing: str, build: str) 
         raise ASCError(f"IPA CFBundleVersion is {info.get('CFBundleVersion')!r}, expected {build}")
     if info.get("ITSAppUsesNonExemptEncryption") is not False:
         raise ASCError("IPA must set ITSAppUsesNonExemptEncryption to false")
+
+
+def verify_signed_app(app: Path, bundle_id: str, team_id: str, identity: str, profile_uuid: str) -> None:
+    verification = subprocess.run(["codesign", "--verify", "--strict", str(app)], capture_output=True, check=False)
+    if verification.returncode:
+        raise ASCError("Tingye.app failed code signature verification")
+    signature = subprocess.run(["codesign", "-dvv", str(app)], capture_output=True, text=True, check=False)
+    if signature.returncode:
+        raise ASCError("Could not inspect the Tingye.app code signature")
+    fields = signature.stderr.splitlines()
+    authority = next((field for field in fields if field.startswith("Authority=")), None)
+    if authority != f"Authority={identity}":
+        raise ASCError("Tingye.app is not signed with the expected Apple Distribution identity")
+    if f"TeamIdentifier={team_id}" not in fields or f"Identifier={bundle_id}" not in fields:
+        raise ASCError("Tingye.app signature team or bundle id does not match")
+
+    # Keep the decoded provisioning profile in memory and report only check results.
+    cms = subprocess.run(
+        ["security", "cms", "-D", "-i", str(app / "embedded.mobileprovision")],
+        capture_output=True,
+        check=False,
+    )
+    if cms.returncode:
+        raise ASCError("Could not decode the Tingye.app embedded provisioning profile")
+    try:
+        profile = plistlib.loads(cms.stdout)
+    except (plistlib.InvalidFileException, ExpatError, ValueError) as exc:
+        raise ASCError("Tingye.app embedded provisioning profile is not a valid plist") from exc
+    if not isinstance(profile, dict) or not isinstance(profile.get("Entitlements"), dict):
+        raise ASCError("Tingye.app embedded provisioning profile is missing entitlements")
+    if str(profile.get("UUID", "")).upper() != profile_uuid.upper():
+        raise ASCError("Tingye.app embedded provisioning profile UUID does not match the installed profile")
+    entitlements = profile["Entitlements"]
+    app_identifier = entitlements.get("application-identifier")
+    if (
+        profile.get("TeamIdentifier") != [team_id]
+        or not isinstance(app_identifier, str)
+        or app_identifier.partition(".")[2] != bundle_id
+    ):
+        raise ASCError("Tingye.app embedded provisioning profile team or bundle id does not match")
+    if (
+        "ProvisionedDevices" in profile
+        or "ProvisionsAllDevices" in profile
+        or entitlements.get("get-task-allow", False) is not False
+    ):
+        raise ASCError("Tingye.app embedded provisioning profile is not an App Store profile")
 
 
 def check_altool_output(text: str, exit_code: int, action: str) -> None:
@@ -760,6 +841,13 @@ def command_print_marketing_version(_args) -> None:
     _write_github_output({"marketing_version": version})
 
 
+def command_configure_archive_signing(args) -> None:
+    project = Path(args.project)
+    project.write_text(archive_signing_project(
+        project.read_text(), _env("ASC_BUNDLE_ID"), _env("TINGYE_DISTRIBUTION_IDENTITY"), _env("TINGYE_PROFILE_NAME")
+    ))
+
+
 def command_prepare_export_options(args) -> None:
     source = plistlib.loads(Path(args.src).read_bytes())
     prepared = prepare_export_options(source, _env("ASC_TEAM_ID"))
@@ -834,6 +922,14 @@ def command_verify_ipa(args) -> None:
     print("IPA metadata matches the selected version", file=sys.stderr)
 
 
+def command_verify_signed_app(args) -> None:
+    verify_signed_app(
+        Path(args.app), _env("ASC_BUNDLE_ID"), _env("ASC_TEAM_ID"),
+        _env("TINGYE_DISTRIBUTION_IDENTITY"), _env("TINGYE_PROFILE_UUID"),
+    )
+    print("Tingye.app signature and App Store profile match the expected distribution settings", file=sys.stderr)
+
+
 def command_check_altool(args) -> None:
     text = Path(args.log).read_text(errors="replace")
     check_altool_output(text, int(args.exit_code), args.action)
@@ -861,6 +957,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Internal TestFlight helpers for Tingye CI")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("print-marketing-version")
+    configure = commands.add_parser("configure-archive-signing")
+    configure.add_argument("--project", required=True)
     prepare = commands.add_parser("prepare-export-options")
     prepare.add_argument("--src", required=True)
     prepare.add_argument("--dst", required=True)
@@ -871,6 +969,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("assert-build-unused")
     verify = commands.add_parser("verify-ipa")
     verify.add_argument("--ipa", required=True)
+    verify_app = commands.add_parser("verify-signed-app")
+    verify_app.add_argument("--app", required=True)
     check = commands.add_parser("check-altool")
     check.add_argument("--action", required=True, choices=("validate", "upload"))
     check.add_argument("--exit-code", required=True)
@@ -884,12 +984,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     handlers = {
         "print-marketing-version": command_print_marketing_version,
+        "configure-archive-signing": command_configure_archive_signing,
         "prepare-export-options": command_prepare_export_options,
         "write-manual-export-options": command_write_manual_export_options,
         "ensure-app-store-profile": command_ensure_app_store_profile,
         "next-build-number": command_next_build_number,
         "assert-build-unused": command_assert_build_unused,
         "verify-ipa": command_verify_ipa,
+        "verify-signed-app": command_verify_signed_app,
         "check-altool": command_check_altool,
         "assign-internal-group": command_assign_internal_group,
     }

@@ -6,12 +6,14 @@ import io
 import json
 import os
 import plistlib
+import runpy
 import subprocess
 import tempfile
 import unittest
 import zipfile
 from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("asc_testflight", Path(__file__).with_name("asc_testflight.py"))
 asc = importlib.util.module_from_spec(spec)
@@ -180,14 +182,7 @@ class ASCTestFlightTests(unittest.TestCase):
             self.assertTrue(all("Bearer " in call["authorization"] for call in transport.calls))
 
     def test_export_options_keep_app_store_signing_and_write_a_local_ipa(self):
-        source = {
-            "destination": "upload",
-            "method": "app-store-connect",
-            "teamID": "H22S27JV83",
-            "signingStyle": "automatic",
-            "uploadSymbols": True,
-            "manageAppVersionAndBuildNumber": False,
-        }
+        source = plistlib.loads((ROOT / "ExportOptions.plist").read_bytes())
         prepared = asc.prepare_export_options(source, "H22S27JV83")
         self.assertEqual(prepared["destination"], "export")
         self.assertEqual(source["destination"], "upload")
@@ -424,6 +419,61 @@ class ASCTestFlightTests(unittest.TestCase):
         text = (ROOT / "Tingye.xcodeproj/project.pbxproj").read_text()
         self.assertEqual(asc.read_marketing_version(text), "1.26.0")
 
+    def test_archive_signing_changes_only_the_app_release_configuration(self):
+        parse_project = runpy.run_path(str(ROOT / "scripts/verify-swift-sources.py"))["parse_project"]
+        text = (ROOT / "Tingye.xcodeproj/project.pbxproj").read_text()
+        bundle_id = "com.shatianrui.wereader"
+        identity = "Apple Distribution: Tianrui Sha (H22S27JV83)"
+        profile = "Tingye GitHub Actions App Store"
+        original = parse_project(text)
+        objects = original["objects"]
+        app, = (obj for obj in objects.values() if obj["isa"] == "PBXNativeTarget" and obj["name"] == "Tingye")
+        self.assertEqual(app["productType"], "com.apple.product-type.application")
+        configurations = objects[app["buildConfigurationList"]]["buildConfigurations"]
+        release, = (objects[config] for config in configurations if objects[config]["name"] == "Release")
+        self.assertEqual(release["buildSettings"]["CODE_SIGN_STYLE"], "Automatic")
+        release["buildSettings"].update(
+            CODE_SIGN_STYLE="Manual", CODE_SIGN_IDENTITY=identity, PROVISIONING_PROFILE_SPECIFIER=profile
+        )
+        self.assertEqual(parse_project(asc.archive_signing_project(text, bundle_id, identity, profile)), original)
+        with self.assertRaisesRegex(asc.ASCError, "exactly one Release"):
+            asc.archive_signing_project(text, bundle_id + ".widgets", identity, profile)
+
+    def test_signed_app_requires_expected_distribution_identity_and_app_store_profile(self):
+        app = Path("Tingye.app")
+        bundle_id = "com.shatianrui.wereader"
+        team = "H22S27JV83"
+        identity = "Apple Distribution: Tianrui Sha (H22S27JV83)"
+        uuid = "11111111-1111-1111-1111-111111111111"
+        signature = f"Identifier={bundle_id}\nAuthority={identity}\nTeamIdentifier={team}\n"
+        entitlements = {"application-identifier": f"{team}.{bundle_id}", "get-task-allow": False}
+        profile = {"UUID": uuid, "TeamIdentifier": [team], "Entitlements": entitlements}
+
+        def tool_results(details, payload):
+            return [
+                subprocess.CompletedProcess([], 0),
+                subprocess.CompletedProcess([], 0, stderr=details),
+                subprocess.CompletedProcess([], 0, stdout=plistlib.dumps(payload)),
+            ]
+
+        with patch.object(asc.subprocess, "run", side_effect=tool_results(signature, profile)) as run:
+            asc.verify_signed_app(app, bundle_id, team, identity, uuid)
+            self.assertEqual(run.call_args.args[0], ["security", "cms", "-D", "-i", "Tingye.app/embedded.mobileprovision"])
+            self.assertTrue(run.call_args.kwargs["capture_output"])
+        cases = (
+            (signature.replace(identity, "Apple Development: Test"), profile, "identity"),
+            (signature.replace(bundle_id, bundle_id + ".extra"), profile, "signature team or bundle id"),
+            (signature, dict(profile, UUID="22222222-2222-2222-2222-222222222222"), "UUID"),
+            (signature, dict(profile, TeamIdentifier=["OTHERTEAM1"]), "profile team or bundle id"),
+            (signature, dict(profile, ProvisionedDevices=["test-device"]), "App Store profile"),
+            (signature, dict(profile, ProvisionsAllDevices=True), "App Store profile"),
+            (signature, dict(profile, Entitlements=dict(entitlements, **{"get-task-allow": True})), "App Store profile"),
+        )
+        for details, payload, error in cases:
+            with self.subTest(error=error), patch.object(asc.subprocess, "run", side_effect=tool_results(details, payload)):
+                with self.assertRaisesRegex(asc.ASCError, error):
+                    asc.verify_signed_app(app, bundle_id, team, identity, uuid)
+
     def test_workflow_gates_upload_on_both_test_jobs_and_stores_no_key_material(self):
         workflow = (ROOT / ".github/workflows/testflight-internal.yml").read_text()
         script = (ROOT / "scripts/asc_testflight.py").read_text()
@@ -453,8 +503,15 @@ class ASCTestFlightTests(unittest.TestCase):
         self.assertNotIn("BEGIN CERTIFICATE", workflow + script)
         self.assertIn("betaAppReviewSubmissions", script)
         self.assertNotIn("testFlightInternalTestingOnly", workflow)
-        self.assertIn("CODE_SIGN_STYLE=Manual", workflow)
-        self.assertNotIn("CODE_SIGN_STYLE=Automatic", workflow)
+        archive, after_archive = workflow.split("- name: Archive signed app", 1)[1].split("- name: Verify signed archive", 1)
+        configure, invocation = archive.split("xcodebuild archive", 1)
+        self.assertIn('configure-archive-signing --project "$project"', configure)
+        for setting in ("CODE_SIGN_STYLE", "CODE_SIGN_IDENTITY", "PROVISIONING_PROFILE", "-xcconfig"):
+            self.assertNotIn(setting, invocation)
+        verify_archive = after_archive.split("- name: Export signed IPA", 1)[0]
+        self.assertIn("verify-signed-app", verify_archive)
+        self.assertIn('"$ARCHIVE_PATH/Products/Applications/Tingye.app"', verify_archive)
+        self.assertNotIn("XCODE_XCCONFIG_FILE", workflow)
         self.assertNotIn("allowProvisioningUpdates", workflow)
         self.assertIn("ensure-app-store-profile", workflow)
         self.assertIn("write-manual-export-options", workflow)

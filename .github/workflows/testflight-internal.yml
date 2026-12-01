@@ -152,6 +152,7 @@ jobs:
       ASC_GROUP_NAME: TRSha
       ASC_MIN_USED_BUILD: "173"
       ASC_PROFILE_NAME: Tingye GitHub Actions App Store
+      TINGYE_DISTRIBUTION_IDENTITY: "Apple Distribution: Tianrui Sha (H22S27JV83)"
       ASC_BUNDLE_RESOURCE_ID: 6Q65MB2K5A
       ASC_DISTRIBUTION_CERTIFICATE_ID: 4GLN8ZD897
       ASC_POLL_TIMEOUT_SECONDS: "3600"
@@ -355,7 +356,12 @@ jobs:
           security default-keychain -d user -s "$SIGNING_KEYCHAIN"
           unset keychain_password
           echo "Archiving Tingye $TINGYE_MARKETING_VERSION ($TINGYE_BUILD_NUMBER) with $TINGYE_PROFILE_NAME"
-          # 经典描述文件手动签名。不向 xcodebuild 打开描述文件更新，避免走到这把 API 密钥没有权限的云签名。
+          # Limit manual signing to the app's Release settings. Archive arguments also apply to Swift packages.
+          project=Tingye.xcodeproj/project.pbxproj
+          original="$(mktemp "$RUNNER_TEMP/tingye-project.XXXXXX")"
+          cp -p "$project" "$original"
+          trap 'mv "$original" "$project"' EXIT
+          python3 scripts/asc_testflight.py configure-archive-signing --project "$project"
           xcodebuild archive \
             -project Tingye.xcodeproj \
             -scheme Tingye \
@@ -365,12 +371,15 @@ jobs:
             -skipPackagePluginValidation \
             -skipMacroValidation \
             DEVELOPMENT_TEAM="$ASC_TEAM_ID" \
-            CODE_SIGN_STYLE=Manual \
-            "CODE_SIGN_IDENTITY=Apple Distribution: Tianrui Sha (H22S27JV83)" \
-            "PROVISIONING_PROFILE_SPECIFIER=$TINGYE_PROFILE_NAME" \
             CURRENT_PROJECT_VERSION="$TINGYE_BUILD_NUMBER" \
             COMPILER_INDEX_STORE_ENABLE=NO \
             "OTHER_CODE_SIGN_FLAGS=--keychain $SIGNING_KEYCHAIN"
+
+      - name: Verify signed archive
+        run: |
+          set -euo pipefail
+          python3 scripts/asc_testflight.py verify-signed-app \
+            --app "$ARCHIVE_PATH/Products/Applications/Tingye.app"
 
       - name: Export signed IPA
         run: |
@@ -403,41 +412,7 @@ jobs:
           rm -rf "$unpacked"
           mkdir -p "$unpacked"
           unzip -q "$ipa" -d "$unpacked"
-          app="$unpacked/Payload/Tingye.app"
-          codesign --verify --strict --verbose=2 "$app"
-          codesign -dvv "$app" > "$RUNNER_TEMP/codesign.txt" 2>&1
-          cat "$RUNNER_TEMP/codesign.txt"
-          grep -q "TeamIdentifier=$ASC_TEAM_ID" "$RUNNER_TEMP/codesign.txt" || { echo "Signed team does not match $ASC_TEAM_ID" >&2; exit 1; }
-          grep -q "Authority=Apple Distribution:" "$RUNNER_TEMP/codesign.txt" || { echo "IPA is not signed by Apple Distribution" >&2; exit 1; }
-          grep -q "Identifier=$ASC_BUNDLE_ID" "$RUNNER_TEMP/codesign.txt" || { echo "Signed bundle id does not match $ASC_BUNDLE_ID" >&2; exit 1; }
-          security cms -D -i "$app/embedded.mobileprovision" > "$RUNNER_TEMP/profile.plist"
-          team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$RUNNER_TEMP/profile.plist")" || exit 1
-          if [ "$team" != "$ASC_TEAM_ID" ]; then
-            echo "Provisioning profile team is $team" >&2
-            exit 1
-          fi
-          app_identifier="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$RUNNER_TEMP/profile.plist")" || exit 1
-          case "$app_identifier" in
-            *".$ASC_BUNDLE_ID") ;;
-            *)
-              echo "Provisioning profile application-identifier is $app_identifier" >&2
-              exit 1
-              ;;
-          esac
-          if /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' "$RUNNER_TEMP/profile.plist" >/dev/null 2>&1; then
-            echo "Provisioning profile is limited to registered devices, not an App Store profile" >&2
-            exit 1
-          fi
-          if /usr/libexec/PlistBuddy -c 'Print :ProvisionsAllDevices' "$RUNNER_TEMP/profile.plist" >/dev/null 2>&1; then
-            echo "Provisioning profile is an enterprise profile" >&2
-            exit 1
-          fi
-          task_allow="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:get-task-allow' "$RUNNER_TEMP/profile.plist" 2>/dev/null || true)"
-          if [ "$task_allow" = "true" ]; then
-            echo "Provisioning profile allows debugging; refusing a development profile" >&2
-            exit 1
-          fi
-          echo "IPA is signed by Apple Distribution for $ASC_BUNDLE_ID"
+          python3 scripts/asc_testflight.py verify-signed-app --app "$unpacked/Payload/Tingye.app"
 
       - name: Upload IPA to App Store Connect
         run: |
