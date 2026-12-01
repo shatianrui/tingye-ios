@@ -1,3 +1,13 @@
+# CI
+
+手动签名并上传内部 TestFlight：在 Actions 里运行 **Internal TestFlight**
+（`workflow_dispatch`，选择 main 或其它已包含该文件的分支）。工作流先跑单元测试和
+UI 测试，两项都通过后才签名、上传，并加入内部组 TRSha。用到的仓库 Secrets 只有
+`APPLE_DISTRIBUTION_CERTIFICATE_BASE64`、`APPLE_DISTRIBUTION_P12_PASSWORD`、
+`APP_STORE_CONNECT_API_KEY`、`APP_STORE_CONNECT_KEY_ID`、
+`APP_STORE_CONNECT_ISSUER_ID`。不要把密钥写进仓库。步骤见
+`.github/workflows/testflight-internal.yml`。
+
 # 待激活的测试 workflow（暂存说明）
 
 本目录里的 `tests.yml` 是给 GitHub Actions 用的测试 workflow，内容已定稿，
