@@ -480,8 +480,8 @@ struct ShelfView: View {
         case .nightInkGold: return .system(.title2, weight: .heavy)
         case .editorial: return Theme.serif(24, relativeTo: .title2)
         case .systemClear: return .system(.title2, weight: .light)
-        case .moonWhite: return .system(.title2, weight: .semibold, design: .monospaced)
-        case .teaSmoke: return .system(.title2, weight: .bold, design: .rounded)
+        case .moonWhite: return .system(.title2, design: .monospaced).weight(.semibold)
+        case .teaSmoke: return .system(.title2, design: .rounded).weight(.bold)
         case .pineSoot: return Theme.serif(28, relativeTo: .largeTitle)
         case .oledCyan: return .system(.title2, weight: .heavy)
         }
