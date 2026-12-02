@@ -578,7 +578,7 @@ class ASCClient:
                 "filter[app]": app_id,
                 "filter[version]": str(build_number),
                 "include": "preReleaseVersion",
-                "fields[builds]": "version,processingState,uploadedDate,usesNonExemptEncryption,preReleaseVersion",
+                "fields[builds]": "version,processingState,uploadedDate,usesNonExemptEncryption",
                 "fields[preReleaseVersions]": "version",
                 "limit": "20",
             }
