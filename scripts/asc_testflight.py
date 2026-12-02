@@ -578,7 +578,7 @@ class ASCClient:
                 "filter[app]": app_id,
                 "filter[version]": str(build_number),
                 "include": "preReleaseVersion",
-                "fields[builds]": "version,processingState,uploadedDate,usesNonExemptEncryption",
+                "fields[builds]": "version,processingState,uploadedDate,usesNonExemptEncryption,preReleaseVersion",
                 "fields[preReleaseVersions]": "version",
                 "limit": "20",
             }
@@ -720,6 +720,7 @@ def _matching_builds(builds, included, marketing: str):
         if item.get("type") == "preReleaseVersions"
     }
     matched = []
+    unknown_trains = []
     other_trains = []
     for build in builds:
         relationship = ((build.get("relationships") or {}).get("preReleaseVersion") or {}).get("data") or {}
@@ -728,13 +729,14 @@ def _matching_builds(builds, included, marketing: str):
             matched.append(build)
         elif train:
             other_trains.append((train, build))
-    return matched, other_trains
+        else:
+            unknown_trains.append(build)
+    return matched, unknown_trains, other_trains
 
 
 def assert_build_unused(client: ASCClient, app_id: str, marketing: str, build_number: str) -> None:
-    builds, included = client.builds_with_version(app_id, build_number)
-    matched, other = _matching_builds(builds, included, marketing)
-    if matched or other or builds:
+    builds, _included = client.builds_with_version(app_id, build_number)
+    if builds:
         raise ASCError(
             f"CFBundleVersion {build_number} already exists on App Store Connect; refusing to upload a duplicate"
         )
@@ -764,15 +766,17 @@ def wait_for_valid_build(client: ASCClient, app_id: str, marketing: str, build_n
     deadline = client.clock() + timeout
     while True:
         builds, included = client.builds_with_version(app_id, build_number)
-        matched, other = _matching_builds(builds, included, marketing)
+        matched, unknown, other = _matching_builds(builds, included, marketing)
         if other and not matched:
             train = other[0][0]
             raise ASCError(f"CFBundleVersion {build_number} is already used by marketing version {train}")
-        if matched:
-            matched.sort(key=lambda item: (item.get("attributes") or {}).get("uploadedDate") or "")
-            chosen = matched[-1]
+        candidates = matched or unknown
+        if candidates:
+            candidates.sort(key=lambda item: (item.get("attributes") or {}).get("uploadedDate") or "")
+            chosen = candidates[-1]
             state = (chosen.get("attributes") or {}).get("processingState")
-            print(f"Build {build_number} processingState={state}", file=sys.stderr)
+            train_note = " (marketing train unavailable: missing preReleaseVersion)" if not matched else ""
+            print(f"Build {build_number} processingState={state}{train_note}", file=sys.stderr)
             if state in {"FAILED", "INVALID"}:
                 raise ASCError(f"App Store Connect rejected build {build_number} ({state})")
             if state == "VALID":
@@ -938,7 +942,7 @@ def command_check_altool(args) -> None:
 
 def command_assign_internal_group(_args) -> None:
     client = _client_from_env()
-    timeout = float(os.environ.get("ASC_POLL_TIMEOUT_SECONDS", "2700"))
+    timeout = float(os.environ.get("ASC_POLL_TIMEOUT_SECONDS", "10800"))
     interval = float(os.environ.get("ASC_POLL_INTERVAL_SECONDS", "30"))
     build_id = assign_internal_group(
         client,

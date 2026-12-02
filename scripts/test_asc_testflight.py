@@ -370,6 +370,60 @@ class ASCTestFlightTests(unittest.TestCase):
             self.assertEqual(post[0]["body"], {"data": [{"type": "builds", "id": "build-1"}]})
             self.assertNotIn("reviewSubmissions", post[0]["url"])
 
+    def test_assign_waits_for_a_listed_build_without_prerelease_version(self):
+        internal = {"data": {"id": GROUP_ID, "attributes": {"name": "TRSha", "isInternalGroup": True}}}
+        processing = build_resource("build-1", "PROCESSING", "1.26.0")
+        del processing["included"]
+        valid = build_resource("build-1", "VALID", "1.26.0")
+        del valid["included"]
+        valid["data"][0]["relationships"]["preReleaseVersion"]["data"] = None
+        members = {"data": [{"type": "betaGroups", "id": GROUP_ID}]}
+        with tempfile.TemporaryDirectory() as directory:
+            api, transport, clock = client(
+                [(200, internal), (200, processing), (200, valid), (204, None), (200, members)],
+                ec_key(directory),
+            )
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                build_id = asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 60, 15)
+            self.assertEqual(build_id, "build-1")
+            self.assertEqual(clock.t, 15)
+            self.assertEqual([call["method"] for call in transport.calls], ["GET", "GET", "GET", "POST", "GET"])
+            log = stderr.getvalue()
+            for state in ("PROCESSING", "VALID"):
+                self.assertIn(f"processingState={state} (marketing train unavailable: missing preReleaseVersion)", log)
+            self.assertNotIn("is not listed yet", log)
+
+    def test_wait_logs_not_listed_only_when_build_query_is_empty(self):
+        valid = build_resource("build-1", "VALID", "1.26.0")
+        with tempfile.TemporaryDirectory() as directory:
+            api, _transport, clock = client([(200, {"data": []}), (200, valid)], ec_key(directory))
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                build = asc.wait_for_valid_build(api, APP_ID, "1.26.0", "174", 60, 15)
+            self.assertEqual(build["id"], "build-1")
+            self.assertEqual(clock.t, 15)
+            self.assertEqual(stderr.getvalue().splitlines(), [
+                "Build 174 is not listed yet",
+                "Build 174 processingState=VALID",
+            ])
+
+    def test_wait_prefers_matching_train_and_refuses_known_other_train(self):
+        unknown = build_resource("unknown", "VALID", "1.26.0", uploaded="2026-12-01T00:00:00Z")["data"][0]
+        del unknown["relationships"]
+        known = build_resource("known", "VALID", "1.26.0")
+        known["data"].append(unknown)
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = ec_key(directory)
+            api, _transport, _clock = client([(200, known)], key_path)
+            with redirect_stderr(io.StringIO()):
+                build = asc.wait_for_valid_build(api, APP_ID, "1.26.0", "174", 60, 15)
+            self.assertEqual(build["id"], "known")
+
+            api, _transport, _clock = client([(200, known)], key_path)
+            with self.assertRaisesRegex(asc.ASCError, r"already used by marketing version 1\.26\.0"):
+                asc.wait_for_valid_build(api, APP_ID, "1.27.0", "174", 60, 15)
+
     def test_missing_compliance_is_set_false_and_conflict_requires_membership(self):
         with tempfile.TemporaryDirectory() as directory:
             key_path = ec_key(directory)
@@ -479,10 +533,27 @@ class ASCTestFlightTests(unittest.TestCase):
         script = (ROOT / "scripts/asc_testflight.py").read_text()
         on_block = workflow.split("jobs:", 1)[0]
         self.assertIn("workflow_dispatch:", on_block)
+        self.assertIn("existing_build_number:", on_block)
         self.assertNotIn("\n  pull_request:", on_block)
         self.assertNotIn("\n  push:", on_block)
-        self.assertIn("needs: [unit-tests, ui-tests]", workflow)
-        self.assertIn("if: success()", workflow)
+        tests, sign_and_upload = workflow.split("\n  sign-and-upload:\n", 1)
+        upload_only = "if: inputs.existing_build_number == ''"
+        for job in ("unit-tests", "ui-tests"):
+            with self.subTest(job=job):
+                job_block = tests.split(f"\n  {job}:\n", 1)[1].split("\n\n", 1)[0]
+                self.assertIn(f"\n    {upload_only}\n", job_block)
+        self.assertIn("needs: [unit-tests, ui-tests]", sign_and_upload)
+        self.assertIn("!cancelled() && (inputs.existing_build_number != '' ||", sign_and_upload)
+        self.assertIn("needs.unit-tests.result == 'success' && needs.ui-tests.result == 'success'", sign_and_upload)
+        for step in (
+            "Install App Store provisioning profile",
+            "Archive signed app",
+            "Verify signed archive",
+            "Export signed IPA",
+            "Verify signed IPA",
+            "Upload IPA to App Store Connect",
+        ):
+            self.assertIn(f"- name: {step}\n        {upload_only}\n", sign_and_upload)
         self.assertNotIn("continue-on-error", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
         for name in (
