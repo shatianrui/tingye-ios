@@ -794,12 +794,28 @@ def assign_internal_group(client: ASCClient, app_id: str, marketing: str, build_
     build = wait_for_valid_build(client, app_id, marketing, build_number, timeout, interval)
     ensure_encryption_flag(client, build)
     build_id = build["id"]
+    automatic_access_message = (
+        f"Internal group {group_name} automatically receives all builds. "
+        f"CFBundleVersion {build_number} ({marketing}) is VALID and already available to {group_name}."
+    )
+    if group["attributes"].get("hasAccessToAllBuilds") is True:
+        print(automatic_access_message, file=sys.stderr)
+        return build_id
+
     try:
         client.add_build_to_group(group_id, build_id)
     except ASCError as exc:
+        error_context, _, detail = str(exc).partition(": ")
+        detail = detail.lower()
+        if error_context.endswith(" HTTP 422") and (
+            "cannot add internal group to a build" in detail
+            or "cannot be assigned to this internal group" in detail
+        ):
+            print(f"App Store Connect returned HTTP 422. {automatic_access_message}", file=sys.stderr)
+            return build_id
         # A repeat add can conflict once the relationship exists. Membership
         # is checked below either way; a conflict without membership fails.
-        if "HTTP 409" not in str(exc):
+        if not error_context.endswith(" HTTP 409"):
             raise
         print("Build relationship returned HTTP 409; checking membership", file=sys.stderr)
     members = client.beta_group_ids(build_id)

@@ -352,7 +352,9 @@ class ASCTestFlightTests(unittest.TestCase):
     def test_assign_waits_for_processing_then_adds_only_the_internal_group(self):
         with tempfile.TemporaryDirectory() as directory:
             key_path = ec_key(directory)
-            internal = {"data": {"id": GROUP_ID, "attributes": {"name": "TRSha", "isInternalGroup": True}}}
+            internal = {"data": {"id": GROUP_ID, "attributes": {
+                "name": "TRSha", "isInternalGroup": True, "hasAccessToAllBuilds": False,
+            }}}
             processing = build_resource("build-1", "PROCESSING", "1.26.0", encryption=False)
             valid = build_resource("build-1", "VALID", "1.26.0", encryption=False)
             members = {"data": [{"type": "betaGroups", "id": GROUP_ID}]}
@@ -369,6 +371,55 @@ class ASCTestFlightTests(unittest.TestCase):
             self.assertTrue(post[0]["url"].endswith(f"/v1/betaGroups/{GROUP_ID}/relationships/builds"))
             self.assertEqual(post[0]["body"], {"data": [{"type": "builds", "id": "build-1"}]})
             self.assertNotIn("reviewSubmissions", post[0]["url"])
+
+    @patch.object(asc.ASCClient, "_token", return_value="")
+    def test_assign_automatic_group_waits_for_valid_build_and_encryption(self, _token):
+        internal = {"data": {"id": GROUP_ID, "attributes": {
+            "name": "TRSha", "isInternalGroup": True, "hasAccessToAllBuilds": True,
+        }}}
+        processing = build_resource("build-1", "PROCESSING", "1.26.0")
+        valid = build_resource("build-1", "VALID", "1.26.0", encryption=None)
+        refreshed = {"data": {"id": "build-1", "attributes": {"usesNonExemptEncryption": False}}}
+        api, transport, clock = client(
+            [(200, internal), (200, processing), (200, valid), (200, {}), (200, refreshed)],
+            None,
+        )
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            build_id = asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 60, 15)
+        self.assertEqual(build_id, "build-1")
+        self.assertEqual(clock.t, 15)
+        self.assertEqual([call["method"] for call in transport.calls], ["GET", "GET", "GET", "PATCH", "GET"])
+        self.assertIn("Internal group TRSha automatically receives all builds", stderr.getvalue())
+        self.assertIn("CFBundleVersion 174 (1.26.0) is VALID and already available to TRSha", stderr.getvalue())
+
+    @patch.object(asc.ASCClient, "_token", return_value="")
+    def test_assign_accepts_automatic_group_rejections(self, _token):
+        internal = {"data": {"id": GROUP_ID, "attributes": {"name": "TRSha", "isInternalGroup": True}}}
+        valid = build_resource("build-1", "VALID", "1.26.0")
+        for error in (
+            {"detail": "Cannot add internal group to a build."},
+            {"title": "Builds cannot be assigned to this internal group."},
+        ):
+            with self.subTest(error=error):
+                api, transport, _clock = client([(200, internal), (200, valid), (422, {"errors": [error]})], None)
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    build_id = asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 10, 1)
+                self.assertEqual(build_id, "build-1")
+                self.assertEqual([call["method"] for call in transport.calls], ["GET", "GET", "POST"])
+                self.assertIn("HTTP 422", stderr.getvalue())
+                self.assertIn("is VALID and already available to TRSha", stderr.getvalue())
+
+    @patch.object(asc.ASCClient, "_token", return_value="")
+    def test_assign_rejects_other_422_responses(self, _token):
+        internal = {"data": {"id": GROUP_ID, "attributes": {"name": "TRSha", "isInternalGroup": True}}}
+        valid = build_resource("build-1", "VALID", "1.26.0")
+        error = {"errors": [{"detail": "The build has expired."}]}
+        api, transport, _clock = client([(200, internal), (200, valid), (422, error)], None)
+        with redirect_stderr(io.StringIO()), self.assertRaisesRegex(asc.ASCError, "HTTP 422.*build has expired"):
+            asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 10, 1)
+        self.assertEqual([call["method"] for call in transport.calls], ["GET", "GET", "POST"])
 
     def test_assign_waits_for_a_listed_build_without_prerelease_version(self):
         internal = {"data": {"id": GROUP_ID, "attributes": {"name": "TRSha", "isInternalGroup": True}}}
@@ -441,12 +492,17 @@ class ASCTestFlightTests(unittest.TestCase):
             self.assertEqual(patch[0]["body"]["data"]["attributes"], {"usesNonExemptEncryption": False})
 
             conflict = {"errors": [{"status": "409", "detail": "already exists"}]}
-            api, transport, _clock = client(
-                [(200, internal), (200, build_resource("build-9", "VALID", "1.26.0")), (409, conflict), (200, {"data": []})],
-                key_path,
-            )
-            with self.assertRaisesRegex(asc.ASCError, "was not added"):
-                asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 10, 1)
+            for access_field in ({}, {"hasAccessToAllBuilds": False}):
+                with self.subTest(access_field=access_field):
+                    internal["data"]["attributes"].update(access_field)
+                    api, transport, _clock = client(
+                        [(200, internal), (200, build_resource("build-9", "VALID", "1.26.0")),
+                         (409, conflict), (200, {"data": []})],
+                        key_path,
+                    )
+                    with self.assertRaisesRegex(asc.ASCError, "was not added"):
+                        asc.assign_internal_group(api, APP_ID, "1.26.0", "174", GROUP_ID, "TRSha", 10, 1)
+                    self.assertEqual([call["method"] for call in transport.calls], ["GET", "GET", "POST", "GET"])
 
     def test_review_endpoints_are_refused_and_errors_drop_credentials(self):
         with tempfile.TemporaryDirectory() as directory:
