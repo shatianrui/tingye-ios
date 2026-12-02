@@ -1054,33 +1054,53 @@ final class DesignFlowTests: XCTestCase {
 
 
 extension DesignFlowTests {
-    private func cancelSystemBookPicker(_ app: XCUIApplication) {
+    private func cancelSystemBookPicker(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let pickerService = XCUIApplication(bundleIdentifier: "com.apple.DocumentManagerUICore.Picker")
         let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let surfaces = [app, files, springboard]
-        let predicate = NSPredicate(format: "label == '取消' OR label == 'Cancel'")
-        let deadline = Date().addingTimeInterval(15)
-        var cancel: XCUIElement?
-        while cancel == nil, Date() < deadline {
-            for surface in surfaces {
-                let button = surface.buttons.matching(predicate).firstMatch
-                if button.exists {
-                    cancel = button
-                    break
-                }
+        let surfaces = [app, pickerService, files, springboard]
+        let cancelLabel = NSPredicate(format: "label == '取消' OR label == 'Cancel'")
+        let browserLabels = ["浏览", "Browse", "最近项目", "Recents", "位置", "Locations", "听页导入回归.txt"]
+        let browserLabel = NSPredicate(format: "label IN %@", argumentArray: [browserLabels])
+
+        func visibleCancel(in elements: XCUIElementQuery) -> XCUIElement? {
+            elements.matching(cancelLabel).allElementsBoundByIndex.first { element in
+                guard element.exists else { return false }
+                let frame = element.frame
+                return frame.width > 1 && frame.height > 1
             }
-            if cancel == nil { RunLoop.current.run(until: Date().addingTimeInterval(0.4)) }
         }
-        guard let button = cancel else {
-            XCTFail("系统文件选择器应已打开，并能取消")
-            return
-        }
-        let frame = button.frame
-        if frame.width > 1, frame.height > 1 {
-            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        } else {
-            button.tap()
-        }
+
+        // 冷启动时一次无障碍查询就可能耗时数秒，要留出多轮查询的时间。
+        let deadline = Date().addingTimeInterval(40)
+        repeat {
+            for surface in surfaces {
+                let state = surface.state
+                guard surface === app || (state != .notRunning && state != .unknown) else { continue }
+                let elements = surface.descendants(matching: .any)
+                let picker = elements.matching(identifier: "import.documentPicker").firstMatch
+                let hasPicker = picker.exists
+                let scopedCancel = hasPicker ? visibleCancel(in: picker.descendants(matching: .any)) : nil
+                // 系统远程视图也可能与容器并列。通用宿主中的取消钮需要文件浏览界面佐证。
+                let isPickerProcess = surface === pickerService || (surface === files && state == .runningForeground)
+                guard let cancel = scopedCancel ?? visibleCancel(in: elements),
+                      hasPicker || isPickerProcess || elements.matching(browserLabel).firstMatch.exists else { continue }
+
+                // 系统取消钮可能被报为不可点，使用可见 frame 的中心点。
+                cancel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                let profile = app.buttons["study.openProfile"]
+                waitForReadingCondition({
+                    guard profile.exists && profile.isHittable else { return false }
+                    let state = surface.state
+                    return state == .notRunning || state == .unknown || !cancel.exists || !cancel.isHittable
+                }, "取消文件选择后应回到书库", file: file, line: line)
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        } while Date() < deadline
+
+        screenshot(app, "系统文件选择器-查找取消失败", wholeScreen: true)
+        XCTFail("系统文件选择器应已打开，并能取消", file: file, line: line)
     }
 
     func testSystemFilePickerPresentsFromSources() throws {
