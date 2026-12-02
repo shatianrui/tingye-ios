@@ -822,7 +822,7 @@ final class DesignFlowTests: XCTestCase {
         app.buttons["player.endListening"].tap()
         app.buttons["结束听书"].tap()
         XCTAssertTrue(app.buttons["shelf.organize"].waitForExistence(timeout: 5), "结束听书后应回到书库根页面（旧页签已删除）")
-        XCTAssertFalse(app.buttons["miniPlayer.open"].exists)
+        waitForReadingCondition({ !app.buttons["miniPlayer.open"].exists }, "确认结束听书后，迷你播放器应消失")
     }
 
     func testLargestTypeReaderToolsCanScrollWithoutLosingBackButton() {
