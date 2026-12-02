@@ -421,9 +421,18 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         search.tap()
         let field = app.textFields["shelf.search-field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.tap()
+        func waitForSearchFieldFocus() {
+            waitForReadingCondition({
+                guard field.exists, field.isHittable else { return false }
+                if field.value(forKey: "hasKeyboardFocus") as? Bool == true { return true }
+                field.tap()
+                return false
+            }, "搜索框应可点按并获得键盘焦点")
+        }
+        waitForSearchFieldFocus()
         field.typeText("长标题")
+        // 实时搜索刷新时，搜索框可能丢失键盘焦点。
+        waitForSearchFieldFocus()
         field.typeText("\n")
         let result = app.buttons["book.detail.ui-long"]
         XCTAssertTrue(result.waitForExistence(timeout: 5))
