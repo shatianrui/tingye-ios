@@ -813,15 +813,23 @@ final class DesignFlowTests: XCTestCase {
         app.buttons["miniPlayer.open"].tap()
         XCTAssertTrue(app.buttons["player.toggle"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["player.toggle"].label.contains("继续"))
+        let endListening = app.buttons["player.endListening"]
+        let confirmEnd = app.buttons.element(matching: NSPredicate(
+            format: "label == %@ AND identifier != %@", "结束听书", "player.endListening"
+        ))
         app.buttons["player.more"].tap()
-        app.buttons["player.endListening"].tap()
-        XCTAssertTrue(app.buttons["结束听书"].waitForExistence(timeout: 5))
+        endListening.tap()
+        XCTAssertTrue(confirmEnd.wait(for: \.isHittable, toEqual: true, timeout: 5), "应显示结束听书确认框")
         cancelConfirmation(in: app)
+        XCTAssertTrue(confirmEnd.waitForNonExistence(timeout: 5), "取消后确认框应关闭")
         XCTAssertTrue(app.buttons["player.toggle"].isHittable)
         app.buttons["player.more"].tap()
-        app.buttons["player.endListening"].tap()
-        app.buttons["结束听书"].tap()
-        XCTAssertTrue(app.buttons["shelf.organize"].waitForExistence(timeout: 5), "结束听书后应回到书库根页面（旧页签已删除）")
+        endListening.tap()
+        XCTAssertTrue(confirmEnd.wait(for: \.isHittable, toEqual: true, timeout: 5), "应再次显示结束听书确认框")
+        confirmEnd.tap()
+        XCTAssertTrue(confirmEnd.waitForNonExistence(timeout: 5), "确认后确认框应关闭")
+        XCTAssertTrue(app.buttons["shelf.organize"].wait(for: \.isHittable, toEqual: true, timeout: 5),
+                      "结束听书后应回到可操作的书库根页面")
         waitForReadingCondition({ !app.buttons["miniPlayer.open"].exists }, "确认结束听书后，迷你播放器应消失")
     }
 
