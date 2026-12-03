@@ -87,6 +87,16 @@ struct StatsView: View {
         .toolbar(ji ? .hidden : .visible, for: .navigationBar)
         .navigationDestination(isPresented: $showingStats) {
             StatsView().environmentObject(model)
+                .navigationBarBackButtonHidden()
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showingStats = false } label: {
+                            Image(systemName: "chevron.backward")
+                        }
+                        .accessibilityLabel("返回")
+                        .accessibilityIdentifier("profile.statsBack")
+                    }
+                }
                 .toolbar(.hidden, for: .tabBar)
         }
         .navigationDestination(item: $settingsRoute) { route in

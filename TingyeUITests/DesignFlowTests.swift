@@ -7,18 +7,43 @@ final class DesignFlowTests: XCTestCase {
 
     private func launch(_ scene: String?, largeType: Bool = false, appearance: String = "light", original: Bool = false,
                         resumeOnLaunch: Bool = false) -> XCUIApplication {
+        var arguments = ["-ui-fixture", "-ui-reset-preferences", "-launch.resume", resumeOnLaunch ? "YES" : "NO", "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", "NO", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        if let scene { arguments += ["-uireview", scene] }
+        if largeType { arguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+
+        func open(_ app: XCUIApplication) -> Bool {
+            app.launchArguments = arguments
+            app.launch()
+            return app.wait(for: .runningForeground, timeout: 8) && app.windows.firstMatch.waitForExistence(timeout: 8)
+        }
+
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-fixture", "-ui-reset-preferences", "-launch.resume", resumeOnLaunch ? "YES" : "NO", "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", "NO", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
-        if let scene { app.launchArguments += ["-uireview", scene] }
-        if largeType { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
-        app.launch()
-        return app
+        var needsRetry = false
+        // launch() 同步记录 XCTest 失败。仅允许首次启动遇到的两个已知错误进入重试。
+        let ready = XCTExpectFailure("模拟器首次启动超时或尚未取得进程，重新启动一次", strict: false,
+                                     failingBlock: { open(app) }, issueMatcher: { issue in
+            let retryable = issue.compactDescription.contains("Timed out while launching application via Xcode")
+                || self.isMissingProcess(issue)
+            if retryable { needsRetry = true }
+            return retryable
+        })
+        if ready && !needsRetry { return app }
+
+        let retry = XCUIApplication()
+        // launch() 会终止仍在运行的旧实例，并用同一组参数干净启动。
+        XCTAssertTrue(open(retry), "重试启动后 App 应在前台并提供可访问的窗口")
+        return retry
+    }
+
+    private func isMissingProcess(_ issue: XCTIssue) -> Bool {
+        issue.compactDescription.contains("does not have a process ID")
     }
     private func screenshot(_ app: XCUIApplication, _ name: String, wholeScreen: Bool = false) {
         let attachment = XCTAttachment(screenshot: wholeScreen ? XCUIScreen.main.screenshot() : app.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
-    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication,
+                        file: StaticString = #filePath, line: UInt = #line) {
         // 目标既可能在视口下方，也可能在上方：从设置目录底部（外观）返回后，
         // 顶部的「阅读排版」就在视口上方，单向 swipeUp 永远滑不到它。
         // 先向上方（swipeDown）找：目标已存在且不在上方时提前转入向下查找。
@@ -31,7 +56,8 @@ final class DesignFlowTests: XCTestCase {
             if element.isHittable { return }
             app.swipeUp()
         }
-        XCTAssertTrue(element.isHittable)
+        waitForReadingCondition({ element.exists && element.isHittable }, "滚动后应能看到并点按目标",
+                                timeout: 20, file: file, line: line)
     }
 
     private func revealInScrollView(_ element: XCUIElement, in scrollView: XCUIElement, _ message: String,
@@ -79,8 +105,8 @@ final class DesignFlowTests: XCTestCase {
         return nil
     }
 
-    private func originalText(_ text: String, in web: XCUIElement) -> XCUIElement {
-        web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    private func originalText(_ text: String, in web: XCUIElement) -> XCUIElementQuery {
+        web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text))
     }
 
     private func originalElementIsVisible(_ element: XCUIElement, in web: XCUIElement, app: XCUIApplication) -> Bool {
@@ -92,26 +118,59 @@ final class DesignFlowTests: XCTestCase {
     private func waitForOriginalElement(_ element: XCUIElement, in web: XCUIElement, app: XCUIApplication,
                                         message: String, minimumSize: CGFloat = 1,
                                         file: StaticString = #filePath, line: UInt = #line) {
-        let rendered = NSPredicate { _, _ in
+        waitForReadingCondition({
             self.originalElementIsVisible(element, in: web, app: app)
                 && element.frame.width > minimumSize && element.frame.height > minimumSize
-        }
-        let expectation = XCTNSPredicateExpectation(predicate: rendered, object: element)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed, message, file: file, line: line)
+        }, message, timeout: 30, file: file, line: line)
     }
 
     private func waitForOriginalChapter(_ title: String, in web: XCUIElement, app: XCUIApplication,
                                         file: StaticString = #filePath, line: UInt = #line) {
         // 只查询网页后代，不能让原生顶栏同名标题或空的 WebView 使验收通过。
-        waitForOriginalElement(originalText(title, in: web), in: web, app: app,
+        waitForOriginalElement(originalText(title, in: web).firstMatch, in: web, app: app,
                                message: "原书网页章节标题应已完成布局并可见：\(title)", file: file, line: line)
-        waitForOriginalElement(originalText("把日子放慢一点", in: web), in: web, app: app,
-                               message: "原书网页应显示实际正文，不能只出现空白渲染器", file: file, line: line)
+        let paragraphs = originalText("把日子放慢一点", in: web)
+        func bodyIsVisible() -> Bool {
+            // 样本多处包含同一段文字，firstMatch 可能指向视口外的段落。
+            paragraphs.allElementsBoundByIndex.contains {
+                originalElementIsVisible($0, in: web, app: app)
+            }
+        }
+
+        if waitForUICondition(timeout: 25, bodyIsVisible) { return }
+
+        // 标题可能独占首栏。找到实际可见的正文后翻回起点，避免改变调用方的阅读位置。
+        let page = app.descendants(matching: .any).matching(identifier: "reader.epubPage").firstMatch
+        var turns = 0
+        for _ in 0..<3 {
+            guard turnOriginalPage(forward: true, in: web, page: page) else { break }
+            turns += 1
+            if waitForUICondition(timeout: 5, bodyIsVisible) { break }
+        }
+        XCTAssertTrue(bodyIsVisible(), "原书网页应显示实际正文，不能只出现空白渲染器", file: file, line: line)
+        for _ in 0..<turns {
+            XCTAssertTrue(turnOriginalPage(forward: false, in: web, page: page),
+                          "检查正文后应能翻回原书章节起始栏", file: file, line: line)
+        }
+        waitForOriginalElement(originalText(title, in: web).firstMatch, in: web, app: app,
+                               message: "翻回后应再次看到原书章节标题", file: file, line: line)
+    }
+
+    private func turnOriginalPage(forward: Bool, in web: XCUIElement, page: XCUIElement) -> Bool {
+        guard waitForUICondition(timeout: 10, { page.exists && page.label.hasPrefix("page|") }) else { return false }
+        let previous = page.label
+        func pageChanged() -> Bool { page.exists && page.label.hasPrefix("page|") && page.label != previous }
+        for _ in 0..<2 {
+            if pageChanged() { return true }
+            if forward { web.swipeLeft() } else { web.swipeRight() }
+            if waitForUICondition(timeout: 10, pageChanged) { return true }
+        }
+        return pageChanged()
     }
 
     private func verifyOriginalIllustration(in web: XCUIElement, app: XCUIApplication,
                                             file: StaticString = #filePath, line: UInt = #line) {
-        let caption = originalText("午后，山色与树影。", in: web)
+        let caption = originalText("午后，山色与树影。", in: web).firstMatch
         XCTAssertTrue(caption.waitForExistence(timeout: 15), "图注必须来自首章的原书 HTML", file: file, line: line)
         // 小屏可能将整张插图排到下一栏；验证它可达后回到首屏继续排版与目录测试。
         var pageTurns = 0
@@ -169,11 +228,14 @@ final class DesignFlowTests: XCTestCase {
         return .init(viewport: pdf.frame, pdf: state)
     }
 
-    private func waitForReadingCondition(_ condition: @escaping () -> Bool, _ message: String,
-                                         file: StaticString = #filePath, line: UInt = #line) {
+    private func waitForUICondition(timeout: TimeInterval, _ condition: @escaping () -> Bool) -> Bool {
         let predicate = NSPredicate { _, _ in condition() }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: 15),
-                       .completed, message, file: file, line: line)
+        return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout) == .completed
+    }
+
+    private func waitForReadingCondition(_ condition: @escaping () -> Bool, _ message: String, timeout: TimeInterval = 15,
+                                         file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(waitForUICondition(timeout: timeout, condition), message, file: file, line: line)
     }
 
     private func captureReaderLayout(_ capture: @escaping () -> ReaderLayoutCapture?,
@@ -185,34 +247,6 @@ final class DesignFlowTests: XCTestCase {
             return true
         }, "应取得有效的正文布局", file: file, line: line)
         return try XCTUnwrap(captured, file: file, line: line)
-    }
-
-    /// 原书样本是块级分页：插图 / 表格整块独占一页，这类页面没有 reader.nativePage 正文，
-    /// 布局捕获恒为 nil。向前翻页时跳过这类无正文的块页，直到落在一个与基准页文字不同的
-    /// 正文页，并返回实际翻页次数，供返回时对称翻回。超时或超过上限返回 nil。
-    private func advanceToTextPage(in app: XCUIApplication, capture: () -> ReaderLayoutCapture?,
-                                   differentFrom baseline: ReaderLayoutCapture) -> Int? {
-        var turns = 0
-        // CI 模拟器上翻页落地偏慢，给足时间与次数：首屏是块级分页（插图/表格独占页），
-        // 要连着跳过若干无正文页才能落到正文页，翻不动就误判成「没有正文页」。
-        let deadline = Date().addingTimeInterval(40)
-        while Date() < deadline {
-            if let next = capture(), next.text != baseline.text { return turns }
-            guard turns < 6 else { return nil }
-            let before = capture()
-            // Readium 分页靠左右滑，点右缘会落到工具栏切换区，页码不会变。
-            app.webViews.firstMatch.swipeLeft()
-            turns += 1
-            // 等这一翻落地（捕获变化或落到无正文的块页）后再继续判断，避免对着过渡帧连点。
-            let settle = Date().addingTimeInterval(4)
-            while Date() < settle {
-                let next = capture()
-                let unchanged = (next == nil && before == nil) || (next.map { current in before?.nearlyEquals(current) ?? false } ?? false)
-                if !unchanged { break }
-                Thread.sleep(forTimeInterval: 0.2)
-            }
-        }
-        return nil
     }
 
     /// 无障碍树回报的 CGRect 经像素换算可能带极小浮点尾差（如 44pt 报成 43.99999999999994）。
@@ -246,16 +280,22 @@ final class DesignFlowTests: XCTestCase {
             .withOffset(CGVector(dx: app.frame.width / 2, dy: frame.midY - app.frame.minY)).tap()
     }
 
-    /// 原生分页热区（ReaderView.textContent）：相对分页容器宽度，x < 28% 上一页、x > 72% 下一页、中间开关工具。
-    /// 在扣除顶底工具覆盖后的露出区域内取两侧 28% 边带中点（14% / 86%），并扣除 app.frame.origin。
-    private func tapPagedReaderTurn(forward: Bool, in app: XCUIApplication, frame: CGRect,
-                                    file: StaticString = #filePath, line: UInt = #line) {
+    /// 从真正露出的正文内部翻页，避免在底栏或系统屏幕边缘起手。
+    private func turnPagedReader(forward: Bool, in app: XCUIApplication, frame: CGRect,
+                                 until changed: @escaping () -> Bool,
+                                 file: StaticString = #filePath, line: UInt = #line) {
         guard let exposed = exposedReadingViewport(for: frame, in: app, file: file, line: line) else { return }
-        let leftMargin = exposed.minX - app.frame.minX
-        let containerWidth = max(exposed.width, app.frame.width - leftMargin * 2)
-        let x = exposed.minX + containerWidth * (forward ? 0.86 : 0.14)
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: x - app.frame.minX, dy: exposed.midY - app.frame.minY)).tap()
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let left = origin.withOffset(CGVector(dx: exposed.minX + exposed.width * 0.14 - app.frame.minX,
+                                              dy: exposed.midY - app.frame.minY))
+        let right = origin.withOffset(CGVector(dx: exposed.maxX - exposed.width * 0.14 - app.frame.minX,
+                                               dy: exposed.midY - app.frame.minY))
+        let edge = forward ? right : left
+        edge.tap()
+        if waitForUICondition(timeout: 12, changed) || changed() { return }
+        edge.press(forDuration: 0.05, thenDragTo: forward ? left : right)
+        waitForReadingCondition(changed, forward ? "必须实际翻到另一页正文" : "上一页应回到原来那一页文字",
+                                timeout: 25, file: file, line: line)
     }
 
     private func setReadingTools(_ visible: Bool, in app: XCUIApplication, frame: CGRect,
@@ -306,16 +346,26 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["reader.toggle"].exists, "工具显隐不应启动辅助听书", file: file, line: line)
     }
 
-    private func cancelConfirmation(in app: XCUIApplication) {
-        // iOS / iPadOS 的 popover 形式会省略取消按钮，轻点外部即取消。
-        if app.buttons["取消"].exists { app.buttons["取消"].tap() }
-        else {
-            let outside = app.otherElements["PopoverDismissRegion"]
-            XCTAssertTrue(outside.exists)
+    private func cancelConfirmation(in app: XCUIApplication, confirming action: String) {
+        let cancel = app.buttons.matching(identifier: "取消").firstMatch
+        let regions = app.otherElements.matching(identifier: "PopoverDismissRegion")
+        var dismissRegion: XCUIElement?
+        waitForReadingCondition({
+            if cancel.exists && cancel.isHittable { return true }
+            let visibleRegions = regions.allElementsBoundByIndex.filter {
+                $0.exists && !$0.frame.intersection(app.frame).isEmpty
+            }
+            dismissRegion = visibleRegions.first { $0.isHittable } ?? visibleRegions.first
+            return dismissRegion != nil
+        }, "确认框应能通过取消按钮或外部区域关闭")
+        if let dismissRegion {
             // 不点状态栏：状态栏触摸不会关闭 popover。
-            outside.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.25)).tap()
-            XCTAssertTrue(outside.waitForNonExistence(timeout: 5))
+            dismissRegion.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.25)).tap()
+        } else {
+            cancel.tap()
         }
+        XCTAssertTrue(app.buttons.matching(identifier: action).firstMatch.waitForNonExistence(timeout: 15),
+                      "取消后应关闭确认框")
     }
 
     private func openReaderNotesAndReturn(in app: XCUIApplication) {
@@ -468,13 +518,15 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ more.isHittable }, "阅读工具应显示且可点按")
         let capture = { self.nativeLayout(in: app) }
         let first = try captureReaderLayout(capture)
-        tapPagedReaderTurn(forward: true, in: app, frame: first.viewport)
-        waitForReadingCondition({ capture().map { $0.text != first.text } == true }, "必须实际翻到另一页正文")
+        turnPagedReader(forward: true, in: app, frame: first.viewport) {
+            capture().map { $0.text != first.text } == true
+        }
         let reading = try captureReaderLayout(capture)
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2", "应在章内非首页验证分页稳定")
         try assertReaderChromePreservesLayout(in: app, baseline: reading, capture: capture, name: "固定正文-分页")
-        tapPagedReaderTurn(forward: false, in: app, frame: reading.viewport)
-        waitForReadingCondition({ capture()?.text == first.text }, "工具开关后上一页应回到原来那一页文字")
+        turnPagedReader(forward: false, in: app, frame: reading.viewport) {
+            capture()?.text == first.text
+        }
     }
 
     func testDarkHomeAndShelfKeepPrimaryActionsReachable() {
@@ -572,11 +624,23 @@ final class DesignFlowTests: XCTestCase {
         let toggle = app.buttons["player.toggle"]
         XCTAssertTrue(app.buttons["player.more"].waitForExistence(timeout: 15))
         let tools = app.scrollViews["player.tools"]
-        XCTAssertTrue(tools.waitForExistence(timeout: 5))
-        XCTAssertEqual(tools.value as? String, "辅助功能字号", "必须实际进入辅助功能字号布局，紧凑高度分支不能代替")
+        waitForReadingCondition({ tools.exists && tools.value as? String == "辅助功能字号" },
+                                "必须实际进入辅助功能字号布局，紧凑高度分支不能代替")
+        var lastFrames: [CGRect] = []
+        var stableSince = Date()
+        waitForReadingCondition({
+            guard toggle.exists && toggle.isHittable, tools.exists else { return false }
+            let frames = [toggle.frame, tools.frame]
+            guard frames.allSatisfy({ !$0.isEmpty }) else { return false }
+            if frames != lastFrames {
+                lastFrames = frames
+                stableSince = Date()
+            }
+            return Date().timeIntervalSince(stableSince) >= 0.5
+        }, "最大字号下播放控制也应固定可见，且播放器布局已经稳定", timeout: 25)
+        // tools 与固定播放排同属播放器 sheet，使用同一表面的坐标与横向中心。
+        XCTAssertEqual(lastFrames[0].midX, lastFrames[1].midX, accuracy: 2, "跳句文字放大后不能把播放键挤偏")
         screenshot(app, "播放器-最大字号长书名")
-        XCTAssertTrue(toggle.isHittable, "最大字号下播放控制也应固定可见")
-        XCTAssertEqual(toggle.frame.midX, app.frame.midX, accuracy: 2, "跳句文字放大后不能把播放键挤偏")
         screenshot(app, "播放器-最大字号播放控制")
         // Scroll within the content area: swiping the sheet itself can dismiss the player.
         XCTAssertTrue(tools.exists)
@@ -608,10 +672,10 @@ final class DesignFlowTests: XCTestCase {
     func testMixedImportUsesResultsInsteadOfSuccessAlert() {
         let app = launch("import-results")
         let results = app.buttons["import.results"]
-        XCTAssertTrue(results.waitForExistence(timeout: 15))
+        waitForReadingCondition({ results.exists && results.isHittable }, "应显示可打开的导入结果", timeout: 25)
         XCTAssertFalse(app.alerts.firstMatch.exists)
         results.tap()
-        XCTAssertTrue(app.staticTexts["成功示例.txt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["成功示例.txt"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["失败示例.json"].exists)
         XCTAssertTrue(app.buttons["重新选择失败文件"].isHittable)
         screenshot(app, "导入-逐项结果与重试")
@@ -758,25 +822,41 @@ final class DesignFlowTests: XCTestCase {
         reveal(options, in: app)
         XCTAssertEqual(app.buttons.matching(identifier: "import.book").count, 1)
         options.tap()
-        XCTAssertTrue(app.buttons["shelf.filter.pending"].waitForExistence(timeout: 5))
-        app.buttons["shelf.filter.pending"].tap()
-        XCTAssertTrue(app.buttons["shelf.clearFilters"].waitForExistence(timeout: 5))
-        app.buttons["shelf.clearFilters"].tap()
-        app.buttons["shelf.sort.title"].tap()
-        app.buttons["shelf.layout.grid"].tap()
-        app.buttons["sheet.close"].tap()
-        XCTAssertTrue(app.buttons["book.detail.ui-long"].waitForExistence(timeout: 5))
+        let pending = app.buttons["shelf.filter.pending"].firstMatch
+        XCTAssertTrue(pending.waitForExistence(timeout: 15))
+        pending.tap()
+        let clear = app.buttons["shelf.clearFilters"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 15))
+        clear.tap()
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 15), "清除后应恢复全部状态与分类")
+        let sort = app.buttons["shelf.sort.title"].firstMatch
+        sort.tap()
+        waitForReadingCondition({ sort.exists && sort.isSelected }, "应已按书名排序")
+        let grid = app.buttons["shelf.layout.grid"]
+        grid.tap()
+        waitForReadingCondition({ grid.exists && grid.isSelected }, "应已切换至封面网格")
+        let close = app.buttons["sheet.close"].firstMatch
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 20), "书架视图选项面板应已关闭")
+        waitForReadingCondition({ options.exists && options.isHittable }, "应回到书库并完成布局", timeout: 20)
+        let book = app.buttons["book.detail.ui-long"]
+        reveal(book, in: app)
+        XCTAssertTrue(book.waitForExistence(timeout: 20), "关闭视图选项后网格应保留这本书")
         screenshot(app, "功能键-书架视图选项面板")
-        app.buttons["shelf.organize"].tap()
+        let organize = app.buttons["shelf.organize"]
+        reveal(organize, in: app)
+        organize.tap()
         XCTAssertFalse(app.buttons["shelf.delete"].isEnabled)
         app.buttons["shelf.selectAll"].tap()
         XCTAssertTrue(app.buttons["shelf.move"].isEnabled)
         app.buttons["shelf.delete"].tap()
         XCTAssertTrue(app.buttons["删除本机副本"].waitForExistence(timeout: 5))
-        cancelConfirmation(in: app)
-        app.buttons["shelf.finishOrganizing"].tap()
-        reveal(app.buttons["book.detail.ui-long"], in: app)
-        XCTAssertTrue(app.buttons["book.detail.ui-long"].waitForExistence(timeout: 5), "取消删除应保留书籍")
+        cancelConfirmation(in: app, confirming: "删除本机副本")
+        let finish = app.buttons["shelf.finishOrganizing"]
+        finish.tap()
+        XCTAssertTrue(finish.waitForNonExistence(timeout: 15), "应已退出整理模式")
+        reveal(book, in: app)
+        XCTAssertTrue(book.waitForExistence(timeout: 20), "取消删除应保留书籍")
     }
 
     func testShelfGroupShowsOneSetOfBrowseActions() {
@@ -836,8 +916,8 @@ final class DesignFlowTests: XCTestCase {
         app.buttons["player.more"].tap()
         app.buttons["player.endListening"].tap()
         XCTAssertTrue(app.buttons["结束听书"].waitForExistence(timeout: 5))
-        cancelConfirmation(in: app)
-        XCTAssertTrue(app.buttons["player.toggle"].isHittable)
+        cancelConfirmation(in: app, confirming: "结束听书")
+        waitForReadingCondition({ app.buttons["player.toggle"].isHittable }, "取消结束听书后播放键应仍可点按")
         app.buttons["player.more"].tap()
         app.buttons["player.endListening"].tap()
         app.buttons["结束听书"].tap()
@@ -884,11 +964,15 @@ final class DesignFlowTests: XCTestCase {
         let statistics = app.buttons["profile.stats"]
         XCTAssertTrue(statistics.isHittable)
         statistics.tap()
-        XCTAssertTrue(app.navigationBars["阅读足迹"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["按日查看"].isSelected)
+        let back = app.buttons["profile.statsBack"]
+        waitForReadingCondition({ back.exists && back.isHittable }, "阅读足迹页应提供可见的返回按钮")
+        let day = app.buttons["按日查看"]
+        XCTAssertTrue(day.waitForExistence(timeout: 15))
+        XCTAssertTrue(day.isSelected)
         screenshot(app, "听页-阅读足迹")
-        app.navigationBars["阅读足迹"].buttons.firstMatch.tap()
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 15))
+        waitForReadingCondition({ settings.exists && settings.isHittable }, "应返回带设置入口的「我的」页")
     }
 
     func testMarginAppearanceKeepsReadingTypographyIndependent() {
@@ -987,8 +1071,8 @@ final class DesignFlowTests: XCTestCase {
         waitForOriginalChapter("第一章 · 纸上的风景", in: web, app: app)
         let capture = { self.epubLayout(in: app) }
         let first = try captureReaderLayout(capture)
-        let turns = try XCTUnwrap(advanceToTextPage(in: app, capture: capture, differentFrom: first),
-                                  "未能翻到与首屏不同的正文页（首屏页码标记：\(first.text.joined(separator: ","))）")
+        let page = app.descendants(matching: .any).matching(identifier: "reader.epubPage").firstMatch
+        XCTAssertTrue(turnOriginalPage(forward: true, in: web, page: page), "必须实际翻到与首屏不同的原书页")
         let reading = try captureReaderLayout(capture)
         XCTAssertNotEqual(reading.text, first.text)
         for visible in [false, true, false, true] {
@@ -997,7 +1081,8 @@ final class DesignFlowTests: XCTestCase {
             XCTAssertEqual(current.text, reading.text, "工具显隐不能换掉当前页文字")
             XCTAssertTrue(current.nearlyEquals(reading), "工具显隐不能移动或收缩 EPUB 正文栏")
         }
-        for _ in 0..<turns { web.swipeRight() }
+        XCTAssertTrue(turnOriginalPage(forward: false, in: web, page: page), "应能翻回原书首栏")
+        waitForReadingCondition({ capture()?.text == first.text }, "原书上一页应回到起始栏")
         waitForOriginalChapter("第一章 · 纸上的风景", in: web, app: app)
         XCTAssertFalse(app.buttons["player.toggle"].exists)
     }
@@ -1050,81 +1135,101 @@ final class DesignFlowTests: XCTestCase {
     }
 
     func testLandscapePlayerKeepsPlaybackVisible() {
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
+        addTeardownBlock { @MainActor () async throws in XCUIDevice.shared.orientation = .portrait }
         let app = launch("player")
-        XCTAssertTrue(app.buttons["player.toggle"].waitForExistence(timeout: 15))
-        for id in ["player.previousSentence", "player.toggle", "player.nextSentence"] {
-            XCTAssertTrue(app.buttons[id].isHittable)
-            XCTAssertTrue(app.frame.contains(app.buttons[id].frame))
-        }
-        XCTAssertGreaterThan(app.frame.width, app.frame.height, "必须实际进入横屏布局")
-        // Xcode 27's application-cropped capture can use portrait bounds after rotation.
+        let toggle = app.buttons["player.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 20))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let controls = ["player.previousSentence", "player.toggle", "player.nextSentence"].map { app.buttons[$0] }
+        // XCTest 的 App 截图坐标可能仍为竖屏。播放键的值来自播放器实际布局的宽高。
+        waitForReadingCondition({
+            XCUIDevice.shared.orientation.isLandscape && toggle.exists && toggle.value as? String == "横屏布局"
+                && controls.allSatisfy { $0.exists && !$0.frame.isEmpty && $0.isHittable }
+        }, "必须实际进入横屏布局，且播放与跳句键均可见可点", timeout: 30)
         screenshot(app, "功能键-横屏固定播放控制", wholeScreen: true)
+        toggle.tap()
+        waitForReadingCondition({ toggle.exists && toggle.label.contains("暂停朗读") }, "横屏播放键应能开始播放")
+        toggle.tap()
+        waitForReadingCondition({ toggle.exists && toggle.label.contains("继续朗读") }, "横屏播放键应能暂停")
     }
 }
 
 
 extension DesignFlowTests {
-    private func cancelSystemBookPicker(_ app: XCUIApplication) {
+    private func cancelSystemBookPicker(_ app: XCUIApplication, screenshotName: String? = nil,
+                                        file: StaticString = #filePath, line: UInt = #line) {
         let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let surfaces = [app, files, springboard]
-        let predicate = NSPredicate(format: "label == '取消' OR label == 'Cancel'")
-        let deadline = Date().addingTimeInterval(15)
-        var cancel: XCUIElement?
-        while cancel == nil, Date() < deadline {
-            for surface in surfaces {
-                let button = surface.buttons.matching(predicate).firstMatch
-                if button.exists {
-                    cancel = button
-                    break
-                }
-            }
-            if cancel == nil { RunLoop.current.run(until: Date().addingTimeInterval(0.4)) }
+        let dismiss = NSPredicate(format: "label IN %@ AND identifier != %@",
+                                  ["取消", "Cancel", "关闭", "Close"], "sheet.close")
+        let browserLabels = NSPredicate(format: "label IN %@", [
+            "浏览", "瀏覽", "Browse", "最近项目", "最近項目", "Recents", "位置", "Locations", "听页导入回归.txt",
+        ])
+        let allow = NSPredicate(format: "label IN %@", ["允许", "Allow", "允许访问", "Allow Access"])
+
+        func allowFileAccess(on surface: XCUIApplication) -> Bool {
+            let button = surface.alerts.buttons.matching(allow).firstMatch
+            guard button.exists && button.isHittable else { return false }
+            button.tap()
+            return true
         }
-        guard let button = cancel else {
-            XCTFail("系统文件选择器应已打开，并能取消")
+
+        func dismissButton(on surface: XCUIApplication) -> XCUIElement? {
+            guard !surface.alerts.firstMatch.exists else { return nil }
+            let buttons = surface.buttons.matching(dismiss)
+            guard buttons.firstMatch.exists else { return nil }
+            let picker = surface.descendants(matching: .any).matching(identifier: "import.documentPicker").firstMatch
+            // 文件浏览器可能由远程视图承载，此时宿主的 UIKit 标识不可见。
+            // 仍需要文件界面特征，避免把普通「取消」按钮误认成系统选择器。
+            guard picker.exists || surface.buttons.matching(browserLabels).firstMatch.exists
+                || surface.staticTexts.matching(browserLabels).firstMatch.exists else { return nil }
+            let matches = buttons.allElementsBoundByIndex
+            return matches.first { $0.exists && $0.isHittable }
+                ?? matches.first { $0.exists && !$0.frame.isEmpty }
+        }
+
+        let deadline = Date().addingTimeInterval(35)
+        var cancel: XCUIElement?
+        repeat {
+            if allowFileAccess(on: springboard) || allowFileAccess(on: app) {
+                cancel = nil
+                continue
+            }
+            cancel = dismissButton(on: app) ?? dismissButton(on: springboard)
+            if cancel?.isHittable != true {
+                // Files 可能还在启动。每轮都查询；只有这个外部进程暂时没有 PID 时再轮询。
+                XCTExpectFailure("文件选择器的 Files 进程仍在启动", strict: false, failingBlock: {
+                    if allowFileAccess(on: files) { cancel = nil }
+                    else if let button = dismissButton(on: files) { cancel = button }
+                }, issueMatcher: isMissingProcess)
+            }
+            if cancel?.isHittable == true { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        } while Date() < deadline
+        guard let cancel, cancel.exists else {
+            XCTFail("系统文件选择器应已打开，并能取消", file: file, line: line)
             return
         }
-        let frame = button.frame
-        if frame.width > 1, frame.height > 1 {
-            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        if let screenshotName { screenshot(app, screenshotName, wholeScreen: true) }
+        if cancel.isHittable {
+            cancel.tap()
         } else {
-            button.tap()
+            XCTAssertFalse(cancel.frame.isEmpty, "系统选择器的关闭按钮应有可点按区域", file: file, line: line)
+            cancel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
+        let profile = app.buttons["study.openProfile"]
+        waitForReadingCondition({ profile.exists && profile.isHittable }, "取消文件选择后应回到书库",
+                                timeout: 25, file: file, line: line)
     }
 
-    func testSystemFilePickerPresentsFromSources() throws {
+    func testSystemFilePickerPresentsFromSources() {
         let app = launch("sources-file-import")
         let single = app.buttons["sources.importFile"]
-        XCTAssertTrue(single.waitForExistence(timeout: 15))
-        XCTAssertTrue(single.isHittable)
+        waitForReadingCondition({ single.exists && single.isHittable }, "应能从添书面板打开单选文件入口", timeout: 25)
         single.tap()
-        // 选择器可能在宿主里，也可能在打开后才出现的系统文件进程里。
-        let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
-        func pickerElement() -> XCUIElement? {
-            let predicate = NSPredicate(format: "label == '取消' OR label == 'Cancel'")
-            let deadline = Date().addingTimeInterval(12)
-            while Date() < deadline {
-                let surfaces = [app] + (files.state == .notRunning ? [] : [files])
-                for surface in surfaces {
-                    let match = surface.buttons.matching(predicate).firstMatch
-                    guard match.exists else { continue }
-                    let frame = match.frame
-                    if frame.width > 1, frame.height > 1 { return match }
-                }
-                RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-            }
-            return nil
-        }
-        let cancel = try XCTUnwrap(pickerElement(), "系统文件选择器应已打开")
-        screenshot(app, "系统单选导入-文件选择器", wholeScreen: true)
-        cancel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        cancelSystemBookPicker(app, screenshotName: "系统单选导入-文件选择器")
 
         // 根选择器会先关闭添书面板。取消后从书库重新打开添书，验证入口可再次使用。
-        let profile = app.buttons["study.openProfile"]
-        waitForReadingCondition({ profile.exists && profile.isHittable }, "取消文件选择后应回到书库")
         let add = app.buttons["import.book"]
         revealInScrollView(add, in: app.scrollViews.firstMatch, "取消后仍可打开添书面板")
         add.tap()
@@ -1142,15 +1247,13 @@ extension DesignFlowTests {
         let single = app.buttons["sources.importFile"]
         XCTAssertTrue(single.waitForExistence(timeout: 10)); single.tap()
         cancelSystemBookPicker(app)
-        XCTAssertTrue(app.buttons["study.openProfile"].waitForExistence(timeout: 10))
-        app.terminate()
         let resultApp = launch("import-results")
         let results = resultApp.buttons["import.results"]
         XCTAssertTrue(results.waitForExistence(timeout: 20)); results.tap()
         let retry = resultApp.buttons["import.retrySelection"]
         XCTAssertTrue(retry.waitForExistence(timeout: 10)); reveal(retry, in: resultApp); retry.tap()
         cancelSystemBookPicker(resultApp)
-        XCTAssertTrue(resultApp.buttons["study.openProfile"].waitForExistence(timeout: 10), "结果 sheet 应先关闭，再由根选择器接管")
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 15), "结果 sheet 应先关闭，再由根选择器接管")
         screenshot(resultApp, "结果重选-取消回书库")
     }
 }

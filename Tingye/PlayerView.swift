@@ -24,6 +24,9 @@ struct PlayerView: View {
     @State private var currentHeight: CGFloat = 0
     /// 长句跟读：逐词进度每秒推送数次，用引用类型承载，跟读滚动不触发整页重算（与 followPublisher 的设计一致）。
     @State private var follow = SentenceFollow()
+    #if DEBUG
+    @State private var isLandscapeLayout = false
+    #endif
 
     private var content: Color { Theme.ink }
     private var secondary: Color { Theme.ink2 }
@@ -70,6 +73,9 @@ struct PlayerView: View {
                         }
                     }
                 }
+                #if DEBUG
+                .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscapeLayout = $0 }
+                #endif
             } else { emptyState }
         }
         .foregroundStyle(content)
@@ -461,6 +467,9 @@ struct PlayerView: View {
                        loading: player.buffering) { Haptics.light(); player.toggle() }
             .accessibilityLabel(player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"))
             .accessibilityIdentifier("player.toggle")
+            #if DEBUG
+            .accessibilityValue(isLandscapeLayout ? "横屏布局" : "竖屏布局")
+            #endif
             TransportButton(systemName: Icon.nextSentence, label: "下一句", size: 40) { player.skip(1) }
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("player.nextSentence")
