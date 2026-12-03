@@ -94,7 +94,13 @@ struct ReaderSelection: Equatable {
 
 // MARK: - 选择面板
 
-/// 长按正文后的圆角选段面板；保留颜色、样式与动作的可配置顺序。
+/// 选中文字后的操作面板分组。
+enum SelectionTool: String, CaseIterable, Hashable, Identifiable {
+    case mark = "标注", note = "笔记", quote = "引用"
+    var id: String { rawValue }
+}
+
+/// 长按正文后的圆角选段面板；固定展示标注、笔记、引用三组。
 struct SelectionPanel: View {
     let text: String
     let existing: Highlight?
@@ -113,12 +119,12 @@ struct SelectionPanel: View {
     @AppStorage("highlight.lastColor") private var lastColor = "clay"
     @AppStorage("highlight.lastStyle") private var lastStyle = "background"
 
-    @State private var tool: Tool = SelectionTool.visible().first ?? .mark
+    @State private var tool: Tool = .mark
     @State private var chosenColor = "clay"
     @State private var chosenStyle = "background"
     @State private var removing = false
     private typealias Tool = SelectionTool
-    private let tools = SelectionTool.visible()
+    private let tools = SelectionTool.allCases
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -266,10 +272,8 @@ struct SelectionPanel: View {
 
     private func styleButton(style: String, title: String, icon: String) -> some View {
         let isSelected = chosenStyle == style
-        let isEditorial = AppThemeDirection.current == .editorial
         let fg: Color = isSelected ? accent : tint
         let fill: Color = isSelected ? accent.opacity(0.14) : tint.opacity(0.05)
-        let border: Color = isSelected ? accent : Theme.line
         return Button {
             chosenStyle = style
             lastStyle = style
@@ -277,28 +281,14 @@ struct SelectionPanel: View {
             Label(title, systemImage: icon).font(.caption.weight(.medium))
                 .foregroundStyle(fg)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background {
-                    if isEditorial {
-                        Rectangle().fill(fill)
-                    } else {
-                        Capsule().fill(fill)
-                    }
-                }
-                .overlay {
-                    // 红框：样式签用直角描边代替胶囊。
-                    if isEditorial {
-                        Rectangle().strokeBorder(border, lineWidth: Theme.rule)
-                    }
-                }
+                .background(Capsule().fill(fill))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func action(_ title: String, _ icon: String, _ run: @escaping () -> Void, prominent: Bool = false) -> some View {
-        let shape = AppThemeDirection.current == .systemClear || AppThemeDirection.current == .teaSmoke
-            ? AnyShape(Capsule())
-            : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
         return Button(action: run) {
             HStack(spacing: Theme.space2) {
                 ThemeIcon(symbol: icon, size: 20)

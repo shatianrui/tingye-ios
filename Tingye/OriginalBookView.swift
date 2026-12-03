@@ -390,21 +390,7 @@ struct OriginalBookView: UIViewRepresentable {
         coordinator.key = key; coordinator.loaded = false
         coordinator.pendingPosition = readingPosition
         coordinator.resources?.update(book)
-        let linkDecoration: String
-        switch AppThemeDirection.current {
-        case .warmPaper, .pineSoot:
-            // 白页/松烟：细下划线，贴近铅字批注。
-            linkDecoration = "text-decoration-thickness:1px;text-underline-offset:.22em"
-        case .nightInkGold, .oledCyan:
-            // 深蓝电台/玄青：粗体粗线，像台标一样醒目。
-            linkDecoration = "font-weight:700;text-decoration-thickness:2px;text-underline-offset:.14em"
-        case .editorial, .moonWhite:
-            // 红框/月白：双粗线，刊物校对记号。
-            linkDecoration = "text-decoration-style:double;text-decoration-thickness:1.5px;text-underline-offset:.2em"
-        case .systemClear, .teaSmoke:
-            // 雾紫：圆点虚线，轻盈系统感。
-            linkDecoration = "text-decoration-style:dotted;text-decoration-thickness:1.5px;text-underline-offset:.18em"
-        }
+        let linkDecoration = "text-decoration-thickness:1px;text-underline-offset:.22em"
         let appStyles = "#ty-reader-book a[href]{text-decoration-line:underline;\(linkDecoration)} #ty-reader-book a:focus-visible{outline:2px solid currentColor;outline-offset:2px}"
         view.loadHTMLString(OriginalDocument.html(html, css: css + "\n" + appStyles, color: color, background: "transparent", paper: paperHex, preferences: preferences, accent: accentHex), baseURL: nil)
     }

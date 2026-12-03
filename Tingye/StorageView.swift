@@ -66,24 +66,15 @@ struct StorageView: View {
         } message: { Text("书籍、进度和书摘会保留。") }
     }
 
-    /// 占用条形状：雾紫胶囊、红框直角、其余细圆角。
-    private var barRadius: CGFloat {
-        switch AppThemeDirection.current {
-        case .systemClear: return 999
-        case .editorial: return 0
-        default: return Theme.radiusSmall
-        }
-    }
-
     private var usageBar: some View {
         let books = usage.filter { $0.kind == .library || $0.kind == .originals }.reduce(Int64(0)) { $0 + $1.bytes }
         let cache = usage.filter { $0.kind == .derived || $0.kind == .speech || $0.kind == .covers }.reduce(Int64(0)) { $0 + $1.bytes }
         let other = usage.filter { $0.kind == .temporary }.reduce(Int64(0)) { $0 + $1.bytes }
         let total = max(1, books + cache + other)
-        let barShape = RoundedRectangle(cornerRadius: barRadius)
+        let barShape = RoundedRectangle(cornerRadius: Theme.radiusSmall)
         return VStack(alignment: .leading, spacing: Theme.space3) {
             GeometryReader { geometry in
-                HStack(spacing: AppThemeDirection.current == .editorial ? Theme.hairline : 0) {
+                HStack(spacing: 0) {
                     Rectangle().fill(Theme.accent).frame(width: geometry.size.width * CGFloat(books) / CGFloat(total))
                     Rectangle().fill(Theme.surface2).frame(width: geometry.size.width * CGFloat(cache) / CGFloat(total))
                     Rectangle().fill(Theme.line).frame(width: geometry.size.width * CGFloat(other) / CGFloat(total))

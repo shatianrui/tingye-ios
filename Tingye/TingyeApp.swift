@@ -244,73 +244,36 @@ struct StudyRootView: View {
                     // ShelfView 在根目录隐藏系统导航栏，故入口放在页面顶部安全区工具栏：
                     // 图标按钮 push 到「我的」（统计 / 书摘 / 设置目录均在 StatsView 内可达）。
                     .safeAreaInset(edge: .top, spacing: 0) {
-                        Group {
-                            if AppThemeDirection.current == .editorial {
-                                // 红框：报头粗墨线 + 红块刊号。
-                                HStack(spacing: Theme.space2) {
-                                    Text("听页书库").font(Theme.sans(17, weight: .black)).tracking(1.5)
-                                        .foregroundStyle(Theme.ink)
-                                    Spacer()
-                                    NavigationLink(value: StudyRoute.settings) {
-                                        ThemeIcon(symbol: Icon.settings, size: 19)
-                                            .foregroundStyle(Theme.ink)
-                                            .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PressButtonStyle(scale: 0.92))
-                                    .accessibilityLabel("设置")
-                                    .accessibilityIdentifier("study.openSettings")
-                                    NavigationLink(value: StudyRoute.me) {
-                                        Label("我的", systemImage: Icon.profile)
-                                            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                                            .padding(.horizontal, Theme.space3).frame(minHeight: Theme.iconButtonSize)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PressButtonStyle(scale: 0.92))
-                                    .accessibilityLabel("我的")
-                                    .accessibilityIdentifier("study.openProfile")
-                                    Text("TINGYE").font(Theme.sans(10, weight: .heavy)).tracking(2)
-                                        .foregroundStyle(Theme.onClay)
-                                        .padding(.horizontal, Theme.space2).padding(.vertical, Theme.space2)
-                                        .background(Theme.clay)
-                                        .accessibilityHidden(true)
-                                }
-                                .padding(.leading, Theme.inset)
-                                .background(Theme.bg)
-                                .overlay(alignment: .bottom) { Rectangle().fill(Theme.ink).frame(height: Theme.ruleMedium).accessibilityHidden(true) }
-                            } else {
-                                HStack(spacing: Theme.space2) {
-                                    HStack(spacing: 6) {
-                                        Rectangle().fill(Theme.clay).frame(width: 7, height: 7).accessibilityHidden(true)
-                                        Text("TINGYE · LIBRARY")
-                                            .font(Theme.masthead).tracking(Theme.mastheadTracking)
-                                            .foregroundStyle(Theme.ink3)
-                                    }
-                                    .accessibilityHidden(true)
-                                    Spacer()
-                                    NavigationLink(value: StudyRoute.settings) {
-                                        ThemeIcon(symbol: Icon.settings, size: 19)
-                                            .foregroundStyle(Theme.ink)
-                                            .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PressButtonStyle(scale: 0.92))
-                                    .accessibilityLabel("设置")
-                                    .accessibilityIdentifier("study.openSettings")
-                                    NavigationLink(value: StudyRoute.me) {
-                                        Label("我的", systemImage: Icon.profile)
-                                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                            .padding(.horizontal, Theme.space3).frame(minHeight: Theme.iconButtonSize)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PressButtonStyle(scale: 0.92))
-                                    .accessibilityLabel("我的")
-                                    .accessibilityIdentifier("study.openProfile")
-                                }
-                                .padding(.horizontal, Theme.inset)
-                                .background(Theme.bg)
+                        HStack(spacing: Theme.space2) {
+                            HStack(spacing: 6) {
+                                Rectangle().fill(Theme.clay).frame(width: 7, height: 7).accessibilityHidden(true)
+                                Text("TINGYE · LIBRARY")
+                                    .font(Theme.masthead).tracking(Theme.mastheadTracking)
+                                    .foregroundStyle(Theme.ink3)
                             }
+                            .accessibilityHidden(true)
+                            Spacer()
+                            NavigationLink(value: StudyRoute.settings) {
+                                ThemeIcon(symbol: Icon.settings, size: 19)
+                                    .foregroundStyle(Theme.ink)
+                                    .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressButtonStyle(scale: 0.92))
+                            .accessibilityLabel("设置")
+                            .accessibilityIdentifier("study.openSettings")
+                            NavigationLink(value: StudyRoute.me) {
+                                Label("我的", systemImage: Icon.profile)
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    .padding(.horizontal, Theme.space3).frame(minHeight: Theme.iconButtonSize)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressButtonStyle(scale: 0.92))
+                            .accessibilityLabel("我的")
+                            .accessibilityIdentifier("study.openProfile")
                         }
+                        .padding(.horizontal, Theme.inset)
+                        .background(Theme.bg)
                     }
             }
             .background(Theme.bg)
@@ -494,48 +457,21 @@ private struct UIReviewAppearance: ViewModifier {
 #endif
 
 @MainActor private enum AppBars {
-    static func apply(_ direction: AppThemeDirection) {
+    static func apply(_ direction: AppThemeDirection = .warmPaper) {
         let palette = ThemePalette.palette(for: direction)
         let navigation = UINavigationBarAppearance()
         let toolbar = UIToolbarAppearance()
         let tab = UITabBarAppearance()
         for bar: UIBarAppearance in [navigation, toolbar, tab] {
             bar.configureWithOpaqueBackground()
-            switch direction {
-            case .warmPaper, .pineSoot:
-                // 白页/松烟：无分隔的纸面。
-                bar.backgroundColor = UIColor(palette.bg)
-                bar.shadowColor = .clear
-            case .nightInkGold, .oledCyan, .moonWhite:
-                // 深蓝电台/玄青/月白：实底，细线仅作分隔。
-                bar.backgroundColor = UIColor(palette.bg)
-                bar.shadowColor = UIColor(palette.line)
-            case .editorial:
-                // 红框：纸面底 + 粗墨线分隔。
-                bar.backgroundColor = UIColor(palette.bg)
-                bar.shadowColor = UIColor(palette.ink)
-            case .systemClear, .teaSmoke:
-                // 雾紫：半透材质；系统「降低透明度」开启时回退实底。
-                bar.backgroundEffect = UIAccessibility.isReduceTransparencyEnabled ? nil : UIBlurEffect(style: .systemThinMaterial)
-                bar.backgroundColor = UIColor(palette.surface).withAlphaComponent(UIAccessibility.isReduceTransparencyEnabled ? 1 : 0.78)
-                bar.shadowColor = UIColor(palette.line)
-            }
+            bar.backgroundColor = UIColor(palette.bg)
+            bar.shadowColor = .clear
         }
-        // 红框的栏分隔线加粗到刊物粗线规格；UIImage 作为 shadowImage 可控制线宽。
-        let editorialRule = direction == .editorial
-            ? UIImage.ruleLine(color: UIColor(palette.ink), height: ThemeMetrics.metrics(for: .editorial).ruleMedium)
-            : nil
-        navigation.shadowImage = editorialRule
-        toolbar.shadowImage = editorialRule
-        tab.shadowImage = editorialRule
+        navigation.shadowImage = nil
+        toolbar.shadowImage = nil
+        tab.shadowImage = nil
         func titleFont(_ size: CGFloat, style: UIFont.TextStyle) -> UIFont {
-            let base: UIFont
-            switch direction {
-            case .warmPaper, .pineSoot: base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
-            case .nightInkGold, .oledCyan: base = .systemFont(ofSize: size, weight: .heavy)
-            case .editorial: base = .systemFont(ofSize: size, weight: .black)
-            case .systemClear, .teaSmoke, .moonWhite: base = .systemFont(ofSize: size, weight: .semibold)
-            }
+            let base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
             return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
         }
         navigation.titleTextAttributes = [.foregroundColor: UIColor(palette.ink), .font: titleFont(17, style: .headline)]
@@ -692,8 +628,8 @@ struct MiniPlayer: View {
             .padding(.vertical, Theme.space2)
             .background(Theme.surface)
             .overlay(alignment: .top) {
-                Rectangle().fill(AppThemeDirection.current == .editorial ? Theme.ink : Theme.line)
-                    .frame(height: AppThemeDirection.current == .editorial ? Theme.ruleHeavy : Theme.hairline)
+                Rectangle().fill(Theme.line)
+                    .frame(height: Theme.hairline)
                     .accessibilityHidden(true)
             }
             .overlay(alignment: .bottom) {

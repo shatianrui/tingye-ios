@@ -187,30 +187,8 @@ struct PlayerView: View {
         }
         .padding(Theme.cardInset)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background {
-            switch AppThemeDirection.current {
-            case .warmPaper, .pineSoot:
-                Theme.surface
-            case .nightInkGold, .oledCyan:
-                RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
-            case .editorial, .moonWhite:
-                Rectangle().fill(Theme.surface)
-            case .systemClear, .teaSmoke:
-                RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
-            }
-        }
-        .overlay {
-            switch AppThemeDirection.current {
-            case .warmPaper, .pineSoot:
-                VStack { Spacer(); InkRule() }
-            case .nightInkGold, .oledCyan:
-                RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule)
-            case .editorial, .moonWhite:
-                Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
-            case .systemClear, .teaSmoke:
-                RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: Theme.hairline)
-            }
-        }
+        .background(Theme.surface)
+        .overlay { VStack { Spacer(); InkRule() } }
         .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space2)
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
     }
@@ -218,14 +196,12 @@ struct PlayerView: View {
     // MARK: 紧凑书名栏
 
     private func hero(_ book: Book, coverWidth: CGFloat, compact: Bool = false) -> some View {
-        let direction = AppThemeDirection.current
         let coverLayout = compact ? AnyLayout(HStackLayout(spacing: Theme.space3)) : AnyLayout(VStackLayout(spacing: Theme.space3))
-        let centered = direction == .nightInkGold && !compact
         return VStack(alignment: .leading, spacing: compact ? Theme.space2 : Theme.space3) {
             HStack {
                 Button { dismiss() } label: {
                     HStack(spacing: Theme.space2) {
-                        Text("正在听").font(direction == .nightInkGold ? .system(.title, weight: .heavy) : Theme.serif(28, relativeTo: .title))
+                        Text("正在听").font(Theme.serif(28, relativeTo: .title))
                         ThemeIcon(symbol: Icon.collapse, size: 20)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
@@ -254,23 +230,15 @@ struct PlayerView: View {
                 Button { showingCover = true } label: {
                     BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
-                        .overlay(alignment: .leading) {
-                            // 红框：封面左缘书脊线。
-                            if direction == .editorial {
-                                Rectangle().fill(Theme.ink.opacity(0.82)).frame(width: 6)
-                                    .accessibilityHidden(true).allowsHitTesting(false)
-                            }
-                        }
-                        .softCardShadow()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("查看《\(book.title)》封面")
                 .accessibilityIdentifier("player.cover")
-                VStack(alignment: centered ? .center : .leading, spacing: compact ? Theme.space1 : Theme.space3) {
+                VStack(alignment: .leading, spacing: compact ? Theme.space1 : Theme.space3) {
                     Text(book.title)
-                        .font(direction == .nightInkGold ? .system(.title2, weight: .heavy) : Theme.serif(22, relativeTo: .title2))
+                        .font(Theme.serif(22, relativeTo: .title2))
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        .multilineTextAlignment(centered ? .center : .leading)
+                        .multilineTextAlignment(.leading)
                     Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
                         .font(Theme.sans(13)).foregroundStyle(Theme.ink3)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
@@ -278,27 +246,9 @@ struct PlayerView: View {
                         .accessibilityIdentifier("player.currentChapter")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.space2)
-            .background {
-                switch direction {
-                case .warmPaper, .pineSoot:
-                    // 白页/松烟：封面与书名直接落在纸面，细线收底。
-                    VStack { Spacer(); InkRule() }
-                case .nightInkGold, .oledCyan:
-                    RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
-                case .editorial, .moonWhite:
-                    Rectangle().fill(Theme.surface)
-                case .systemClear, .teaSmoke:
-                    RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
-                }
-            }
-            .overlay {
-                if direction == .editorial {
-                    Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-            }
+            .background { VStack { Spacer(); InkRule() } }
             .foregroundStyle(Theme.ink)
 
         }
@@ -400,33 +350,10 @@ struct PlayerView: View {
 
     private var controls: some View {
         VStack(spacing: Theme.space2) {
-            switch AppThemeDirection.current {
-            case .warmPaper, .pineSoot:
-                // 白页/松烟：细线压顶，进度在上、播放在中、工具收底，无卡壳。
-                InkRule()
-                SentenceProgressControl(player: player)
-                transportRow
-                footer
-            case .nightInkGold, .oledCyan:
-                // 深蓝电台/玄青：播放键常驻在设备条内，进度居下沿。
-                transportRow.readingControlSurface()
-                SentenceProgressControl(player: player)
-                footer
-            case .editorial, .moonWhite:
-                // 红框/月白：工具排先声夺人，粗线分隔后进度与播放收进直角框。
-                footer
-                RowDivider()
-                VStack(spacing: Theme.space2) {
-                    SentenceProgressControl(player: player)
-                    transportRow
-                }
-                .readingControlSurface()
-            case .systemClear, .teaSmoke:
-                // 雾紫/茶烟：播放运输排装进圆角浮层胶囊区。
-                SentenceProgressControl(player: player)
-                transportRow.readingControlSurface()
-                footer
-            }
+            InkRule()
+            SentenceProgressControl(player: player)
+            transportRow
+            footer
             returnToReader
         }
         .padding(.top, Theme.space2).padding(.bottom, Theme.space2)
@@ -578,43 +505,17 @@ struct PlayerView: View {
         .accessibilityIdentifier(id)
     }
 
-    /// 播放工具随四套风格：白页文字式无底、电台方角实底、红框直角描边、雾紫胶囊。
     private func footerItem(_ symbol: String, _ title: String, highlighted: Bool = false) -> some View {
-        let direction = AppThemeDirection.current
-        let rect = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-        let shape = direction == .systemClear ? AnyShape(Capsule()) : AnyShape(rect)
-        let foreground: Color = highlighted
-            ? (direction == .warmPaper ? Theme.accent : (direction == .systemClear ? Theme.onClay : Theme.bg))
-            : Theme.ink2
+        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
         return Label { Text(L(title)).fixedSize(horizontal: false, vertical: true) }
               icon: { ThemeIcon(symbol: symbol, size: 16) }
             .font(Theme.sans(13, weight: highlighted ? .semibold : .regular))
-            .foregroundStyle(foreground)
+            .foregroundStyle(highlighted ? Theme.accent : Theme.ink2)
             .padding(.horizontal, Theme.space2)
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize)
             .background {
-                switch direction {
-                case .warmPaper, .pineSoot:
-                    // 白页/松烟：文字式工具，选中只加一条细下划线，不铺底色。
-                    if highlighted {
-                        VStack { Spacer(); Rectangle().fill(Theme.accent).frame(height: Theme.ruleMedium) }
-                    }
-                case .nightInkGold, .oledCyan:
-                    rect.fill(highlighted ? Theme.ink : Theme.surface2)
-                case .editorial, .moonWhite:
-                    rect.fill(highlighted ? Theme.ink : Theme.surface)
-                case .systemClear, .teaSmoke:
-                    Capsule().fill(highlighted ? Theme.clay : Theme.surface2)
-                }
-            }
-            .overlay {
-                switch direction {
-                case .editorial, .moonWhite:
-                    rect.strokeBorder(highlighted ? Theme.ink : Theme.accent.opacity(0.55), lineWidth: Theme.rule)
-                case .nightInkGold, .oledCyan:
-                    rect.strokeBorder(highlighted ? Theme.ink : Theme.line, lineWidth: Theme.rule)
-                case .warmPaper, .systemClear, .pineSoot, .teaSmoke:
-                    EmptyView()
+                if highlighted {
+                    VStack { Spacer(); Rectangle().fill(Theme.accent).frame(height: Theme.ruleMedium) }
                 }
             }
             .contentShape(shape)
@@ -898,9 +799,6 @@ struct VoiceSettingsView: View {
     @State private var groupID = UserDefaults.standard.string(forKey: "voice.groupID") ?? ""
     @State private var customURL = UserDefaults.standard.string(forKey: VoiceOptions.customURLKey) ?? ""
     @State private var azureRegion = UserDefaults.standard.string(forKey: "voice.azureRegion") ?? ""
-    @State private var roles = UserDefaults.standard.bool(forKey: "voice.roles")
-    @State private var maleVoice = ""
-    @State private var femaleVoice = ""
     @State private var voice = ""
     @State private var modelName = ""
     @State private var apiKey = ""
@@ -914,7 +812,7 @@ struct VoiceSettingsView: View {
     /// 各服务商未保存的修改：切换朗读方式时先存草稿，保存时一并写入，互不覆盖。
     @State private var drafts: [String: Draft] = [:]
     @State private var loadedProvider = ""
-    private struct Draft { var voice: String; var model: String; var key: String; var male: String; var female: String }
+    private struct Draft { var voice: String; var model: String; var key: String }
     var body: some View {
         Form {
             EditorialIntro(title: "让文字有自己的声音", detail: "先试听，再保存。声音设置与阅读进度分开保留。")
@@ -934,13 +832,6 @@ struct VoiceSettingsView: View {
                 NavigationLink {
                     voiceDetail("朗读节奏") { rateSection }
                 } label: { voiceSettingLabel("语速", value: rate.rateText + "×") }
-            }
-            .listRowBackground(Theme.surface)
-            Section {
-                NavigationLink {
-                    voiceDetail("分角色配音") { roleSection }
-                        .task { await loadSystemVoices() }
-                } label: { voiceSettingLabel("分角色配音", value: roles ? "Beta · 已开启" : "Beta · 关闭") }
             }
             .listRowBackground(Theme.surface)
             Section {
@@ -1078,7 +969,7 @@ struct VoiceSettingsView: View {
             .accessibilityIdentifier("voice.provider")
             .onChange(of: provider) { old, new in
                 stopPreview()
-                drafts[old] = Draft(voice: voice, model: modelName, key: apiKey, male: maleVoice, female: femaleVoice)
+                drafts[old] = Draft(voice: voice, model: modelName, key: apiKey)
                 fetchedVoices = []; notice = ""; error = nil
                 load(new)
             }
@@ -1151,26 +1042,6 @@ struct VoiceSettingsView: View {
                     .accessibilityLabel("试听与朗读语速").accessibilityValue(rate.rateText + "倍")
             }
         } header: { Text("朗读节奏") } footer: { Text("试听使用当前语速，保存后应用到听书。") }
-    }
-
-    private var roleSection: some View {
-        Section {
-            DisclosureGroup("分角色配音") {
-                Toggle("启用分角色配音", isOn: $roles)
-                if roles {
-                    Picker("男声", selection: $maleVoice) {
-                        Text("与旁白相同").tag("")
-                        ForEach(voiceChoices, id: \.value) { Text($0.label).tag($0.value) }
-                    }
-                    Picker("女声", selection: $femaleVoice) {
-                        Text("与旁白相同").tag("")
-                        ForEach(voiceChoices, id: \.value) { Text($0.label).tag($0.value) }
-                    }
-                }
-                Text("中文小说中的男女对话使用对应音色；无法判断时使用旁白。此功能仍在测试中。")
-                    .font(.caption).foregroundStyle(Theme.ink3)
-            }
-        } header: { Text("更多声音选项") }
     }
 
     // MARK: - Voice Picker
@@ -1276,22 +1147,6 @@ struct VoiceSettingsView: View {
         if !fetchedVoices.isEmpty { return fetchedVoices }
         return [CloudVoice(value: "21m00Tcm4TlvDq8ikWAM", label: "Rachel"), CloudVoice(value: "pNInz6obpgDQGcFmaJgB", label: "Adam"),
                 CloudVoice(value: "EXAVITQu4vr4xnSDxMaL", label: "Sarah"), CloudVoice(value: "onwK4e9ZLuTAKqWW03F9", label: "Daniel")]
-    }
-    /// 当前朗读方式下可选的全部音色（分角色用）
-    private var voiceChoices: [CloudVoice] {
-        switch provider {
-        case "system": return voices.map { CloudVoice(value: $0.identifier, label: "\($0.name) · \($0.language)") }
-        case "glm":
-            let cleaned = voice.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !cleaned.isEmpty && !glmVoices.contains(where: { $0.value == cleaned }) {
-                return glmVoices + [CloudVoice(value: cleaned, label: cleaned)]
-            }
-            return glmVoices
-        case "azure": return AzureVoices.all
-        case "elevenlabs": return elevenVoices
-        case "custom": return customVoices
-        default: return minimaxVoices
-        }
     }
 
     private var currentVoiceName: String {
@@ -1402,19 +1257,17 @@ struct VoiceSettingsView: View {
     private func load(_ target: String) {
         VoiceOptions.migrateLegacy()
         loadedProvider = target
-        if let draft = drafts[target] { voice = draft.voice; modelName = draft.model; apiKey = draft.key; maleVoice = draft.male; femaleVoice = draft.female; return }
+        if let draft = drafts[target] { voice = draft.voice; modelName = draft.model; apiKey = draft.key; return }
         let d = UserDefaults.standard
         let chosen = VoiceOptions.sanitized(provider: target, model: d.string(forKey: VoiceOptions.modelKey(target)), voice: d.string(forKey: VoiceOptions.voiceKey(target)))
         voice = chosen.voice; modelName = chosen.model
         apiKey = VoiceOptions.apiKey(target)
-        maleVoice = VoiceOptions.sanitizedRoleVoice(provider: target, voice: d.string(forKey: VoiceOptions.roleKey("male", target)))
-        femaleVoice = VoiceOptions.sanitizedRoleVoice(provider: target, voice: d.string(forKey: VoiceOptions.roleKey("female", target)))
     }
 
     /// 仅保存时提交草稿；切换提供方不会改变正在使用的配置。
     private func save() {
         if let issue = configurationIssue { error = issue; return }
-        drafts[provider] = Draft(voice: voice, model: modelName, key: apiKey, male: maleVoice, female: femaleVoice)
+        drafts[provider] = Draft(voice: voice, model: modelName, key: apiKey)
         let d = UserDefaults.standard
         do {
             for (target, draft) in drafts where target != "system" {
@@ -1429,11 +1282,9 @@ struct VoiceSettingsView: View {
                 SpeechVoiceCache.rememberName(selected.name, for: selected.identifier)
             }
             if target != "system" { d.set(chosen.model, forKey: VoiceOptions.modelKey(target)) }
-            d.set(VoiceOptions.sanitizedRoleVoice(provider: target, voice: draft.male), forKey: VoiceOptions.roleKey("male", target))
-            d.set(VoiceOptions.sanitizedRoleVoice(provider: target, voice: draft.female), forKey: VoiceOptions.roleKey("female", target))
         }
         d.set(provider, forKey: "voice.provider"); d.set(rate, forKey: "voice.rate")
-        d.set(groupID, forKey: "voice.groupID"); d.set(azureRegion, forKey: "voice.azureRegion"); d.set(roles, forKey: "voice.roles")
+        d.set(groupID, forKey: "voice.groupID"); d.set(azureRegion, forKey: "voice.azureRegion")
         d.set(customURL.trimmingCharacters(in: .whitespacesAndNewlines), forKey: VoiceOptions.customURLKey)
         if provider == "elevenlabs", let label = elevenVoices.first(where: { $0.value == voice })?.label { d.set(label, forKey: "voice.label.elevenlabs." + voice) }
         stopPreview(); app.player.applyOptions(); dismiss()

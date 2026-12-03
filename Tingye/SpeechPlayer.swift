@@ -94,10 +94,6 @@ struct VoiceOptions {
     var rate: Float
     var key: String
     var groupID: String
-    /// 分角色配音：对话按说话人性别换男声 / 女声，旁白用 `voice`
-    var roles = false
-    var maleVoice = ""
-    var femaleVoice = ""
     static func load() -> VoiceOptions {
         #if DEBUG
         if UIReview.isolated { return VoiceOptions(provider: "system", model: "", voice: "", rate: 1, key: "", groupID: "") }
@@ -110,28 +106,12 @@ struct VoiceOptions {
         let group = provider == "azure" ? (d.string(forKey: "voice.azureRegion") ?? "")
             : provider == "custom" ? (d.string(forKey: customURLKey) ?? "")
             : (d.string(forKey: "voice.groupID") ?? "")
-        var options = VoiceOptions(provider: provider, model: chosen.model, voice: chosen.voice, rate: min(2, max(0.5, rate == 0 ? 1 : rate)), key: apiKey(provider), groupID: group)
-        options.roles = d.bool(forKey: "voice.roles")
-        options.maleVoice = sanitizedRoleVoice(provider: provider, voice: d.string(forKey: roleKey("male", provider)))
-        options.femaleVoice = sanitizedRoleVoice(provider: provider, voice: d.string(forKey: roleKey("female", provider)))
-        return options
+        return VoiceOptions(provider: provider, model: chosen.model, voice: chosen.voice, rate: min(2, max(0.5, rate == 0 ? 1 : rate)), key: apiKey(provider), groupID: group)
     }
-    static func roleKey(_ role: String, _ provider: String) -> String { "voice.role.\(role).\(provider)" }
     /// 自定义 TTS 的服务地址（OpenAI 兼容，如 https://example.com/v1 或局域网 http://192.168.1.2:8000/v1）。
     static let customURLKey = "voice.customURL"
     static func providerName(_ provider: String) -> String {
         ["system": "系统声音", "glm": "智谱 GLM", "minimax": "MiniMax", "azure": "Microsoft Azure", "elevenlabs": "ElevenLabs", "custom": "自定义 TTS"][provider] ?? provider
-    }
-    /// 某一句实际使用的配置：开启分角色时，对话句换成对应角色的音色
-    func forRole(_ role: DialogueRole) -> VoiceOptions {
-        guard roles else { return self }
-        var next = self
-        switch role {
-        case .male where !maleVoice.isEmpty: next.voice = maleVoice
-        case .female where !femaleVoice.isEmpty: next.voice = femaleVoice
-        default: break
-        }
-        return next
     }
 
     // MARK: 按服务商分开保存（设置页与播放器共用同一套键）
@@ -183,13 +163,6 @@ struct VoiceOptions {
             if !voice.isEmpty && !voice.hasPrefix("com.apple.") { voice = "" }
         }
         return (model, voice)
-    }
-    /// 分角色音色校验：空值表示「与旁白相同」；若残留了其他服务商的音色则回退为空（沿用旁白）。
-    static func sanitizedRoleVoice(provider: String, voice: String?) -> String {
-        let trimmed = (voice ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "" }
-        let checked = sanitized(provider: provider, model: nil, voice: trimmed).voice
-        return checked == trimmed ? trimmed : ""
     }
     /// 旧版设置页把模型、音色、密钥存在不分服务商的键里（voice.model / voice.id / voice.key），
     /// 切换服务商时两家互相覆盖，播放器也读不到。按内容判断归属后迁到各自的键，只做一次。
@@ -386,8 +359,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     /// 当前朗读方式的展示标签
     var providerLabel: String {
-        let base = ["system": "系统 · 离线", "glm": "智谱 GLM · 云端", "minimax": "MiniMax · 云端", "azure": "Azure · 云端", "elevenlabs": "ElevenLabs · 云端"][options.provider] ?? "离线"
-        return options.roles ? base + " · 分角色" : base
+        ["system": "系统 · 离线", "glm": "智谱 GLM · 云端", "minimax": "MiniMax · 云端", "azure": "Azure · 云端", "elevenlabs": "ElevenLabs · 云端"][options.provider] ?? "离线"
     }
     /// 当前声音的展示标签
     var voiceLabel: String {
@@ -615,7 +587,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         } else {
             let offset = min(spokenOffset, max(0, (currentText as NSString).length - 1))
             let content = (currentText as NSString).substring(from: offset)
-            let config = options.forRole(role(position)), base = options
+            let config = options, base = options
             let key = try? clipKey(content, options: config)
             // 正常顺读时当前句早已缓存或在合成中：保留整个预取窗口，不打断已发出的请求。
             // 跳转到未缓存的位置时只保留最近的一条预取，给当前句留出合成名额。
@@ -780,7 +752,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             }
             remaining -= 1
             if CloudSpeech.hasSpeakableText(list[i].text) {
-                result.append((list[i].text, config.forRole(options.roles ? DialogueRoles.role(i, in: list) : .narrator)))
+                result.append((list[i].text, config))
             }
             i += 1
         }
@@ -840,8 +812,6 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         let local = SpeechFollowCursor.offset(text: text, words: [.init(range: slice.range, start: 0, end: duration)], time: max(0, elapsed))
         wordRange = NSRange(location: sentence.location + spokenOffset + local, length: 1)
     }
-    /// 第 index 句的角色（未开启分角色时一律旁白）
-    private func role(_ index: Int) -> DialogueRole { options.roles ? DialogueRoles.role(index, in: sentences) : .narrator }
     private func systemSynthesizer() -> AVSpeechSynthesizer {
         if let synth { return synth }
         let synthesizer = AVSpeechSynthesizer()
@@ -852,8 +822,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     private func makeUtterance(_ text: String, sentence index: Int) -> AVSpeechUtterance {
         let line = AVSpeechUtterance(string: text)
-        let voice = options.forRole(role(index)).voice
-        line.voice = AVSpeechSynthesisVoice(identifier: voice) ?? AVSpeechSynthesisVoice(identifier: options.voice) ?? AVSpeechSynthesisVoice(language: "zh-CN")
+        line.voice = AVSpeechSynthesisVoice(identifier: options.voice) ?? AVSpeechSynthesisVoice(language: "zh-CN")
         line.rate = AVSpeechUtteranceDefaultSpeechRate * options.rate
         return line
     }
@@ -941,9 +910,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             Theme.coverUIColor(book.color).resolvedColor(with: traits).setFill()
             context.fill(CGRect(origin: .zero, size: size))
             let glyph = String(book.title.prefix(1)) as NSString
-            let font = artworkTheme == .warmPaper || artworkTheme == .pineSoot
-                ? UIFont(name: Theme.serifName, size: 260) ?? .systemFont(ofSize: 260)
-                : .systemFont(ofSize: 260, weight: .semibold)
+            let font = UIFont(name: Theme.serifName, size: 260) ?? .systemFont(ofSize: 260)
             let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(Theme.ink).resolvedColor(with: traits)]
             let bounds = glyph.size(withAttributes: attributes)
             glyph.draw(at: CGPoint(x: (size.width - bounds.width) / 2, y: (size.height - bounds.height) / 2), withAttributes: attributes)

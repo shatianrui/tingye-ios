@@ -512,7 +512,7 @@ struct ChapterManagerView: View {
 
 /// 设置目的地：己页签与「更多设置」页共用。
 enum SettingsDestination: String, Hashable {
-    case reading, fonts, voice, appearance, backup, notes, privacy, licenses, profile, txtRules, general, storage, menu
+    case reading, fonts, voice, appearance, backup, notes, privacy, licenses, profile, general, storage
 }
 
 @ViewBuilder
@@ -527,10 +527,8 @@ func settingsDestinationView(_ route: SettingsDestination) -> some View {
     case .privacy: PrivacyPolicyView()
     case .licenses: FontLicenseView()
     case .profile: ProfileView()
-    case .txtRules: TxtRulesView()
     case .general: GeneralSettingsView()
     case .storage: StorageView()
-    case .menu: MenuSettingsView()
     }
 }
 
@@ -654,152 +652,19 @@ struct ProfileView: View {
 
 // MARK: - 外观 / 关于
 
-/// 共享主题选择网格：外观页与设置单页共用同一组卡片与 theme.* 标识。
-struct ThemePickerGrid: View {
-    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
-    @Environment(\.dynamicTypeSize) private var typeSize
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
-            ForEach(AppThemeDirection.allCases, id: \.rawValue) { style in
-                directionOption(style)
-            }
-        }
-    }
-
-    private func directionTitle(_ style: AppThemeDirection) -> String {
-        switch style {
-        case .warmPaper: L("白页")
-        case .nightInkGold: L("深蓝电台")
-        case .editorial: L("红框")
-        case .systemClear: L("雾紫")
-        case .moonWhite: L("月白")
-        case .teaSmoke: L("茶烟")
-        case .pineSoot: L("松烟")
-        case .oledCyan: L("玄青")
-        }
-    }
-
-    /// 四卡独立预览：每张卡固定用各自方向的色板与结构，不随当前主题变化。
-    private func directionOption(_ style: AppThemeDirection) -> some View {
-        let palette = ThemePalette.palette(for: style)
-        let metrics = ThemeMetrics.metrics(for: style)
-        let selected = (AppThemeDirection(rawValue: direction) ?? .warmPaper) == style
-        let shape = RoundedRectangle(cornerRadius: metrics.radius, style: .continuous)
-        return Button {
-            guard !selected else { return }
-            Haptics.selection()
-            direction = style.rawValue
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(directionTitle(style)).font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(selected ? palette.accent : palette.ink3)
-                }
-                Group {
-                    switch style {
-                    case .warmPaper:
-                        // 白页：宋体 + 细线留白。
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("书房").font(Theme.serif(21))
-                            Rectangle().fill(palette.accent).frame(width: 34, height: 1)
-                        }.padding(.leading, 6)
-                    case .nightInkGold:
-                        // 深蓝电台：调谐刻度 + 粗字。
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 3) {
-                                ForEach(0..<12, id: \.self) { tick in
-                                    Rectangle().fill(tick == 5 ? palette.accent : palette.ink3)
-                                        .frame(width: tick == 5 ? 2 : 1, height: tick % 4 == 0 ? 10 : 6)
-                                }
-                            }
-                            Text("书房").font(.system(size: 19, weight: .heavy)).foregroundStyle(palette.ink)
-                        }
-                    case .editorial:
-                        // 红框：直角粗框网格 + 红块编号。
-                        HStack(spacing: 8) {
-                            Text("01").font(.system(size: 11, weight: .heavy))
-                                .foregroundStyle(palette.onClay)
-                                .padding(.horizontal, 6).padding(.vertical, 4)
-                                .background(palette.clay)
-                            Text("书房").font(.system(size: 19, weight: .black)).tracking(2)
-                        }
-                        .padding(6)
-                        .overlay { Rectangle().strokeBorder(palette.ink, lineWidth: metrics.ruleHeavy) }
-                    case .systemClear:
-                        // 雾紫：胶囊圆角。
-                        Label("书房", systemImage: "book").font(.system(.headline).weight(.semibold)).foregroundStyle(palette.onClay)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(palette.accent, in: Capsule())
-                            .shadow(color: palette.accent.opacity(0.35), radius: 6, y: 3)
-                    case .moonWhite:
-                        // 月白：发丝分栏 + 等宽编号。
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                Text("01").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(palette.accent)
-                                Rectangle().fill(palette.line).frame(height: 1)
-                            }
-                            Text("书房").font(.system(size: 19, weight: .semibold)).foregroundStyle(palette.ink)
-                            Rectangle().fill(palette.accent).frame(width: 24, height: 2)
-                        }.padding(.leading, 6)
-                    case .teaSmoke:
-                        // 茶烟：圆体胶囊签。
-                        Label("书房", systemImage: "cup.and.saucer")
-                            .font(.system(.headline, design: .rounded).weight(.semibold)).foregroundStyle(palette.onClay)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(palette.accent, in: Capsule())
-                    case .pineSoot:
-                        // 松烟：宋体题签 + 朱砂方印。
-                        HStack(spacing: 8) {
-                            Text("印").font(Theme.serif(12)).foregroundStyle(palette.onClay)
-                                .frame(width: 22, height: 22).background(palette.clay)
-                            Text("书房").font(Theme.serif(21)).foregroundStyle(palette.ink)
-                        }.padding(.leading, 6)
-                    case .oledCyan:
-                        // 玄青：荧光刻度 + 粗黑字。
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 3) {
-                                ForEach(0..<8, id: \.self) { tick in
-                                    Rectangle().fill(tick < 5 ? palette.accent : palette.line)
-                                        .frame(width: 2, height: tick % 2 == 0 ? 10 : 6)
-                                }
-                            }
-                            Text("书房").font(.system(size: 19, weight: .heavy)).foregroundStyle(palette.ink)
-                        }
-                    }
-                }.frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).accessibilityHidden(true)
-            }
-            .foregroundStyle(palette.ink).padding(12).background(palette.bg, in: shape)
-            .overlay { shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : metrics.rule) }
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(directionTitle(style)))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("theme.\(style.rawValue)")
-    }
-}
-
 struct AppearanceView: View {
     @AppStorage("app.appearance") private var appearance = "system"
-    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
-                Masthead(title: "界面风格", subtitle: "风格与明暗可分别选择。书籍封面保留原色。", kicker: "外观主题", titleSize: 28)
-                ThemePickerGrid()
+                Masthead(title: "明暗外观", subtitle: "书籍封面保留原色，正文纸色可在「阅读排版」中单独选择。", kicker: "外观", titleSize: 28)
                 SectionTitle(text: "明暗模式")
                 VStack(spacing: Theme.space3) {
                     appearanceOption("system", title: "跟随系统", subtitle: "随设备外观自动切换")
-                    appearanceOption("light", title: "日间", subtitle: "始终使用当前风格的浅色外观")
-                    appearanceOption("dark", title: "夜间", subtitle: "始终使用当前风格的深色外观")
+                    appearanceOption("light", title: "日间", subtitle: "始终使用浅色纸面外观")
+                    appearanceOption("dark", title: "夜间", subtitle: "始终使用深色夜间外观")
                 }
-                Text("正文的纸色可在「阅读排版」中单独选择。")
-                    .font(.caption)
-                    .foregroundStyle(Theme.ink3)
-                    .padding(.horizontal, Theme.space1)
             }
             .padding(.horizontal, Theme.inset)
             .padding(.vertical, Theme.space5)
@@ -913,8 +778,7 @@ struct FontLicenseView: View {
                             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous))
                             .overlay {
                                 RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
-                                    .strokeBorder(AppThemeDirection.current == .editorial ? Theme.ink : Theme.line,
-                                                  lineWidth: AppThemeDirection.current == .editorial ? Theme.rule : Theme.hairline)
+                                    .strokeBorder(Theme.line, lineWidth: Theme.hairline)
                             }
                     }
                 }

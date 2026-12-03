@@ -24,7 +24,6 @@ struct StatsView: View {
     @State private var goalDraft = 30
     @State private var export: ExportedBook?
     @State private var settingsRoute: SettingsDestination?
-    @State private var showingCalendar = false
     @State private var showingStats = false
     let openSettings: () -> Void
 
@@ -117,7 +116,6 @@ struct StatsView: View {
         .task { if UIReview.screen == "stats-goal" { editGoal() } }
         #endif
         .sheet(isPresented: $editingGoal) { goalEditor }
-        .sheet(isPresented: $showingCalendar) { ReadingCalendarView().environmentObject(model).tint(Theme.clayDeep) }
         .sheet(item: $export) { ShareSheet(items: [$0.url]) }
     }
 
@@ -149,19 +147,6 @@ struct StatsView: View {
                 .accessibilityIdentifier("profile.stats")
             profileEntry("我的书摘", value: "\(model.noteCount) 条") { settingsRoute = .notes }
                 .accessibilityIdentifier("profile.notes")
-            if model.visibleEntries.contains(where: { $0.local && !$0.isComic }) {
-                DailyQuoteCard(compact: true)
-            } else {
-                VStack(alignment: .leading, spacing: Theme.space3) {
-                    Text("今日摘句").font(.caption2.weight(.medium))
-                    Text("把日子过慢一点，\n让喜欢的文字多停留一会儿。")
-                        .font(Theme.display(20, relativeTo: .title3)).lineSpacing(7)
-                    Text("听页 · 今日阅读寄语").font(.caption).foregroundStyle(Theme.ink3)
-                }
-                .foregroundStyle(Theme.ink3)
-                .padding(.leading, Theme.space4).frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .leading) { Rectangle().fill(Theme.clay).frame(width: Theme.progressHeight) }
-            }
             profileEntry("设置", value: "阅读 · 声音 · 数据") { openSettings() }
             Text("无需账号，你的书留在你的设备。")
                 .font(.caption).foregroundStyle(Theme.ink2)
@@ -185,8 +170,8 @@ struct StatsView: View {
                 }
                 Text(Self.preciseDuration(seconds)).font(Theme.display(36, relativeTo: .largeTitle))
                     .minimumScaleFactor(0.6).lineLimit(1).monospacedDigit()
-                Rectangle().fill(AppThemeDirection.current == .editorial ? Theme.ink : Theme.line)
-                    .frame(height: AppThemeDirection.current == .editorial ? Theme.ruleMedium : Theme.hairline)
+                Rectangle().fill(Theme.line)
+                    .frame(height: Theme.hairline)
                     .accessibilityHidden(true)
                 ViewThatFits(in: .horizontal) {
                     HStack { Text("累计读完 \(finished) 本"); Spacer(); Text("连续阅读 \(streak) 天") }
@@ -234,28 +219,9 @@ struct StatsView: View {
                 }
             }
             .onChange(of: period) { _, _ in offset = 0 }
-            switch AppThemeDirection.current {
-            case .editorial, .moonWhite:
-                // 红框/月白：直角网格，规线分区，强调粗线标出图表区。
-                header
-                Rectangle().fill(Theme.ink).frame(height: Theme.ruleMedium).accessibilityHidden(true)
-                chart
-                Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).accessibilityHidden(true)
-            case .nightInkGold, .oledCyan:
-                // 深蓝电台/玄青：刻度式分区线 + 粗字头部。
-                VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
-                    .paperPanel()
-                    .overlay(alignment: .top) { Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy).accessibilityHidden(true) }
-            case .warmPaper, .pineSoot:
-                // 白页/松烟：细线与留白，不加卡壳。
-                VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
-                    .padding(.vertical, Theme.space2)
-                    .overlay(alignment: .top) { RowDivider() }
-            case .systemClear, .teaSmoke:
-                // 雾紫/茶烟：胶囊圆角卡片。
-                VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
-                    .paperPanel()
-            }
+            VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
+                .padding(.vertical, Theme.space2)
+                .overlay(alignment: .top) { RowDivider() }
             goalCard
             sessionsCard
             Button("导出阅读记录") { exportStats() }
@@ -512,14 +478,13 @@ struct StatsView: View {
             Chart(points, id: \.date) { point in
                 BarMark(x: .value("日期", point.date, unit: unit), y: .value("分钟", point.minutes))
                     .foregroundStyle(calendar.isDate(point.date, inSameDayAs: period == .day ? interval.start : Date())
-                                     ? (AppThemeDirection.current == .editorial ? Theme.accent : Theme.ink2)
+                                     ? Theme.ink2
                                      : Theme.surface2)
                     .cornerRadius(Theme.radiusSmall)
             }
             .chartXScale(domain: displayed.start...displayed.end)
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
                 AxisValueLabel().foregroundStyle(Theme.ink2)
-                if AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan { AxisGridLine().foregroundStyle(Theme.line) }
             } }
             .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Theme.ink2) } }
             .frame(height: 150)
@@ -543,9 +508,6 @@ struct StatsView: View {
                 HStack {
                     Text("逐次记录").font(Theme.display(20, relativeTo: .title3))
                     Spacer()
-                    Button("查看日历") { showingCalendar = true }
-                        .font(.caption).frame(minHeight: Theme.iconButtonSize)
-                        .accessibilityIdentifier("stats.calendar")
                 }.padding(.bottom, Theme.space2)
                 if list.isEmpty {
                     EmptyState(title: "逐次记录", detail: "开始阅读或听书后，这里会留下记录。")
@@ -658,8 +620,7 @@ struct SettingsDirectoryView: View {
 
     var body: some View {
         SettingsPage(title: "设置", detail: "外观、阅读、声音与数据，一页直达。") {
-            SettingsGroup(title: "外观", footer: "主题改变界面颜色与字体；正文纸色在「阅读排版」中单独选择。") {
-                ThemePickerGrid()
+            SettingsGroup(title: "外观", footer: "正文纸色可在「阅读排版」中单独选择。") {
                 HStack(spacing: Theme.space2) {
                     appearanceChip("system", title: "跟随系统")
                     appearanceChip("light", title: "日间")
@@ -670,10 +631,6 @@ struct SettingsDirectoryView: View {
             SettingsGroup(title: "阅读") {
                 settingsEntry(icon: Icon.typography, title: "阅读排版", subtitle: "字号、纸色、字体与翻页方式") { settingsRoute = .reading }
                     .accessibilityIdentifier("profile.reading")
-                settingsEntry(icon: Icon.list, title: "菜单", subtitle: "选中文字后的操作顺序与显示") { settingsRoute = .menu }
-                    .accessibilityIdentifier("profile.menu")
-                settingsEntry(icon: Icon.contents, title: "TXT 分章规则", subtitle: "自定义规则与章节最大字数") { settingsRoute = .txtRules }
-                    .accessibilityIdentifier("profile.txtRules")
             }
             SettingsGroup(title: "听书与声音") {
                 settingsEntry(icon: Icon.voice, title: "声音与朗读", value: model.player.voiceLabel) { settingsRoute = .voice }

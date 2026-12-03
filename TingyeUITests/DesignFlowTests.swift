@@ -507,10 +507,10 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("shelf")
         let read = app.buttons["study.heroContinue"]
         XCTAssertTrue(read.waitForExistence(timeout: 15))
-        waitForReadingCondition({ read.isHittable && app.buttons["study.heroFocus"].isHittable }, "续读卡两项动作应完成布局")
+        waitForReadingCondition({ read.isHittable && app.buttons["study.heroListen"].isHittable }, "续读卡两项动作应完成布局")
         XCTAssertTrue(read.label.contains("继续阅读"))
         assertMinimumTapHeight(read)
-        XCTAssertTrue(app.buttons["study.heroFocus"].isHittable, "专注是大卡上的第二动作；听书已收拢为辅助入口，不再与续读并列")
+        XCTAssertTrue(app.buttons["study.heroListen"].isHittable, "听书是大卡上的第二动作")
         waitForReadingCondition({ app.staticTexts["study.heroTitle"].label == "一本用来检查长标题和阅读体验的书" }, "大卡应是最近在读的书")
         waitForReadingCondition({ app.staticTexts["study.heroChapter"].label == "第 1 / 2 章" }, "大卡应显示阅读进度")
         screenshot(app, "书房-首屏续读大卡")
@@ -600,7 +600,7 @@ final class DesignFlowTests: XCTestCase {
         // 根页面即书架：夜间断言直接在书房做，不再经 navigation.tab.0 切页签。
         let app = launch("shelf", appearance: "dark")
         XCTAssertTrue(app.buttons["study.heroContinue"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["study.heroFocus"].isHittable)
+        XCTAssertTrue(app.buttons["study.heroListen"].isHittable)
         screenshot(app, "书房-夜间首页")
         XCTAssertTrue(app.buttons["shelf.organize"].waitForExistence(timeout: 5))
         reveal(app.buttons["book.detail.ui-long"], in: app)
@@ -892,7 +892,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["reader.bookmark"].isHittable)
         app.buttons["reader.dayNight"].tap()
         XCTAssertTrue(app.buttons["reader.dayNight"].waitForExistence(timeout: 5))
-        openReaderMorePanel(app, expect: "reader.finish")
+        openReaderMorePanel(app, expect: "reader.export")
         XCTAssertTrue(app.buttons["reader.export"].exists)
         screenshot(app, "功能键-顶栏日夜搜索与瘦身更多")
     }
@@ -1059,23 +1059,12 @@ final class DesignFlowTests: XCTestCase {
 
     func testMarginAppearanceKeepsReadingTypographyIndependent() {
         let app = launch("shelf")
-        // 简化动线：书架齿轮 1 击直达设置单页，主题与日夜就在页内。
         let settings = app.buttons["study.openSettings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 15))
         settings.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        func selectDirection(_ raw: String) {
-            let button = app.buttons["theme.\(raw)"]
-            reveal(button, in: app)
-            button.tap()
-            waitForReadingCondition({ app.navigationBars["设置"].exists && button.isSelected }, "切换到 \(raw) 后应留在设置页并标记已选")
-        }
-        let warm = app.buttons["theme.warmPaper"]
-        reveal(warm, in: app)
-        XCTAssertTrue(warm.isSelected)
-        for raw in ["nightInkGold", "editorial", "systemClear", "moonWhite", "teaSmoke", "pineSoot", "oledCyan"] { selectDirection(raw) }
         reveal(app.buttons["appearance.light"], in: app)
-        waitForReadingCondition({ app.buttons["appearance.light"].isSelected }, "切换方向不能改变日间模式")
+        waitForReadingCondition({ app.buttons["appearance.light"].isSelected }, "初始应处于浅色外观")
         app.buttons["appearance.dark"].tap()
         waitForReadingCondition({ app.buttons["appearance.dark"].isSelected }, "深色外观选择应在界面更新后生效")
         screenshot(app, "听页-夜间外观选择")
@@ -1092,10 +1081,6 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ paper.isSelected }, "麦笺应保存为当前纸色")
         app.buttons["完成"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        let clear = app.buttons["theme.oledCyan"]
-        reveal(clear, in: app)
-        XCTAssertTrue(clear.isSelected, "改变日夜或纸色不能重置界面方向")
-        selectDirection("warmPaper")
         reveal(app.buttons["appearance.dark"], in: app)
         XCTAssertTrue(app.buttons["appearance.dark"].isSelected)
         app.buttons["appearance.light"].tap()
@@ -1106,7 +1091,7 @@ final class DesignFlowTests: XCTestCase {
         revealAboveDone(app.buttons["reader.paper.ancient"], in: app)
         XCTAssertTrue(app.buttons["reader.paper.ancient"].isSelected, "全局外观切换不能重置独立选择的纸色")
         reveal(app.buttons["系统字体"], in: app)
-        XCTAssertTrue(app.buttons["系统字体"].isSelected, "方向和日夜切换不能改变正文字体")
+        XCTAssertTrue(app.buttons["系统字体"].isSelected, "日夜切换不能改变正文字体")
     }
 
     func testOriginalReaderKeepsTypographyAndContentsReachable() {

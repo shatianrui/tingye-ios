@@ -969,20 +969,8 @@ struct ICloudBackupView: View {
 /// 阶段清单外壳：白页细线留白、电台左侧刻度、红框直角粗框、雾紫胶囊浮层。
 private struct TransferStepsSkin: ViewModifier {
     func body(content: Content) -> some View {
-        switch AppThemeDirection.current {
-        case .warmPaper, .pineSoot:
-            content.padding(.vertical, Theme.space2)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: Theme.hairline).accessibilityHidden(true) }
-        case .nightInkGold, .oledCyan:
-            content.padding(.leading, Theme.space3)
-                .overlay(alignment: .leading) { Rectangle().fill(Theme.accent).frame(width: Theme.ruleHeavy).accessibilityHidden(true) }
-        case .editorial, .moonWhite:
-            content.padding(Theme.space3)
-                .overlay { Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.rule).accessibilityHidden(true) }
-        case .systemClear, .teaSmoke:
-            content.padding(Theme.cardInset)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous))
-        }
+        content.padding(.vertical, Theme.space2)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: Theme.hairline).accessibilityHidden(true) }
     }
 }
 
