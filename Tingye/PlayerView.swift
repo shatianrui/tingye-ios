@@ -40,6 +40,7 @@ struct PlayerView: View {
                     let height = geometry.size.height
                     let coverWidth: CGFloat = height < 800 ? 112 : 144
                     if typeSize.isAccessibilitySize || height < 580 {
+                        let visibleWidth = geometry.size.width
                         VStack(spacing: 0) {
                             ScrollView {
                                 VStack(spacing: 0) {
@@ -52,10 +53,11 @@ struct PlayerView: View {
                                     .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space3)
                                     readingContent
                                 }
-                                // 把滚动内容限制在可见宽度内，避免无障碍框报到内容理想宽度（如 466pt）而偏离表面中心。
-                                .frame(maxWidth: .infinity)
+                                // 按可见宽度排版，避免长标题把 ScrollView 无障碍框报到内容理想宽度（如 466pt）。
+                                .frame(width: visibleWidth)
                             }
-                            .frame(maxWidth: .infinity)
+                            .frame(width: visibleWidth)
+                            .clipped()
                             .accessibilityIdentifier("player.tools")
                             .accessibilityValue(typeSize.isAccessibilitySize ? "辅助功能字号" : "紧凑高度")
                             // 只固定最重要的播放 / 跳句，其他控件随内容滚动，不挤压正文。
@@ -66,6 +68,8 @@ struct PlayerView: View {
                                 .accessibilityElement(children: .contain)
                                 .accessibilitySortPriority(1)
                         }
+                        .frame(width: visibleWidth, height: geometry.size.height)
+                        .clipped()
                         // 大字号时不自动抢走滚动位置。
                     } else {
                         let compact = height < 700
@@ -83,9 +87,9 @@ struct PlayerView: View {
         }
         .foregroundStyle(content)
         .tint(Theme.accent)
-        .presentationDetents([.large])
+        // 不要同时设 presentationDetents：大号 detent 会把横屏 iPhone 钉成高大于宽的侧卡，
+        // compact adaptation / page sizing 无法把播放器铺成宽大于高。
         .presentationDragIndicator(.visible)
-        // 横屏时 iPhone sheet 常变成高大于宽的侧卡，播放器必须改用铺满容器的页面尺寸，宽才大于高。
         .presentationCompactAdaptation(.fullScreenCover)
         .modifier(PlayerLandscapePageSizing())
         .feedbackOverlay()
@@ -481,6 +485,7 @@ struct PlayerView: View {
             ClayButton(systemName: Icon.playback(player.playing),
                        label: player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"),
                        loading: player.buffering) { Haptics.light(); player.toggle() }
+            .frame(width: playSize, height: playSize)
             .accessibilityLabel(player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"))
             .accessibilityIdentifier("player.toggle")
             #if DEBUG

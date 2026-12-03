@@ -377,7 +377,8 @@ struct StudyRootView: View {
                 .environmentObject(model)
                 .tint(Theme.clayDeep)
         }
-        .sheet(isPresented: $model.showingPlayer, onDismiss: {
+        // 横屏 iPhone 上 sheet 会变成高大于宽的侧卡，播放器改为全屏封面，宽才能大于高。
+        .fullScreenCover(isPresented: $model.showingPlayer, onDismiss: {
             model.releaseFileImportPresentation(playerImportToken)
         }) {
             PlayerView(player: model.player)

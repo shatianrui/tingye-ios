@@ -396,22 +396,40 @@ final class DesignFlowTests: XCTestCase {
     }
 
     private func cancelConfirmation(in app: XCUIApplication, confirming action: String) {
-        let cancel = app.buttons.matching(identifier: "取消").firstMatch
+        // iOS 27 的 confirmationDialog 往往只有 label「取消」，identifier 可能为空；也可能在 sheet/alert 上。
+        let cancelPredicate = NSPredicate(format: "label IN %@ OR identifier IN %@",
+                                          ["取消", "Cancel"], ["取消", "Cancel"])
         let regions = app.otherElements.matching(identifier: "PopoverDismissRegion")
         var dismissRegion: XCUIElement?
+        var cancel: XCUIElement?
         waitForReadingCondition({
-            if cancel.exists && cancel.isHittable { return true }
+            var buttons = [app.buttons.matching(cancelPredicate).firstMatch]
+            if app.alerts.firstMatch.exists {
+                buttons.append(app.alerts.buttons.matching(cancelPredicate).firstMatch)
+            }
+            if app.sheets.firstMatch.exists {
+                buttons.append(app.sheets.buttons.matching(cancelPredicate).firstMatch)
+            }
+            if let button = buttons.first(where: { $0.exists && $0.isHittable }) {
+                cancel = button
+                dismissRegion = nil
+                return true
+            }
             let visibleRegions = regions.allElementsBoundByIndex.filter {
                 $0.exists && !$0.frame.intersection(app.frame).isEmpty
             }
             dismissRegion = visibleRegions.first { $0.isHittable } ?? visibleRegions.first
-            return dismissRegion != nil
+            if dismissRegion != nil {
+                cancel = nil
+                return true
+            }
+            return false
         }, "确认框应能通过取消按钮或外部区域关闭")
         if let dismissRegion {
             // 不点状态栏：状态栏触摸不会关闭 popover。
             dismissRegion.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.25)).tap()
         } else {
-            cancel.tap()
+            cancel?.tap()
         }
         XCTAssertTrue(app.buttons.matching(identifier: action).firstMatch.waitForNonExistence(timeout: 15),
                       "取消后应关闭确认框")
@@ -689,9 +707,15 @@ final class DesignFlowTests: XCTestCase {
         }, "最大字号下播放控制也应固定可见，且播放器布局已经稳定", timeout: 25)
         // player.tools 标在 ScrollView 上。失败值 midX 195 vs 233 表明 XCTest 回报的很可能是内容框
         // 而不是可见表面：195 正好是 390pt 屏的横向中心，233*2=466 不是任何 iPhone 竖屏逻辑宽度。
-        // 用与 App 窗口的交集作为可见工具表面，2pt 精度保持不变。
-        let window = app.windows.firstMatch.exists ? app.windows.firstMatch.frame : app.frame
-        let toolsSurface = lastFrames[1].intersection(window)
+        // 用与包含播放键的最小窗口的交集作为可见工具表面，2pt 精度保持不变。
+        let toggleFrame = lastFrames[0]
+        let toolsFrame = lastFrames[1]
+        let togglePoint = CGPoint(x: toggleFrame.midX, y: toggleFrame.midY)
+        let windows = app.windows.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty && !$0.isNull }
+        let containing = windows.filter { $0.insetBy(dx: -2, dy: -2).contains(togglePoint) }
+        let window = containing.min(by: { $0.width * $0.height < $1.width * $1.height })
+            ?? (app.windows.firstMatch.exists ? app.windows.firstMatch.frame : app.frame)
+        let toolsSurface = toolsFrame.intersection(window)
         XCTAssertFalse(toolsSurface.isNull || toolsSurface.isEmpty, "辅助功能字号下应能量到播放器可见工具表面")
         XCTAssertEqual(lastFrames[0].midX, toolsSurface.midX, accuracy: 2, "跳句文字放大后不能把播放键挤偏")
         screenshot(app, "播放器-最大字号长书名")
@@ -1220,13 +1244,20 @@ final class DesignFlowTests: XCTestCase {
 
 extension DesignFlowTests {
     private func cancelSystemBookPicker(_ app: XCUIApplication, screenshotName: String? = nil,
+                                        reopen: (() -> Void)? = nil,
                                         file: StaticString = #filePath, line: UInt = #line) {
-        let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+        let filesApps = [
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp"),
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentManager"),
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentManagerUI"),
+        ]
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let dismiss = NSPredicate(format: "label IN %@ AND identifier != %@",
-                                  ["取消", "Cancel", "关闭", "Close"], "sheet.close")
+                                  ["取消", "Cancel", "关闭", "Close", "完成", "Done"], "sheet.close")
         let browserLabels = NSPredicate(format: "label IN %@", [
-            "浏览", "瀏覽", "Browse", "最近项目", "最近項目", "Recents", "位置", "Locations", "听页导入回归.txt",
+            "浏览", "瀏覽", "Browse", "最近项目", "最近項目", "Recents", "Recent", "位置", "Locations",
+            "听页导入回归.txt", "文件", "Files", "iCloud 云盘", "iCloud Drive",
+            "我的 iPhone", "On My iPhone", "我的 iPad", "On My iPad", "下载", "Downloads",
         ])
         let allow = NSPredicate(format: "label IN %@", ["允许", "Allow", "允许访问", "Allow Access"])
 
@@ -1239,20 +1270,28 @@ extension DesignFlowTests {
 
         func dismissButton(on surface: XCUIApplication) -> XCUIElement? {
             guard !surface.alerts.firstMatch.exists else { return nil }
-            let buttons = surface.buttons.matching(dismiss)
-            guard buttons.firstMatch.exists else { return nil }
             let picker = surface.descendants(matching: .any).matching(identifier: "import.documentPicker").firstMatch
             // 文件浏览器可能由远程视图承载，此时宿主的 UIKit 标识不可见。
             // 仍需要文件界面特征，避免把普通「取消」按钮误认成系统选择器。
-            guard picker.exists || surface.buttons.matching(browserLabels).firstMatch.exists
-                || surface.staticTexts.matching(browserLabels).firstMatch.exists else { return nil }
+            let hasBrowser = picker.exists
+                || surface.buttons.matching(browserLabels).firstMatch.exists
+                || surface.staticTexts.matching(browserLabels).firstMatch.exists
+                || surface.navigationBars.matching(browserLabels).firstMatch.exists
+            guard hasBrowser else { return nil }
+            let buttons = surface.buttons.matching(dismiss)
             let matches = buttons.allElementsBoundByIndex
-            return matches.first { $0.exists && $0.isHittable }
-                ?? matches.first { $0.exists && !$0.frame.isEmpty }
+            if let found = matches.first(where: { $0.exists && $0.isHittable })
+                ?? matches.first(where: { $0.exists && !$0.frame.isEmpty }) {
+                return found
+            }
+            let navButtons = surface.navigationBars.buttons.allElementsBoundByIndex
+            return navButtons.first { $0.exists && $0.isHittable && ($0.label == "取消" || $0.label == "Cancel" || $0.label == "关闭" || $0.label == "Close") }
         }
 
-        let deadline = Date().addingTimeInterval(35)
+        let started = Date()
+        let deadline = started.addingTimeInterval(35)
         var cancel: XCUIElement?
+        var didReopen = false
         repeat {
             if allowFileAccess(on: springboard) || allowFileAccess(on: app) {
                 cancel = nil
@@ -1261,13 +1300,18 @@ extension DesignFlowTests {
             cancel = dismissButton(on: app) ?? dismissButton(on: springboard)
             if cancel?.isHittable != true {
                 // Files 可能由系统稍后启动；有可查询的进程前继续轮询。
-                let state = files.state
-                if state == .runningForeground || state == .runningBackground {
-                    if allowFileAccess(on: files) { cancel = nil }
-                    else if let button = dismissButton(on: files) { cancel = button }
+                for files in filesApps {
+                    let state = files.state
+                    guard state == .runningForeground || state == .runningBackground else { continue }
+                    if allowFileAccess(on: files) { cancel = nil; break }
+                    else if let button = dismissButton(on: files) { cancel = button; break }
                 }
             }
             if cancel?.isHittable == true { break }
+            if !didReopen, reopen != nil, Date().timeIntervalSince(started) >= 12 {
+                didReopen = true
+                reopen?()
+            }
             RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         } while Date() < deadline
         guard let cancel, cancel.exists else {
@@ -1305,7 +1349,21 @@ extension DesignFlowTests {
         let batch = app.buttons["sources.importBatch"]
         XCTAssertTrue(batch.waitForExistence(timeout: 15))
         reveal(batch, in: app); batch.tap()
-        cancelSystemBookPicker(app)
+        cancelSystemBookPicker(app, reopen: {
+            if batch.exists && batch.isHittable {
+                batch.tap()
+                return
+            }
+            let addBook = app.buttons["import.book"]
+            if addBook.exists {
+                if !addBook.isHittable { self.reveal(addBook, in: app) }
+                if addBook.isHittable { addBook.tap() }
+            }
+            if batch.waitForExistence(timeout: 8) {
+                if !batch.isHittable { self.reveal(batch, in: app) }
+                if batch.isHittable { batch.tap() }
+            }
+        })
         let add = app.buttons["import.book"]
         XCTAssertTrue(add.waitForExistence(timeout: 10)); reveal(add, in: app); add.tap()
         let single = app.buttons["sources.importFile"]

@@ -190,7 +190,8 @@ final class AppModel: ObservableObject {
         notice = next
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: text) }
         // VoiceOver 用户自行关闭，避免来不及读完或操作。
-        guard !UIAccessibility.isVoiceOverRunning else { return }
+        // 带「查看逐项结果」的通知也不能自动消失，否则结果入口会在用户点开前被收起。
+        guard !UIAccessibility.isVoiceOverRunning, !importResults else { return }
         noticeTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             if self?.notice?.id == next.id { self?.notice = nil }
