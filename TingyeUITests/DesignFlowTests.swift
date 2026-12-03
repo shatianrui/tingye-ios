@@ -1,9 +1,27 @@
 import XCTest
+import os
 
 /// 使用 DEBUG 临时书库；不依赖现有阅读记录，不调用付费语音或 iCloud。
 @MainActor
 final class DesignFlowTests: XCTestCase {
+    // nil 表示未在尝试首次启动。XCTest 可能从非主线程记录问题。
+    private nonisolated let firstLaunchIssues = OSAllocatedUnfairLock<[String]?>(initialState: nil)
+
     override func setUpWithError() throws { continueAfterFailure = false }
+
+    nonisolated override func record(_ issue: XCTIssue) {
+        let description = issue.compactDescription
+        if description.contains("Timed out while launching application via Xcode")
+            || description.contains("does not have a process ID") {
+            let deferred = firstLaunchIssues.withLock { issues in
+                guard issues != nil else { return false }
+                issues?.append(description)
+                return true
+            }
+            if deferred { return }
+        }
+        super.record(issue)
+    }
 
     private func launch(_ scene: String?, largeType: Bool = false, appearance: String = "light", original: Bool = false,
                         resumeOnLaunch: Bool = false) -> XCUIApplication {
@@ -11,33 +29,47 @@ final class DesignFlowTests: XCTestCase {
         if let scene { arguments += ["-uireview", scene] }
         if largeType { arguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
 
-        func open(_ app: XCUIApplication) -> Bool {
-            app.launchArguments = arguments
-            app.launch()
-            return app.wait(for: .runningForeground, timeout: 8) && app.windows.firstMatch.waitForExistence(timeout: 8)
+        func hasForegroundWindow(_ app: XCUIApplication) -> Bool {
+            let deadline = Date().addingTimeInterval(8)
+            repeat {
+                if app.state == .runningForeground && app.windows.firstMatch.exists { return true }
+                RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.2)))
+            } while Date() < deadline
+            return false
         }
 
         let app = XCUIApplication()
-        var needsRetry = false
-        // launch() 同步记录 XCTest 失败。仅允许首次启动遇到的两个已知错误进入重试。
-        let ready = XCTExpectFailure("模拟器首次启动超时或尚未取得进程，重新启动一次", strict: false,
-                                     failingBlock: { open(app) }, issueMatcher: { issue in
-            let retryable = issue.compactDescription.contains("Timed out while launching application via Xcode")
-                || self.isMissingProcess(issue)
-            if retryable { needsRetry = true }
-            return retryable
-        })
-        if ready && !needsRetry { return app }
+        app.launchArguments = arguments
+        continueAfterFailure = true
+        firstLaunchIssues.withLock { $0 = [] }
+        // 同步启动单独执行，返回后再轮询窗口，避免进入 XCTest 的等待器。
+        app.launch()
+        let ready = firstLaunchIssues.withLock { $0?.isEmpty == true } && hasForegroundWindow(app)
+        let deferredIssues = firstLaunchIssues.withLock { issues in
+            defer { issues = nil }
+            return issues ?? []
+        }
+        if ready && deferredIssues.isEmpty {
+            continueAfterFailure = false
+            return app
+        }
+
+        switch app.state {
+        case .runningForeground, .runningBackground, .runningBackgroundSuspended:
+            app.terminate()
+        default:
+            break
+        }
 
         let retry = XCUIApplication()
-        // launch() 会终止仍在运行的旧实例，并用同一组参数干净启动。
-        XCTAssertTrue(open(retry), "重试启动后 App 应在前台并提供可访问的窗口")
+        retry.launchArguments = arguments
+        continueAfterFailure = false
+        retry.launch()
+        let firstIssue = deferredIssues.first.map { "。首次启动错误：\($0)" } ?? ""
+        XCTAssertTrue(hasForegroundWindow(retry), "重试启动后 App 应在前台并提供可访问的窗口\(firstIssue)")
         return retry
     }
 
-    private func isMissingProcess(_ issue: XCTIssue) -> Bool {
-        issue.compactDescription.contains("does not have a process ID")
-    }
     private func screenshot(_ app: XCUIApplication, _ name: String, wholeScreen: Bool = false) {
         let attachment = XCTAttachment(screenshot: wholeScreen ? XCUIScreen.main.screenshot() : app.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
@@ -1197,11 +1229,12 @@ extension DesignFlowTests {
             }
             cancel = dismissButton(on: app) ?? dismissButton(on: springboard)
             if cancel?.isHittable != true {
-                // Files 可能还在启动。每轮都查询；只有这个外部进程暂时没有 PID 时再轮询。
-                XCTExpectFailure("文件选择器的 Files 进程仍在启动", strict: false, failingBlock: {
+                // Files 可能由系统稍后启动；有可查询的进程前继续轮询。
+                let state = files.state
+                if state == .runningForeground || state == .runningBackground {
                     if allowFileAccess(on: files) { cancel = nil }
                     else if let button = dismissButton(on: files) { cancel = button }
-                }, issueMatcher: isMissingProcess)
+                }
             }
             if cancel?.isHittable == true { break }
             RunLoop.current.run(until: Date().addingTimeInterval(0.4))
