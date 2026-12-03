@@ -977,3 +977,34 @@ enum SpeechVoiceCache {
         return await task.value
     }
 }
+
+// MARK: - Azure 常用中文神经网络音色
+
+enum AzureVoices {
+    static let all: [CloudSpeech.Voice] = [
+        .init(value: "zh-CN-XiaoxiaoNeural", label: "晓晓 · 女"),
+        .init(value: "zh-CN-XiaoyiNeural", label: "晓伊 · 女"),
+        .init(value: "zh-CN-XiaochenNeural", label: "晓辰 · 女"),
+        .init(value: "zh-CN-XiaohanNeural", label: "晓涵 · 女"),
+        .init(value: "zh-CN-XiaomoNeural", label: "晓墨 · 女"),
+        .init(value: "zh-CN-XiaoqiuNeural", label: "晓秋 · 女"),
+        .init(value: "zh-CN-XiaoruiNeural", label: "晓睿 · 女"),
+        .init(value: "zh-CN-XiaoshuangNeural", label: "晓双 · 童声"),
+        .init(value: "zh-CN-XiaoyanNeural", label: "晓颜 · 女"),
+        .init(value: "zh-CN-XiaoyouNeural", label: "晓悠 · 童声"),
+        .init(value: "zh-CN-XiaozhenNeural", label: "晓甄 · 女"),
+        .init(value: "zh-CN-YunxiNeural", label: "云希 · 男"),
+        .init(value: "zh-CN-YunjianNeural", label: "云健 · 男"),
+        .init(value: "zh-CN-YunyangNeural", label: "云扬 · 男（播音）"),
+        .init(value: "zh-CN-YunfengNeural", label: "云枫 · 男"),
+        .init(value: "zh-CN-YunhaoNeural", label: "云皓 · 男"),
+        .init(value: "zh-CN-YunyeNeural", label: "云野 · 男"),
+        .init(value: "zh-CN-YunzeNeural", label: "云泽 · 男（老年）"),
+        .init(value: "zh-TW-HsiaoChenNeural", label: "曉臻 · 女（台湾）"),
+        .init(value: "zh-TW-YunJheNeural", label: "雲哲 · 男（台湾）"),
+        .init(value: "zh-HK-HiuMaanNeural", label: "曉曼 · 女（粤语）"),
+        .init(value: "zh-HK-WanLungNeural", label: "雲龍 · 男（粤语）"),
+        .init(value: "en-US-AvaMultilingualNeural", label: "Ava · 女（多语言）"),
+        .init(value: "en-US-AndrewMultilingualNeural", label: "Andrew · 男（多语言）"),
+    ]
+}

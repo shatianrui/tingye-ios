@@ -524,3 +524,72 @@ struct AllNotesView: View {
         return lines.joined(separator: "\n")
     }
 }
+
+// MARK: - 摘句卡片（分享图）
+
+struct QuoteShareCard: View {
+    let text: String
+    let title: String
+    var author = ""
+    var chapter = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            HStack {
+                Label("听页 · 书摘", systemImage: Icon.quote)
+                    .font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.accent)
+                Spacer()
+                Text(Date().formatted(.dateTime.year().month(.twoDigits).day(.twoDigits)))
+                    .font(.system(size: 16)).monospacedDigit().foregroundStyle(Theme.ink3)
+            }
+            Rectangle().fill(Theme.line).frame(height: 1)
+            Text(text)
+                .font(Theme.display(quoteSize)).lineSpacing(quoteSize * 0.4)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, Theme.sectionSpacing)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 10) {
+                Rectangle().fill(Theme.marker).frame(width: 56, height: 4)
+                Text("《\(title)》").font(Theme.display(26))
+                let byline = [author, chapter].filter { !$0.isEmpty }.joined(separator: " · ")
+                if !byline.isEmpty {
+                    Text(byline).font(.system(size: 18)).foregroundStyle(Theme.ink3)
+                }
+            }
+            Spacer(minLength: 48)
+            Rectangle().fill(Theme.line).frame(height: 1)
+            Text("TINGYE · QUOTE").font(.system(size: 14, weight: .semibold)).tracking(2.5)
+                .foregroundStyle(Theme.accent)
+        }
+        .padding(Theme.cardInset * 2.5)
+        .frame(width: 900, alignment: .leading)
+        .frame(minHeight: 1125, alignment: .top)
+        .foregroundStyle(Theme.ink)
+        .background(Theme.bg)
+    }
+
+    private var quoteSize: CGFloat { text.count <= 24 ? 52 : text.count <= 60 ? 42 : 34 }
+
+    @MainActor func render(colorScheme: ColorScheme = UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light) -> UIImage? {
+        let renderer = ImageRenderer(content: self.environment(\.colorScheme, colorScheme))
+        renderer.scale = 2
+        return renderer.uiImage
+    }
+}
+
+/// 分享摘句：有图时分享卡片图片，否则分享纯文字。
+struct QuoteShareLink<Label: View>: View {
+    let text: String
+    let title: String
+    var author = ""
+    var chapter = ""
+    @Environment(\.colorScheme) private var colorScheme
+    @ViewBuilder var label: Label
+    var body: some View {
+        let card = QuoteShareCard(text: text, title: title, author: author, chapter: chapter)
+        if let image = card.render(colorScheme: colorScheme) {
+            ShareLink(item: Image(uiImage: image), preview: SharePreview("《\(title)》摘句", image: Image(uiImage: image))) { label }
+        } else {
+            ShareLink(item: "“\(text)”——《\(title)》") { label }
+        }
+    }
+}
