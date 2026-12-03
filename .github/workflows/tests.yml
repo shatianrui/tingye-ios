@@ -19,8 +19,8 @@ name: Tests
 #   - 测试 target 名称就是 TingyeTests / TingyeUITests，用
 #     -only-testing:<target> 分开跑两个 job。
 #   - 工程最低 iOS 17.0；模拟器不写死机型（runner 镜像升级后机型会变），
-#     运行时用 simctl 挑第一台可用的 iPhone 模拟器。
-#   - 单元测试使用 macos-15 / Xcode 26.3，UI 测试和 TestFlight 共用 Xcode 27.2。
+#     运行时选择并预检可用的 iPhone 模拟器。
+#   - 两个测试 job 都使用 TestFlight 的 Xcode 27.2 配置。
 
 on:
   workflow_dispatch:
@@ -47,12 +47,13 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
 jobs:
   unit-tests:
     name: Unit tests (TingyeTests)
-    runs-on: macos-15
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -64,35 +65,22 @@ jobs:
           swift --version
           uname -a
 
-      - name: Pick an available iPhone simulator
+      - &prepare_simulator
+        name: Prepare an iPhone simulator
         id: sim
         run: |
-          UDID="$(python3 -c '
-          import json, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          runtimes = sorted((rt for rt in data["devices"] if "iOS-" in rt), key=lambda rt: tuple(map(int, rt.split("iOS-")[-1].split("-"))), reverse=True)
-          cands = [d for rt in runtimes for d in data["devices"][rt] if d.get("isAvailable") and d["name"].startswith("iPhone")]
-          print(cands[0]["udid"] if cands else "")
-          ')"
-          if [ -z "$UDID" ]; then
-            echo "No available iPhone simulator on this runner:" >&2
-            xcrun simctl list devices available
-            exit 1
-          fi
+          set -euo pipefail
+          UDID="$(bash scripts/ci_run_simulator_tests.sh prepare)"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           echo "Using simulator UDID: $UDID"
 
       - name: Run TingyeTests
         run: |
-          set -o pipefail
-          mkdir -p TestResults
-          xcodebuild test \
-            -project Tingye.xcodeproj \
-            -scheme Tingye \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            -only-testing:TingyeTests \
-            -resultBundlePath TestResults/TingyeTests.xcresult \
-            2>&1 | tee TestResults/unit-tests.log
+          bash scripts/ci_run_simulator_tests.sh test \
+            --udid "${{ steps.sim.outputs.udid }}" \
+            --suite TingyeTests \
+            --result-bundle TestResults/TingyeTests.xcresult \
+            --log TestResults/unit-tests.log
 
       - name: Upload unit test results
         if: always()
@@ -105,8 +93,6 @@ jobs:
   ui-tests:
     name: UI tests (TingyeUITests)
     runs-on: xcode-27
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -118,13 +104,7 @@ jobs:
           swift --version
           uname -a
 
-      - name: Pick an available iPhone simulator
-        id: sim
-        run: |
-          set -euo pipefail
-          UDID="$(bash scripts/ci_run_simulator_tests.sh prepare)"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          echo "Using simulator UDID: $UDID"
+      - *prepare_simulator
 
       - name: Run TingyeUITests
         env:
