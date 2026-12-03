@@ -52,7 +52,10 @@ struct PlayerView: View {
                                     .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space3)
                                     readingContent
                                 }
+                                // 把滚动内容限制在可见宽度内，避免无障碍框报到内容理想宽度（如 466pt）而偏离表面中心。
+                                .frame(maxWidth: .infinity)
                             }
+                            .frame(maxWidth: .infinity)
                             .accessibilityIdentifier("player.tools")
                             .accessibilityValue(typeSize.isAccessibilitySize ? "辅助功能字号" : "紧凑高度")
                             // 只固定最重要的播放 / 跳句，其他控件随内容滚动，不挤压正文。
@@ -82,6 +85,9 @@ struct PlayerView: View {
         .tint(Theme.accent)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        // 横屏时 iPhone sheet 常变成高大于宽的侧卡，播放器必须改用铺满容器的页面尺寸，宽才大于高。
+        .presentationCompactAdaptation(.fullScreenCover)
+        .modifier(PlayerLandscapePageSizing())
         .feedbackOverlay()
         .keepScreenAwake()
         .respectReducedMotion()
@@ -458,10 +464,20 @@ struct PlayerView: View {
     }
 
     private var transportRow: some View {
-        HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
-            TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("player.previousSentence")
+        // 播放键绝对居中，左右跳句键再宽也不会把播放键挤离工具表面中心。
+        let playSize = Theme.space7 + Theme.space5
+        return ZStack {
+            HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
+                TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("player.previousSentence")
+                Color.clear.frame(width: playSize, height: playSize)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                TransportButton(systemName: Icon.nextSentence, label: "下一句", size: 40) { player.skip(1) }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("player.nextSentence")
+            }
             ClayButton(systemName: Icon.playback(player.playing),
                        label: player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"),
                        loading: player.buffering) { Haptics.light(); player.toggle() }
@@ -470,9 +486,6 @@ struct PlayerView: View {
             #if DEBUG
             .accessibilityValue(isLandscapeLayout ? "横屏布局" : "竖屏布局")
             #endif
-            TransportButton(systemName: Icon.nextSentence, label: "下一句", size: 40) { player.skip(1) }
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("player.nextSentence")
         }
         .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 12)
         .frame(maxWidth: .infinity, minHeight: 78)
@@ -638,6 +651,17 @@ struct PlayerView: View {
 }
 
 // MARK: - 子组件
+
+/// iOS 18+ 把播放器按页面尺寸铺满容器，横屏时宽大于高，DEBUG 值才能变成「横屏布局」。
+private struct PlayerLandscapePageSizing: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.presentationSizing(.page)
+        } else {
+            content
+        }
+    }
+}
 
 private struct TransportButton: View {
     let systemName: String

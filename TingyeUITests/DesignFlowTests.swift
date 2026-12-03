@@ -147,6 +147,25 @@ final class DesignFlowTests: XCTestCase {
         return !visible.isNull && visible.width > 1 && visible.height > 1
     }
 
+    /// 在 WebView 里查找已落入视口的原文，避免 allElementsBoundByIndex / isHittable 在 iOS 27.2 上拖垮查询。
+    /// 超出范围的 index 用接近 0 的等待立刻停，不走默认查询超时。
+    private func firstVisibleOriginalText(_ text: String, in web: XCUIElement, app: XCUIApplication,
+                                          limit: Int = 12) -> XCUIElement? {
+        let query = originalText(text, in: web)
+        for index in 0..<limit {
+            let element = query.element(boundBy: index)
+            let timeout: TimeInterval = index == 0 ? 0.5 : 0
+            guard element.waitForExistence(timeout: timeout) else { return nil }
+            let frame = element.frame
+            guard !frame.isEmpty else { continue }
+            let visible = frame.intersection(web.frame).intersection(app.frame)
+            if !visible.isNull && visible.width > 1 && visible.height > 1 {
+                return element
+            }
+        }
+        return nil
+    }
+
     private func waitForOriginalElement(_ element: XCUIElement, in web: XCUIElement, app: XCUIApplication,
                                         message: String, minimumSize: CGFloat = 1,
                                         file: StaticString = #filePath, line: UInt = #line) {
@@ -161,12 +180,10 @@ final class DesignFlowTests: XCTestCase {
         // 只查询网页后代，不能让原生顶栏同名标题或空的 WebView 使验收通过。
         waitForOriginalElement(originalText(title, in: web).firstMatch, in: web, app: app,
                                message: "原书网页章节标题应已完成布局并可见：\(title)", file: file, line: line)
-        let paragraphs = originalText("把日子放慢一点", in: web)
         func bodyIsVisible() -> Bool {
             // 样本多处包含同一段文字，firstMatch 可能指向视口外的段落。
-            paragraphs.allElementsBoundByIndex.contains {
-                originalElementIsVisible($0, in: web, app: app)
-            }
+            // 不能对 WebView 使用 allElementsBoundByIndex：iOS 27.2 上物化全部匹配会让查询超时。
+            firstVisibleOriginalText("把日子放慢一点", in: web, app: app) != nil
         }
 
         if waitForUICondition(timeout: 25, bodyIsVisible) { return }
@@ -670,8 +687,13 @@ final class DesignFlowTests: XCTestCase {
             }
             return Date().timeIntervalSince(stableSince) >= 0.5
         }, "最大字号下播放控制也应固定可见，且播放器布局已经稳定", timeout: 25)
-        // tools 与固定播放排同属播放器 sheet，使用同一表面的坐标与横向中心。
-        XCTAssertEqual(lastFrames[0].midX, lastFrames[1].midX, accuracy: 2, "跳句文字放大后不能把播放键挤偏")
+        // player.tools 标在 ScrollView 上。失败值 midX 195 vs 233 表明 XCTest 回报的很可能是内容框
+        // 而不是可见表面：195 正好是 390pt 屏的横向中心，233*2=466 不是任何 iPhone 竖屏逻辑宽度。
+        // 用与 App 窗口的交集作为可见工具表面，2pt 精度保持不变。
+        let window = app.windows.firstMatch.exists ? app.windows.firstMatch.frame : app.frame
+        let toolsSurface = lastFrames[1].intersection(window)
+        XCTAssertFalse(toolsSurface.isNull || toolsSurface.isEmpty, "辅助功能字号下应能量到播放器可见工具表面")
+        XCTAssertEqual(lastFrames[0].midX, toolsSurface.midX, accuracy: 2, "跳句文字放大后不能把播放键挤偏")
         screenshot(app, "播放器-最大字号长书名")
         screenshot(app, "播放器-最大字号播放控制")
         // Scroll within the content area: swiping the sheet itself can dismiss the player.
@@ -1171,7 +1193,16 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("player")
         let toggle = app.buttons["player.toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 20))
-        XCUIDevice.shared.orientation = .landscapeLeft
+        // iOS 27.2 模拟器上单次赋值有时不会立刻落到横屏，重复施加直到设备方向变为横屏。
+        let rotateUntil = Date().addingTimeInterval(8)
+        while Date() < rotateUntil, !XCUIDevice.shared.orientation.isLandscape {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        if !XCUIDevice.shared.orientation.isLandscape {
+            XCUIDevice.shared.orientation = .landscapeRight
+            RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        }
         let controls = ["player.previousSentence", "player.toggle", "player.nextSentence"].map { app.buttons[$0] }
         // XCTest 的 App 截图坐标可能仍为竖屏。播放键的值来自播放器实际布局的宽高。
         waitForReadingCondition({
