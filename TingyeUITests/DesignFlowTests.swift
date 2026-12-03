@@ -693,11 +693,14 @@ final class DesignFlowTests: XCTestCase {
         let tools = app.scrollViews["player.tools"]
         waitForReadingCondition({ tools.exists && tools.value as? String == "辅助功能字号" },
                                 "必须实际进入辅助功能字号布局，紧凑高度分支不能代替")
+        let previous = app.buttons["player.previousSentence"]
+        let next = app.buttons["player.nextSentence"]
         var lastFrames: [CGRect] = []
         var stableSince = Date()
         waitForReadingCondition({
-            guard toggle.exists && toggle.isHittable, tools.exists else { return false }
-            let frames = [toggle.frame, tools.frame]
+            guard toggle.exists && toggle.isHittable, tools.exists,
+                  previous.exists, next.exists else { return false }
+            let frames = [toggle.frame, tools.frame, previous.frame, next.frame]
             guard frames.allSatisfy({ !$0.isEmpty }) else { return false }
             if frames != lastFrames {
                 lastFrames = frames
@@ -705,17 +708,18 @@ final class DesignFlowTests: XCTestCase {
             }
             return Date().timeIntervalSince(stableSince) >= 0.5
         }, "最大字号下播放控制也应固定可见，且播放器布局已经稳定", timeout: 25)
-        // player.tools 标在 ScrollView 上。失败值 midX 195 vs 233 表明 XCTest 回报的很可能是内容框
-        // 而不是可见表面：195 正好是 390pt 屏的横向中心，233*2=466 不是任何 iPhone 竖屏逻辑宽度。
-        // 用与包含播放键的最小窗口的交集作为可见工具表面，2pt 精度保持不变。
-        let toggleFrame = lastFrames[0]
+        // player.tools 标在 ScrollView 上，XCTest 常回报内容理想宽度（如 466pt）而非可见表面。
+        // 在 iPhone Duo 这类宽屏设备上窗口本身也可能宽于播放器，窗口交集裁不出可见宽度。
+        // 改用实际排版的跳句键跨度量取可见播放器表面：左右跳句键各占一半可见宽度，
+        // 其外接矩形的中心就是可见表面中心；再与工具框求交。2pt 精度保持不变。
         let toolsFrame = lastFrames[1]
-        let togglePoint = CGPoint(x: toggleFrame.midX, y: toggleFrame.midY)
-        let windows = app.windows.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty && !$0.isNull }
-        let containing = windows.filter { $0.insetBy(dx: -2, dy: -2).contains(togglePoint) }
-        let window = containing.min(by: { $0.width * $0.height < $1.width * $1.height })
-            ?? (app.windows.firstMatch.exists ? app.windows.firstMatch.frame : app.frame)
-        let toolsSurface = toolsFrame.intersection(window)
+        let previousFrame = lastFrames[2]
+        let nextFrame = lastFrames[3]
+        let visibleLeft = min(previousFrame.minX, nextFrame.minX)
+        let visibleRight = max(previousFrame.maxX, nextFrame.maxX)
+        let visibleSurface = CGRect(x: visibleLeft, y: toolsFrame.minY,
+                                    width: visibleRight - visibleLeft, height: toolsFrame.height)
+        let toolsSurface = toolsFrame.intersection(visibleSurface)
         XCTAssertFalse(toolsSurface.isNull || toolsSurface.isEmpty, "辅助功能字号下应能量到播放器可见工具表面")
         XCTAssertEqual(lastFrames[0].midX, toolsSurface.midX, accuracy: 2, "跳句文字放大后不能把播放键挤偏")
         screenshot(app, "播放器-最大字号长书名")
@@ -1335,7 +1339,23 @@ extension DesignFlowTests {
         let single = app.buttons["sources.importFile"]
         waitForReadingCondition({ single.exists && single.isHittable }, "应能从添书面板打开单选文件入口", timeout: 25)
         single.tap()
-        cancelSystemBookPicker(app, screenshotName: "系统单选导入-文件选择器")
+        // 单选入口与批量入口共用根选择器；首次呈现偶尔不及时，12s 后重 tap 一次（与批量用例一致）。
+        // 仍要求系统选择器真正打开并能取消，不放宽验收。
+        cancelSystemBookPicker(app, screenshotName: "系统单选导入-文件选择器", reopen: {
+            if single.exists && single.isHittable {
+                single.tap()
+                return
+            }
+            let addBook = app.buttons["import.book"]
+            if addBook.exists {
+                if !addBook.isHittable { self.reveal(addBook, in: app) }
+                if addBook.isHittable { addBook.tap() }
+            }
+            if single.waitForExistence(timeout: 8) {
+                if !single.isHittable { self.reveal(single, in: app) }
+                if single.isHittable { single.tap() }
+            }
+        })
 
         // 根选择器会先关闭添书面板。取消后从书库重新打开添书，验证入口可再次使用。
         let add = app.buttons["import.book"]

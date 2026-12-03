@@ -80,6 +80,9 @@ struct PlayerView: View {
                         }
                     }
                 }
+                // 横屏时把左右安全区（刘海/灵动岛侧边）让给播放器，几何宽度才是真实全屏宽，
+                // 宽>高 的横屏判定才成立；竖屏左右安全区为 0，布局不受影响。
+                .ignoresSafeArea(.container, edges: .horizontal)
                 #if DEBUG
                 .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscapeLayout = $0 }
                 #endif
@@ -658,9 +661,12 @@ struct PlayerView: View {
 // MARK: - 子组件
 
 /// iOS 18+ 把播放器按页面尺寸铺满容器，横屏时宽大于高，DEBUG 值才能变成「横屏布局」。
+/// 只在紧凑宽度（标准 iPhone）上用 page sizing；iPhone Duo 这类宽屏设备属常规宽度，
+/// page sizing 会把全屏封面钉成居中的高大于宽侧卡，反而进不了横屏，故常规宽度不施加。
 private struct PlayerLandscapePageSizing: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
+        if #available(iOS 18.0, *), horizontalSizeClass == .compact {
             content.presentationSizing(.page)
         } else {
             content
