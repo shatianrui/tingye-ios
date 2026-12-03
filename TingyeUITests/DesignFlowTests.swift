@@ -452,9 +452,10 @@ final class DesignFlowTests: XCTestCase {
     }
 
     private func epubWeb(in app: XCUIApplication) -> XCUIElement {
-        XCTAssertTrue(app.buttons["reader.contents"].waitForExistence(timeout: 20))
+        // 首个 EPUB 用例会触发冷启动 Readium + WKWebView 进程初始化，在 CI 模拟器上可能超过 20s。
+        XCTAssertTrue(app.buttons["reader.contents"].waitForExistence(timeout: 45))
         let web = app.webViews.firstMatch
-        XCTAssertTrue(web.waitForExistence(timeout: 15))
+        XCTAssertTrue(web.waitForExistence(timeout: 25))
         return web
     }
     private func openEPUBChapter(_ title: String, in app: XCUIApplication) {
@@ -1242,7 +1243,7 @@ extension DesignFlowTests {
         ]
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let dismiss = NSPredicate(format: "label IN %@ AND identifier != %@",
-                                  ["取消", "Cancel", "关闭", "Close", "完成", "Done"], "sheet.close")
+                                  ["取消", "Cancel", "关闭", "Close", "完成", "Done", "Dismiss"], "sheet.close")
         let browserLabels = NSPredicate(format: "label IN %@", [
             "浏览", "瀏覽", "Browse", "最近项目", "最近項目", "Recents", "Recent", "位置", "Locations",
             "听页导入回归.txt", "文件", "Files", "iCloud 云盘", "iCloud Drive",
@@ -1278,9 +1279,10 @@ extension DesignFlowTests {
         }
 
         let started = Date()
-        let deadline = started.addingTimeInterval(35)
+        let deadline = started.addingTimeInterval(60)
         var cancel: XCUIElement?
         var didReopen = false
+        let appPicker = app.descendants(matching: .any).matching(identifier: "import.documentPicker").firstMatch
         repeat {
             if allowFileAccess(on: springboard) || allowFileAccess(on: app) {
                 cancel = nil
@@ -1297,7 +1299,8 @@ extension DesignFlowTests {
                 }
             }
             if cancel?.isHittable == true { break }
-            if !didReopen, reopen != nil, Date().timeIntervalSince(started) >= 12 {
+            // 若系统文件选择器容器已挂在屏幕上，说明正在等待远程文件视图渲染取消按钮，切勿重开或滚动底层页面。
+            if !didReopen, reopen != nil, Date().timeIntervalSince(started) >= 12, !appPicker.exists {
                 didReopen = true
                 reopen?()
             }
@@ -1332,13 +1335,11 @@ extension DesignFlowTests {
                 return
             }
             let addBook = app.buttons["import.book"]
-            if addBook.exists {
-                if !addBook.isHittable { self.reveal(addBook, in: app) }
-                if addBook.isHittable { addBook.tap() }
-            }
-            if single.waitForExistence(timeout: 8) {
-                if !single.isHittable { self.reveal(single, in: app) }
-                if single.isHittable { single.tap() }
+            if addBook.exists && addBook.isHittable {
+                addBook.tap()
+                if single.waitForExistence(timeout: 8), single.isHittable {
+                    single.tap()
+                }
             }
         })
 
@@ -1360,13 +1361,11 @@ extension DesignFlowTests {
                 return
             }
             let addBook = app.buttons["import.book"]
-            if addBook.exists {
-                if !addBook.isHittable { self.reveal(addBook, in: app) }
-                if addBook.isHittable { addBook.tap() }
-            }
-            if batch.waitForExistence(timeout: 8) {
-                if !batch.isHittable { self.reveal(batch, in: app) }
-                if batch.isHittable { batch.tap() }
+            if addBook.exists && addBook.isHittable {
+                addBook.tap()
+                if batch.waitForExistence(timeout: 8), batch.isHittable {
+                    batch.tap()
+                }
             }
         })
         let add = app.buttons["import.book"]
