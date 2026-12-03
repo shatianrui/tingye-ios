@@ -657,10 +657,10 @@ struct ProfileView: View {
 /// 共享主题选择网格：外观页与设置单页共用同一组卡片与 theme.* 标识。
 struct ThemePickerGrid: View {
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
-    @Environment(.dynamicTypeSize) private var typeSize
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
-            ForEach(AppThemeDirection.allCases, id: .rawValue) { style in
+            ForEach(AppThemeDirection.allCases, id: \.rawValue) { style in
                 directionOption(style)
             }
         }

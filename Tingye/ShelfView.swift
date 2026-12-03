@@ -677,7 +677,6 @@ struct ShelfView: View {
                 Button { showingGroups.toggle() } label: {
                     Text("分组")
                 }.buttonStyle(ChipPillStyle(selected: showingGroups)).accessibilityAddTraits(showingGroups ? .isSelected : [])
-                viewOptionsButton
             }
         }
     }
@@ -739,7 +738,7 @@ struct ShelfView: View {
                     Button("清除筛选") { filter = "全部"; category = nil }
                         .font(.caption.weight(.medium))
                         .frame(minHeight: Theme.iconButtonSize)
-                        .accessibilityIdentifier("shelf.clearFilters")
+                        .accessibilityIdentifier("shelf.clearFilters.inline")
                     Spacer()
                 }
             }

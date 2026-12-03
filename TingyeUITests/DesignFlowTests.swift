@@ -897,7 +897,7 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ paper.isSelected }, "麦笺应保存为当前纸色")
         app.buttons["完成"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        let clear = app.buttons["theme.systemClear"]
+        let clear = app.buttons["theme.oledCyan"]
         reveal(clear, in: app)
         XCTAssertTrue(clear.isSelected, "改变日夜或纸色不能重置界面方向")
         selectDirection("warmPaper")
