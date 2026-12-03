@@ -1,9 +1,9 @@
 name: Internal TestFlight
 
-# 手动打正式 Apple 签名的听页 IPA，上传 App Store Connect，并加入内部 TestFlight 组 TRSha。
+# 打正式 Apple 签名的听页 IPA，上传 App Store Connect，并加入内部 TestFlight 组 TRSha。
 #
 # 运行：Actions → Internal TestFlight → Run workflow，选择 main 或其它已包含本文件的分支。
-# 只接受手动触发，不会随普通推送上传。
+# 推送 testflight-* 标签会自动运行，构建该标签指向的提交。普通分支推送不会上传。
 #
 # 常规上传要求 unit-tests 与 ui-tests 都成功。
 # existing_build_number 只用于把 altool 已上传的构建补加入 TRSha，无需重新归档或上传。
@@ -20,6 +20,9 @@ name: Internal TestFlight
 # 不提交外测，也不提交 App Store 审核。
 
 on:
+  push:
+    tags:
+      - 'testflight-*'
   workflow_dispatch:
     inputs:
       existing_build_number:
@@ -38,7 +41,7 @@ concurrency:
 jobs:
   unit-tests:
     name: Unit tests (TingyeTests)
-    if: inputs.existing_build_number == ''
+    if: ${{ !inputs.existing_build_number }}
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -161,7 +164,7 @@ jobs:
 
   ui-tests:
     name: UI tests (TingyeUITests)
-    if: inputs.existing_build_number == ''
+    if: ${{ !inputs.existing_build_number }}
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -217,7 +220,7 @@ jobs:
     name: Sign and upload internal TestFlight
     needs: [unit-tests, ui-tests]
     if: >-
-      ${{ !cancelled() && (inputs.existing_build_number != '' ||
+      ${{ !cancelled() && (inputs.existing_build_number ||
       (needs.unit-tests.result == 'success' && needs.ui-tests.result == 'success')) }}
     runs-on: xcode-27
     timeout-minutes: 240
@@ -388,7 +391,7 @@ jobs:
           echo "Distribution identity for team H22S27JV83 is available"
 
       - name: Install App Store provisioning profile
-        if: inputs.existing_build_number == ''
+        if: ${{ !inputs.existing_build_number }}
         run: |
           set -euo pipefail
           export ASC_API_KEY_PATH="$SIGNING_DIR/private_keys/AuthKey_${ASC_KEY_ID}.p8"
@@ -408,7 +411,7 @@ jobs:
 
       - name: Select CFBundleVersion
         env:
-          EXISTING_BUILD_NUMBER: ${{ inputs.existing_build_number }}
+          EXISTING_BUILD_NUMBER: ${{ inputs.existing_build_number || '' }}
         run: |
           set -euo pipefail
           export ASC_API_KEY_PATH="$SIGNING_DIR/private_keys/AuthKey_${ASC_KEY_ID}.p8"
@@ -436,7 +439,7 @@ jobs:
           echo "Selected Tingye $marketing ($build_number)"
 
       - name: Archive signed app
-        if: inputs.existing_build_number == ''
+        if: ${{ !inputs.existing_build_number }}
         run: |
           set -euo pipefail
           keychain_password="$(cat "$SIGNING_DIR/keychain.password")" || exit 1
@@ -464,14 +467,14 @@ jobs:
             "OTHER_CODE_SIGN_FLAGS=--keychain $SIGNING_KEYCHAIN"
 
       - name: Verify signed archive
-        if: inputs.existing_build_number == ''
+        if: ${{ !inputs.existing_build_number }}
         run: |
           set -euo pipefail
           python3 scripts/asc_testflight.py verify-signed-app \
             --app "$ARCHIVE_PATH/Products/Applications/Tingye.app"
 
       - name: Export signed IPA
-        if: inputs.existing_build_number == ''
+        if: ${{ !inputs.existing_build_number }}
         run: |
           set -euo pipefail
           keychain_password="$(cat "$SIGNING_DIR/keychain.password")" || exit 1
@@ -487,7 +490,7 @@ jobs:
             -exportOptionsPlist "$EXPORT_DIR/ExportOptions.plist"
 
       - name: Verify signed IPA
-        if: inputs.existing_build_number == ''
+        if: ${{ !inputs.existing_build_number }}
         run: |
           set -euo pipefail
           count="$(find "$EXPORT_DIR" -name '*.ipa' -type f | wc -l | tr -d ' ')" || exit 1
@@ -506,7 +509,7 @@ jobs:
           python3 scripts/asc_testflight.py verify-signed-app --app "$unpacked/Payload/Tingye.app"
 
       - name: Upload IPA to App Store Connect
-        if: inputs.existing_build_number == ''
+        if: ${{ !inputs.existing_build_number }}
         run: |
           set -euo pipefail
           export API_PRIVATE_KEYS_DIR="$SIGNING_DIR/private_keys"
