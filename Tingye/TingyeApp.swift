@@ -1,7 +1,7 @@
 import SwiftUI
 import AVKit
 
-/// v29「书房」根结构：单一导航（StudyRootView），打开 App 直达在读的书，书库为根页面。
+/// v29「书房」根结构：单一导航（StudyRootView），书库为根页面。
 /// 旧三页签 RootView 与编译期回退开关已于构建 133 清理；历史与回退说明见 Design/v29-study/DESIGN.md。
 
 @main
@@ -28,10 +28,11 @@ private struct StudyWindow: View {
     @EnvironmentObject var model: AppModel
     @State private var path: [StudyRoute] = []
     @State private var didDriveReview = false
+    @State private var didAttemptLaunchResume = false
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
     @AppStorage("app.appearance") private var appearanceMode = "system"
     var body: some View {
-        StudyRootView(path: $path, didDriveReview: $didDriveReview)
+        StudyRootView(path: $path, didDriveReview: $didDriveReview, didAttemptLaunchResume: $didAttemptLaunchResume)
             #if DEBUG
             .modifier(UIReviewAppearance())
             #endif
@@ -92,6 +93,7 @@ enum UIReview {
         let rows = books.enumerated().map { index, book in
             var row = ShelfEntry(book: book, progress: .init(chapter: 0, position: showcase ? (index == 0 ? 4 : 1) : (index == 0 ? 1 : 0), updatedAt: Double(books.count - index) * 100))
             row.lastActivity = .reading
+            if screen == "shelf-group", index == 0 { row.group = "测试分组" }
             if screen == "now-listening" {
                 // 隔离回归：最近读过第一本，之后只听了第二本，首页续读仍应属于第一本。
                 let readAt = ReadingProgress.now - (book.id == "ui-long" ? 60_000 : 86_400_000)
@@ -205,7 +207,7 @@ enum UIReview {
 enum StudyRoute: Hashable { case me, settings, appearance }
 
 /// v29「书房」根视图：单一 NavigationStack，书库（ShelfView 本体）为根页面，
-/// 阅读器经现有 fullScreenCover 打开；启动时自动打开上次在读的书（阅读器即首页）。
+/// 阅读器经 fullScreenCover 打开，启动时按通用设置决定是否续读。
 /// 「我的」的统计、书摘与设置经书库页顶部工具栏入口进入 StatsView(ji: true)，不丢任何内容。
 struct StudyRootView: View {
     @EnvironmentObject var model: AppModel
@@ -213,12 +215,15 @@ struct StudyRootView: View {
     @State private var navigationHidden = false
     @Binding var path: [StudyRoute]
     @Binding var didDriveReview: Bool
+    @Binding var didAttemptLaunchResume: Bool
+    @AppStorage(GeneralSettings.resumeOnLaunchKey) private var resumeOnLaunch = false
     @State private var readerImportToken = UUID()
     @State private var playerImportToken = UUID()
 
-    init(path: Binding<[StudyRoute]>, didDriveReview: Binding<Bool>) {
+    init(path: Binding<[StudyRoute]>, didDriveReview: Binding<Bool>, didAttemptLaunchResume: Binding<Bool>) {
         _path = path
         _didDriveReview = didDriveReview
+        _didAttemptLaunchResume = didAttemptLaunchResume
     }
 
     var body: some View {
@@ -318,7 +323,6 @@ struct StudyRootView: View {
         .disabled(model.restoringLibrary)
         .paperBackground()
         .onPreferenceChange(LibraryNavigationHiddenKey.self) { navigationHidden = $0 }
-        // 启动停在书库，由读者选择续读或换书。
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 model.refreshProgressSync()
@@ -383,8 +387,19 @@ struct StudyRootView: View {
             Button("关闭", role: .cancel) { model.message = nil }
         } message: { Text(L(model.message ?? "")) }
         .feedbackOverlay()
-        .modifier(AppLockGate())
+        .modifier(AppLockGate(onUnlocked: resumeReadingOnLaunch))
         .respectReducedMotion()
+    }
+
+    @MainActor private func resumeReadingOnLaunch() {
+        guard !didAttemptLaunchResume else { return }
+        didAttemptLaunchResume = true
+        #if DEBUG
+        guard UIReview.screen == nil else { return }
+        #endif
+        guard resumeOnLaunch, !model.busy, !model.restoringLibrary, !model.fileImportRequested,
+              model.fileImportPicker == nil, model.selectedBook == nil, let entry = model.lastReadingBook else { return }
+        model.open(entry)
     }
 
     #if DEBUG
@@ -394,7 +409,7 @@ struct StudyRootView: View {
     private func driveUIReview() {
         guard let screen = UIReview.screen else { return }
         if screen == "now" {
-            // 与启动自动打开同一选书口径（自动打开在走查时被抑制，故此处显式打开）。
+            // 走查允许打开示例书，即使尚无阅读记录。
             let focus = model.lastReadingBook
                 ?? model.visibleEntries.first { $0.local && !$0.isComic }
                 ?? model.visibleEntries.first { $0.local }

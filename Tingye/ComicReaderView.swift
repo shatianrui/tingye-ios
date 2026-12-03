@@ -11,6 +11,7 @@ struct ComicReaderView: View {
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(GeneralSettings.hideHomeIndicatorKey) private var hideHomeIndicator = true
     /// 每部漫画单独记住阅读方式；没设置过的用「漫画默认阅读方式」。
     @State private var mode: String
     init(book: Book) {
@@ -197,6 +198,8 @@ struct ComicReaderView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!chrome)
+        .persistentSystemOverlays(hideHomeIndicator ? .hidden : .automatic)
+        .keepScreenAwake()
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: chrome)
         .sheet(isPresented: $showingPages) { pageDirectory }
         .alert("漫画阅读操作", isPresented: $showingHelp) {

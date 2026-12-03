@@ -5,9 +5,11 @@ import XCTest
 final class DesignFlowTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    private func launch(_ scene: String, largeType: Bool = false, appearance: String = "light", original: Bool = false) -> XCUIApplication {
+    private func launch(_ scene: String?, largeType: Bool = false, appearance: String = "light", original: Bool = false,
+                        resumeOnLaunch: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-fixture", "-ui-reset-preferences", "-uireview", scene, "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", "NO", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchArguments = ["-ui-fixture", "-ui-reset-preferences", "-launch.resume", resumeOnLaunch ? "YES" : "NO", "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", "NO", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        if let scene { app.launchArguments += ["-uireview", scene] }
         if largeType { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
         return app
@@ -397,6 +399,15 @@ final class DesignFlowTests: XCTestCase {
         screenshot(app, "书房-首屏续读大卡")
     }
 
+    func testLaunchResumeOpensMostRecentReadingAndCanReturnToShelf() {
+        let app = launch(nil, resumeOnLaunch: true)
+        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "开启启动续读后应直接显示正文")
+        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2", "应打开有两章的最近读过的书")
+        app.buttons["reader.back"].tap()
+        waitForReadingCondition({ app.buttons["study.heroContinue"].isHittable }, "退出阅读后应停在书库")
+    }
+
     func testRecentReadingStaysPrimaryWhileAnotherBookHasListeningProgress() {
         // 同 E1：续读看书房大卡（study.heroContinue），进度看大卡上的章节文本，
         // 原 continue.reading / now.readingProgress / now.listen 均已删除。
@@ -766,6 +777,24 @@ final class DesignFlowTests: XCTestCase {
         app.buttons["shelf.finishOrganizing"].tap()
         reveal(app.buttons["book.detail.ui-long"], in: app)
         XCTAssertTrue(app.buttons["book.detail.ui-long"].waitForExistence(timeout: 5), "取消删除应保留书籍")
+    }
+
+    func testShelfGroupShowsOneSetOfBrowseActions() {
+        let app = launch("shelf-group")
+        let groups = app.buttons["分组"]
+        reveal(groups, in: app)
+        groups.tap()
+        let folder = app.buttons["shelf.group.测试分组"]
+        reveal(folder, in: app)
+        folder.tap()
+        XCTAssertTrue(app.navigationBars["测试分组"].waitForExistence(timeout: 5))
+        let options = app.buttons["shelf.viewOptions"]
+        reveal(options, in: app)
+        for id in ["import.book", "shelf.organize", "shelf.viewOptions"] {
+            XCTAssertEqual(app.buttons.matching(identifier: id).count, 1, "分组内每个书架入口应只出现一次")
+        }
+        options.tap()
+        XCTAssertTrue(app.buttons["shelf.filter.all"].waitForExistence(timeout: 5))
     }
 
     func testPlayerToolsAreDirectAndPreservePausedState() throws {

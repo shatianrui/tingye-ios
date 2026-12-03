@@ -204,10 +204,14 @@ enum PrivacyLock {
 
 /// 应用锁：开启后，启动或从后台回来时先验证身份再显示书库。
 struct AppLockGate: ViewModifier {
+    let onUnlocked: @MainActor () -> Void
     @AppStorage("privacy.appLock") private var enabled = false
     @Environment(\.scenePhase) private var phase
     @State private var locked = true
     @State private var checking = false
+
+    init(onUnlocked: @escaping @MainActor () -> Void) { self.onUnlocked = onUnlocked }
+
     func body(content: Content) -> some View {
         ZStack {
             content.accessibilityHidden(enabled && locked)
@@ -227,7 +231,10 @@ struct AppLockGate: ViewModifier {
                 }
             }
             .animation(Theme.pressAnimation, value: locked)
-            .task { if enabled { await unlock() } }
+            .task { @MainActor in
+                if enabled { await unlock() }
+                else { onUnlocked() }
+            }
             // 刚在设置里开启时不立即上锁，下次进入后台才生效
             .onChange(of: enabled) { _, on in if on { locked = false } }
             .onChange(of: phase) { _, value in
@@ -239,6 +246,9 @@ struct AppLockGate: ViewModifier {
     @MainActor private func unlock() async {
         guard !checking else { return }
         checking = true; defer { checking = false }
-        if await PrivacyLock.authenticate(reason: "解锁听页") { locked = false }
+        if await PrivacyLock.authenticate(reason: "解锁听页"), !Task.isCancelled, phase != .background {
+            locked = false
+            onUnlocked()
+        }
     }
 }

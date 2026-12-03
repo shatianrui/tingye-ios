@@ -117,6 +117,7 @@ struct ReadiumReaderView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage(GeneralSettings.hideHomeIndicatorKey) private var hideHomeIndicator = true
     @StateObject private var session = ReadiumReaderSession()
     @State private var chapter = 0
     @State private var position = 0
@@ -259,6 +260,7 @@ struct ReadiumReaderView: View {
         .foregroundStyle(Theme.ink)
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(true)
+        .persistentSystemOverlays(hideHomeIndicator ? .hidden : .automatic)
         .keepScreenAwake()
         .onAppear { visible = true; updateVisibility() }
         .task(id: retry) { await open() }

@@ -756,7 +756,7 @@ struct ShelfView: View {
             }
             VStack(alignment: .leading, spacing: Theme.space1) {
                 Text(summary).font(.caption).foregroundStyle(Theme.ink2)
-                HStack(spacing: Theme.space2) { viewOptionsButton; organizeButton }
+                if !searching { HStack(spacing: Theme.space2) { viewOptionsButton; organizeButton } }
             }
         }
     }
@@ -884,14 +884,13 @@ struct ShelfView: View {
                     .frame(minHeight: Theme.iconButtonSize)
                     .accessibilityIdentifier("shelf.finishOrganizing")
             }
-        } else if !isRoot {
+        } else if !isRoot && searching {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { searching = false; showingSources = true } label: {
                     Text("添书").font(.subheadline.weight(.medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
                 }
                 .accessibilityIdentifier("import.book")
                 .accessibilityLabel("添书")
-                // 搜索框已常驻在正文顶部，导航栏只保留添加与整理
                 Button(action: beginEditing) {
                     Text("整理").font(.subheadline.weight(.medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
                 }
@@ -1024,6 +1023,7 @@ struct ShelfView: View {
             ForEach(folders, id: \.self) { path in
                 VStack(alignment: .leading, spacing: 0) {
                     NavigationLink { ShelfView(group: path) } label: { folderTile(path) }
+                        .accessibilityIdentifier("shelf.group.\(path)")
                         .buttonStyle(PressButtonStyle())
                         .contextMenu { folderMenu(path) }
                     folderActions(path)
@@ -1299,6 +1299,7 @@ struct ShelfView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressButtonStyle())
+                    .accessibilityIdentifier("shelf.group.\(path)")
                     .contextMenu { folderMenu(path) }
                     folderActions(path).padding(.trailing, Theme.space3)
                 }
