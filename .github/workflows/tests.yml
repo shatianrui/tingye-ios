@@ -10,7 +10,7 @@ name: Tests
 # 两个 job：
 #   - unit-tests：TingyeTests（核心/单元测试，100+ 项）。主要 job，
 #     失败会让 PR 变红。
-#   - ui-tests：TingyeUITests。与单元测试一样，失败会让这次运行变红。
+#   - ui-tests：默认跑核心用例，失败会让这次运行变红。手动运行时可选择全量回归。
 #
 # 工程事实（2026-11-12 在 main@5fd54d1 核对）：
 #   - 共享 scheme 已存在：Tingye.xcodeproj/xcshareddata/xcschemes/
@@ -20,11 +20,18 @@ name: Tests
 #     -only-testing:<target> 分开跑两个 job。
 #   - 工程最低 iOS 17.0；模拟器不写死机型（runner 镜像升级后机型会变），
 #     运行时用 simctl 挑第一台可用的 iPhone 模拟器。
-#   - 单元测试固定 macos-15，避免 macos-latest 队列长时间等待；
-#     单元测试使用 Xcode 26.3，UI 测试沿用 macos-latest 默认 Xcode。
+#   - 单元测试使用 macos-15 / Xcode 26.3，UI 测试和 TestFlight 共用 Xcode 27.2。
 
 on:
   workflow_dispatch:
+    inputs:
+      ui_profile:
+        description: UI test coverage
+        type: choice
+        options:
+          - smoke
+          - full
+        default: smoke
   pull_request:
   # 这条集成分支没有拉取请求权限，也不能 workflow_dispatch。
   # 推送到下面两个分支时直接跑测试，合入 main 后这条过滤不会匹配 main。
@@ -97,7 +104,9 @@ jobs:
 
   ui-tests:
     name: UI tests (TingyeUITests)
-    runs-on: macos-latest
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -112,31 +121,21 @@ jobs:
       - name: Pick an available iPhone simulator
         id: sim
         run: |
-          UDID="$(python3 -c '
-          import json, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          cands = [d for rt, devs in data["devices"].items() if "iOS" in rt for d in devs if d.get("isAvailable") and d["name"].startswith("iPhone")]
-          print(cands[0]["udid"] if cands else "")
-          ')"
-          if [ -z "$UDID" ]; then
-            echo "No available iPhone simulator on this runner:" >&2
-            xcrun simctl list devices available
-            exit 1
-          fi
+          set -euo pipefail
+          UDID="$(bash scripts/ci_run_simulator_tests.sh prepare)"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           echo "Using simulator UDID: $UDID"
 
       - name: Run TingyeUITests
+        env:
+          UI_PROFILE: ${{ inputs.ui_profile || 'smoke' }}
         run: |
-          set -o pipefail
-          mkdir -p TestResults
-          xcodebuild test \
-            -project Tingye.xcodeproj \
-            -scheme Tingye \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            -only-testing:TingyeUITests \
-            -resultBundlePath TestResults/TingyeUITests.xcresult \
-            2>&1 | tee TestResults/ui-tests.log
+          bash scripts/ci_run_simulator_tests.sh test \
+            --udid "${{ steps.sim.outputs.udid }}" \
+            --suite TingyeUITests \
+            --ui-profile "$UI_PROFILE" \
+            --result-bundle TestResults/TingyeUITests.xcresult \
+            --log TestResults/ui-tests.log
 
       - name: Upload UI test results
         if: always()

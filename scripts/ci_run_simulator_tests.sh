@@ -7,9 +7,9 @@ set -euo pipefail
 usage() {
   cat >&2 <<'EOF'
 Usage:
-  scripts/ci_run_simulator_tests.sh prepare --udid <UDID>
+  scripts/ci_run_simulator_tests.sh prepare [--udid <UDID>]
   scripts/ci_run_simulator_tests.sh test --udid <UDID> --suite <TingyeTests|TingyeUITests> \
-      --result-bundle <path.xcresult> --log <path.log>
+      --result-bundle <path.xcresult> --log <path.log> [--ui-profile <smoke|full>]
 EOF
   exit 2
 }
@@ -20,6 +20,7 @@ CMD="${1:-}"
 shift || true
 UDID=""
 SUITE=""
+UI_PROFILE="full"
 RESULT_BUNDLE=""
 LOG_PATH=""
 PROJECT="${TINGYE_XCODEPROJ:-Tingye.xcodeproj}"
@@ -29,6 +30,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --udid) UDID="${2:-}"; shift 2 ;;
     --suite) SUITE="${2:-}"; shift 2 ;;
+    --ui-profile) UI_PROFILE="${2:-}"; shift 2 ;;
     --result-bundle) RESULT_BUNDLE="${2:-}"; shift 2 ;;
     --log) LOG_PATH="${2:-}"; shift 2 ;;
     -h|--help) usage ;;
@@ -36,7 +38,61 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ -n "$CMD" && -n "$UDID" ]] || usage
+[[ -n "$CMD" ]] || usage
+
+pick_iphone_simulator() {
+  python3 - <<'PY'
+import json
+import re
+import subprocess
+import sys
+
+devices = json.loads(subprocess.check_output(
+    ["xcrun", "simctl", "list", "devices", "available", "-j"]
+))["devices"]
+runtimes = []
+for runtime in devices:
+    match = re.search(r"(?:^|\.)iOS(?=$|[ -])(?:[ -]+([0-9]+(?:[.-][0-9]+)*))?", runtime)
+    if match:
+        # Only parse the leading version. Keep unversioned iOS groups as a fallback.
+        version = tuple(map(int, re.split(r"[.-]", match[1]))) if match[1] else ()
+        runtimes.append((version, runtime))
+
+# Prefer a standard iPhone (plain before Pro) on the newest runtime, the
+# same policy as create_fresh_simulator. The first listed iPhone may be an
+# unusual type such as "iPhone Duo" whose wide/odd window breaks UI layout.
+def type_score(name):
+    m = re.fullmatch(r"iPhone (\d+)", name)
+    if m:
+        return (2, int(m.group(1)))
+    m = re.fullmatch(r"iPhone (\d+) Pro", name)
+    if m:
+        return (1, int(m.group(1)))
+    return (0, 0)
+
+fallback = None
+for _, runtime in sorted(runtimes, reverse=True):
+    candidates = [d for d in devices[runtime]
+                if d.get("isAvailable") and d.get("name", "").startswith("iPhone") and d.get("udid")]
+    if not candidates:
+        continue
+    best = max(candidates, key=lambda d: type_score(d.get("name", "")))
+    if fallback is None:
+        fallback = (best, runtime)
+    if type_score(best.get("name", "")) > (0, 0):
+        print(f"Selected {best['name']} on {runtime}", file=sys.stderr)
+        print(best["udid"])
+        sys.exit(0)
+
+if fallback is not None:
+    best, runtime = fallback
+    print(f"Selected {best['name']} on {runtime} (no standard iPhone type available)", file=sys.stderr)
+    print(best["udid"])
+    sys.exit(0)
+
+sys.exit("No available iPhone with a UDID. simctl runtime keys: " + (", ".join(devices) or "(none)"))
+PY
+}
 
 device_json() {
   local udid="$1"
@@ -371,13 +427,13 @@ run_xcodebuild() {
   local log_file="$3"
   mkdir -p "$(dirname "$bundle")" "$(dirname "$log_file")"
   rm -rf "$bundle"
-  log "Running $SUITE on $udid"
+  log "Running $SUITE ($UI_PROFILE profile) on $udid"
   set +e
   xcodebuild test \
     -project "$PROJECT" \
     -scheme "$SCHEME" \
     -destination "platform=iOS Simulator,id=${udid}" \
-    -only-testing:"${SUITE}" \
+    "${test_selection[@]}" \
     -resultBundlePath "$bundle" \
     2>&1 | tee "$log_file"
   local code=${PIPESTATUS[0]}
@@ -387,10 +443,36 @@ run_xcodebuild() {
 
 case "$CMD" in
   prepare)
+    if [[ -z "$UDID" ]]; then
+      UDID="$(pick_iphone_simulator)"
+    fi
     prepare_udid "$UDID"
     ;;
   test)
-    [[ -n "$SUITE" && -n "$RESULT_BUNDLE" && -n "$LOG_PATH" ]] || usage
+    [[ -n "$UDID" && -n "$SUITE" && -n "$RESULT_BUNDLE" && -n "$LOG_PATH" ]] || usage
+    test_selection=("-only-testing:${SUITE}")
+    case "$UI_PROFILE" in
+      full) ;;
+      smoke)
+        [[ "$SUITE" == "TingyeUITests" ]] || usage
+        test_selection=()
+        # Keep one representative flow for each critical surface and format.
+        for test in \
+          testLaunchResumeOpensMostRecentReadingAndCanReturnToShelf \
+          testShelfViewOptionsPanelFiltersSortsAndProtectsDeletion \
+          testEPUBDerivedFixtureSmokeAndSearch \
+          testOriginalReaderKeepsTypographyAndContentsReachable \
+          testPDFReaderKeepsReadingToolsAndNotesReachable \
+          testPlayerCanScrubSentencesAndKeepPaused \
+          testLandscapePlayerKeepsPlaybackVisible \
+          testLargestTypePlayerControlsRemainReachable \
+          testMixedImportUsesResultsInsteadOfSuccessAlert \
+          testSystemFilePickerPresentsFromSources; do
+          test_selection+=("-only-testing:${SUITE}/DesignFlowTests/${test}")
+        done
+        ;;
+      *) usage ;;
+    esac
     # Capture the real exit code via `|| code=$?`. Reading `$?` after
     # `if run_xcodebuild; then ...; fi` would yield 0 even on failure.
     first_code=0

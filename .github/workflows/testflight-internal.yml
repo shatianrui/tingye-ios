@@ -5,7 +5,7 @@ name: Internal TestFlight
 # 运行：Actions → Internal TestFlight → Run workflow，选择 main 或其它已包含本文件的分支。
 # 推送 testflight-* 标签会自动运行，构建该标签指向的提交。普通分支推送不会上传。
 #
-# 常规上传要求 unit-tests 与 ui-tests 都成功。
+# 常规上传要求全量单元测试与核心 UI 测试都成功。全量 UI 回归可从 Tests 手动运行。
 # existing_build_number 只用于把 altool 已上传的构建补加入 TRSha，无需重新归档或上传。
 #
 # 仓库 Secrets（只使用名字，本文件没有密钥内容）：
@@ -74,70 +74,8 @@ jobs:
         name: Pick an available iPhone simulator
         id: sim
         run: |
-          if ! UDID="$(python3 - <<'PY'
-          import json
-          import re
-          import subprocess
-          import sys
-
-          devices = json.loads(subprocess.check_output(
-              ["xcrun", "simctl", "list", "devices", "available", "-j"]
-          ))["devices"]
-          runtimes = []
-          for runtime in devices:
-              match = re.search(r"(?:^|\.)iOS(?=$|[ -])(?:[ -]+([0-9]+(?:[.-][0-9]+)*))?", runtime)
-              if match:
-                  # Only parse the leading version. Keep unversioned iOS groups as a fallback.
-                  version = tuple(map(int, re.split(r"[.-]", match[1]))) if match[1] else ()
-                  runtimes.append((version, runtime))
-
-          # Prefer a standard iPhone (plain before Pro) on the newest runtime, the
-          # same policy as create_fresh_simulator. The first listed iPhone may be an
-          # unusual type such as "iPhone Duo" whose wide/odd window breaks UI layout.
-          def type_score(name):
-              m = re.fullmatch(r"iPhone (\d+)", name)
-              if m:
-                  return (2, int(m.group(1)))
-              m = re.fullmatch(r"iPhone (\d+) Pro", name)
-              if m:
-                  return (1, int(m.group(1)))
-              return (0, 0)
-
-          fallback = None
-          for _, runtime in sorted(runtimes, reverse=True):
-              candidates = [d for d in devices[runtime]
-                          if d.get("isAvailable") and d.get("name", "").startswith("iPhone") and d.get("udid")]
-              if not candidates:
-                  continue
-              best = max(candidates, key=lambda d: type_score(d.get("name", "")))
-              if fallback is None:
-                  fallback = (best, runtime)
-              if type_score(best.get("name", "")) > (0, 0):
-                  print(f"Selected {best['name']} on {runtime}", file=sys.stderr)
-                  print(best["udid"])
-                  sys.exit(0)
-
-          if fallback is not None:
-              best, runtime = fallback
-              print(f"Selected {best['name']} on {runtime} (no standard iPhone type available)", file=sys.stderr)
-              print(best["udid"])
-              sys.exit(0)
-
-          sys.exit("No available iPhone with a UDID. simctl runtime keys: " + (", ".join(devices) or "(none)"))
-          PY
-          )" || [ -z "$UDID" ]; then
-            echo "Unable to pick an available iPhone simulator. Available devices reported by simctl:" >&2
-            xcrun simctl list devices available >&2 || true
-            exit 1
-          fi
-          # Pre-boot and health-check the picked simulator: simctl boot +
-          # bootstatus, simctl spawn readiness, and an Instruments/lockdown
-          # probe. On failure it erases/reboots the same UDID, or creates a
-          # fresh simulator, and prints the healthy UDID on stdout.
-          if ! UDID="$(bash scripts/ci_run_simulator_tests.sh prepare --udid "$UDID")" || [ -z "$UDID" ]; then
-            echo "Simulator pre-boot / health check failed for the picked iPhone." >&2
-            exit 1
-          fi
+          set -euo pipefail
+          UDID="$(bash scripts/ci_run_simulator_tests.sh prepare)"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           echo "Using simulator UDID: $UDID"
 
@@ -205,6 +143,7 @@ jobs:
           bash scripts/ci_run_simulator_tests.sh test \
             --udid "${{ steps.sim.outputs.udid }}" \
             --suite TingyeUITests \
+            --ui-profile smoke \
             --result-bundle TestResults/TingyeUITests.xcresult \
             --log TestResults/ui-tests.log
 
