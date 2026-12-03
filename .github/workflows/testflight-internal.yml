@@ -103,20 +103,29 @@ jobs:
             xcrun simctl list devices available >&2 || true
             exit 1
           fi
+          # Pre-boot and health-check the picked simulator: simctl boot +
+          # bootstatus, simctl spawn readiness, and an Instruments/lockdown
+          # probe. On failure it erases/reboots the same UDID, or creates a
+          # fresh simulator, and prints the healthy UDID on stdout.
+          if ! UDID="$(bash scripts/ci_run_simulator_tests.sh prepare --udid "$UDID")" || [ -z "$UDID" ]; then
+            echo "Simulator pre-boot / health check failed for the picked iPhone." >&2
+            exit 1
+          fi
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           echo "Using simulator UDID: $UDID"
 
       - name: Run TingyeTests
         run: |
-          set -o pipefail
+          set -euo pipefail
           mkdir -p TestResults
-          xcodebuild test \
-            -project Tingye.xcodeproj \
-            -scheme Tingye \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            -only-testing:TingyeTests \
-            -resultBundlePath TestResults/TingyeTests.xcresult \
-            2>&1 | tee TestResults/unit-tests.log
+          # Helper retries once (fresh simulator) only on prepare-time runner
+          # crashes (XCTWaiter StallHandling / Instruments lockdown), never on
+          # assertion failures. Both attempts' logs/bundles stay in TestResults/.
+          bash scripts/ci_run_simulator_tests.sh test \
+            --udid "${{ steps.sim.outputs.udid }}" \
+            --suite TingyeTests \
+            --result-bundle TestResults/TingyeTests.xcresult \
+            --log TestResults/unit-tests.log
 
       - name: Upload unit test results
         if: always()
@@ -161,15 +170,16 @@ jobs:
 
       - name: Run TingyeUITests
         run: |
-          set -o pipefail
+          set -euo pipefail
           mkdir -p TestResults
-          xcodebuild test \
-            -project Tingye.xcodeproj \
-            -scheme Tingye \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            -only-testing:TingyeUITests \
-            -resultBundlePath TestResults/TingyeUITests.xcresult \
-            2>&1 | tee TestResults/ui-tests.log
+          # Helper retries once (fresh simulator) only on prepare-time runner
+          # crashes (XCTWaiter StallHandling / Instruments lockdown), never on
+          # assertion failures. Both attempts' logs/bundles stay in TestResults/.
+          bash scripts/ci_run_simulator_tests.sh test \
+            --udid "${{ steps.sim.outputs.udid }}" \
+            --suite TingyeUITests \
+            --result-bundle TestResults/TingyeUITests.xcresult \
+            --log TestResults/ui-tests.log
 
       - name: Upload UI test results
         if: always()

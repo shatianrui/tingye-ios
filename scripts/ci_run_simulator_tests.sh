@@ -1,0 +1,358 @@
+#!/usr/bin/env bash
+# Pre-boot and health-check an iPhone simulator, then run xcodebuild test.
+# Retry once only when the runner crashes while preparing to run tests
+# (XCTWaiter StallHandling / Instruments lockdown). Never retry assertion failures.
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'EOF'
+Usage:
+  scripts/ci_run_simulator_tests.sh prepare --udid <UDID>
+  scripts/ci_run_simulator_tests.sh test --udid <UDID> --suite <TingyeTests|TingyeUITests> \
+      --result-bundle <path.xcresult> --log <path.log>
+EOF
+  exit 2
+}
+
+log() { printf '%s\n' "$*" >&2; }
+
+CMD="${1:-}"
+shift || true
+UDID=""
+SUITE=""
+RESULT_BUNDLE=""
+LOG_PATH=""
+PROJECT="${TINGYE_XCODEPROJ:-Tingye.xcodeproj}"
+SCHEME="${TINGYE_SCHEME:-Tingye}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --udid) UDID="${2:-}"; shift 2 ;;
+    --suite) SUITE="${2:-}"; shift 2 ;;
+    --result-bundle) RESULT_BUNDLE="${2:-}"; shift 2 ;;
+    --log) LOG_PATH="${2:-}"; shift 2 ;;
+    -h|--help) usage ;;
+    *) log "Unknown argument: $1"; usage ;;
+  esac
+done
+
+[[ -n "$CMD" && -n "$UDID" ]] || usage
+
+device_json() {
+  local udid="$1"
+  python3 - "$udid" <<'PY'
+import json, sys, subprocess
+udid = sys.argv[1]
+devices = json.loads(subprocess.check_output(
+    ["xcrun", "simctl", "list", "devices", "-j"]
+))["devices"]
+for runtime, group in devices.items():
+    for device in group:
+        if device.get("udid") == udid:
+            print(json.dumps({
+                "udid": udid,
+                "name": device.get("name") or "",
+                "state": device.get("state") or "",
+                "runtime": runtime,
+                "deviceTypeIdentifier": device.get("deviceTypeIdentifier") or "",
+                "isAvailable": bool(device.get("isAvailable")),
+            }))
+            raise SystemExit(0)
+raise SystemExit(f"Simulator {udid} was not listed by simctl")
+PY
+}
+
+boot_simulator() {
+  local udid="$1"
+  local boot_out=""
+  set +e
+  boot_out="$(xcrun simctl boot "$udid" 2>&1)"
+  local boot_code=$?
+  set -e
+  if [[ $boot_code -ne 0 ]]; then
+    if printf '%s\n' "$boot_out" | grep -q "current state: Booted"; then
+      log "Simulator $udid is already booted"
+    else
+      printf '%s\n' "$boot_out" >&2
+      return "$boot_code"
+    fi
+  else
+    log "Booted simulator $udid"
+  fi
+  bootstatus_wait "$udid" || return 1
+  # Give DTServiceHub / Instruments a moment after the boot flag flips.
+  sleep 5
+}
+
+bootstatus_wait() {
+  local udid="$1"
+  # Bound the wait so a wedged simulator cannot hang the whole job, and keep
+  # all progress output on stderr: stdout is reserved for the final UDID.
+  python3 - "$udid" <<'PY'
+import subprocess, sys
+udid = sys.argv[1]
+try:
+    result = subprocess.run(
+        ["xcrun", "simctl", "bootstatus", udid, "-b"],
+        capture_output=True, text=True, timeout=300,
+    )
+except subprocess.TimeoutExpired:
+    print("simctl bootstatus timed out after 300s", file=sys.stderr)
+    raise SystemExit(1)
+sys.stderr.write(result.stdout or "")
+sys.stderr.write(result.stderr or "")
+raise SystemExit(result.returncode)
+PY
+}
+
+wait_for_spawn() {
+  local udid="$1"
+  local i
+  for i in {1..45}; do
+    if xcrun simctl spawn "$udid" /bin/sh -lc 'echo ready' >/dev/null 2>&1; then
+      log "simctl spawn is healthy for $udid (attempt $i)"
+      return 0
+    fi
+    sleep 2
+  done
+  log "simctl spawn never succeeded for $udid"
+  return 1
+}
+
+probe_instruments() {
+  local udid="$1"
+  python3 - "$udid" <<'PY'
+import subprocess, sys
+
+udid = sys.argv[1]
+try:
+    result = subprocess.run(
+        ["xcrun", "xctrace", "list", "devices"],
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+except FileNotFoundError:
+    print("xctrace is not available; skipping Instruments probe", file=sys.stderr)
+    raise SystemExit(0)
+except subprocess.TimeoutExpired:
+    print("xctrace list devices timed out after 90s", file=sys.stderr)
+    raise SystemExit(1)
+
+out = (result.stdout or "") + "\n" + (result.stderr or "")
+sys.stderr.write(out if out.endswith("\n") else out + "\n")
+lower = out.lower()
+if "deviceservice.lockdown" in lower or "failed to bless service hub" in lower:
+    print("Instruments/lockdown probe failed: service hub is unhealthy", file=sys.stderr)
+    raise SystemExit(1)
+if udid.lower() not in lower:
+    print(f"xctrace did not list simulator {udid}", file=sys.stderr)
+    raise SystemExit(1)
+if result.returncode != 0:
+    print(f"xctrace list devices exited {result.returncode}", file=sys.stderr)
+    raise SystemExit(result.returncode)
+print(f"xctrace listed simulator {udid}", file=sys.stderr)
+raise SystemExit(0)
+PY
+}
+
+healthcheck() {
+  local udid="$1"
+  # Explicit || return: healthcheck runs inside `if`, where errexit is
+  # suppressed, so a failed stage must short-circuit on its own.
+  boot_simulator "$udid" || return 1
+  wait_for_spawn "$udid" || return 1
+  probe_instruments "$udid" || return 1
+}
+
+shutdown_simulator() {
+  local udid="$1"
+  xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
+}
+
+erase_simulator() {
+  local udid="$1"
+  shutdown_simulator "$udid"
+  sleep 2
+  xcrun simctl erase "$udid" >&2
+  log "Erased simulator $udid"
+}
+
+create_fresh_simulator() {
+  local source_udid="$1"
+  python3 - "$source_udid" <<'PY'
+import json, subprocess, sys, time
+
+source_udid = sys.argv[1]
+devices = json.loads(subprocess.check_output(
+    ["xcrun", "simctl", "list", "devices", "-j"]
+))["devices"]
+source = None
+for runtime, group in devices.items():
+    for device in group:
+        if device.get("udid") == source_udid:
+            source = {
+                "runtime": runtime,
+                "deviceTypeIdentifier": device.get("deviceTypeIdentifier") or "",
+                "name": device.get("name") or "iPhone",
+            }
+            break
+    if source:
+        break
+
+name = time.strftime("Tingye CI %Y%m%d-%H%M%S")
+args = ["xcrun", "simctl", "create", name]
+if source and source["deviceTypeIdentifier"] and source["runtime"]:
+    args.extend([source["deviceTypeIdentifier"], source["runtime"]])
+    print(
+        f"Creating {name} from {source['name']} "
+        f"({source['deviceTypeIdentifier']} / {source['runtime']})",
+        file=sys.stderr,
+    )
+else:
+    print(
+        f"Source simulator {source_udid} was gone; creating {name} with simctl defaults",
+        file=sys.stderr,
+    )
+    args.append("iPhone")
+
+created = subprocess.check_output(args, text=True).strip()
+if not created:
+    raise SystemExit("simctl create printed an empty UDID")
+print(f"Created simulator {created}", file=sys.stderr)
+print(created)
+PY
+}
+
+prepare_udid() {
+  local udid="$1"
+  log "Health-checking simulator $udid"
+  if healthcheck "$udid"; then
+    printf '%s\n' "$udid"
+    return 0
+  fi
+
+  log "Initial health check failed; erasing and rebooting $udid"
+  erase_simulator "$udid"
+  if healthcheck "$udid"; then
+    printf '%s\n' "$udid"
+    return 0
+  fi
+
+  log "Erase/reboot still unhealthy; creating a fresh simulator"
+  shutdown_simulator "$udid"
+  local fresh
+  fresh="$(create_fresh_simulator "$udid")"
+  if healthcheck "$fresh"; then
+    printf '%s\n' "$fresh"
+    return 0
+  fi
+  log "Fresh simulator $fresh also failed the health check"
+  return 1
+}
+
+is_startup_runner_crash() {
+  local log_file="$1"
+  python3 - "$log_file" <<'PY'
+import re, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+if not path.exists():
+    raise SystemExit(1)
+text = path.read_text(errors="replace")
+
+# If any test case actually started, this is not a prepare-time crash.
+# Covers both the classic "Test Case '-[...]' started" format and the
+# Xcode 16+ "Test case '...' passed on ..." format.
+if re.search(r"Test [Cc]ase '.+' (started|passed|failed)", text):
+    print("Not a startup crash: at least one Test Case started", file=sys.stderr)
+    raise SystemExit(1)
+if re.search(r"Executed [1-9][0-9]* tests?", text):
+    print("Not a startup crash: xcodebuild reported executed tests", file=sys.stderr)
+    raise SystemExit(1)
+
+patterns = (
+    r"crashed while preparing to run tests",
+    r"XCTWaiter\(StallHandling\) handleStalledWait",
+    r"com\.apple\.instruments\.deviceservice\.lockdown",
+    r"DTServiceHubClient failed to bless service hub",
+)
+matched = [pat for pat in patterns if re.search(pat, text)]
+if matched:
+    print("Startup/prepare crash signatures: " + "; ".join(matched), file=sys.stderr)
+    raise SystemExit(0)
+
+print("No startup-crash signature in the log; not retrying", file=sys.stderr)
+raise SystemExit(1)
+PY
+}
+
+run_xcodebuild() {
+  local udid="$1"
+  local bundle="$2"
+  local log_file="$3"
+  mkdir -p "$(dirname "$bundle")" "$(dirname "$log_file")"
+  rm -rf "$bundle"
+  log "Running $SUITE on $udid"
+  set +e
+  xcodebuild test \
+    -project "$PROJECT" \
+    -scheme "$SCHEME" \
+    -destination "platform=iOS Simulator,id=${udid}" \
+    -only-testing:"${SUITE}" \
+    -resultBundlePath "$bundle" \
+    2>&1 | tee "$log_file"
+  local code=${PIPESTATUS[0]}
+  set -e
+  return "$code"
+}
+
+case "$CMD" in
+  prepare)
+    prepare_udid "$UDID"
+    ;;
+  test)
+    [[ -n "$SUITE" && -n "$RESULT_BUNDLE" && -n "$LOG_PATH" ]] || usage
+    # Capture the real exit code via `|| code=$?`. Reading `$?` after
+    # `if run_xcodebuild; then ...; fi` would yield 0 even on failure.
+    first_code=0
+    run_xcodebuild "$UDID" "$RESULT_BUNDLE" "$LOG_PATH" || first_code=$?
+    if [[ "$first_code" -eq 0 ]]; then
+      exit 0
+    fi
+    if ! is_startup_runner_crash "$LOG_PATH"; then
+      log "xcodebuild exited $first_code; not retrying"
+      exit "$first_code"
+    fi
+
+    log "Retrying once on a freshly created simulator (first attempt exit $first_code)"
+    if [[ -d "$RESULT_BUNDLE" ]]; then
+      rm -rf "${RESULT_BUNDLE%.xcresult}-attempt1.xcresult"
+      mv "$RESULT_BUNDLE" "${RESULT_BUNDLE%.xcresult}-attempt1.xcresult"
+    fi
+    if [[ -f "$LOG_PATH" ]]; then
+      cp "$LOG_PATH" "${LOG_PATH}.attempt1"
+    fi
+    shutdown_simulator "$UDID"
+    if ! fresh="$(create_fresh_simulator "$UDID")" || [[ -z "$fresh" ]]; then
+      log "Could not create a fresh simulator for the retry"
+      exit "$first_code"
+    fi
+    if ! prepared="$(prepare_udid "$fresh")" || [[ -z "$prepared" ]]; then
+      log "Could not prepare a healthy simulator for the retry"
+      exit "$first_code"
+    fi
+    retry_code=0
+    run_xcodebuild "$prepared" "$RESULT_BUNDLE" "$LOG_PATH" || retry_code=$?
+    if [[ "$retry_code" -eq 0 ]]; then
+      log "Retry on $prepared succeeded"
+      exit 0
+    fi
+    log "Retry on $prepared exited $retry_code"
+    exit "$retry_code"
+    ;;
+  *)
+    usage
+    ;;
+esac
