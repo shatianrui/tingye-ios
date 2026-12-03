@@ -67,19 +67,40 @@ jobs:
               ;;
           esac
 
-      - name: Pick an available iPhone simulator
+      - &pick_iphone_simulator
+        name: Pick an available iPhone simulator
         id: sim
         run: |
-          UDID="$(python3 -c '
-          import json, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          runtimes = sorted((rt for rt in data["devices"] if "iOS-" in rt), key=lambda rt: tuple(map(int, rt.split("iOS-")[-1].split("-"))), reverse=True)
-          cands = [d for rt in runtimes for d in data["devices"][rt] if d.get("isAvailable") and d["name"].startswith("iPhone")]
-          print(cands[0]["udid"] if cands else "")
-          ')"
-          if [ -z "$UDID" ]; then
-            echo "No available iPhone simulator on this runner:" >&2
-            xcrun simctl list devices available
+          if ! UDID="$(python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+
+          devices = json.loads(subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"]
+          ))["devices"]
+          runtimes = []
+          for runtime in devices:
+              match = re.search(r"(?:^|\.)iOS(?=$|[ -])(?:[ -]+([0-9]+(?:[.-][0-9]+)*))?", runtime)
+              if match:
+                  # Only parse the leading version. Keep unversioned iOS groups as a fallback.
+                  version = tuple(map(int, re.split(r"[.-]", match[1]))) if match[1] else ()
+                  runtimes.append((version, runtime))
+
+          for _, runtime in sorted(runtimes, reverse=True):
+              for device in devices[runtime]:
+                  name = device.get("name", "")
+                  if device.get("isAvailable") and name.startswith("iPhone") and device.get("udid"):
+                      print(f"Selected {name} on {runtime}", file=sys.stderr)
+                      print(device["udid"])
+                      sys.exit(0)
+
+          sys.exit("No available iPhone with a UDID. simctl runtime keys: " + (", ".join(devices) or "(none)"))
+          PY
+          )" || [ -z "$UDID" ]; then
+            echo "Unable to pick an available iPhone simulator. Available devices reported by simctl:" >&2
+            xcrun simctl list devices available >&2 || true
             exit 1
           fi
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
@@ -136,22 +157,7 @@ jobs:
               ;;
           esac
 
-      - name: Pick an available iPhone simulator
-        id: sim
-        run: |
-          UDID="$(python3 -c '
-          import json, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          cands = [d for rt, devs in data["devices"].items() if "iOS" in rt for d in devs if d.get("isAvailable") and d["name"].startswith("iPhone")]
-          print(cands[0]["udid"] if cands else "")
-          ')"
-          if [ -z "$UDID" ]; then
-            echo "No available iPhone simulator on this runner:" >&2
-            xcrun simctl list devices available
-            exit 1
-          fi
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          echo "Using simulator UDID: $UDID"
+      - *pick_iphone_simulator
 
       - name: Run TingyeUITests
         run: |
