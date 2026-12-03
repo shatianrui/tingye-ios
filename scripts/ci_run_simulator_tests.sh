@@ -105,18 +105,52 @@ raise SystemExit(result.returncode)
 PY
 }
 
-wait_for_spawn() {
+wait_for_readiness() {
   local udid="$1"
-  local i
-  for i in {1..45}; do
-    if xcrun simctl spawn "$udid" /bin/sh -lc 'echo ready' >/dev/null 2>&1; then
-      log "simctl spawn is healthy for $udid (attempt $i)"
-      return 0
-    fi
-    sleep 2
-  done
-  log "simctl spawn never succeeded for $udid"
-  return 1
+  # iOS-appropriate readiness probes: `simctl getenv` and, as a fallback,
+  # `simctl spawn ... launchctl print system`. Never spawn /bin/sh: it may
+  # not exist (or may hang) inside the iOS guest and caused false failures.
+  # Every probe attempt is timeout-wrapped and its output is logged.
+  python3 - "$udid" "${TINGYE_READY_BUDGET:-180}" "${TINGYE_PROBE_TIMEOUT:-20}" <<'PY'
+import subprocess, sys, time
+
+udid = sys.argv[1]
+budget = float(sys.argv[2])
+probe_timeout = float(sys.argv[3])
+deadline = time.monotonic() + budget
+probes = (
+    ["xcrun", "simctl", "getenv", udid, "SIMULATOR_UDID"],
+    ["xcrun", "simctl", "spawn", udid, "launchctl", "print", "system"],
+)
+
+def run_probe(cmd):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=probe_timeout)
+    except subprocess.TimeoutExpired:
+        return False, f"timed out after {probe_timeout:g}s"
+    except OSError as exc:
+        return False, str(exc)
+    out = ((r.stdout or "") + (r.stderr or "")).strip()
+    if r.returncode == 0:
+        return True, out[:200]
+    return False, f"exit {r.returncode}: {out[:400]}"
+
+attempt = 0
+while time.monotonic() < deadline:
+    attempt += 1
+    for cmd in probes:
+        label = " ".join(cmd[1:])
+        ok, detail = run_probe(cmd)
+        if ok:
+            print(f"Simulator {udid} ready via `{label}` (attempt {attempt}): {detail}",
+                  file=sys.stderr)
+            raise SystemExit(0)
+        print(f"Readiness probe `{label}` failed (attempt {attempt}): {detail}",
+              file=sys.stderr)
+    time.sleep(2)
+print(f"Simulator {udid} never became ready within {budget:g}s", file=sys.stderr)
+raise SystemExit(1)
+PY
 }
 
 probe_instruments() {
@@ -161,7 +195,7 @@ healthcheck() {
   # Explicit || return: healthcheck runs inside `if`, where errexit is
   # suppressed, so a failed stage must short-circuit on its own.
   boot_simulator "$udid" || return 1
-  wait_for_spawn "$udid" || return 1
+  wait_for_readiness "$udid" || return 1
   probe_instruments "$udid" || return 1
 }
 
@@ -181,12 +215,15 @@ erase_simulator() {
 create_fresh_simulator() {
   local source_udid="$1"
   python3 - "$source_udid" <<'PY'
-import json, subprocess, sys, time
+import json, re, subprocess, sys, time
 
 source_udid = sys.argv[1]
-devices = json.loads(subprocess.check_output(
-    ["xcrun", "simctl", "list", "devices", "-j"]
-))["devices"]
+
+def simctl_json(kind):
+    return json.loads(subprocess.check_output(
+        ["xcrun", "simctl", "list", kind, "-j"], text=True))
+
+devices = simctl_json("devices")["devices"]
 source = None
 for runtime, group in devices.items():
     for device in group:
@@ -200,12 +237,52 @@ for runtime, group in devices.items():
     if source:
         break
 
+# Prefer a standard iPhone device type (iPhone 17 / 16 / 15, plain before Pro)
+# on the newest available iOS runtime, instead of cloning an unusual source
+# type such as "iPhone Duo" that may itself be the problem.
+type_names = {d.get("identifier"): d.get("name", "")
+              for d in simctl_json("devicetypes")["devicetypes"]}
+runtimes = [r["identifier"] for r in simctl_json("runtimes")["runtimes"]
+            if r.get("isAvailable")
+            and r.get("identifier", "").startswith("com.apple.CoreSimulator.SimRuntime.iOS-")]
+
+def runtime_version(ident):
+    m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?$", ident)
+    return tuple(int(g) for g in m.groups() if g is not None) if m else (0,)
+
+def type_score(ident):
+    name = type_names.get(ident, "")
+    m = re.fullmatch(r"iPhone (\d+)", name)
+    if m:
+        return (2, int(m.group(1)))
+    m = re.fullmatch(r"iPhone (\d+) Pro", name)
+    if m:
+        return (1, int(m.group(1)))
+    return (0, 0)
+
+chosen_type = chosen_runtime = None
+for runtime in sorted(runtimes, key=runtime_version, reverse=True):
+    # Only consider device types simctl shows as available on this runtime.
+    candidates = {d.get("deviceTypeIdentifier") for d in devices.get(runtime, [])
+                  if d.get("isAvailable") and d.get("deviceTypeIdentifier")}
+    best = max(candidates, key=type_score, default=None)
+    if best and type_score(best) > (0, 0):
+        chosen_type, chosen_runtime = best, runtime
+        break
+
 name = time.strftime("Tingye CI %Y%m%d-%H%M%S")
 args = ["xcrun", "simctl", "create", name]
-if source and source["deviceTypeIdentifier"] and source["runtime"]:
+if chosen_type:
+    args.extend([chosen_type, chosen_runtime])
+    print(
+        f"Creating {name} with standard type {type_names.get(chosen_type, chosen_type)} "
+        f"({chosen_type} / {chosen_runtime})",
+        file=sys.stderr,
+    )
+elif source and source["deviceTypeIdentifier"] and source["runtime"]:
     args.extend([source["deviceTypeIdentifier"], source["runtime"]])
     print(
-        f"Creating {name} from {source['name']} "
+        f"No standard iPhone type available; creating {name} from {source['name']} "
         f"({source['deviceTypeIdentifier']} / {source['runtime']})",
         file=sys.stderr,
     )
