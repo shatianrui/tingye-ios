@@ -619,7 +619,7 @@ struct PlayerView: View {
         ContentUnavailableView {
             Label("听一卷书，歇一歇眼", systemImage: Icon.listen)
         } description: { Text("打开一本书，轻点耳机，继续书中的旅程。") } actions: {
-            if let last = model.lastBook {
+            if let last = model.lastListenableBook {
                 Button("听《\(last.title)》") { model.listen(last.id) }
                     .buttonStyle(PrimaryButtonStyle(height: 44)).frame(maxWidth: 240)
             }

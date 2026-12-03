@@ -114,6 +114,10 @@ final class AppModel: ObservableObject {
     /// 书库目录名。旧版登录过的用户沿用原账号目录，避免书籍、进度与 iCloud 存档"消失"。
     let owner: String
     var lastBook: ShelfEntry? { entries.filter(\.local).max { $0.progress.updatedAt < $1.progress.updatedAt } }
+    var lastListenableBook: ShelfEntry? {
+        visibleEntries.lazy.filter { $0.local && !$0.isComic }
+            .max { readingRecency(for: $0) < readingRecency(for: $1) }
+    }
     var lastReadingBook: ShelfEntry? {
         visibleEntries.filter { $0.local && ($0.started || $0.lastReadAt != nil) }
             .max { readingRecency(for: $0) < readingRecency(for: $1) }
@@ -274,7 +278,9 @@ final class AppModel: ObservableObject {
     private func remember(_ value: Book) {
         cache[value.id] = value
         cacheOrder.removeAll { $0 == value.id }; cacheOrder.append(value.id)
-        while cacheOrder.count > 4 { let old = cacheOrder.removeFirst(); if old != player.book?.id && old != selectedBook?.id { cache[old] = nil } }
+        while cacheOrder.count > 4, let index = cacheOrder.firstIndex(where: { $0 != player.book?.id && $0 != selectedBook?.id }) {
+            cache[cacheOrder.remove(at: index)] = nil
+        }
     }
     /// 只丢弃封面缩略图与分类索引并在后台重建；不重载书架，正在听的书不受影响。
     func clearIndexCache() {
@@ -387,6 +393,12 @@ final class AppModel: ObservableObject {
         // 现在带锚点的标注按新书内容重定位后保留；导入自带进度（备份 JSON，updatedAt > 0）
         // 优先，否则沿用旧阅读进度（同样重定位）；无锚点旧标注原样保留，不钳制写入。
         if let replaced = entries.first(where: { $0.id == book.id }) {
+            entry.group = replaced.group
+            entry.hidden = replaced.hidden
+            entry.addedAt = replaced.addedAt
+            entry.lastReadAt = replaced.lastReadAt
+            entry.lastActivity = replaced.lastActivity
+            entry.hasListened = replaced.hasListened
             if book.format.uppercased() == "EPUB" {
                 entry.bookmarks = replaced.bookmarks; entry.highlights = replaced.highlights
                 entry.listeningProgress = replaced.listeningProgress
@@ -401,8 +413,10 @@ final class AppModel: ObservableObject {
         entry = LocatorMigration.invalidated(entry)
         var updated = entries.filter { $0.id != book.id }
         updated.insert(entry, at: 0)
+        try disk.commitImport(prepared, catalog: updated)
         catalogSaveTask?.cancel(); catalogDirty = false
-        try disk.commitImport(prepared, catalog: updated); entries = updated; forget(book.id); remember(book)
+        entries = updated; forget(book.id); remember(book)
+        if player.book?.id == book.id { player.stop() }
         publicationGeneration[book.id] = UUID()
         if selectedBook?.id == book.id { selectedBook = book }
         indexLibrary(); scheduleLocatorMigration(book.id)
@@ -480,18 +494,22 @@ final class AppModel: ObservableObject {
         else { next[i].bookmarks.append(Bookmark(chapter: chapter, position: position, excerpt: String(excerpt.prefix(80)),
                                                   anchor: locatorAnchor(bookID: id, chapter: chapter, position: position),
                                                   locator: locator, locatorVersion: locator == nil ? nil : LocatorBridge.version, publicationRevision: revision)) }
-        catalogSaveTask?.cancel(); catalogDirty = false
-        do { try disk?.saveCatalog(next); entries = next; scheduleLocatorMigration(id) } catch { message = error.localizedDescription }
+        do {
+            try disk?.saveCatalog(next)
+            catalogSaveTask?.cancel(); catalogDirty = false
+            entries = next; scheduleLocatorMigration(id)
+        } catch { message = error.localizedDescription }
     }
     func removeLocal(_ id: String) throws {
         try requireWritableLibrary()
         guard !publicationWrites.contains(id) else { throw ReaderError.message("这本书正在保存，请稍后重试。") }
-        if player.book?.id == id { player.stop() }
         var next = entries
         next.removeAll { $0.id == id }
-        catalogSaveTask?.cancel(); catalogDirty = false
         // Roll back catalog, Book and source together if any part of deletion fails.
-        try disk?.remove(id, catalog: next); entries = next; forget(id)
+        try disk?.remove(id, catalog: next)
+        catalogSaveTask?.cancel(); catalogDirty = false
+        entries = next; forget(id)
+        if player.book?.id == id { player.stop() }
     }
     /// 删除本机副本，并从全部 iCloud 备份快照与进度同步中移除该书。iCloud 失败时本机副本保留，可重试。
     func removeLocalAndICloud(_ id: String) {
@@ -691,8 +709,9 @@ final class AppModel: ObservableObject {
                 }
             }
             next[index] = LocatorMigration.invalidated(next[index])
+            try disk.commitImport(prepared, catalog: next)
             catalogSaveTask?.cancel(); catalogDirty = false
-            try disk.commitImport(prepared, catalog: next); entries = next
+            entries = next
             forget(id); remember(value)
             publicationGeneration[id] = UUID()
             if selectedBook?.id == id { selectedBook = value }
@@ -738,8 +757,9 @@ final class AppModel: ObservableObject {
                 listening.chapter = newListeningChapter; listening.position = 0
                 next[index].listeningProgress = listening
             }
+            try disk?.saveCatalog(next)
             catalogSaveTask?.cancel(); catalogDirty = false
-            try disk?.saveCatalog(next); entries = next
+            entries = next
         }
         if player.book?.id == id { player.stop() }
         saveProgress(id, chapter: newChapter, position: 0)

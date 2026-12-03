@@ -507,6 +507,37 @@ final class NativeCoreTests: XCTestCase {
         }
     }
 
+    @MainActor func testLastListenableBookExcludesComicsAndLockedHiddenBooks() async throws {
+        try await withDesignModel { model, _, _ in
+            let visible = ShelfEntry(book: self.readingFirstBook("visible"), progress: .init(updatedAt: 10))
+            var hidden = ShelfEntry(book: self.readingFirstBook("hidden"), progress: .init(updatedAt: 20))
+            hidden.hidden = true
+            var comic = ShelfEntry(book: self.readingFirstBook("comic"), progress: .init(updatedAt: 30))
+            comic.format = "CBZ"
+            model.entries = [hidden, comic]
+            XCTAssertNil(model.lastListenableBook)
+            model.entries.append(visible)
+            XCTAssertEqual(model.lastListenableBook?.id, visible.id)
+            model.hiddenUnlocked = true
+            XCTAssertEqual(model.lastListenableBook?.id, hidden.id)
+        }
+    }
+
+    @MainActor func testPreviouslyOpenBookCanBeEvictedAfterItCloses() async throws {
+        try await withDesignModel { model, _, _ in
+            let reading = self.readingFirstBook("pinned")
+            try await model.add(reading)
+            model.open(try XCTUnwrap(model.entries.first))
+            for index in 0..<4 { try await model.add(self.readingFirstBook("other-\(index)")) }
+            XCTAssertNotNil(model.locatorAnchor(bookID: reading.id, chapter: 0, position: 0), "阅读中的书仍要生成定位锚点")
+            model.selectedBook = nil
+            try await model.add(self.readingFirstBook("another"))
+            XCTAssertNil(model.locatorAnchor(bookID: reading.id, chapter: 0, position: 0), "关闭后应允许淘汰最早缓存的书")
+            let reloaded = try await model.loadBook(reading.id)
+            XCTAssertEqual(reloaded, reading)
+        }
+    }
+
     @MainActor func testRemoteReadingMergePreservesIndependentListeningPosition() throws {
         let store = MemoryKeyValueStore()
         let suite = "tests.reading-merge." + UUID().uuidString
@@ -688,6 +719,65 @@ final class NativeCoreTests: XCTestCase {
             try await model.importWithFeedback([good])
             XCTAssertEqual(model.importReport?.successes, 1); XCTAssertEqual(model.importReport?.failures, 0)
             XCTAssertNil(model.message)
+        }
+    }
+
+    @MainActor func testReimportKeepsHiddenGroupAndActivityWhileUpdatingBookAndReadingPosition() async throws {
+        try await withDesignModel { model, disk, base in
+            let original = self.readingFirstBook("reimport")
+            try await model.add(original)
+            model.updateEntries([original.id]) { entry in
+                entry.hidden = true
+                entry.group = "科幻/收藏"
+                entry.addedAt = 10
+                entry.lastReadAt = 20
+                entry.lastActivity = .listening
+                entry.hasListened = true
+            }
+            var replacement = original
+            replacement.fields["title"] = .string("更新后的书")
+            let progress = ReadingProgress(chapter: 1, position: 1, updatedAt: 30)
+            let url = base.appendingPathComponent("替换备份.json")
+            try Integrity.encoder().encode(BackupPacket(book: replacement, progress: progress)).write(to: url)
+            try await model.importFiles([url])
+
+            XCTAssertTrue(model.visibleEntries.isEmpty, "重导入不应公开隐藏书")
+            let saved = try XCTUnwrap(disk.catalog().first)
+            XCTAssertEqual(saved.title, replacement.title)
+            XCTAssertEqual(saved.group, "科幻/收藏")
+            XCTAssertTrue(saved.isHidden)
+            XCTAssertEqual(saved.addedAt, 10)
+            XCTAssertEqual(saved.lastReadAt, 20)
+            XCTAssertEqual(saved.lastActivity, .listening)
+            XCTAssertEqual(saved.hasListened, true)
+            XCTAssertEqual(saved.progress.chapter, progress.chapter)
+            XCTAssertEqual(saved.progress.position, progress.position)
+        }
+    }
+
+    @MainActor func testFailedImportPreservesPendingReadingPositionForNextSave() async throws {
+        try await withDesignModel { model, disk, base in
+            let book = self.readingFirstBook("kept")
+            try await model.add(book)
+            let catalog = disk.root.appendingPathComponent("catalog.json")
+            let savedCatalog = base.appendingPathComponent("saved-catalog.json")
+            let fm = FileManager.default
+            try fm.moveItem(at: catalog, to: savedCatalog)
+            try fm.createDirectory(at: catalog, withIntermediateDirectories: false)
+            model.saveProgress(book.id, chapter: 1, position: 1)
+            do {
+                try await model.add(self.readingFirstBook("failed-import"))
+                XCTFail("目录不可写时应拒绝提交导入")
+            } catch {
+                XCTAssertEqual(model.entries.map(\.id), [book.id])
+            }
+
+            try fm.removeItem(at: catalog)
+            try fm.moveItem(at: savedCatalog, to: catalog)
+            model.flushPendingSaves()
+            let saved = try XCTUnwrap(disk.catalog().first)
+            XCTAssertEqual(saved.progress.chapter, 1)
+            XCTAssertEqual(saved.progress.position, 1)
         }
     }
 
