@@ -649,7 +649,12 @@ struct SoftCardShadow: ViewModifier {
         switch AppThemeDirection.current {
         case .editorial:
             // 红框：硬偏移阴影，无模糊；夜间同样保留版画式投影。
-            content.shadow(color: Theme.ink.opacity(colorScheme == .light ? 0.14 : 0.4), radius: 0, x: 6, y: 6)
+            // 阴影只落在不透明底板上，避免文字与控件被复制出偏移残影。
+            content.background {
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+                    .fill(Theme.surface)
+                    .shadow(color: Theme.ink.opacity(colorScheme == .light ? 0.14 : 0.4), radius: 0, x: 6, y: 6)
+            }
         case .systemClear where colorScheme == .light:
             content.shadow(color: Theme.accent.opacity(0.16), radius: 16, y: 8)
         case .teaSmoke where colorScheme == .light:
@@ -665,7 +670,13 @@ private struct FloatingPanelShadow: ViewModifier {
     func body(content: Content) -> some View {
         switch AppThemeDirection.current {
         case .editorial:
-            content.shadow(color: Theme.ink.opacity(colorScheme == .light ? 0.14 : 0.4), radius: 0, x: 8, y: 8)
+            // 红框：硬偏移阴影，无模糊；夜间同样保留版画式投影。
+            // 阴影只落在不透明底板上，避免文字与控件被复制出偏移残影。
+            content.background {
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+                    .fill(Theme.surface)
+                    .shadow(color: Theme.ink.opacity(colorScheme == .light ? 0.14 : 0.4), radius: 0, x: 8, y: 8)
+            }
         case .systemClear:
             content.shadow(color: Color(hex: 0x281C42).opacity(colorScheme == .light ? 0.22 : 0.5), radius: 18, y: 10)
         case .teaSmoke:
