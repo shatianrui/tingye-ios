@@ -1,0 +1,528 @@
+name: Internal TestFlight
+
+# 手动打正式 Apple 签名的听页 IPA，上传 App Store Connect，并加入内部 TestFlight 组 TRSha。
+#
+# 运行：Actions → Internal TestFlight → Run workflow，选择 main 或其它已包含本文件的分支。
+# 只接受手动触发，不会随普通推送上传。
+#
+# 常规上传要求 unit-tests 与 ui-tests 都成功。
+# existing_build_number 只用于把 altool 已上传的构建补加入 TRSha，无需重新归档或上传。
+#
+# 仓库 Secrets（只使用名字，本文件没有密钥内容）：
+#   APPLE_DISTRIBUTION_CERTIFICATE_BASE64
+#   APPLE_DISTRIBUTION_P12_PASSWORD
+#   APP_STORE_CONNECT_API_KEY
+#   APP_STORE_CONNECT_KEY_ID
+#   APP_STORE_CONNECT_ISSUER_ID
+#
+# CFBundleVersion 取 App Store Connect 上已有构建（含过期）与 173 的较大者再加 1。
+# 营销版本沿用工程里的 MARKETING_VERSION。上传后只加入内部组 TRSha，
+# 不提交外测，也不提交 App Store 审核。
+
+on:
+  workflow_dispatch:
+    inputs:
+      existing_build_number:
+        description: CFBundleVersion already uploaded by altool (assign to TRSha only)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-internal
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    name: Unit tests (TingyeTests)
+    if: inputs.existing_build_number == ''
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode / Swift versions
+        run: |
+          set -euo pipefail
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            echo "Xcode 27.2 was not found at $DEVELOPER_DIR" >&2
+            ls -d /Applications/Xcode*.app >&2 || true
+            exit 1
+          fi
+          xcodebuild -version
+          swift --version
+          uname -a
+          version_line="$(xcodebuild -version | sed -n '1p')" || exit 1
+          case "$version_line" in
+            "Xcode 27.2"*) ;;
+            *)
+              echo "Refusing to compile with a toolchain that is not Xcode 27.2 ($version_line)." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Pick an available iPhone simulator
+        id: sim
+        run: |
+          UDID="$(python3 -c '
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          runtimes = sorted((rt for rt in data["devices"] if "iOS-" in rt), key=lambda rt: tuple(map(int, rt.split("iOS-")[-1].split("-"))), reverse=True)
+          cands = [d for rt in runtimes for d in data["devices"][rt] if d.get("isAvailable") and d["name"].startswith("iPhone")]
+          print(cands[0]["udid"] if cands else "")
+          ')"
+          if [ -z "$UDID" ]; then
+            echo "No available iPhone simulator on this runner:" >&2
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Using simulator UDID: $UDID"
+
+      - name: Run TingyeTests
+        run: |
+          set -o pipefail
+          mkdir -p TestResults
+          xcodebuild test \
+            -project Tingye.xcodeproj \
+            -scheme Tingye \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:TingyeTests \
+            -resultBundlePath TestResults/TingyeTests.xcresult \
+            2>&1 | tee TestResults/unit-tests.log
+
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          path: TestResults/
+          if-no-files-found: ignore
+
+  ui-tests:
+    name: UI tests (TingyeUITests)
+    if: inputs.existing_build_number == ''
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode / Swift versions
+        run: |
+          set -euo pipefail
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            echo "Xcode 27.2 was not found at $DEVELOPER_DIR" >&2
+            ls -d /Applications/Xcode*.app >&2 || true
+            exit 1
+          fi
+          xcodebuild -version
+          swift --version
+          uname -a
+          version_line="$(xcodebuild -version | sed -n '1p')" || exit 1
+          case "$version_line" in
+            "Xcode 27.2"*) ;;
+            *)
+              echo "Refusing to compile with a toolchain that is not Xcode 27.2 ($version_line)." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Pick an available iPhone simulator
+        id: sim
+        run: |
+          UDID="$(python3 -c '
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          cands = [d for rt, devs in data["devices"].items() if "iOS" in rt for d in devs if d.get("isAvailable") and d["name"].startswith("iPhone")]
+          print(cands[0]["udid"] if cands else "")
+          ')"
+          if [ -z "$UDID" ]; then
+            echo "No available iPhone simulator on this runner:" >&2
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Using simulator UDID: $UDID"
+
+      - name: Run TingyeUITests
+        run: |
+          set -o pipefail
+          mkdir -p TestResults
+          xcodebuild test \
+            -project Tingye.xcodeproj \
+            -scheme Tingye \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:TingyeUITests \
+            -resultBundlePath TestResults/TingyeUITests.xcresult \
+            2>&1 | tee TestResults/ui-tests.log
+
+      - name: Upload UI test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-results
+          path: TestResults/
+          if-no-files-found: ignore
+
+  sign-and-upload:
+    name: Sign and upload internal TestFlight
+    needs: [unit-tests, ui-tests]
+    if: >-
+      ${{ !cancelled() && (inputs.existing_build_number != '' ||
+      (needs.unit-tests.result == 'success' && needs.ui-tests.result == 'success')) }}
+    runs-on: xcode-27
+    timeout-minutes: 240
+    env:
+      # 必须使用 Xcode 27.2（xcode-27 镜像默认是 27.1，因此显式钉死路径）。
+      # 禁止用 Xcode 26.x / iOS 26.2 SDK 归档上传。
+      # job 级 env 不能使用 runner 上下文。路径在下面的步骤用 RUNNER_TEMP 写入 GITHUB_ENV。
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      ASC_APP_ID: "6808449893"
+      ASC_BUNDLE_ID: com.shatianrui.wereader
+      ASC_TEAM_ID: H22S27JV83
+      ASC_GROUP_ID: 3f8178a2-c46e-4086-a3a5-40af2ec7a78e
+      ASC_GROUP_NAME: TRSha
+      ASC_MIN_USED_BUILD: "173"
+      ASC_PROFILE_NAME: Tingye GitHub Actions App Store
+      TINGYE_DISTRIBUTION_IDENTITY: "Apple Distribution: Tianrui Sha (H22S27JV83)"
+      ASC_BUNDLE_RESOURCE_ID: 6Q65MB2K5A
+      ASC_DISTRIBUTION_CERTIFICATE_ID: 4GLN8ZD897
+      ASC_POLL_TIMEOUT_SECONDS: "10800"
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+    steps:
+      - name: Prepare runner paths
+        run: |
+          set -euo pipefail
+          {
+            echo "SIGNING_KEYCHAIN=$RUNNER_TEMP/tingye-signing.keychain-db"
+            echo "SIGNING_DIR=$RUNNER_TEMP/tingye-signing"
+            echo "ARCHIVE_PATH=$RUNNER_TEMP/Tingye.xcarchive"
+            echo "EXPORT_DIR=$RUNNER_TEMP/export"
+          } >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode / Swift versions
+        run: |
+          set -euo pipefail
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            echo "Xcode 27.2 was not found at $DEVELOPER_DIR" >&2
+            ls -d /Applications/Xcode*.app >&2 || true
+            exit 1
+          fi
+          xcodebuild -version
+          swift --version
+          uname -a
+          version_line="$(xcodebuild -version | sed -n '1p')" || exit 1
+          case "$version_line" in
+            "Xcode 27.2"*) ;;
+            *)
+              echo "Refusing to upload a build that is not from Xcode 27.2 ($version_line)." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Install distribution certificate and API key
+        env:
+          APPLE_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          APPLE_DISTRIBUTION_P12_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_P12_PASSWORD }}
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$SIGNING_DIR/wwdr" "$SIGNING_DIR/private_keys"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32 | tr -d '\n')" || exit 1
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          printf '%s' "$KEYCHAIN_PASSWORD" > "$SIGNING_DIR/keychain.password"
+          chmod 600 "$SIGNING_DIR/keychain.password"
+
+          python3 - <<'PY'
+          import base64, os, pathlib, re, sys
+          signing_dir = pathlib.Path(os.environ["SIGNING_DIR"])
+          raw = "".join(os.environ["APPLE_DISTRIBUTION_CERTIFICATE_BASE64"].split())
+          try:
+              certificate = base64.b64decode(raw, validate=True)
+          except Exception:
+              sys.exit("APPLE_DISTRIBUTION_CERTIFICATE_BASE64 is not valid base64")
+          if certificate.startswith(b"-----"):
+              if b"PKCS12" not in certificate and b"CERTIFICATE" not in certificate:
+                  sys.exit("Decoded distribution certificate is not a .p12")
+          elif not certificate.startswith(b"\x30"):
+              sys.exit("Decoded distribution certificate is not a PKCS#12 file")
+          p12_path = signing_dir / "distribution.p12"
+          p12_path.write_bytes(certificate)
+          print(f"Decoded distribution certificate ({len(certificate)} bytes)")
+
+          key_id = os.environ.get("ASC_KEY_ID", "")
+          if not re.fullmatch(r"[A-Za-z0-9]{10}", key_id):
+              sys.exit("APP_STORE_CONNECT_KEY_ID is missing or not a 10-character key id")
+          text = os.environ["APP_STORE_CONNECT_API_KEY"].strip()
+          if "\\n" in text and "-----BEGIN" in text and "\n" not in text:
+              text = text.replace("\\n", "\n")
+          if "-----BEGIN" in text:
+              if "PRIVATE KEY" not in text:
+                  sys.exit("APP_STORE_CONNECT_API_KEY is not a PEM private key")
+              key_bytes = text.encode()
+          else:
+              try:
+                  key_bytes = base64.b64decode("".join(text.split()), validate=True)
+              except Exception:
+                  sys.exit("APP_STORE_CONNECT_API_KEY is not a PEM private key or base64")
+              if b"PRIVATE KEY" not in key_bytes:
+                  sys.exit("Decoded APP_STORE_CONNECT_API_KEY is not a PEM private key")
+          if not key_bytes.endswith(b"\n"):
+              key_bytes += b"\n"
+          key_path = signing_dir / "private_keys" / f"AuthKey_{key_id}.p8"
+          key_path.write_bytes(key_bytes)
+          os.chmod(key_path, 0o600)
+          print(f"Wrote App Store Connect API key ({len(key_bytes)} bytes)")
+          PY
+
+          security delete-keychain "$SIGNING_KEYCHAIN" 2>/dev/null || true
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$SIGNING_KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$SIGNING_KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$SIGNING_KEYCHAIN"
+          existing="$(security list-keychains -d user | sed -e 's/^ *"//' -e 's/"$//')" || exit 1
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s "$SIGNING_KEYCHAIN" /Library/Keychains/System.keychain $existing
+          security default-keychain -d user -s "$SIGNING_KEYCHAIN"
+          security import "$SIGNING_DIR/distribution.p12" \
+            -k "$SIGNING_KEYCHAIN" \
+            -P "$APPLE_DISTRIBUTION_P12_PASSWORD" \
+            -f pkcs12 -A \
+            -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/xcodebuild
+          rm -f "$SIGNING_DIR/distribution.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$SIGNING_KEYCHAIN"
+
+          import_cert() {
+            name="$1"
+            url="$2"
+            dest="$SIGNING_DIR/wwdr/$name"
+            import_log="$SIGNING_DIR/wwdr/$name.import.log"
+            if ! curl -fsSL --retry 3 --retry-delay 2 --max-time 60 -o "$dest" "$url"; then
+              echo "Could not download $name" >&2
+              exit 1
+            fi
+            # System.keychain is on the search list, so WWDR and Apple root
+            # certificates that macOS already trusts make `security import`
+            # fail with "already exists" even when -k is the temporary keychain.
+            if security import "$dest" -k "$SIGNING_KEYCHAIN" -T /usr/bin/codesign -T /usr/bin/security >"$import_log" 2>&1; then
+              echo "Imported $name"
+            elif grep -q "The specified item already exists in the keychain" "$import_log"; then
+              echo "Already present in the keychain search list: $name"
+            else
+              cat "$import_log" >&2
+              echo "Could not import $name" >&2
+              exit 1
+            fi
+          }
+          import_cert AppleWWDRCAG3.cer https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          import_cert AppleWWDRCAG4.cer https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer
+          import_cert AppleWWDRCAG5.cer https://www.apple.com/certificateauthority/AppleWWDRCAG5.cer
+          import_cert AppleWWDRCAG6.cer https://www.apple.com/certificateauthority/AppleWWDRCAG6.cer
+          import_cert AppleWWDRMPCA1G1.cer https://www.apple.com/certificateauthority/AppleWWDRMPCA1G1.cer
+          import_cert AppleIncRootCertificate.cer https://www.apple.com/appleca/AppleIncRootCertificate.cer
+          import_cert AppleRootCA-G3.cer https://www.apple.com/certificateauthority/AppleRootCA-G3.cer
+
+          identities="$(security find-identity -v -p codesigning "$SIGNING_KEYCHAIN")" || exit 1
+          echo "$identities"
+          case "$identities" in
+            *"Apple Distribution:"*) ;;
+            *) echo "Apple Distribution identity was not imported" >&2; exit 1 ;;
+          esac
+          case "$identities" in
+            *"H22S27JV83"*) ;;
+            *) echo "Distribution identity for team H22S27JV83 was not imported" >&2; exit 1 ;;
+          esac
+          echo "Distribution identity for team H22S27JV83 is available"
+
+      - name: Install App Store provisioning profile
+        if: inputs.existing_build_number == ''
+        run: |
+          set -euo pipefail
+          export ASC_API_KEY_PATH="$SIGNING_DIR/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          if [ ! -f "$ASC_API_KEY_PATH" ]; then
+            echo "App Store Connect API key file is missing" >&2
+            exit 1
+          fi
+          profile_name="$(python3 scripts/asc_testflight.py ensure-app-store-profile)" || exit 1
+          case "$profile_name" in
+            ""|*$'\n'*)
+              echo "Provisioning profile name was empty" >&2
+              exit 1
+              ;;
+          esac
+          printf 'TINGYE_PROFILE_NAME=%s\n' "$profile_name" >> "$GITHUB_ENV"
+          echo "Installed provisioning profile: $profile_name"
+
+      - name: Select CFBundleVersion
+        env:
+          EXISTING_BUILD_NUMBER: ${{ inputs.existing_build_number }}
+        run: |
+          set -euo pipefail
+          export ASC_API_KEY_PATH="$SIGNING_DIR/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          if [ ! -f "$ASC_API_KEY_PATH" ]; then
+            echo "App Store Connect API key file is missing" >&2
+            exit 1
+          fi
+          marketing="$(python3 scripts/asc_testflight.py print-marketing-version)" || exit 1
+          build_number="$EXISTING_BUILD_NUMBER"
+          if [ -z "$build_number" ]; then
+            build_number="$(python3 scripts/asc_testflight.py next-build-number)" || exit 1
+          fi
+          case "$build_number" in
+            ""|*[!0-9]*)
+              echo "Refusing non-numeric CFBundleVersion" >&2
+              exit 1
+              ;;
+          esac
+          if ! [ "$build_number" -gt 173 ]; then
+            echo "Refusing CFBundleVersion $build_number because the build number must be greater than 173" >&2
+            exit 1
+          fi
+          echo "TINGYE_MARKETING_VERSION=$marketing" >> "$GITHUB_ENV"
+          echo "TINGYE_BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
+          echo "Selected Tingye $marketing ($build_number)"
+
+      - name: Archive signed app
+        if: inputs.existing_build_number == ''
+        run: |
+          set -euo pipefail
+          keychain_password="$(cat "$SIGNING_DIR/keychain.password")" || exit 1
+          security unlock-keychain -p "$keychain_password" "$SIGNING_KEYCHAIN"
+          security default-keychain -d user -s "$SIGNING_KEYCHAIN"
+          unset keychain_password
+          echo "Archiving Tingye $TINGYE_MARKETING_VERSION ($TINGYE_BUILD_NUMBER) with $TINGYE_PROFILE_NAME"
+          # Limit manual signing to the app's Release settings. Archive arguments also apply to Swift packages.
+          project=Tingye.xcodeproj/project.pbxproj
+          original="$(mktemp "$RUNNER_TEMP/tingye-project.XXXXXX")"
+          cp -p "$project" "$original"
+          trap 'mv "$original" "$project"' EXIT
+          python3 scripts/asc_testflight.py configure-archive-signing --project "$project"
+          xcodebuild archive \
+            -project Tingye.xcodeproj \
+            -scheme Tingye \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$ARCHIVE_PATH" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            DEVELOPMENT_TEAM="$ASC_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$TINGYE_BUILD_NUMBER" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            "OTHER_CODE_SIGN_FLAGS=--keychain $SIGNING_KEYCHAIN"
+
+      - name: Verify signed archive
+        if: inputs.existing_build_number == ''
+        run: |
+          set -euo pipefail
+          python3 scripts/asc_testflight.py verify-signed-app \
+            --app "$ARCHIVE_PATH/Products/Applications/Tingye.app"
+
+      - name: Export signed IPA
+        if: inputs.existing_build_number == ''
+        run: |
+          set -euo pipefail
+          keychain_password="$(cat "$SIGNING_DIR/keychain.password")" || exit 1
+          security unlock-keychain -p "$keychain_password" "$SIGNING_KEYCHAIN"
+          security default-keychain -d user -s "$SIGNING_KEYCHAIN"
+          unset keychain_password
+          mkdir -p "$EXPORT_DIR"
+          python3 scripts/asc_testflight.py write-manual-export-options \
+            --dst "$EXPORT_DIR/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportPath "$EXPORT_DIR" \
+            -exportOptionsPlist "$EXPORT_DIR/ExportOptions.plist"
+
+      - name: Verify signed IPA
+        if: inputs.existing_build_number == ''
+        run: |
+          set -euo pipefail
+          count="$(find "$EXPORT_DIR" -name '*.ipa' -type f | wc -l | tr -d ' ')" || exit 1
+          if [ "$count" != "1" ]; then
+            echo "Export did not produce exactly one IPA (found $count)" >&2
+            find "$EXPORT_DIR" -type f -print >&2 || true
+            exit 1
+          fi
+          ipa="$(find "$EXPORT_DIR" -name '*.ipa' -type f -print)" || exit 1
+          echo "TINGYE_IPA=$ipa" >> "$GITHUB_ENV"
+          python3 scripts/asc_testflight.py verify-ipa --ipa "$ipa"
+          unpacked="$RUNNER_TEMP/ipa-unpacked"
+          rm -rf "$unpacked"
+          mkdir -p "$unpacked"
+          unzip -q "$ipa" -d "$unpacked"
+          python3 scripts/asc_testflight.py verify-signed-app --app "$unpacked/Payload/Tingye.app"
+
+      - name: Upload IPA to App Store Connect
+        if: inputs.existing_build_number == ''
+        run: |
+          set -euo pipefail
+          export API_PRIVATE_KEYS_DIR="$SIGNING_DIR/private_keys"
+          export ASC_API_KEY_PATH="$API_PRIVATE_KEYS_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          if [ ! -f "$TINGYE_IPA" ]; then
+            echo "Signed IPA is missing; refusing to upload" >&2
+            exit 1
+          fi
+          python3 scripts/asc_testflight.py assert-build-unused
+          if ! xcrun altool --help > "$RUNNER_TEMP/altool-help.txt" 2>&1; then
+            echo "altool is not available in this Xcode" >&2
+            exit 1
+          fi
+          if ! grep -q -- "--upload-package" "$RUNNER_TEMP/altool-help.txt"; then
+            echo "This Xcode altool does not support --upload-package" >&2
+            exit 1
+          fi
+          run_altool() {
+            action="$1"
+            shift
+            log="$RUNNER_TEMP/altool-$action.log"
+            set +e
+            xcrun altool "$@" --output-format xml >"$log" 2>&1
+            code=$?
+            set -e
+            cat "$log"
+            python3 scripts/asc_testflight.py check-altool --action "$action" --exit-code "$code" --log "$log"
+          }
+          echo "Validating $TINGYE_MARKETING_VERSION ($TINGYE_BUILD_NUMBER)"
+          run_altool validate \
+            --validate-app -f "$TINGYE_IPA" -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          echo "Uploading $TINGYE_MARKETING_VERSION ($TINGYE_BUILD_NUMBER)"
+          run_altool upload \
+            --upload-package "$TINGYE_IPA" -t ios \
+            --apple-id "$ASC_APP_ID" \
+            --bundle-id "$ASC_BUNDLE_ID" \
+            --bundle-version "$TINGYE_BUILD_NUMBER" \
+            --bundle-short-version-string "$TINGYE_MARKETING_VERSION" \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Add build to internal TestFlight group TRSha
+        run: |
+          set -euo pipefail
+          export ASC_API_KEY_PATH="$SIGNING_DIR/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          python3 scripts/asc_testflight.py assign-internal-group
+          {
+            echo "### Internal TestFlight"
+            echo "- Version: ${TINGYE_MARKETING_VERSION} (${TINGYE_BUILD_NUMBER})"
+            echo "- Group: TRSha (internal)"
+            echo "- Distribution is limited to that internal group. This workflow does not submit external testing or App Store review."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          security delete-keychain "$SIGNING_KEYCHAIN" >/dev/null 2>&1 || true
+          rm -rf "$SIGNING_DIR" "$RUNNER_TEMP/ipa-unpacked"
+          security default-keychain -d user -s login.keychain-db >/dev/null 2>&1 || true
