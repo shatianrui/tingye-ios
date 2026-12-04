@@ -458,7 +458,7 @@ case "$CMD" in
         test_selection=()
         # Keep one representative flow for each critical surface and format.
         for test in \
-          testAppThemePickerSwitchesAllFourThemes \
+          testAppThemePickerSwitchesClassicAndAnimeThemes \
           testLaunchResumeOpensMostRecentReadingAndCanReturnToShelf \
           testShelfViewOptionsPanelFiltersSortsAndProtectsDeletion \
           testEPUBDerivedFixtureSmokeAndSearch \

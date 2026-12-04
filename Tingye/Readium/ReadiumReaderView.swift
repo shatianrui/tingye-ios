@@ -181,7 +181,7 @@ struct ReadiumReaderView: View {
               letterSpacing: letterSpacing, convert: convert)
     }
     private var darkAppearance: Bool {
-        AppThemeDirection.current == .night || appearance == "dark" || (appearance == "system" && colorScheme == .dark)
+        AppThemeDirection.current.forcesDarkAppearance || appearance == "dark" || (appearance == "system" && colorScheme == .dark)
     }
     private var palette: ReaderPaper.Palette { prefs.kind.resolve(darkAppearance: darkAppearance, alwaysLight: alwaysLight) }
     private var counts: [Int] {
@@ -367,7 +367,7 @@ struct ReadiumReaderView: View {
         .padding(.horizontal, Theme.insetCompact).padding(.vertical, Theme.space2)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
-        .readingControlSurface()
+        .readingControlSurface(illustrated: true)
     }
     private var bottomBar: some View {
         SheetChrome(title: title, onClose: { chrome = false }, showsHeader: false) {

@@ -314,6 +314,7 @@ struct ShelfView: View {
     }
 
     private func filmStage(_ books: [ShelfEntry]) -> some View {
+        let theme = AppThemeDirection.current
         let preferred = projectedID ?? model.lastReadingBook?.id
         let index = books.firstIndex { $0.id == preferred } ?? 0
         let entry = books[index]
@@ -337,6 +338,11 @@ struct ShelfView: View {
             reelArrow("下一本", "chevron.right", enabled: index + 1 < books.count) { projectedID = books[index + 1].id }
         }
         let cover = ZStack {
+            if theme == .orbit, let asset = theme.illustration {
+                ThemeIllustration(asset: asset)
+                    .opacity(0.55)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
+            }
             carousel
             arrows
         }.frame(height: 156)
@@ -355,6 +361,16 @@ struct ShelfView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         return VStack(alignment: .leading, spacing: Theme.space4) {
+            if theme != .orbit, let asset = theme.illustration {
+                ThemeIllustration(asset: asset)
+                    .frame(height: theme == .witch ? 120 : 104)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.heroRadius)
+                            .strokeBorder(theme == .manga ? Theme.ink : Theme.line, lineWidth: theme == .manga ? 2 : 1)
+                            .allowsHitTesting(false)
+                    }
+            }
             countLabel
             if typeSize.isAccessibilitySize {
                 cover.frame(width: 168)

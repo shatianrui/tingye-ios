@@ -628,9 +628,9 @@ struct SettingsDirectoryView: View {
                     appearanceChip("dark", title: "夜间")
                 }
                 .padding(.top, Theme.space2)
-                .disabled(AppThemeDirection.current == .night)
-                if AppThemeDirection.current == .night {
-                    Text("夜航始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
+                .disabled(AppThemeDirection.current.forcesDarkAppearance)
+                if AppThemeDirection.current.forcesDarkAppearance {
+                    Text("此主题始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
                 }
             }
             SettingsGroup(title: "阅读") {

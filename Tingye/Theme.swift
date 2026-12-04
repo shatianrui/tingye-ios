@@ -4,6 +4,7 @@ import CoreImage
 
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
+    case sakura, manga, witch, orbit
     var id: String { rawValue }
     var directionTitle: String {
         switch self {
@@ -11,6 +12,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .moss: "苔庭"
         case .press: "铅字"
         case .night: "夜航"
+        case .sakura: "樱色来信"
+        case .manga: "分镜书房"
+        case .witch: "魔女档案馆"
+        case .orbit: "星轨电台"
         }
     }
 
@@ -27,6 +32,31 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     }
 
     static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
+
+    var forcesDarkAppearance: Bool { self == .night || self == .witch || self == .orbit }
+
+    var illustration: String? {
+        switch self {
+        case .sakura, .manga, .witch, .orbit: "ThemeArt-\(rawValue)"
+        default: nil
+        }
+    }
+}
+
+struct ThemeIllustration: View {
+    let asset: String
+
+    var body: some View {
+        GeometryReader { geometry in
+            Image(asset)
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
 }
 
 struct ThemePalette {
@@ -80,12 +110,40 @@ struct ThemePalette {
         line: Color(UIColor(hex: 0x485666)), accent: Color(UIColor(hex: 0xECC681)),
         accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
 
+    private static let sakura = Self(
+        bg: pair(0xFFFBF8, 0x2C2029), surface: pair(0xFFF7F4, 0x382A35),
+        surface2: pair(0xF8E8E8, 0x483341), surfaceSunken: pair(0xEAD4DB, 0x231922),
+        ink: pair(0x412835, 0xFBEAF1), ink2: pair(0x604451, 0xE6CBD8), ink3: pair(0x775664, 0xD9B5C7),
+        line: pair(0xE9CCD3, 0x685063), accent: pair(0xA13A59, 0xF8A7C5),
+        accentSoft: pair(0xF5DCE5, 0x553749), onAccent: pair(0xFFF9F7, 0x351C2B))
+
+    private static let manga = Self(
+        bg: pair(0xFAF9F4, 0x201F1E), surface: pair(0xFFFEFA, 0x2A2827),
+        surface2: pair(0xEEEDE5, 0x363332), surfaceSunken: pair(0xD6D4CD, 0x191817),
+        ink: pair(0x171715, 0xFAF4EE), ink2: pair(0x35332E, 0xE5DAD3), ink3: pair(0x58564E, 0xC9BBB5),
+        line: pair(0xA29D91, 0x5C5551), accent: pair(0xA22135, 0xFFADB7),
+        accentSoft: pair(0xF4E2E3, 0x493134), onAccent: pair(0xFFFCF7, 0x361D22))
+
+    private static let witch = Self(
+        bg: Color(hex: 0x342641), surface: Color(hex: 0x3C2C4A), surface2: Color(hex: 0x483353), surfaceSunken: Color(hex: 0x282038),
+        ink: Color(hex: 0xFBEDD9), ink2: Color(hex: 0xE7D4E1), ink3: Color(hex: 0xD8BFD8), line: Color(hex: 0x705581),
+        accent: Color(hex: 0xEDC781), accentSoft: Color(hex: 0x533E56), onAccent: Color(hex: 0x322139), alwaysDark: true)
+
+    private static let orbit = Self(
+        bg: Color(hex: 0x18273F), surface: Color(hex: 0x1A2E47), surface2: Color(hex: 0x213953), surfaceSunken: Color(hex: 0x101B33),
+        ink: Color(hex: 0xE8FBFF), ink2: Color(hex: 0xD0EBF3), ink3: Color(hex: 0xBAD4E3), line: Color(hex: 0x456480),
+        accent: Color(hex: 0x80EBE7), accentSoft: Color(hex: 0x28495B), onAccent: Color(hex: 0x102A39), alwaysDark: true)
+
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
         case .terracotta: terracotta
         case .moss: moss
         case .press: press
         case .night: night
+        case .sakura: sakura
+        case .manga: manga
+        case .witch: witch
+        case .orbit: orbit
         }
     }
 }
@@ -106,13 +164,18 @@ struct ThemeMetrics {
         case .moss: 21
         case .press: 2
         case .night: 16
+        case .sakura: 19
+        case .manga: 1
+        case .witch: 14
+        case .orbit: 7
         }
         return Self(
             radius: radius, heroRadius: radius, buttonRadius: radius * 0.65, radiusField: radius * 0.65,
             radiusSmall: radius * 0.5, radiusPill: radius, buttonRadiusSmall: radius * 0.5,
             coverMin: 2, coverMax: 4, coverWidthMultiplier: 0.03, inset: 26, insetCompact: 20,
             cardInset: 22, sectionSpacing: 36, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
-            ruleHeavy: direction == .press ? 3 : 2.5, progressHeight: 2, mastheadTracking: 1.6)
+            ruleHeavy: direction == .press || direction == .manga ? 3 : 2.5,
+            progressHeight: direction == .orbit ? 3 : 2, mastheadTracking: 1.6)
     }
 }
 
@@ -247,6 +310,10 @@ enum Theme {
         case .moss: (0xD8B8A3, 0xDCD1AD, 0xB9C89B)
         case .press: (0xD8C8BF, 0xDCCCA5, 0xE6E1D2)
         case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
+        case .sakura: (0xE9B5CB, 0xF0D7AF, 0xBCD5D2)
+        case .manga: (0xD9B5BB, 0xE8DDBD, 0xD9D6CF)
+        case .witch: (0xD2AABB, 0xEBC782, 0xC0ACD3)
+        case .orbit: (0xE8B5CD, 0xEDD296, 0x9BDDDD)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -1323,6 +1390,7 @@ struct StatBlock: View {
 
 enum ReaderPaper: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
+    case sakura, manga, witch, orbit
 
     static let storageKey = "reader.paper"
     static let alwaysLightKey = "study.paperAlwaysLight"
@@ -1334,18 +1402,10 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
         case "mist", "sky": self = .moss
         case "eink": self = .press
         case "blue": self = .night
-        default: self = Self(rawValue: storedValue) ?? Self(theme: .current)
+        default: self = Self(rawValue: storedValue) ?? Self(rawValue: AppThemeDirection.current.rawValue) ?? .terracotta
         }
     }
 
-    private init(theme: AppThemeDirection) {
-        switch theme {
-        case .terracotta: self = .terracotta
-        case .moss: self = .moss
-        case .press: self = .press
-        case .night: self = .night
-        }
-    }
     var id: String { rawValue }
 
     var name: String { AppThemeDirection(storedValue: rawValue).directionTitle }
@@ -1359,7 +1419,7 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
         let isDark: Bool
     }
 
-    var dark: Bool { self == .night }
+    var dark: Bool { AppThemeDirection(rawValue: rawValue)?.forcesDarkAppearance == true }
 
     /// 原生正文和 Readium 使用相同的纸面、文字与跟读颜色。
     func resolve(darkAppearance: Bool, alwaysLight: Bool) -> Palette {
@@ -1373,6 +1433,12 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.press, false): (0xFFFEF8, 0x20201F, 0x56544E, 0xEAE8DE, 0x2B2925)
             case (.press, true): (0x262521, 0xF1EEE6, 0xBBB8AD, 0x454236, 0xE7DDC2)
             case (.night, _): (0x1C2936, 0xF4E9D6, 0xC0C5C9, 0x3A4450, 0xECC681)
+            case (.sakura, false): (0xFFFBF8, 0x412835, 0x775664, 0xF5DCE5, 0xA13A59)
+            case (.sakura, true): (0x2C2029, 0xFBEAF1, 0xD9B5C7, 0x553749, 0xF8A7C5)
+            case (.manga, false): (0xFAF9F4, 0x171715, 0x58564E, 0xF4E2E3, 0xA22135)
+            case (.manga, true): (0x201F1E, 0xFAF4EE, 0xC9BBB5, 0x493134, 0xFFADB7)
+            case (.witch, _): (0x342641, 0xFBEDD9, 0xD8BFD8, 0x533E56, 0xEDC781)
+            case (.orbit, _): (0x18273F, 0xE8FBFF, 0xBAD4E3, 0x28495B, 0x80EBE7)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)

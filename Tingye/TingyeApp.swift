@@ -39,7 +39,7 @@ private struct StudyWindow: View {
             #endif
             .tint(Theme.clayDeep)
             .paperBackground()
-            .background(WindowAppearance(style: selectedTheme == .night ? .dark : UIUserInterfaceStyle(appearance: appearanceMode)))
+            .background(WindowAppearance(style: selectedTheme.forcesDarkAppearance ? .dark : UIUserInterfaceStyle(appearance: appearanceMode)))
             .id(selectedTheme)
             .onChange(of: selectedTheme, initial: true) { _, theme in
                 AppBars.apply(theme)

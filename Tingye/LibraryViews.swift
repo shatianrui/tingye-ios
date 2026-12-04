@@ -667,10 +667,16 @@ struct AppThemePicker: View {
                     direction = theme.rawValue
                 } label: {
                     HStack(spacing: Theme.space2) {
-                        RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall)
-                            .fill(palette.accent)
-                            .frame(width: 18, height: 18)
-                            .accessibilityHidden(true)
+                        if let asset = theme.illustration {
+                            ThemeIllustration(asset: asset)
+                                .frame(width: 22, height: 22)
+                                .clipShape(RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall))
+                        } else {
+                            RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall)
+                                .fill(palette.accent)
+                                .frame(width: 18, height: 18)
+                                .accessibilityHidden(true)
+                        }
                         Text(L(theme.directionTitle))
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
@@ -711,9 +717,9 @@ struct AppearanceView: View {
                     appearanceOption("light", title: "日间", subtitle: "始终使用浅色纸面外观")
                     appearanceOption("dark", title: "夜间", subtitle: "始终使用深色夜间外观")
                 }
-                .disabled(AppThemeDirection.current == .night)
-                if AppThemeDirection.current == .night {
-                    Text("夜航始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
+                .disabled(AppThemeDirection.current.forcesDarkAppearance)
+                if AppThemeDirection.current.forcesDarkAppearance {
+                    Text("此主题始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
                 }
             }
             .padding(.horizontal, Theme.inset)

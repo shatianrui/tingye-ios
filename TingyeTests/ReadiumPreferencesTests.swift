@@ -21,7 +21,11 @@ final class ReadiumPreferencesTests: XCTestCase {
             (.terracotta, [0xFFF5E7, 0x382620, 0x70574A, 0xF4E1D4, 0x963F2C], [0x2E211C, 0xF6E7D6, 0xC7A795, 0x503329, 0xF3AA8E]),
             (.moss, [0xF3F5E9, 0x23362C, 0x4F6555, 0xDBE7D7, 0x345A45], [0x243128, 0xE7F2E6, 0xB5C9B8, 0x374E3E, 0xABD5B2]),
             (.press, [0xFFFEF8, 0x20201F, 0x56544E, 0xEAE8DE, 0x2B2925], [0x262521, 0xF1EEE6, 0xBBB8AD, 0x454236, 0xE7DDC2]),
-            (.night, night, night)
+            (.night, night, night),
+            (.sakura, [0xFFFBF8, 0x412835, 0x775664, 0xF5DCE5, 0xA13A59], [0x2C2029, 0xFBEAF1, 0xD9B5C7, 0x553749, 0xF8A7C5]),
+            (.manga, [0xFAF9F4, 0x171715, 0x58564E, 0xF4E2E3, 0xA22135], [0x201F1E, 0xFAF4EE, 0xC9BBB5, 0x493134, 0xFFADB7]),
+            (.witch, [0x342641, 0xFBEDD9, 0xD8BFD8, 0x533E56, 0xEDC781], [0x342641, 0xFBEDD9, 0xD8BFD8, 0x533E56, 0xEDC781]),
+            (.orbit, [0x18273F, 0xE8FBFF, 0xBAD4E3, 0x28495B, 0x80EBE7], [0x18273F, 0xE8FBFF, 0xBAD4E3, 0x28495B, 0x80EBE7])
         ]
         XCTAssertEqual(cases.map { $0.0 }, ReaderPaper.allCases)
         for (paper, day, night) in cases {
@@ -31,7 +35,7 @@ final class ReadiumPreferencesTests: XCTestCase {
                     let palette = paper.resolve(darkAppearance: dark, alwaysLight: alwaysLight)
                     XCTAssertEqual([palette.background, palette.foreground, palette.secondary, palette.highlight, palette.accent],
                                    expected, paper.rawValue)
-                    let isDark = paper == .night || (dark && !alwaysLight)
+                    let isDark = [.night, .witch, .orbit].contains(paper) || (dark && !alwaysLight)
                     XCTAssertEqual(palette.isDark, isDark, paper.rawValue)
                     let bridge = mapped(.init(paper: paper.rawValue), dark: dark, alwaysLight: alwaysLight)
                     XCTAssertEqual(bridge.backgroundColor?.rawValue, Int(expected[0]))

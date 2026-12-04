@@ -103,7 +103,12 @@ struct PlayerView: View {
                 NavigationStack {
                     ScrollView {
                         VStack(spacing: Theme.cardInset) {
-                            BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: 220)
+                            let theme = AppThemeDirection.current
+                            if let asset = theme.illustration, model.covers[book.id] == nil {
+                                themedCover(asset: asset, theme: theme, width: 220)
+                            } else {
+                                BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: 220)
+                            }
                             Text(book.title).font(Theme.serif(22)).multilineTextAlignment(.center)
                             Text(book.author).font(.body)
                         }.padding(Theme.space5).frame(maxWidth: .infinity)
@@ -196,6 +201,7 @@ struct PlayerView: View {
     // MARK: 紧凑书名栏
 
     private func hero(_ book: Book, coverWidth: CGFloat, compact: Bool = false) -> some View {
+        let theme = AppThemeDirection.current
         let coverLayout = compact ? AnyLayout(HStackLayout(spacing: Theme.space3)) : AnyLayout(VStackLayout(spacing: Theme.space3))
         return VStack(alignment: .leading, spacing: compact ? Theme.space2 : Theme.space3) {
             HStack {
@@ -228,8 +234,12 @@ struct PlayerView: View {
             RowDivider().padding(.vertical, Theme.space1)
             coverLayout {
                 Button { showingCover = true } label: {
-                    BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
+                    if let asset = theme.illustration, model.covers[book.id] == nil {
+                        themedCover(asset: asset, theme: theme, width: coverWidth)
+                    } else {
+                        BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("查看《\(book.title)》封面")
@@ -248,13 +258,39 @@ struct PlayerView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.space2)
-            .background { VStack { Spacer(); InkRule() } }
+            .background {
+                if let asset = theme.illustration, model.covers[book.id] != nil {
+                    ThemeIllustration(asset: asset)
+                        .overlay(Theme.surface.opacity(0.93))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
+                } else {
+                    VStack { Spacer(); InkRule() }
+                }
+            }
             .foregroundStyle(Theme.ink)
 
         }
         .foregroundStyle(content)
         .padding(.horizontal, Theme.inset).padding(.top, Theme.space2).padding(.bottom, Theme.space2)
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
+    }
+
+    private func themedCover(asset: String, theme: AppThemeDirection, width: CGFloat) -> some View {
+        let shape: AnyShape = switch theme {
+        case .sakura: AnyShape(Circle())
+        case .witch: AnyShape(UnevenRoundedRectangle(topLeadingRadius: width * 0.42, bottomLeadingRadius: 8,
+                                                    bottomTrailingRadius: 8, topTrailingRadius: width * 0.42))
+        default: AnyShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
+        }
+        return ThemeIllustration(asset: asset)
+            .frame(width: width, height: width)
+            .clipShape(shape)
+            .background(Theme.surface, in: shape)
+            .contentShape(Rectangle())
+            .overlay {
+                shape.stroke(theme == .manga ? Theme.ink : Theme.accent, lineWidth: theme == .manga ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
     }
 
     // MARK: 句子流：状态固定，正文跟随朗读；上下文可读，轻点定位

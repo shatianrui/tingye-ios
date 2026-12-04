@@ -1058,12 +1058,12 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ settings.exists && settings.isHittable }, "应返回带设置入口的「我的」页")
     }
 
-    func testAppThemePickerSwitchesAllFourThemes() {
+    func testAppThemePickerSwitchesClassicAndAnimeThemes() {
         let app = launch("settings")
         let settings = app.navigationBars["设置"]
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["appearance.theme.terracotta"].isSelected)
-        for theme in ["moss", "press", "night", "terracotta"] {
+        for theme in ["moss", "press", "night", "sakura", "manga", "witch", "orbit", "terracotta"] {
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
             option.tap()

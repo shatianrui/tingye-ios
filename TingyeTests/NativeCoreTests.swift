@@ -48,6 +48,10 @@ final class NativeCoreTests: XCTestCase {
             case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
             case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
             case .night: (0x1E2B38, 0xECC681)
+            case .sakura: dark ? (0x2C2029, 0xF8A7C5) : (0xFFFBF8, 0xA13A59)
+            case .manga: dark ? (0x201F1E, 0xFFADB7) : (0xFAF9F4, 0xA22135)
+            case .witch: (0x342641, 0xEDC781)
+            case .orbit: (0x18273F, 0x80EBE7)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -78,7 +82,7 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(key, "app.uiDirection")
             defaults.removeObject(forKey: key)
             XCTAssertEqual(AppThemeDirection.current, .terracotta)
-            XCTAssertEqual(AppThemeDirection.allCases, [.terracotta, .moss, .press, .night])
+            XCTAssertEqual(AppThemeDirection.allCases, [.terracotta, .moss, .press, .night, .sakura, .manga, .witch, .orbit])
             let legacy: [String: AppThemeDirection] = [
                 "warmPaper": .terracotta, "editorial": .terracotta, "teaSmoke": .moss,
                 "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
@@ -88,11 +92,14 @@ final class NativeCoreTests: XCTestCase {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16]) {
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 19, 1, 14, 7]) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(Theme.radius, radius)
                 XCTAssertEqual(ReaderPreferences().kind.rawValue, theme.rawValue)
                 XCTAssertEqual(ReaderPreferences(paper: "ancient").kind, .terracotta)
+                if let asset = theme.illustration {
+                    XCTAssertNotNil(UIImage(named: asset), asset)
+                }
             }
         }
     }

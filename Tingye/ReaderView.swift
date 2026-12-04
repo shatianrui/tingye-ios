@@ -746,7 +746,7 @@ struct ReaderView: View {
         .frame(maxWidth: 760)
         .padding(.top, Theme.space1)
         .frame(maxWidth: .infinity)
-        .readingControlSurface()
+        .readingControlSurface(illustrated: true)
     }
 
     private func barIcon(_ name: String) -> some View {
@@ -2305,9 +2305,16 @@ private struct MoreTypographyView: View {
 
 extension View {
     /// 阅读工具条：细线纸面表面。
-    func readingControlSurface() -> some View {
+    func readingControlSurface(illustrated: Bool = false) -> some View {
         self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
-            .background(Theme.surface)
+            .background {
+                if illustrated, let asset = AppThemeDirection.current.illustration {
+                    ThemeIllustration(asset: asset)
+                        .overlay(Theme.surface.opacity(0.91))
+                } else {
+                    Theme.surface
+                }
+            }
             .overlay(alignment: .bottom) {
                 Rectangle().fill(Theme.line).frame(height: Theme.hairline)
                     .allowsHitTesting(false).accessibilityHidden(true)
