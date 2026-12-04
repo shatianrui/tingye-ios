@@ -326,25 +326,19 @@ struct ReaderView: View {
     @State private var doublePage = false
     @State private var dayPaper: String?
     @State private var shareItem: ExportedBook?
-    /// v29 阶段二：专注会话与读完收尾页（会话本体在 FocusSessionStore，不另计统计）。
-    @AppStorage(FocusSessionStore.enabledKey) private var focusEnabled = true
-    @ObservedObject private var focusStore = FocusSessionStore.shared
-    @State private var focusPresented = false
-    @State private var finishPresented = false
     /// 「更多」工具面板（自制 popover，替代系统 Menu 以便跟随阅读纸面配色）；子页为自动翻页选项。
     @State private var morePresented = false
     @State private var moreShowsAutoTurn = false
     /// 面板条目的待执行动作：先等 popover 完全收起再执行，避免在同一步里
     /// 既收 popover 又 present sheet（书内搜索等），两个呈现抢同一时机导致 App 失去响应/断连。
     @State private var pendingMoreAction: (() -> Void)?
-    @State private var didAutoPresentFinish = false
     /// 长按选中的句区间（划线 / 笔记 / 从这句听）
     @State private var selection: ReaderSelection?
     @State private var noteTarget: Highlight?
     @AppStorage("reader.fontSize") private var fontSize = 19.0
     @AppStorage("reader.lineSpacing") private var lineSpacing = 11.0
     @AppStorage("reader.font") private var font = "system"
-    @AppStorage("reader.paper") private var paper = "paper"
+    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
     @AppStorage("reader.scrolling") private var scrolling = false
     @AppStorage("reader.pageTurn") private var pageTurn = "slide"
     @AppStorage("reader.paragraphSpacing") private var paragraphSpacing = 15.0
@@ -553,11 +547,6 @@ struct ReaderView: View {
                 chapter = target.chapter; sentencePosition = max(0, target.position)
             }
             persist()
-            // 书房大卡「开始专注」直达：暂存键与本书 id 相符时消费一次并打开专注面板。
-            if UserDefaults.standard.string(forKey: "study.openFocus.bookID") == book.id {
-                UserDefaults.standard.removeObject(forKey: "study.openFocus.bookID")
-                if focusEnabled { focusPresented = true }
-            }
         }
         .onChange(of: player.position) { _, _ in followSpeech() }
         .onChange(of: player.chapter) { _, _ in followSpeech() }
@@ -603,22 +592,6 @@ struct ReaderView: View {
             Button("结束听书", role: .destructive) { player.stop(); following = false }
             Button("取消", role: .cancel) {}
         } message: { Text("阅读进度会保留，随时可以继续。") }
-        .sheet(isPresented: $focusPresented) {
-            FocusStartView(entry: entry, bookID: book.id, bookTitle: book.title, chapter: chapter, chapterTitle: current.title) {
-                focusPresented = false; dismiss()
-            }
-            .environmentObject(model).tint(Theme.accent)
-        }
-        .sheet(isPresented: $finishPresented) {
-            if let entry {
-                BookFinishView(entry: entry, onOpenNext: { next in
-                    finishPresented = false
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.open(next) }
-                }, onCloseBook: { finishPresented = false; dismiss() })
-                .environmentObject(model).tint(Theme.accent)
-            }
-        }
     }
 
     // MARK: 正文
@@ -647,9 +620,6 @@ struct ReaderView: View {
                     .foregroundStyle(prefs.kind.color(\.accent))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("正在朗读")
-                }
-                if focusEnabled, focusStore.bookID == book.id, focusStore.phase != .idle {
-                    focusStatusButton
                 }
             }
             .font(.system(size: 12))
@@ -747,8 +717,6 @@ struct ReaderView: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // 专注入口上台面：与「更多」菜单里的开始专注共用同一面板（focusPresented）。
-            if focusEnabled { focusQuickButton }
             // 书签只针对当前位置，放在顶栏随手可点；底栏留给打开面板类的操作
             Button {
                 Haptics.selection()
@@ -778,7 +746,7 @@ struct ReaderView: View {
         .frame(maxWidth: 760)
         .padding(.top, Theme.space1)
         .frame(maxWidth: .infinity)
-        .readingControlSurface()
+        .readingControlSurface(illustrated: true)
     }
 
     private func barIcon(_ name: String) -> some View {
@@ -849,7 +817,7 @@ struct ReaderView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("更多阅读操作")
             .accessibilityIdentifier("reader.more")
-            .popover(isPresented: $morePresented, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+            .popover(isPresented: $morePresented, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
                 morePanel
                     .presentationCompactAdaptation(.popover)
                     .onDisappear {
@@ -862,7 +830,7 @@ struct ReaderView: View {
     }
 
     private var morePanel: some View {
-        let shape = RoundedRectangle(cornerRadius: AppThemeDirection.current == .editorial ? 0 : Theme.radius)
+        let shape = RoundedRectangle(cornerRadius: Theme.radius)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(moreShowsAutoTurn ? "自动翻页" : "阅读工具")
@@ -879,8 +847,7 @@ struct ReaderView: View {
         .foregroundStyle(Theme.ink)
         .clipShape(shape)
         .overlay {
-            shape.strokeBorder(AppThemeDirection.current == .editorial ? Theme.accent : Theme.line,
-                               lineWidth: AppThemeDirection.current == .editorial ? Theme.ruleMedium : 1)
+            shape.strokeBorder(Theme.line, lineWidth: 1)
         }
     }
 
@@ -898,8 +865,6 @@ struct ReaderView: View {
             moreSectionHeader("辅助听书")
             moreRow(Icon.listening, "跟随朗读位置", identifier: "reader.followSpeech") { following = true; followSpeech() }
         }
-        moreSectionHeader("书房")
-        moreRow(Icon.checkmark, "读完收尾", identifier: "reader.finish") { presentFinish() }
         moreSectionHeader("书籍")
         moreRow(Icon.share, "导出备份", identifier: "reader.export") { shareBook() }
     }
@@ -964,13 +929,6 @@ struct ReaderView: View {
         }
         .foregroundStyle(selected ? Theme.accent : Theme.ink2)
         .frame(maxWidth: .infinity, minHeight: Theme.rowMinHeight)
-        .background {
-            // 雾紫：工具按钮呈胶囊浮底，选中用强调软底；其余方向保持无底。
-            if AppThemeDirection.current == .systemClear || AppThemeDirection.current == .teaSmoke {
-                Capsule().fill(selected ? Theme.accentSoft : Theme.surface2.opacity(0.6))
-                    .padding(.horizontal, Theme.space1).padding(.vertical, Theme.space1)
-            }
-        }
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -980,86 +938,7 @@ struct ReaderView: View {
             .buttonStyle(.plain)
     }
 
-    /// 顶栏专注快捷按钮（书签旁）：未开始显示「专注」；本书专注进行中显示剩余时间；
-    /// 已完成显示「专注完成」。点按一律打开既有专注面板，剩余时间数据源与正文页眉的
-    /// 专注状态小字相同（focusStore.remaining(at:)），不在此另造计时。
-    @ViewBuilder
-    private var focusQuickButton: some View {
-        if focusStore.bookID == book.id, focusStore.phase == .running {
-            TimelineView(.periodic(from: .now, by: 15)) { context in
-                Button { focusPresented = true } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: Icon.sleepTimer)
-                        Text(focusQuickLabel(at: context.date))
-                    }
-                    .font(.caption2.weight(.medium))
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).foregroundStyle(readerAccent)
-                .accessibilityLabel("正在专注，查看专注会话")
-                .accessibilityIdentifier("reader.focusQuick")
-                .onChange(of: context.date) { _, _ in focusStore.completeIfDue(currentChapter: chapter) }
-            }
-        } else {
-            let finished = focusStore.bookID == book.id && focusStore.phase == .finished
-            Button { focusPresented = true } label: {
-                Text(finished ? "专注完成" : "专注")
-                    .font(.caption.weight(.medium))
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).foregroundStyle(readerAccent)
-            .accessibilityLabel(finished ? "专注完成，查看小结" : "开始专注")
-            .accessibilityIdentifier("reader.focusQuick")
-        }
-    }
-
-    private func focusQuickLabel(at date: Date) -> String {
-        let seconds = focusStore.remaining(at: date)
-        if seconds <= 60 { return "还剩不足 1 分钟" }
-        return "还剩 \(Int(ceil(seconds / 60))) 分钟"
-    }
-
-    /// 专注状态小字（正文页眉右侧，工具层收起时可见）：进行中显示剩余时间，
-    /// 到时完成后显示完成提示；点开是专注面板。剩余时间只驱动显示，会话到时由 completeIfDue 翻状态。
-    @ViewBuilder
-    private var focusStatusButton: some View {
-        if focusStore.phase == .finished {
-            Button { focusPresented = true } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: Icon.checkmark)
-                    Text(focusStore.sessionSeconds < 60 ? "专注完成 · 不足 1 分钟" : "专注完成 · 共读 \(Int(focusStore.sessionSeconds / 60)) 分钟")
-                }
-                .font(.caption2.weight(.medium))
-            }
-            .buttonStyle(.plain).foregroundStyle(prefs.kind.color(\.accent))
-            .accessibilityLabel("专注完成，查看小结")
-            .accessibilityIdentifier("reader.focusFinished")
-        } else {
-            TimelineView(.periodic(from: .now, by: 15)) { context in
-                Button { focusPresented = true } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: Icon.sleepTimer)
-                        Text(focusRemainingLabel(at: context.date))
-                    }
-                    .font(.caption2.weight(.medium))
-                }
-                .buttonStyle(.plain).foregroundStyle(prefs.secondary)
-                .accessibilityLabel("正在专注，查看专注会话")
-                .accessibilityIdentifier("reader.focusRunning")
-                .onChange(of: context.date) { _, _ in focusStore.completeIfDue(currentChapter: chapter) }
-            }
-        }
-    }
-
-    private func focusRemainingLabel(at date: Date) -> String {
-        let seconds = focusStore.remaining(at: date)
-        if seconds <= 60 { return "专注 · 还剩不足 1 分钟" }
-        return "专注 · 还剩 \(Int(ceil(seconds / 60))) 分钟"
-    }
-
-    /// 阅读中的听条只承担播放状态与切换；精细控制统一在听书页。容器随四套阅读 chrome 风格。
+    /// 阅读中的听条只承担播放状态与切换；精细控制统一在听书页。
     private var listeningStrip: some View {
         listeningControls(showsPlayerLink: true)
             .padding(Theme.space2)
@@ -1183,7 +1062,7 @@ struct ReaderView: View {
         // 真正改变字号/窗口时，以眼前页首字符重排；跨页长句的句首可能还在上一页。
         let preservesPageStart = ready && paginationKey?.chapter == chapter
             && paginationKey?.prefs.scrolling == false && !scrolling
-        let double = automaticDouble && paper != "eink" && size.width > 650 && !scrolling
+        let double = automaticDouble && prefs.kind != .press && size.width > 650 && !scrolling
         let string = NativeTypesetter.attributed(current, preferences: prefs)
         let blocks = document.blocks(chapter)
         let pageSize = CGSize(width: double ? (size.width - 36) / 2 : size.width, height: size.height)
@@ -1243,18 +1122,6 @@ struct ReaderView: View {
     private func persist() { model.saveProgress(book.id, chapter: chapter, position: sentencePosition) }
 
     /// 手动打开读完收尾页（「更多」菜单）。
-    private func presentFinish() {
-        guard entry != nil else { return }
-        finishPresented = true
-    }
-
-    /// 读完自动触发：只由 turn() 在读者明确做出「翻过全书最后一页」的动作时调用，
-    /// 且每次打开本书只自动弹一次；单纯停在最后一页、最后一章中途退出都不触发。
-    private func requestFinish() {
-        guard !didAutoPresentFinish, entry != nil else { return }
-        didAutoPresentFinish = true
-        finishPresented = true
-    }
     private func toggleChrome() { withAnimation(.snappy(duration: 0.24)) { chrome.toggle() } }
     private func togglePlayback() {
         if active {
@@ -1356,9 +1223,6 @@ struct ReaderView: View {
         following = false
         turnDelta = delta
         if showsPDFPages || scrolling {
-            // 最后一章（PDF 原版为最后一页）再向前翻 = 翻过全书末尾，触发读完收尾；
-            // 滚动模式还要求已经读到本章最后一句，避免章中误触。
-            if delta > 0, chapter == chapters.count - 1, showsPDFPages || sentencePosition >= max(0, sentences.count - 1) { requestFinish() }
             jump(chapter: chapter + delta, position: 0); return
         }
         let next = pageIndex + delta * (doublePage ? 2 : 1)
@@ -1371,16 +1235,15 @@ struct ReaderView: View {
             // 手动阅读始终由读者决定位置；只有显式“回到朗读处”才恢复跟随。
             persist()
         }
-        // 已在最后一章最后一页还向前翻：翻过全书末尾，触发读完收尾。
-        else if next >= pages.count { requestFinish() }
     }
     private func toggleNightMode() {
         if isDarkPaper {
-            paper = dayPaper ?? "white"
+            paper = dayPaper ?? (prefs.kind.dark ? ReaderPaper.terracotta.rawValue : paper)
             dayPaper = nil
+            if isDarkPaper { paperAlwaysLight = true }
         } else {
             dayPaper = paper
-            paper = "night"
+            paper = ReaderPaper.night.rawValue
         }
     }
     private func shareBook() {
@@ -2158,11 +2021,10 @@ struct ReadingPreferencesView: View {
     @AppStorage("reader.fontSize") private var size = 19.0
     @AppStorage("reader.lineSpacing") private var spacing = 11.0
     @AppStorage("reader.font") private var font = "system"
-    @AppStorage("reader.paper") private var paper = "paper"
+    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
     @AppStorage("study.paperAlwaysLight") private var paperAlwaysLight = false
     @AppStorage("reader.scrolling") private var scrolling = false
     @AppStorage("reader.pageTurn") private var pageTurn = "slide"
-    private let mainPapers: [ReaderPaper] = [.paper, .white, .mist, .ancient, .night]
 
     var body: some View {
         ScrollView {
@@ -2224,49 +2086,39 @@ struct ReadingPreferencesView: View {
                 }
                 PaperCard {
                 VStack(alignment: .leading, spacing: Theme.space2) {
-                    HStack {
-                        Text("纸色").font(.caption).foregroundStyle(Theme.ink3)
-                        Spacer()
-                        Menu {
-                            Picker("全部纸色", selection: $paper) {
-                                ForEach(ReaderPaper.allCases) { item in Text(item.name).tag(item.rawValue) }
-                            }
-                        } label: {
-                            HStack(spacing: Theme.space1) {
-                                Text(L((ReaderPaper(rawValue: paper) ?? .paper).name))
-                                Image(systemName: Icon.collapse).font(.caption2)
-                            }
-                            .font(.caption).frame(minHeight: 44)
-                        }
-                        .accessibilityLabel("全部纸色")
-                    }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space3), count: dynamicTypeSize.isAccessibilitySize ? 3 : 5), spacing: Theme.space3) {
-                        ForEach(mainPapers) { item in
+                    Text("纸色").font(.caption).foregroundStyle(Theme.ink3)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space3), count: dynamicTypeSize.isAccessibilitySize ? 2 : 4), spacing: Theme.space3) {
+                        ForEach(ReaderPaper.allCases) { item in
+                            let selected = paper != ReaderPaper.followTheme && ReaderPaper(storedValue: paper) == item
                             Button { Haptics.selection(); paper = item.rawValue } label: {
                                 VStack(spacing: Theme.space2) {
                                     RoundedRectangle(cornerRadius: Theme.radiusField)
-                                        .fill(item == .paper ? ReaderPaper.xuan : item.swatch)
+                                        .fill(item.swatch)
                                         .frame(maxWidth: .infinity).frame(height: 44)
                                         .overlay {
                                             RoundedRectangle(cornerRadius: Theme.radiusField)
-                                                .strokeBorder(paper == item.rawValue ? Theme.ink : Theme.line, lineWidth: paper == item.rawValue ? 2 : 1)
+                                                .strokeBorder(selected ? Theme.ink : Theme.line, lineWidth: selected ? 2 : 1)
                                         }
                                         .overlay {
-                                            if paper == item.rawValue {
+                                            if selected {
                                                 ThemeIcon(symbol: Icon.checkmark, size: 18)
                                                     .foregroundStyle(ReaderPreferences(paper: item.rawValue).foreground)
                                             }
                                         }
-                                    Text(item.name).font(.caption2).foregroundStyle(Theme.ink3)
+                                    Text(L(item.name)).font(.caption2).foregroundStyle(Theme.ink3)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(item.name)
+                            .accessibilityLabel(L(item.name))
                             .accessibilityIdentifier("reader.paper.\(item.rawValue)")
-                            .accessibilityAddTraits(paper == item.rawValue ? .isSelected : [])
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
+                    Button("跟随主题") { paper = ReaderPaper.followTheme }
+                        .buttonStyle(ChipPillStyle(selected: paper == ReaderPaper.followTheme))
+                        .accessibilityAddTraits(paper == ReaderPaper.followTheme ? .isSelected : [])
+                        .accessibilityIdentifier("reader.paper.theme")
                 }
 
                 }
@@ -2384,7 +2236,7 @@ private struct MoreTypographyView: View {
     @AppStorage("reader.fontSize") private var size = 19.0
     @AppStorage("reader.lineSpacing") private var spacing = 11.0
     @AppStorage("reader.font") private var font = "system"
-    @AppStorage("reader.paper") private var paper = "paper"
+    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
     @AppStorage("reader.scrolling") private var scrolling = false
     @AppStorage("reader.paragraphSpacing") private var paragraph = 15.0
     @AppStorage("reader.margin") private var margin = 24.0
@@ -2429,7 +2281,7 @@ private struct MoreTypographyView: View {
             Section {
                 Button("恢复护眼默认排版") {
                     size = 19; spacing = 11; paragraph = 15; margin = 24; indent = true; justified = true
-                    font = "system"; paper = "paper"; doublePage = true; scrolling = false
+                    font = "system"; paper = ReaderPaper.followTheme; doublePage = true; scrolling = false
                     letterSpacing = 0; convert = "none"
                 }
                 .frame(maxWidth: .infinity)
@@ -2452,41 +2304,21 @@ private struct MoreTypographyView: View {
 }
 
 extension View {
-    /// 第六轮阅读工具条：白页细线纸面 / 深蓝电台常驻条 / 红框直角粗框 / 雾紫圆角浮层。
-    @ViewBuilder func readingControlSurface() -> some View {
-        switch AppThemeDirection.current {
-        case .warmPaper, .pineSoot:
-            self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
-                .background(Theme.surface)
-        .overlay(alignment: .bottom) {
-            if AppThemeDirection.current == .warmPaper || AppThemeDirection.current == .pineSoot {
+    /// 阅读工具条：细线纸面表面。
+    func readingControlSurface(illustrated: Bool = false) -> some View {
+        self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
+            .background {
+                if illustrated, let asset = AppThemeDirection.current.illustration {
+                    ThemeIllustration(asset: asset)
+                        .overlay(Theme.surface.opacity(0.91))
+                } else {
+                    Theme.surface
+                }
+            }
+            .overlay(alignment: .bottom) {
                 Rectangle().fill(Theme.line).frame(height: Theme.hairline)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
-        }
-        case .nightInkGold, .oledCyan:
-            self.padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
-                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.radius))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-                .overlay(alignment: .bottom) {
-                    // 电台常驻感：底缘一道强调色粗线，像设备面板的指示条。
-                    Rectangle().fill(Theme.accent).frame(height: Theme.ruleHeavy)
-                        .padding(.horizontal, Theme.space3)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-        case .editorial, .moonWhite:
-            self.padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
-                .background(Theme.surface)
-                .overlay {
-                    Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-        case .systemClear, .teaSmoke:
-            self.floatingPanel(cornerRadius: Theme.heroRadius).padding(.horizontal, Theme.space2)
-        }
     }
 }
 

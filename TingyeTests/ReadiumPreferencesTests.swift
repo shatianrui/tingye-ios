@@ -16,17 +16,16 @@ final class ReadiumPreferencesTests: XCTestCase {
 
     func testEveryPaperResolvesExactDayNightAndAlwaysLightColors() {
         // 独立的期望值依次为背景、正文、页码、跟读底色、强调色。
-        let sea: [UInt32] = [0x192A3A, 0xDAE7F3, 0xA1B6CB, 0x2D445D, 0x9DC1EC]
-        let candle: [UInt32] = [0x201C19, 0xEADCCB, 0xC1AC97, 0x453326, 0xEFAD80]
+        let night: [UInt32] = [0x1C2936, 0xF4E9D6, 0xC0C5C9, 0x3A4450, 0xECC681]
         let cases: [(ReaderPaper, [UInt32], [UInt32])] = [
-            (.paper, [0xFBF6E9, 0x30271F, 0x665849, 0xEFE2CB, 0x94553D], [0x27231D, 0xF1E9D8, 0xC9BCA8, 0x493B2C, 0xE7AF90]),
-            (.ancient, [0xF2E5CA, 0x372C20, 0x695640, 0xE5D1AB, 0x8C4D32], [0x30271C, 0xF4E6C9, 0xD1BC98, 0x51412A, 0xEBAB82]),
-            (.mist, [0xE3EEE4, 0x20362B, 0x4A6351, 0xCBDDCB, 0x386648], [0x222F28, 0xE2EFE6, 0xADC8B4, 0x374E3E, 0xA8D4AF]),
-            (.sky, [0xE4ECF7, 0x25364A, 0x50637C, 0xCDDDF2, 0x405E92], [0x222D3E, 0xE5EEF9, 0xB3C4DF, 0x344968, 0xAFC9F5]),
-            (.eink, [0xEAE7E3, 0x302D2C, 0x625958, 0xDCD6D3, 0x76534D], [0x292726, 0xEEE9E7, 0xC8BDB8, 0x443B38, 0xE3B2A9]),
-            (.blue, sea, sea),
-            (.night, candle, candle),
-            (.white, [0xFAF9F5, 0x141413, 0x615B51, 0xF4DED3, 0xA6482B], [0x26221F, 0xF4EEE7, 0xC8BDB0, 0x49342B, 0xEFA283])
+            (.terracotta, [0xFFF5E7, 0x382620, 0x70574A, 0xF4E1D4, 0x963F2C], [0x2E211C, 0xF6E7D6, 0xC7A795, 0x503329, 0xF3AA8E]),
+            (.moss, [0xF3F5E9, 0x23362C, 0x4F6555, 0xDBE7D7, 0x345A45], [0x243128, 0xE7F2E6, 0xB5C9B8, 0x374E3E, 0xABD5B2]),
+            (.press, [0xFFFEF8, 0x20201F, 0x56544E, 0xEAE8DE, 0x2B2925], [0x262521, 0xF1EEE6, 0xBBB8AD, 0x454236, 0xE7DDC2]),
+            (.night, night, night),
+            (.sakura, [0xFFFBF8, 0x412835, 0x775664, 0xF5DCE5, 0xA13A59], [0x2C2029, 0xFBEAF1, 0xD9B5C7, 0x553749, 0xF8A7C5]),
+            (.manga, [0xFAF9F4, 0x171715, 0x58564E, 0xF4E2E3, 0xA22135], [0x201F1E, 0xFAF4EE, 0xC9BBB5, 0x493134, 0xFFADB7]),
+            (.witch, [0x342641, 0xFBEDD9, 0xD8BFD8, 0x533E56, 0xEDC781], [0x342641, 0xFBEDD9, 0xD8BFD8, 0x533E56, 0xEDC781]),
+            (.orbit, [0x18273F, 0xE8FBFF, 0xBAD4E3, 0x28495B, 0x80EBE7], [0x18273F, 0xE8FBFF, 0xBAD4E3, 0x28495B, 0x80EBE7])
         ]
         XCTAssertEqual(cases.map { $0.0 }, ReaderPaper.allCases)
         for (paper, day, night) in cases {
@@ -36,7 +35,7 @@ final class ReadiumPreferencesTests: XCTestCase {
                     let palette = paper.resolve(darkAppearance: dark, alwaysLight: alwaysLight)
                     XCTAssertEqual([palette.background, palette.foreground, palette.secondary, palette.highlight, palette.accent],
                                    expected, paper.rawValue)
-                    let isDark = paper == .blue || paper == .night || (dark && !alwaysLight)
+                    let isDark = [.night, .witch, .orbit].contains(paper) || (dark && !alwaysLight)
                     XCTAssertEqual(palette.isDark, isDark, paper.rawValue)
                     let bridge = mapped(.init(paper: paper.rawValue), dark: dark, alwaysLight: alwaysLight)
                     XCTAssertEqual(bridge.backgroundColor?.rawValue, Int(expected[0]))
@@ -48,8 +47,13 @@ final class ReadiumPreferencesTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(ReaderPaper.allCases.map(\.rawValue), ["paper", "ancient", "mist", "sky", "eink", "blue", "night", "white"])
-        XCTAssertEqual(ReaderPreferences(paper: "unknown").kind, .paper)
+        let legacy: [String: ReaderPaper] = [
+            "paper": .terracotta, "ancient": .terracotta, "white": .terracotta,
+            "mist": .moss, "sky": .moss, "eink": .press, "blue": .night, "night": .night
+        ]
+        for (raw, paper) in legacy {
+            XCTAssertEqual(ReaderPreferences(paper: raw).kind, paper, raw)
+        }
     }
 
     func testFontSizeAndNativeLineBoxBecomeReadiumRatios() throws {

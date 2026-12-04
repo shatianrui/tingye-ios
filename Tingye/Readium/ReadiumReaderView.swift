@@ -117,6 +117,7 @@ struct ReadiumReaderView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage(GeneralSettings.hideHomeIndicatorKey) private var hideHomeIndicator = true
     @StateObject private var session = ReadiumReaderSession()
     @State private var chapter = 0
     @State private var position = 0
@@ -160,7 +161,7 @@ struct ReadiumReaderView: View {
     @AppStorage("reader.fontSize") private var fontSize = 19.0
     @AppStorage("reader.lineSpacing") private var lineSpacing = 11.0
     @AppStorage("reader.font") private var font = "system"
-    @AppStorage("reader.paper") private var paper = "paper"
+    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
     @AppStorage("reader.scrolling") private var scrolling = false
     @AppStorage("reader.paragraphSpacing") private var paragraphSpacing = 15.0
     @AppStorage("reader.margin") private var margin = 24.0
@@ -179,7 +180,9 @@ struct ReadiumReaderView: View {
               paragraphSpacing: paragraphSpacing, margin: margin, indent: indent, justified: justified,
               letterSpacing: letterSpacing, convert: convert)
     }
-    private var darkAppearance: Bool { appearance == "dark" || (appearance == "system" && colorScheme == .dark) }
+    private var darkAppearance: Bool {
+        AppThemeDirection.current.forcesDarkAppearance || appearance == "dark" || (appearance == "system" && colorScheme == .dark)
+    }
     private var palette: ReaderPaper.Palette { prefs.kind.resolve(darkAppearance: darkAppearance, alwaysLight: alwaysLight) }
     private var counts: [Int] {
         if let counts = entry?.sentenceCounts, counts.count == book.chapters.count { return counts }
@@ -259,6 +262,7 @@ struct ReadiumReaderView: View {
         .foregroundStyle(Theme.ink)
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(true)
+        .persistentSystemOverlays(hideHomeIndicator ? .hidden : .automatic)
         .keepScreenAwake()
         .onAppear { visible = true; updateVisibility() }
         .task(id: retry) { await open() }
@@ -363,7 +367,7 @@ struct ReadiumReaderView: View {
         .padding(.horizontal, Theme.insetCompact).padding(.vertical, Theme.space2)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
-        .readingControlSurface()
+        .readingControlSurface(illustrated: true)
     }
     private var bottomBar: some View {
         SheetChrome(title: title, onClose: { chrome = false }, showsHeader: false) {
@@ -427,13 +431,6 @@ struct ReadiumReaderView: View {
             .foregroundStyle(selected ? Theme.clayDeep : Theme.ink2)
             .frame(maxWidth: .infinity, minHeight: Theme.rowMinHeight)
             .padding(.horizontal, Theme.space1)
-            .background {
-                // 雾紫：工具按钮呈胶囊浮底，与原生阅读页一致。
-                if AppThemeDirection.current == .systemClear || AppThemeDirection.current == .teaSmoke {
-                    Capsule().fill(selected ? Theme.accentSoft : Theme.surface2.opacity(0.6))
-                        .padding(.vertical, Theme.space1)
-                }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!enabled)

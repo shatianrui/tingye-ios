@@ -24,6 +24,9 @@ struct PlayerView: View {
     @State private var currentHeight: CGFloat = 0
     /// 长句跟读：逐词进度每秒推送数次，用引用类型承载，跟读滚动不触发整页重算（与 followPublisher 的设计一致）。
     @State private var follow = SentenceFollow()
+    #if DEBUG
+    @State private var isLandscapeLayout = false
+    #endif
 
     private var content: Color { Theme.ink }
     private var secondary: Color { Theme.ink2 }
@@ -37,6 +40,7 @@ struct PlayerView: View {
                     let height = geometry.size.height
                     let coverWidth: CGFloat = height < 800 ? 112 : 144
                     if typeSize.isAccessibilitySize || height < 580 {
+                        let visibleWidth = geometry.size.width
                         VStack(spacing: 0) {
                             ScrollView {
                                 VStack(spacing: 0) {
@@ -49,7 +53,11 @@ struct PlayerView: View {
                                     .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space3)
                                     readingContent
                                 }
+                                // 按可见宽度排版，避免长标题把 ScrollView 无障碍框报到内容理想宽度（如 466pt）。
+                                .frame(width: visibleWidth)
                             }
+                            .frame(width: visibleWidth)
+                            .clipped()
                             .accessibilityIdentifier("player.tools")
                             .accessibilityValue(typeSize.isAccessibilitySize ? "辅助功能字号" : "紧凑高度")
                             // 只固定最重要的播放 / 跳句，其他控件随内容滚动，不挤压正文。
@@ -60,6 +68,8 @@ struct PlayerView: View {
                                 .accessibilityElement(children: .contain)
                                 .accessibilitySortPriority(1)
                         }
+                        .frame(width: visibleWidth, height: geometry.size.height)
+                        .clipped()
                         // 大字号时不自动抢走滚动位置。
                     } else {
                         let compact = height < 700
@@ -70,12 +80,21 @@ struct PlayerView: View {
                         }
                     }
                 }
+                // 横屏时把左右安全区（刘海/灵动岛侧边）让给播放器，几何宽度才是真实全屏宽，
+                // 宽>高 的横屏判定才成立；竖屏左右安全区为 0，布局不受影响。
+                .ignoresSafeArea(.container, edges: .horizontal)
+                #if DEBUG
+                .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscapeLayout = $0 }
+                #endif
             } else { emptyState }
         }
         .foregroundStyle(content)
         .tint(Theme.accent)
-        .presentationDetents([.large])
+        // 不要同时设 presentationDetents：大号 detent 会把横屏 iPhone 钉成高大于宽的侧卡，
+        // compact adaptation / page sizing 无法把播放器铺成宽大于高。
         .presentationDragIndicator(.visible)
+        .presentationCompactAdaptation(.fullScreenCover)
+        .modifier(PlayerLandscapePageSizing())
         .feedbackOverlay()
         .keepScreenAwake()
         .respectReducedMotion()
@@ -84,7 +103,12 @@ struct PlayerView: View {
                 NavigationStack {
                     ScrollView {
                         VStack(spacing: Theme.cardInset) {
-                            BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: 220)
+                            let theme = AppThemeDirection.current
+                            if let asset = theme.illustration, model.covers[book.id] == nil {
+                                themedCover(asset: asset, theme: theme, width: 220)
+                            } else {
+                                BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: 220)
+                            }
                             Text(book.title).font(Theme.serif(22)).multilineTextAlignment(.center)
                             Text(book.author).font(.body)
                         }.padding(Theme.space5).frame(maxWidth: .infinity)
@@ -168,30 +192,8 @@ struct PlayerView: View {
         }
         .padding(Theme.cardInset)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background {
-            switch AppThemeDirection.current {
-            case .warmPaper, .pineSoot:
-                Theme.surface
-            case .nightInkGold, .oledCyan:
-                RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
-            case .editorial, .moonWhite:
-                Rectangle().fill(Theme.surface)
-            case .systemClear, .teaSmoke:
-                RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
-            }
-        }
-        .overlay {
-            switch AppThemeDirection.current {
-            case .warmPaper, .pineSoot:
-                VStack { Spacer(); InkRule() }
-            case .nightInkGold, .oledCyan:
-                RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.line, lineWidth: Theme.rule)
-            case .editorial, .moonWhite:
-                Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
-            case .systemClear, .teaSmoke:
-                RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: Theme.hairline)
-            }
-        }
+        .background(Theme.surface)
+        .overlay { VStack { Spacer(); InkRule() } }
         .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space2)
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
     }
@@ -199,14 +201,13 @@ struct PlayerView: View {
     // MARK: 紧凑书名栏
 
     private func hero(_ book: Book, coverWidth: CGFloat, compact: Bool = false) -> some View {
-        let direction = AppThemeDirection.current
+        let theme = AppThemeDirection.current
         let coverLayout = compact ? AnyLayout(HStackLayout(spacing: Theme.space3)) : AnyLayout(VStackLayout(spacing: Theme.space3))
-        let centered = direction == .nightInkGold && !compact
         return VStack(alignment: .leading, spacing: compact ? Theme.space2 : Theme.space3) {
             HStack {
                 Button { dismiss() } label: {
                     HStack(spacing: Theme.space2) {
-                        Text("正在听").font(direction == .nightInkGold ? .system(.title, weight: .heavy) : Theme.serif(28, relativeTo: .title))
+                        Text("正在听").font(Theme.serif(28, relativeTo: .title))
                         ThemeIcon(symbol: Icon.collapse, size: 20)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
@@ -233,25 +234,21 @@ struct PlayerView: View {
             RowDivider().padding(.vertical, Theme.space1)
             coverLayout {
                 Button { showingCover = true } label: {
-                    BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
-                        .overlay(alignment: .leading) {
-                            // 红框：封面左缘书脊线。
-                            if direction == .editorial {
-                                Rectangle().fill(Theme.ink.opacity(0.82)).frame(width: 6)
-                                    .accessibilityHidden(true).allowsHitTesting(false)
-                            }
-                        }
-                        .softCardShadow()
+                    if let asset = theme.illustration, model.covers[book.id] == nil {
+                        themedCover(asset: asset, theme: theme, width: coverWidth)
+                    } else {
+                        BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("查看《\(book.title)》封面")
                 .accessibilityIdentifier("player.cover")
-                VStack(alignment: centered ? .center : .leading, spacing: compact ? Theme.space1 : Theme.space3) {
+                VStack(alignment: .leading, spacing: compact ? Theme.space1 : Theme.space3) {
                     Text(book.title)
-                        .font(direction == .nightInkGold ? .system(.title2, weight: .heavy) : Theme.serif(22, relativeTo: .title2))
+                        .font(Theme.serif(22, relativeTo: .title2))
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        .multilineTextAlignment(centered ? .center : .leading)
+                        .multilineTextAlignment(.leading)
                     Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
                         .font(Theme.sans(13)).foregroundStyle(Theme.ink3)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
@@ -259,25 +256,15 @@ struct PlayerView: View {
                         .accessibilityIdentifier("player.currentChapter")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.space2)
             .background {
-                switch direction {
-                case .warmPaper, .pineSoot:
-                    // 白页/松烟：封面与书名直接落在纸面，细线收底。
+                if let asset = theme.illustration, model.covers[book.id] != nil {
+                    ThemeIllustration(asset: asset)
+                        .overlay(Theme.surface.opacity(0.93))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
+                } else {
                     VStack { Spacer(); InkRule() }
-                case .nightInkGold, .oledCyan:
-                    RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surface2)
-                case .editorial, .moonWhite:
-                    Rectangle().fill(Theme.surface)
-                case .systemClear, .teaSmoke:
-                    RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous).fill(Theme.surface)
-                }
-            }
-            .overlay {
-                if direction == .editorial {
-                    Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
-                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .foregroundStyle(Theme.ink)
@@ -286,6 +273,24 @@ struct PlayerView: View {
         .foregroundStyle(content)
         .padding(.horizontal, Theme.inset).padding(.top, Theme.space2).padding(.bottom, Theme.space2)
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
+    }
+
+    private func themedCover(asset: String, theme: AppThemeDirection, width: CGFloat) -> some View {
+        let shape: AnyShape = switch theme {
+        case .sakura: AnyShape(Circle())
+        case .witch: AnyShape(UnevenRoundedRectangle(topLeadingRadius: width * 0.42, bottomLeadingRadius: 8,
+                                                    bottomTrailingRadius: 8, topTrailingRadius: width * 0.42))
+        default: AnyShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
+        }
+        return ThemeIllustration(asset: asset)
+            .frame(width: width, height: width)
+            .clipShape(shape)
+            .background(Theme.surface, in: shape)
+            .contentShape(Rectangle())
+            .overlay {
+                shape.stroke(theme == .manga ? Theme.ink : Theme.accent, lineWidth: theme == .manga ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
     }
 
     // MARK: 句子流：状态固定，正文跟随朗读；上下文可读，轻点定位
@@ -381,33 +386,10 @@ struct PlayerView: View {
 
     private var controls: some View {
         VStack(spacing: Theme.space2) {
-            switch AppThemeDirection.current {
-            case .warmPaper, .pineSoot:
-                // 白页/松烟：细线压顶，进度在上、播放在中、工具收底，无卡壳。
-                InkRule()
-                SentenceProgressControl(player: player)
-                transportRow
-                footer
-            case .nightInkGold, .oledCyan:
-                // 深蓝电台/玄青：播放键常驻在设备条内，进度居下沿。
-                transportRow.readingControlSurface()
-                SentenceProgressControl(player: player)
-                footer
-            case .editorial, .moonWhite:
-                // 红框/月白：工具排先声夺人，粗线分隔后进度与播放收进直角框。
-                footer
-                RowDivider()
-                VStack(spacing: Theme.space2) {
-                    SentenceProgressControl(player: player)
-                    transportRow
-                }
-                .readingControlSurface()
-            case .systemClear, .teaSmoke:
-                // 雾紫/茶烟：播放运输排装进圆角浮层胶囊区。
-                SentenceProgressControl(player: player)
-                transportRow.readingControlSurface()
-                footer
-            }
+            InkRule()
+            SentenceProgressControl(player: player)
+            transportRow
+            footer
             returnToReader
         }
         .padding(.top, Theme.space2).padding(.bottom, Theme.space2)
@@ -452,18 +434,29 @@ struct PlayerView: View {
     }
 
     private var transportRow: some View {
-        HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
-            TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("player.previousSentence")
+        // 播放键绝对居中，左右跳句键再宽也不会把播放键挤离工具表面中心。
+        let playSize = Theme.space7 + Theme.space5
+        return ZStack {
+            HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
+                TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("player.previousSentence")
+                Color.clear.frame(width: playSize, height: playSize)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                TransportButton(systemName: Icon.nextSentence, label: "下一句", size: 40) { player.skip(1) }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("player.nextSentence")
+            }
             ClayButton(systemName: Icon.playback(player.playing),
                        label: player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"),
                        loading: player.buffering) { Haptics.light(); player.toggle() }
+            .frame(width: playSize, height: playSize)
             .accessibilityLabel(player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"))
             .accessibilityIdentifier("player.toggle")
-            TransportButton(systemName: Icon.nextSentence, label: "下一句", size: 40) { player.skip(1) }
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("player.nextSentence")
+            #if DEBUG
+            .accessibilityValue(isLandscapeLayout ? "横屏布局" : "竖屏布局")
+            #endif
         }
         .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 12)
         .frame(maxWidth: .infinity, minHeight: 78)
@@ -548,43 +541,17 @@ struct PlayerView: View {
         .accessibilityIdentifier(id)
     }
 
-    /// 播放工具随四套风格：白页文字式无底、电台方角实底、红框直角描边、雾紫胶囊。
     private func footerItem(_ symbol: String, _ title: String, highlighted: Bool = false) -> some View {
-        let direction = AppThemeDirection.current
-        let rect = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-        let shape = direction == .systemClear ? AnyShape(Capsule()) : AnyShape(rect)
-        let foreground: Color = highlighted
-            ? (direction == .warmPaper ? Theme.accent : (direction == .systemClear ? Theme.onClay : Theme.bg))
-            : Theme.ink2
+        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
         return Label { Text(L(title)).fixedSize(horizontal: false, vertical: true) }
               icon: { ThemeIcon(symbol: symbol, size: 16) }
             .font(Theme.sans(13, weight: highlighted ? .semibold : .regular))
-            .foregroundStyle(foreground)
+            .foregroundStyle(highlighted ? Theme.accent : Theme.ink2)
             .padding(.horizontal, Theme.space2)
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize)
             .background {
-                switch direction {
-                case .warmPaper, .pineSoot:
-                    // 白页/松烟：文字式工具，选中只加一条细下划线，不铺底色。
-                    if highlighted {
-                        VStack { Spacer(); Rectangle().fill(Theme.accent).frame(height: Theme.ruleMedium) }
-                    }
-                case .nightInkGold, .oledCyan:
-                    rect.fill(highlighted ? Theme.ink : Theme.surface2)
-                case .editorial, .moonWhite:
-                    rect.fill(highlighted ? Theme.ink : Theme.surface)
-                case .systemClear, .teaSmoke:
-                    Capsule().fill(highlighted ? Theme.clay : Theme.surface2)
-                }
-            }
-            .overlay {
-                switch direction {
-                case .editorial, .moonWhite:
-                    rect.strokeBorder(highlighted ? Theme.ink : Theme.accent.opacity(0.55), lineWidth: Theme.rule)
-                case .nightInkGold, .oledCyan:
-                    rect.strokeBorder(highlighted ? Theme.ink : Theme.line, lineWidth: Theme.rule)
-                case .warmPaper, .systemClear, .pineSoot, .teaSmoke:
-                    EmptyView()
+                if highlighted {
+                    VStack { Spacer(); Rectangle().fill(Theme.accent).frame(height: Theme.ruleMedium) }
                 }
             }
             .contentShape(shape)
@@ -619,7 +586,7 @@ struct PlayerView: View {
         ContentUnavailableView {
             Label("听一卷书，歇一歇眼", systemImage: Icon.listen)
         } description: { Text("打开一本书，轻点耳机，继续书中的旅程。") } actions: {
-            if let last = model.lastBook {
+            if let last = model.lastListenableBook {
                 Button("听《\(last.title)》") { model.listen(last.id) }
                     .buttonStyle(PrimaryButtonStyle(height: 44)).frame(maxWidth: 240)
             }
@@ -629,6 +596,20 @@ struct PlayerView: View {
 }
 
 // MARK: - 子组件
+
+/// iOS 18+ 把播放器按页面尺寸铺满容器，横屏时宽大于高，DEBUG 值才能变成「横屏布局」。
+/// 只在紧凑宽度（标准 iPhone）上用 page sizing；iPhone Duo 这类宽屏设备属常规宽度，
+/// page sizing 会把全屏封面钉成居中的高大于宽侧卡，反而进不了横屏，故常规宽度不施加。
+private struct PlayerLandscapePageSizing: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), horizontalSizeClass == .compact {
+            content.presentationSizing(.page)
+        } else {
+            content
+        }
+    }
+}
 
 private struct TransportButton: View {
     let systemName: String
@@ -854,9 +835,6 @@ struct VoiceSettingsView: View {
     @State private var groupID = UserDefaults.standard.string(forKey: "voice.groupID") ?? ""
     @State private var customURL = UserDefaults.standard.string(forKey: VoiceOptions.customURLKey) ?? ""
     @State private var azureRegion = UserDefaults.standard.string(forKey: "voice.azureRegion") ?? ""
-    @State private var roles = UserDefaults.standard.bool(forKey: "voice.roles")
-    @State private var maleVoice = ""
-    @State private var femaleVoice = ""
     @State private var voice = ""
     @State private var modelName = ""
     @State private var apiKey = ""
@@ -870,7 +848,7 @@ struct VoiceSettingsView: View {
     /// 各服务商未保存的修改：切换朗读方式时先存草稿，保存时一并写入，互不覆盖。
     @State private var drafts: [String: Draft] = [:]
     @State private var loadedProvider = ""
-    private struct Draft { var voice: String; var model: String; var key: String; var male: String; var female: String }
+    private struct Draft { var voice: String; var model: String; var key: String }
     var body: some View {
         Form {
             EditorialIntro(title: "让文字有自己的声音", detail: "先试听，再保存。声音设置与阅读进度分开保留。")
@@ -890,13 +868,6 @@ struct VoiceSettingsView: View {
                 NavigationLink {
                     voiceDetail("朗读节奏") { rateSection }
                 } label: { voiceSettingLabel("语速", value: rate.rateText + "×") }
-            }
-            .listRowBackground(Theme.surface)
-            Section {
-                NavigationLink {
-                    voiceDetail("分角色配音") { roleSection }
-                        .task { await loadSystemVoices() }
-                } label: { voiceSettingLabel("分角色配音", value: roles ? "Beta · 已开启" : "Beta · 关闭") }
             }
             .listRowBackground(Theme.surface)
             Section {
@@ -1034,7 +1005,7 @@ struct VoiceSettingsView: View {
             .accessibilityIdentifier("voice.provider")
             .onChange(of: provider) { old, new in
                 stopPreview()
-                drafts[old] = Draft(voice: voice, model: modelName, key: apiKey, male: maleVoice, female: femaleVoice)
+                drafts[old] = Draft(voice: voice, model: modelName, key: apiKey)
                 fetchedVoices = []; notice = ""; error = nil
                 load(new)
             }
@@ -1107,26 +1078,6 @@ struct VoiceSettingsView: View {
                     .accessibilityLabel("试听与朗读语速").accessibilityValue(rate.rateText + "倍")
             }
         } header: { Text("朗读节奏") } footer: { Text("试听使用当前语速，保存后应用到听书。") }
-    }
-
-    private var roleSection: some View {
-        Section {
-            DisclosureGroup("分角色配音") {
-                Toggle("启用分角色配音", isOn: $roles)
-                if roles {
-                    Picker("男声", selection: $maleVoice) {
-                        Text("与旁白相同").tag("")
-                        ForEach(voiceChoices, id: \.value) { Text($0.label).tag($0.value) }
-                    }
-                    Picker("女声", selection: $femaleVoice) {
-                        Text("与旁白相同").tag("")
-                        ForEach(voiceChoices, id: \.value) { Text($0.label).tag($0.value) }
-                    }
-                }
-                Text("中文小说中的男女对话使用对应音色；无法判断时使用旁白。此功能仍在测试中。")
-                    .font(.caption).foregroundStyle(Theme.ink3)
-            }
-        } header: { Text("更多声音选项") }
     }
 
     // MARK: - Voice Picker
@@ -1232,22 +1183,6 @@ struct VoiceSettingsView: View {
         if !fetchedVoices.isEmpty { return fetchedVoices }
         return [CloudVoice(value: "21m00Tcm4TlvDq8ikWAM", label: "Rachel"), CloudVoice(value: "pNInz6obpgDQGcFmaJgB", label: "Adam"),
                 CloudVoice(value: "EXAVITQu4vr4xnSDxMaL", label: "Sarah"), CloudVoice(value: "onwK4e9ZLuTAKqWW03F9", label: "Daniel")]
-    }
-    /// 当前朗读方式下可选的全部音色（分角色用）
-    private var voiceChoices: [CloudVoice] {
-        switch provider {
-        case "system": return voices.map { CloudVoice(value: $0.identifier, label: "\($0.name) · \($0.language)") }
-        case "glm":
-            let cleaned = voice.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !cleaned.isEmpty && !glmVoices.contains(where: { $0.value == cleaned }) {
-                return glmVoices + [CloudVoice(value: cleaned, label: cleaned)]
-            }
-            return glmVoices
-        case "azure": return AzureVoices.all
-        case "elevenlabs": return elevenVoices
-        case "custom": return customVoices
-        default: return minimaxVoices
-        }
     }
 
     private var currentVoiceName: String {
@@ -1358,19 +1293,17 @@ struct VoiceSettingsView: View {
     private func load(_ target: String) {
         VoiceOptions.migrateLegacy()
         loadedProvider = target
-        if let draft = drafts[target] { voice = draft.voice; modelName = draft.model; apiKey = draft.key; maleVoice = draft.male; femaleVoice = draft.female; return }
+        if let draft = drafts[target] { voice = draft.voice; modelName = draft.model; apiKey = draft.key; return }
         let d = UserDefaults.standard
         let chosen = VoiceOptions.sanitized(provider: target, model: d.string(forKey: VoiceOptions.modelKey(target)), voice: d.string(forKey: VoiceOptions.voiceKey(target)))
         voice = chosen.voice; modelName = chosen.model
         apiKey = VoiceOptions.apiKey(target)
-        maleVoice = VoiceOptions.sanitizedRoleVoice(provider: target, voice: d.string(forKey: VoiceOptions.roleKey("male", target)))
-        femaleVoice = VoiceOptions.sanitizedRoleVoice(provider: target, voice: d.string(forKey: VoiceOptions.roleKey("female", target)))
     }
 
     /// 仅保存时提交草稿；切换提供方不会改变正在使用的配置。
     private func save() {
         if let issue = configurationIssue { error = issue; return }
-        drafts[provider] = Draft(voice: voice, model: modelName, key: apiKey, male: maleVoice, female: femaleVoice)
+        drafts[provider] = Draft(voice: voice, model: modelName, key: apiKey)
         let d = UserDefaults.standard
         do {
             for (target, draft) in drafts where target != "system" {
@@ -1385,11 +1318,9 @@ struct VoiceSettingsView: View {
                 SpeechVoiceCache.rememberName(selected.name, for: selected.identifier)
             }
             if target != "system" { d.set(chosen.model, forKey: VoiceOptions.modelKey(target)) }
-            d.set(VoiceOptions.sanitizedRoleVoice(provider: target, voice: draft.male), forKey: VoiceOptions.roleKey("male", target))
-            d.set(VoiceOptions.sanitizedRoleVoice(provider: target, voice: draft.female), forKey: VoiceOptions.roleKey("female", target))
         }
         d.set(provider, forKey: "voice.provider"); d.set(rate, forKey: "voice.rate")
-        d.set(groupID, forKey: "voice.groupID"); d.set(azureRegion, forKey: "voice.azureRegion"); d.set(roles, forKey: "voice.roles")
+        d.set(groupID, forKey: "voice.groupID"); d.set(azureRegion, forKey: "voice.azureRegion")
         d.set(customURL.trimmingCharacters(in: .whitespacesAndNewlines), forKey: VoiceOptions.customURLKey)
         if provider == "elevenlabs", let label = elevenVoices.first(where: { $0.value == voice })?.label { d.set(label, forKey: "voice.label.elevenlabs." + voice) }
         stopPreview(); app.player.applyOptions(); dismiss()

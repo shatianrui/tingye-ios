@@ -767,8 +767,7 @@ struct WiFiTransferView: View {
                             .background(Theme.surfaceSunken, in: RoundedRectangle(cornerRadius: Theme.radiusField))
                             .overlay {
                                 RoundedRectangle(cornerRadius: Theme.radiusField)
-                                    .strokeBorder(AppThemeDirection.current == .editorial ? Theme.ink : Theme.lineField,
-                                                  lineWidth: AppThemeDirection.current == .editorial ? Theme.rule : Theme.hairline)
+                                    .strokeBorder(Theme.lineField, lineWidth: Theme.hairline)
                             }
                             Text("完整链接包含本次传书凭证")
                             .font(.caption).foregroundStyle(Theme.ink2)
@@ -802,8 +801,8 @@ struct WiFiTransferView: View {
                 }
                 .padding(.vertical, Theme.space3)
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(AppThemeDirection.current == .editorial ? Theme.ink : Theme.line)
-                        .frame(height: AppThemeDirection.current == .editorial ? Theme.ruleMedium : Theme.hairline)
+                    Rectangle().fill(Theme.line)
+                        .frame(height: Theme.hairline)
                         .accessibilityHidden(true)
                 }
                 if server.received.isEmpty {
@@ -1081,17 +1080,11 @@ private final class TransferConnection: @unchecked Sendable {
     }
 
     @MainActor static var page: String {
-        let direction = AppThemeDirection.current
-        // 白页与红框用墨底按钮；电台与雾紫用各自的主色实底。
-        let inkButton = direction == .warmPaper || direction == .editorial
-        let serifHead = direction == .warmPaper
-        let headFont = serifHead
-            ? "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
-            : "inherit"
-        let headWeight = serifHead ? 400 : (direction == .systemClear ? 700 : 900)
-        let barRadius = direction == .systemClear ? 999 : 0
+        let headFont = "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
+        let headWeight = 400
+        let barRadius = 0
         let colors: [(String, Color)] = [
-            ("button", inkButton ? Theme.ink : Theme.clay), ("on-button", inkButton ? Theme.onInk : Theme.onClay),
+            ("button", Theme.ink), ("on-button", Theme.onInk),
             ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
             ("accent", Theme.accent), ("on-accent", Theme.onAccent), ("marker", Theme.marker),
             ("soft", Theme.accentSoft), ("danger", Theme.danger), ("line", Theme.line),
@@ -1108,45 +1101,14 @@ private final class TransferConnection: @unchecked Sendable {
         case "dark": schemeCSS = ":root{color-scheme:dark;\(variables(.dark))}"
         default: schemeCSS = ":root{color-scheme:light dark;\(variables(.light))}@media(prefers-color-scheme:dark){:root{\(variables(.dark))}}"
         }
-        // 四套结构：白页细线留白宋体 / 电台刻度粗字 / 红框直角网格 / 雾紫胶囊圆角。
-        let layoutCSS: String
-        switch direction {
-        case .warmPaper, .pineSoot:
-            layoutCSS = """
-            body{padding:56px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 28px;border-bottom:\(Theme.hairline)px solid var(--line)}
-            header::after{content:'';display:block;background:var(--accent);width:44px;height:\(Theme.hairline)px;margin-top:20px}
-            .eyebrow{font-family:\(headFont);font-weight:400;letter-spacing:.16em}.eyebrow::before{width:6px;height:6px}
-            #drop{background:transparent;border:0;border-top:\(Theme.hairline)px solid var(--line);border-bottom:\(Theme.hairline)px solid var(--line);border-radius:0;padding:44px 0}
-            #list li{background:transparent;border:0;border-bottom:\(Theme.hairline)px solid var(--line);border-radius:0;padding:18px 0;margin-bottom:0}
-            .queue-title{border-bottom:\(Theme.hairline)px solid var(--line)}
-            """
-        case .nightInkGold, .oledCyan:
-            layoutCSS = """
-            header{background:var(--hero);color:var(--hero-ink);border-left:\(Theme.ruleHeavy)px solid var(--accent);padding:18px 20px}
-            .eyebrow{letter-spacing:.06em;font-weight:800}.eyebrow::before{width:4px;height:14px}
-            #drop{border-left:\(Theme.ruleHeavy)px solid var(--accent)}
-            #list li{min-height:52px;margin-bottom:6px;border-left:\(Theme.rule)px solid var(--line)}
-            .queue-title{border-bottom:\(Theme.ruleMedium)px solid var(--line)}
-            .bar{height:\(Theme.progressHeight)px}
-            """
-        case .editorial, .moonWhite:
-            layoutCSS = """
-            header{border:\(Theme.ruleMedium)px solid var(--ink);border-left:\(Theme.space2)px solid var(--marker);border-radius:0;padding:20px}
-            .eyebrow{letter-spacing:.24em;font-weight:900}.eyebrow::before{width:12px;height:12px}
-            #drop{border:\(Theme.ruleMedium)px solid var(--ink);border-radius:0}
-            #list li{border:\(Theme.rule)px solid var(--ink);border-radius:0;margin-bottom:-\(Theme.rule)px}
-            .queue-title{border-bottom:\(Theme.ruleMedium)px solid var(--ink);letter-spacing:.04em}
-            button{border-width:\(Theme.ruleMedium)px;font-weight:800}
-            """
-        case .systemClear, .teaSmoke:
-            layoutCSS = """
-            header,#drop,#list li{border-radius:\(Theme.radius)px;box-shadow:0 6px 20px color-mix(in srgb,var(--ink) 10%,transparent)}
-            header{background:color-mix(in srgb,var(--hero) 82%,transparent);backdrop-filter:blur(18px)}
-            #drop,#list li{background:color-mix(in srgb,var(--card) 86%,transparent)}
-            .eyebrow{letter-spacing:.04em;font-weight:600}.eyebrow::before{border-radius:999px}
-            .bar{border-radius:999px}.bar i{border-radius:999px}
-            """
-        }
+        let layoutCSS = """
+        body{padding:56px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 28px;border-bottom:\(Theme.hairline)px solid var(--line)}
+        header::after{content:'';display:block;background:var(--accent);width:44px;height:\(Theme.hairline)px;margin-top:20px}
+        .eyebrow{font-family:\(headFont);font-weight:400;letter-spacing:.16em}.eyebrow::before{width:6px;height:6px}
+        #drop{background:transparent;border:0;border-top:\(Theme.hairline)px solid var(--line);border-bottom:\(Theme.hairline)px solid var(--line);border-radius:0;padding:44px 0}
+        #list li{background:transparent;border:0;border-bottom:\(Theme.hairline)px solid var(--line);border-radius:0;padding:18px 0;margin-bottom:0}
+        .queue-title{border-bottom:\(Theme.hairline)px solid var(--line)}
+        """
         return """
     <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>听页 · WiFi 传书</title>

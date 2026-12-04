@@ -1,7 +1,7 @@
 import SwiftUI
 import AVKit
 
-/// v29「书房」根结构：单一导航（StudyRootView），打开 App 直达在读的书，书库为根页面。
+/// v29「书房」根结构：单一导航（StudyRootView），书库为根页面。
 /// 旧三页签 RootView 与编译期回退开关已于构建 133 清理；历史与回退说明见 Design/v29-study/DESIGN.md。
 
 @main
@@ -28,19 +28,22 @@ private struct StudyWindow: View {
     @EnvironmentObject var model: AppModel
     @State private var path: [StudyRoute] = []
     @State private var didDriveReview = false
-    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
+    @State private var didAttemptLaunchResume = false
+    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
     @AppStorage("app.appearance") private var appearanceMode = "system"
+    private var selectedTheme: AppThemeDirection { .init(storedValue: direction) }
     var body: some View {
-        StudyRootView(path: $path, didDriveReview: $didDriveReview)
+        StudyRootView(path: $path, didDriveReview: $didDriveReview, didAttemptLaunchResume: $didAttemptLaunchResume)
             #if DEBUG
             .modifier(UIReviewAppearance())
             #endif
             .tint(Theme.clayDeep)
             .paperBackground()
-            .background(WindowAppearance(style: UIUserInterfaceStyle(appearance: appearanceMode)))
-            .id(direction)
-            .onChange(of: direction, initial: true) { _, value in
-                AppBars.apply(AppThemeDirection(rawValue: value) ?? .warmPaper)
+            .background(WindowAppearance(style: selectedTheme.forcesDarkAppearance ? .dark : UIUserInterfaceStyle(appearance: appearanceMode)))
+            .id(selectedTheme)
+            .onChange(of: selectedTheme, initial: true) { _, theme in
+                AppBars.apply(theme)
+                model.player.updateArtworkTheme(theme)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.reduceTransparencyStatusDidChangeNotification)) { _ in
                 AppBars.apply(.current)
@@ -68,9 +71,10 @@ enum UIReview {
         guard isolated else { return nil }
         if ProcessInfo.processInfo.arguments.contains("-ui-reset-preferences") {
             // 仅自动化临时书库：写入可修改的初值。启动参数域会锁住 @AppStorage，无法测试用户切换。
-            UserDefaults.standard.set(AppThemeDirection.warmPaper.rawValue, forKey: AppThemeDirection.storageKey)
+            UserDefaults.standard.set(AppThemeDirection.defaultDirection.rawValue, forKey: AppThemeDirection.storageKey)
             UserDefaults.standard.set("system", forKey: "reader.font")
-            UserDefaults.standard.set("paper", forKey: "reader.paper")
+            UserDefaults.standard.set(ReaderPaper.followTheme, forKey: ReaderPaper.storageKey)
+            UserDefaults.standard.set(false, forKey: ReaderPaper.alwaysLightKey)
             UserDefaults.standard.set("list", forKey: "shelf.layout")
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-ui-appearance"), args.indices.contains(i + 1),
@@ -92,6 +96,7 @@ enum UIReview {
         let rows = books.enumerated().map { index, book in
             var row = ShelfEntry(book: book, progress: .init(chapter: 0, position: showcase ? (index == 0 ? 4 : 1) : (index == 0 ? 1 : 0), updatedAt: Double(books.count - index) * 100))
             row.lastActivity = .reading
+            if screen == "shelf-group", index == 0 { row.group = "测试分组" }
             if screen == "now-listening" {
                 // 隔离回归：最近读过第一本，之后只听了第二本，首页续读仍应属于第一本。
                 let readAt = ReadingProgress.now - (book.id == "ui-long" ? 60_000 : 86_400_000)
@@ -205,7 +210,7 @@ enum UIReview {
 enum StudyRoute: Hashable { case me, settings, appearance }
 
 /// v29「书房」根视图：单一 NavigationStack，书库（ShelfView 本体）为根页面，
-/// 阅读器经现有 fullScreenCover 打开；启动时自动打开上次在读的书（阅读器即首页）。
+/// 阅读器经 fullScreenCover 打开，启动时按通用设置决定是否续读。
 /// 「我的」的统计、书摘与设置经书库页顶部工具栏入口进入 StatsView(ji: true)，不丢任何内容。
 struct StudyRootView: View {
     @EnvironmentObject var model: AppModel
@@ -213,12 +218,15 @@ struct StudyRootView: View {
     @State private var navigationHidden = false
     @Binding var path: [StudyRoute]
     @Binding var didDriveReview: Bool
+    @Binding var didAttemptLaunchResume: Bool
+    @AppStorage(GeneralSettings.resumeOnLaunchKey) private var resumeOnLaunch = false
     @State private var readerImportToken = UUID()
     @State private var playerImportToken = UUID()
 
-    init(path: Binding<[StudyRoute]>, didDriveReview: Binding<Bool>) {
+    init(path: Binding<[StudyRoute]>, didDriveReview: Binding<Bool>, didAttemptLaunchResume: Binding<Bool>) {
         _path = path
         _didDriveReview = didDriveReview
+        _didAttemptLaunchResume = didAttemptLaunchResume
     }
 
     var body: some View {
@@ -239,73 +247,36 @@ struct StudyRootView: View {
                     // ShelfView 在根目录隐藏系统导航栏，故入口放在页面顶部安全区工具栏：
                     // 图标按钮 push 到「我的」（统计 / 书摘 / 设置目录均在 StatsView 内可达）。
                     .safeAreaInset(edge: .top, spacing: 0) {
-                        Group {
-                            if AppThemeDirection.current == .editorial {
-                                // 红框：报头粗墨线 + 红块刊号。
-                                HStack(spacing: Theme.space2) {
-                                    Text("听页书库").font(Theme.sans(17, weight: .black)).tracking(1.5)
-                                        .foregroundStyle(Theme.ink)
-                                    Spacer()
-                                    NavigationLink(value: StudyRoute.settings) {
-                                        ThemeIcon(symbol: Icon.settings, size: 19)
-                                            .foregroundStyle(Theme.ink)
-                                            .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PressButtonStyle(scale: 0.92))
-                                    .accessibilityLabel("设置")
-                                    .accessibilityIdentifier("study.openSettings")
-                                    NavigationLink(value: StudyRoute.me) {
-                                        Label("我的", systemImage: Icon.profile)
-                                            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                                            .padding(.horizontal, Theme.space3).frame(minHeight: Theme.iconButtonSize)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PressButtonStyle(scale: 0.92))
-                                    .accessibilityLabel("我的")
-                                    .accessibilityIdentifier("study.openProfile")
-                                    Text("TINGYE").font(Theme.sans(10, weight: .heavy)).tracking(2)
-                                        .foregroundStyle(Theme.onClay)
-                                        .padding(.horizontal, Theme.space2).padding(.vertical, Theme.space2)
-                                        .background(Theme.clay)
-                                        .accessibilityHidden(true)
-                                }
-                                .padding(.leading, Theme.inset)
-                                .background(Theme.bg)
-                                .overlay(alignment: .bottom) { Rectangle().fill(Theme.ink).frame(height: Theme.ruleMedium).accessibilityHidden(true) }
-                            } else {
-                                HStack(spacing: Theme.space2) {
-                                    HStack(spacing: 6) {
-                                        Rectangle().fill(Theme.clay).frame(width: 7, height: 7).accessibilityHidden(true)
-                                        Text("TINGYE · LIBRARY")
-                                            .font(Theme.masthead).tracking(Theme.mastheadTracking)
-                                            .foregroundStyle(Theme.ink3)
-                                    }
-                                    .accessibilityHidden(true)
-                                    Spacer()
-                                    NavigationLink(value: StudyRoute.settings) {
-                                        ThemeIcon(symbol: Icon.settings, size: 19)
-                                            .foregroundStyle(Theme.ink)
-                                            .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PressButtonStyle(scale: 0.92))
-                                    .accessibilityLabel("设置")
-                                    .accessibilityIdentifier("study.openSettings")
-                                    NavigationLink(value: StudyRoute.me) {
-                                        Label("我的", systemImage: Icon.profile)
-                                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                            .padding(.horizontal, Theme.space3).frame(minHeight: Theme.iconButtonSize)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PressButtonStyle(scale: 0.92))
-                                    .accessibilityLabel("我的")
-                                    .accessibilityIdentifier("study.openProfile")
-                                }
-                                .padding(.horizontal, Theme.inset)
-                                .background(Theme.bg)
+                        HStack(spacing: Theme.space2) {
+                            HStack(spacing: 6) {
+                                Rectangle().fill(Theme.clay).frame(width: 7, height: 7).accessibilityHidden(true)
+                                Text("TINGYE · LIBRARY")
+                                    .font(Theme.masthead).tracking(Theme.mastheadTracking)
+                                    .foregroundStyle(Theme.ink3)
                             }
+                            .accessibilityHidden(true)
+                            Spacer()
+                            NavigationLink(value: StudyRoute.settings) {
+                                ThemeIcon(symbol: Icon.settings, size: 19)
+                                    .foregroundStyle(Theme.ink)
+                                    .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressButtonStyle(scale: 0.92))
+                            .accessibilityLabel("设置")
+                            .accessibilityIdentifier("study.openSettings")
+                            NavigationLink(value: StudyRoute.me) {
+                                Label("我的", systemImage: Icon.profile)
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    .padding(.horizontal, Theme.space3).frame(minHeight: Theme.iconButtonSize)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressButtonStyle(scale: 0.92))
+                            .accessibilityLabel("我的")
+                            .accessibilityIdentifier("study.openProfile")
                         }
+                        .padding(.horizontal, Theme.inset)
+                        .background(Theme.bg)
                     }
             }
             .background(Theme.bg)
@@ -318,7 +289,6 @@ struct StudyRootView: View {
         .disabled(model.restoringLibrary)
         .paperBackground()
         .onPreferenceChange(LibraryNavigationHiddenKey.self) { navigationHidden = $0 }
-        // 启动停在书库，由读者选择续读或换书。
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 model.refreshProgressSync()
@@ -373,7 +343,8 @@ struct StudyRootView: View {
                 .environmentObject(model)
                 .tint(Theme.clayDeep)
         }
-        .sheet(isPresented: $model.showingPlayer, onDismiss: {
+        // 横屏 iPhone 上 sheet 会变成高大于宽的侧卡，播放器改为全屏封面，宽才能大于高。
+        .fullScreenCover(isPresented: $model.showingPlayer, onDismiss: {
             model.releaseFileImportPresentation(playerImportToken)
         }) {
             PlayerView(player: model.player)
@@ -383,8 +354,19 @@ struct StudyRootView: View {
             Button("关闭", role: .cancel) { model.message = nil }
         } message: { Text(L(model.message ?? "")) }
         .feedbackOverlay()
-        .modifier(AppLockGate())
+        .modifier(AppLockGate(onUnlocked: resumeReadingOnLaunch))
         .respectReducedMotion()
+    }
+
+    @MainActor private func resumeReadingOnLaunch() {
+        guard !didAttemptLaunchResume else { return }
+        didAttemptLaunchResume = true
+        #if DEBUG
+        guard UIReview.screen == nil else { return }
+        #endif
+        guard resumeOnLaunch, !model.busy, !model.restoringLibrary, !model.fileImportRequested,
+              model.fileImportPicker == nil, model.selectedBook == nil, let entry = model.lastReadingBook else { return }
+        model.open(entry)
     }
 
     #if DEBUG
@@ -394,7 +376,7 @@ struct StudyRootView: View {
     private func driveUIReview() {
         guard let screen = UIReview.screen else { return }
         if screen == "now" {
-            // 与启动自动打开同一选书口径（自动打开在走查时被抑制，故此处显式打开）。
+            // 走查允许打开示例书，即使尚无阅读记录。
             let focus = model.lastReadingBook
                 ?? model.visibleEntries.first { $0.local && !$0.isComic }
                 ?? model.visibleEntries.first { $0.local }
@@ -485,41 +467,14 @@ private struct UIReviewAppearance: ViewModifier {
         let tab = UITabBarAppearance()
         for bar: UIBarAppearance in [navigation, toolbar, tab] {
             bar.configureWithOpaqueBackground()
-            switch direction {
-            case .warmPaper, .pineSoot:
-                // 白页/松烟：无分隔的纸面。
-                bar.backgroundColor = UIColor(palette.bg)
-                bar.shadowColor = .clear
-            case .nightInkGold, .oledCyan, .moonWhite:
-                // 深蓝电台/玄青/月白：实底，细线仅作分隔。
-                bar.backgroundColor = UIColor(palette.bg)
-                bar.shadowColor = UIColor(palette.line)
-            case .editorial:
-                // 红框：纸面底 + 粗墨线分隔。
-                bar.backgroundColor = UIColor(palette.bg)
-                bar.shadowColor = UIColor(palette.ink)
-            case .systemClear, .teaSmoke:
-                // 雾紫：半透材质；系统「降低透明度」开启时回退实底。
-                bar.backgroundEffect = UIAccessibility.isReduceTransparencyEnabled ? nil : UIBlurEffect(style: .systemThinMaterial)
-                bar.backgroundColor = UIColor(palette.surface).withAlphaComponent(UIAccessibility.isReduceTransparencyEnabled ? 1 : 0.78)
-                bar.shadowColor = UIColor(palette.line)
-            }
+            bar.backgroundColor = UIColor(palette.bg)
+            bar.shadowColor = .clear
         }
-        // 红框的栏分隔线加粗到刊物粗线规格；UIImage 作为 shadowImage 可控制线宽。
-        let editorialRule = direction == .editorial
-            ? UIImage.ruleLine(color: UIColor(palette.ink), height: ThemeMetrics.metrics(for: .editorial).ruleMedium)
-            : nil
-        navigation.shadowImage = editorialRule
-        toolbar.shadowImage = editorialRule
-        tab.shadowImage = editorialRule
+        navigation.shadowImage = nil
+        toolbar.shadowImage = nil
+        tab.shadowImage = nil
         func titleFont(_ size: CGFloat, style: UIFont.TextStyle) -> UIFont {
-            let base: UIFont
-            switch direction {
-            case .warmPaper, .pineSoot: base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
-            case .nightInkGold, .oledCyan: base = .systemFont(ofSize: size, weight: .heavy)
-            case .editorial: base = .systemFont(ofSize: size, weight: .black)
-            case .systemClear, .teaSmoke, .moonWhite: base = .systemFont(ofSize: size, weight: .semibold)
-            }
+            let base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
             return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
         }
         navigation.titleTextAttributes = [.foregroundColor: UIColor(palette.ink), .font: titleFont(17, style: .headline)]
@@ -676,8 +631,8 @@ struct MiniPlayer: View {
             .padding(.vertical, Theme.space2)
             .background(Theme.surface)
             .overlay(alignment: .top) {
-                Rectangle().fill(AppThemeDirection.current == .editorial ? Theme.ink : Theme.line)
-                    .frame(height: AppThemeDirection.current == .editorial ? Theme.ruleHeavy : Theme.hairline)
+                Rectangle().fill(Theme.line)
+                    .frame(height: Theme.hairline)
                     .accessibilityHidden(true)
             }
             .overlay(alignment: .bottom) {

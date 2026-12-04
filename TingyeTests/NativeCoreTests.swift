@@ -40,36 +40,28 @@ final class NativeCoreTests: XCTestCase {
         }
     }
 
-    @MainActor func testV31PaletteResolvesToSpecifiedColors() {
+    @MainActor func testThemePalettesResolveToSpecifiedColors() {
         forEachThemeTrait { direction, traits in
             let dark = traits.userInterfaceStyle == .dark
-            let values: [UInt32]
-            switch (direction, dark) {
-            case (.warmPaper, false): values = [0xFAF7F1,0xFDFBF6,0xF1ECE1,0xF4F0E7,0x1B1913,0x45413A,0x6F6A58,0x6F6A5B,0xE5DFD2,0x2742C6,0xE7EAF8,0x2742C6,0xFFFFFF,0x9E2A2B,0xF9EAE8]
-            case (.warmPaper, true): values = [0x161511,0x201E18,0x2A271F,0x111009,0xF1EDE2,0xD8D3C4,0x98937F,0x948F79,0x2B2921,0x8FA2F2,0x232A47,0x8FA2F2,0x10122B,0xF4A6A3,0x362020]
-            case (.nightInkGold, false): values = [0x123A5F,0x0D2C4A,0x1B466E,0x0A2440,0xF4EDE0,0xD5DEE6,0x9FB7CD,0x99B5CE,0x3E6288,0xF2B25C,0x1B466E,0xF2B25C,0x14293F,0xF4A6A3,0x4A2A28]
-            case (.nightInkGold, true): values = [0x081C30,0x061524,0x0F2B45,0x040F1C,0xEFE7D8,0xCBD6DF,0x7E94A9,0x7A94AB,0x2A4A6B,0xEDAE55,0x0F2B45,0xEDAE55,0x10233A,0xF4A6A3,0x3A2220]
-            case (.editorial, false): values = [0xF7F3EA,0xFFFCF4,0xEFE9DC,0xF1ECE0,0x1C1A16,0x45423A,0x6C685D,0x6C685D,0x1C1A16,0xC82817,0xFFF3EB,0xC82817,0xFFF9F2,0x9E2A2B,0xF9EAE8]
-            case (.editorial, true): values = [0x171512,0x211E19,0x2B2721,0x100F0C,0xF1ECE1,0xD6D1C4,0x9B968A,0x948E81,0xF1ECE1,0xF04A32,0x2C1914,0xF04A32,0x1A0D09,0xF4A6A3,0x362020]
-            case (.systemClear, false): values = [0xECEAF3,0xFFFFFF,0xF6F4FB,0xE4E1EE,0x2E2440,0x55496E,0x6B6480,0x6D6681,0xDCD8E8,0x5B3E8F,0xE6DFF3,0x5B3E8F,0xFFFFFF,0xB3261E,0xF7E4E2]
-            case (.systemClear, true): values = [0x1D1828,0x2A2438,0x272136,0x141020,0xEDE8F6,0xCFC7E2,0x9C93B4,0x9389AC,0x332C45,0xB79CE8,0x322A48,0xB79CE8,0x241A38,0xFF6961,0x3A1C1C]
-            case (.moonWhite, false): values = [0xF2F5F6,0xFFFFFF,0xE8EDEF,0xEBEFF1,0x16232A,0x3D515C,0x51656F,0x7E9099,0xCFD9DD,0x2F6D80,0xE0EBEE,0x2F6D80,0xFFFFFF,0xA63A46,0xF5E5E7]
-            case (.moonWhite, true): values = [0x0C1418,0x142026,0x1D2C33,0x101A1F,0xEAF2F4,0xB7C8CE,0x9FB3BA,0x6B8088,0x2A3B43,0x8FC6D4,0x16303A,0x7FB9C9,0x08141A,0xF0A8B0,0x382428]
-            case (.teaSmoke, false): values = [0xF7F1E8,0xFFFDF9,0xF0E7DA,0xF3EBDF,0x33291F,0x6B5D4C,0x6E5F51,0x8A7A66,0xE3D7C6,0x566428,0xE9EDD9,0x566428,0xFFFFFF,0xA54035,0xF6E4DF]
-            case (.teaSmoke, true): values = [0x171310,0x211C16,0x2C251D,0x1C1712,0xF1E9DC,0xC4B7A4,0xB3A493,0x82745F,0x383024,0xC3D18A,0x2A3018,0xB4C37C,0x171A0C,0xE8A79B,0x3A2620]
-            case (.pineSoot, false): values = [0xF4F1E8,0xFCFAF3,0xEAE5D6,0xEFEADC,0x1F2A22,0x47564A,0x5A695C,0x6F7C72,0xD9D3BF,0xB03E28,0xF5E3DC,0xB03E28,0xFFF9F2,0x9B2C3C,0xF4E4E6]
-            case (.pineSoot, true): values = [0x0F1512,0x17201B,0x202B24,0x131A16,0xEDE8D8,0xB9C0AC,0xA4AE9B,0x717C6E,0x2C3830,0xE8836A,0x33201A,0xD96A50,0x1A0F0A,0xF0A8A0,0x382422]
-            case (.oledCyan, false): values = [0xF0F6F7,0xFFFFFF,0xE3EDEF,0xE8F0F1,0x0E1B1E,0x33484D,0x476066,0x75898E,0xC8D8DB,0x0C6B84,0xDCF0F4,0x0C6B84,0xFFFFFF,0xB3261E,0xF7E4E2]
-            case (.oledCyan, true): values = [0x05080A,0x0C1216,0x141E23,0x080D10,0xE8F6F8,0xA9C4CA,0x8FAAB1,0x5E767C,0x1E3038,0x22D3EE,0x0A2E36,0x22D3EE,0x03141A,0xFF6B61,0x3A1C1C]
+            let expected: (background: UInt32, accent: UInt32) = switch direction {
+            case .terracotta: dark ? (0x271C19, 0xF3AA8E) : (0xFAF2E7, 0x963F2C)
+            case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
+            case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
+            case .night: (0x1E2B38, 0xECC681)
+            case .sakura: dark ? (0x2C2029, 0xF8A7C5) : (0xFFFBF8, 0xA13A59)
+            case .manga: dark ? (0x201F1E, 0xFFADB7) : (0xFAF9F4, 0xA22135)
+            case .witch: (0x342641, 0xEDC781)
+            case .orbit: (0x18273F, 0x80EBE7)
             }
-            let expected = values.map { UIColor(hex: $0) }
-            let tokens: [(String, Color)] = [("bg", Theme.bg), ("surface", Theme.surface), ("surface2", Theme.surface2),
-                ("surfaceSunken", Theme.surfaceSunken), ("ink", Theme.ink), ("ink2", Theme.ink2), ("ink3", Theme.ink3),
-                ("ink4", Theme.ink4), ("line", Theme.line), ("accent", Theme.accent), ("accentSoft", Theme.accentSoft),
-                ("clay", Theme.clay), ("onClay", Theme.onClay), ("danger", Theme.danger), ("dangerSoft", Theme.dangerSoft)]
-            XCTAssertEqual(tokens.count, expected.count)
-            let colors = Dictionary(uniqueKeysWithValues: zip(tokens.map { $0.0 }, expected))
-            for ((name, color), reference) in zip(tokens, expected) { assertColor(color, reference, traits, "\(direction).\(name)") }
+            assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
+            assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
+            let palette = ThemePalette.palette(for: direction)
+            let colors: [String: UIColor] = [
+                "bg": UIColor(palette.bg), "surface": UIColor(palette.surface), "surface2": UIColor(palette.surface2),
+                "ink": UIColor(palette.ink), "ink2": UIColor(palette.ink2), "line": UIColor(palette.line),
+                "accent": UIColor(palette.accent), "accentSoft": UIColor(palette.accentSoft),
+                "clay": UIColor(palette.clay), "onClay": UIColor(palette.onClay)
+            ]
             let aliases: [(String, Color, String)] = [("focus", Theme.focus, "clay"), ("marker", Theme.marker, "clay"),
                 ("onMarker", Theme.onMarker, "onClay"), ("onInk", Theme.onInk, "bg"), ("clayDeep", Theme.clayDeep, "accent"),
                 ("claySoft", Theme.claySoft, "accentSoft"), ("rulePaint", Theme.rulePaint, "ink"), ("cardEdge", Theme.cardEdge, "line"),
@@ -89,27 +81,25 @@ final class NativeCoreTests: XCTestCase {
         withDirectionDefaults { defaults, key in
             XCTAssertEqual(key, "app.uiDirection")
             defaults.removeObject(forKey: key)
-            XCTAssertEqual(AppThemeDirection.current, .warmPaper)
-            defaults.set("unknown", forKey: key)
-            XCTAssertEqual(AppThemeDirection.current, .warmPaper)
-            let traits = UITraitCollection(userInterfaceStyle: .light)
-            let cases: [(AppThemeDirection, String, CGFloat, CGFloat, UIColor)] = [
-                (.warmPaper, "warmPaper", 3, 26, UIColor(hex: 0xFAF7F1)),
-                (.nightInkGold, "nightInkGold", 10, 20, UIColor(hex: 0x123A5F)),
-                (.editorial, "editorial", 0, 24, UIColor(hex: 0xF7F3EA)),
-                (.systemClear, "systemClear", 20, 20, UIColor(hex: 0xECEAF3)),
-                (.moonWhite, "moonWhite", 4, 26, UIColor(hex: 0xF2F5F6)),
-                (.teaSmoke, "teaSmoke", 22, 20, UIColor(hex: 0xF7F1E8)),
-                (.pineSoot, "pineSoot", 6, 24, UIColor(hex: 0xF4F1E8)),
-                (.oledCyan, "oledCyan", 2, 20, UIColor(hex: 0xF0F6F7))
+            XCTAssertEqual(AppThemeDirection.current, .terracotta)
+            XCTAssertEqual(AppThemeDirection.allCases, [.terracotta, .moss, .press, .night, .sakura, .manga, .witch, .orbit])
+            let legacy: [String: AppThemeDirection] = [
+                "warmPaper": .terracotta, "editorial": .terracotta, "teaSmoke": .moss,
+                "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
+                "pineSoot": .night, "oledCyan": .night, "unknown": .terracotta
             ]
-            XCTAssertEqual(Set(AppThemeDirection.allCases.map(\.rawValue)), Set(cases.map { $0.1 }))
-            for (direction, raw, radius, inset, bg) in cases + [cases[0]] {
+            for (raw, theme) in legacy {
                 defaults.set(raw, forKey: key)
-                XCTAssertEqual(AppThemeDirection.current, direction)
+                XCTAssertEqual(AppThemeDirection.current, theme, raw)
+            }
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 19, 1, 14, 7]) {
+                defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(Theme.radius, radius)
-                XCTAssertEqual(Theme.inset, inset)
-                assertColor(Theme.bg, bg, traits, raw)
+                XCTAssertEqual(ReaderPreferences().kind.rawValue, theme.rawValue)
+                XCTAssertEqual(ReaderPreferences(paper: "ancient").kind, .terracotta)
+                if let asset = theme.illustration {
+                    XCTAssertNotNil(UIImage(named: asset), asset)
+                }
             }
         }
     }
@@ -166,13 +156,6 @@ final class NativeCoreTests: XCTestCase {
         XCTAssertEqual(ManualShelfOrder.sorted(rows, kind: "books", order: ["c", "a", "b"]).map(\.id), ["new", "c", "a", "b"])
     }
 
-    func testSelectionToolOrderAndVisibility() {
-        XCTAssertEqual(SelectionTool.ordered(nil), [.mark, .note, .quote])
-        XCTAssertEqual(SelectionTool.ordered(["引用", "未知", "标注"]), [.quote, .mark, .note], "未知项忽略，缺失项补在末尾")
-        XCTAssertEqual(SelectionTool.visible(order: [.quote, .mark, .note], hidden: ["标注"]), [.quote, .note])
-        XCTAssertEqual(SelectionTool.visible(order: [.mark, .note, .quote], hidden: ["标注", "笔记", "引用"]), [.mark, .note, .quote], "全部隐藏时退回全部显示")
-    }
-
     func testStorageSizeCountsNestedFiles() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("storage-test-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("a/b"), withIntermediateDirectories: true)
@@ -197,18 +180,6 @@ final class NativeCoreTests: XCTestCase {
         let options = VoiceOptions.sanitized(provider: "custom", model: "", voice: "")
         XCTAssertEqual(options.model, "tts-1"); XCTAssertEqual(options.voice, "alloy")
         XCTAssertEqual(VoiceOptions.sanitized(provider: "custom", model: "kokoro", voice: "zf_xiaobei").voice, "zf_xiaobei")
-    }
-
-    @MainActor func testReadingCalendarPadsMonthToMonday() {
-        var calendar = Calendar(identifier: .gregorian); calendar.firstWeekday = 2
-        // 2026-10-01 是周四：前面补 3 个空位，共 31 天。
-        let october = calendar.date(from: DateComponents(year: 2026, month: 10, day: 15))!
-        let days = ReadingCalendarView.monthDays(october, calendar: calendar)
-        XCTAssertEqual(days.prefix(3).filter { $0 == nil }.count, 3)
-        XCTAssertNotNil(days[3])
-        XCTAssertEqual(days.compactMap { $0 }.count, 31)
-        XCTAssertEqual(ReadingCalendarView.intensity(minutes: 0, goal: 30), 0.25)
-        XCTAssertEqual(ReadingCalendarView.intensity(minutes: 90, goal: 30), 1)
     }
 
     func testTxtCustomRuleAndMaxLengthSplitting() throws {
@@ -300,7 +271,7 @@ final class NativeCoreTests: XCTestCase {
         XCTAssertEqual(ReaderPreferences().font, "system")
         let saved = ReaderPreferences(font: "serif", paper: "ancient")
         XCTAssertEqual(saved.font, "serif")
-        XCTAssertEqual(saved.kind, .ancient)
+        XCTAssertEqual(saved.kind, .terracotta)
         XCTAssertEqual(ReaderPreferences(font: "custom:MyFont").font, "custom:MyFont")
     }
 
@@ -507,6 +478,37 @@ final class NativeCoreTests: XCTestCase {
         }
     }
 
+    @MainActor func testLastListenableBookExcludesComicsAndLockedHiddenBooks() async throws {
+        try await withDesignModel { model, _, _ in
+            let visible = ShelfEntry(book: self.readingFirstBook("visible"), progress: .init(updatedAt: 10))
+            var hidden = ShelfEntry(book: self.readingFirstBook("hidden"), progress: .init(updatedAt: 20))
+            hidden.hidden = true
+            var comic = ShelfEntry(book: self.readingFirstBook("comic"), progress: .init(updatedAt: 30))
+            comic.format = "CBZ"
+            model.entries = [hidden, comic]
+            XCTAssertNil(model.lastListenableBook)
+            model.entries.append(visible)
+            XCTAssertEqual(model.lastListenableBook?.id, visible.id)
+            model.hiddenUnlocked = true
+            XCTAssertEqual(model.lastListenableBook?.id, hidden.id)
+        }
+    }
+
+    @MainActor func testPreviouslyOpenBookCanBeEvictedAfterItCloses() async throws {
+        try await withDesignModel { model, _, _ in
+            let reading = self.readingFirstBook("pinned")
+            try await model.add(reading)
+            model.open(try XCTUnwrap(model.entries.first))
+            for index in 0..<4 { try await model.add(self.readingFirstBook("other-\(index)")) }
+            XCTAssertNotNil(model.locatorAnchor(bookID: reading.id, chapter: 0, position: 0), "阅读中的书仍要生成定位锚点")
+            model.selectedBook = nil
+            try await model.add(self.readingFirstBook("another"))
+            XCTAssertNil(model.locatorAnchor(bookID: reading.id, chapter: 0, position: 0), "关闭后应允许淘汰最早缓存的书")
+            let reloaded = try await model.loadBook(reading.id)
+            XCTAssertEqual(reloaded, reading)
+        }
+    }
+
     @MainActor func testRemoteReadingMergePreservesIndependentListeningPosition() throws {
         let store = MemoryKeyValueStore()
         let suite = "tests.reading-merge." + UUID().uuidString
@@ -688,6 +690,65 @@ final class NativeCoreTests: XCTestCase {
             try await model.importWithFeedback([good])
             XCTAssertEqual(model.importReport?.successes, 1); XCTAssertEqual(model.importReport?.failures, 0)
             XCTAssertNil(model.message)
+        }
+    }
+
+    @MainActor func testReimportKeepsHiddenGroupAndActivityWhileUpdatingBookAndReadingPosition() async throws {
+        try await withDesignModel { model, disk, base in
+            let original = self.readingFirstBook("reimport")
+            try await model.add(original)
+            model.updateEntries([original.id]) { entry in
+                entry.hidden = true
+                entry.group = "科幻/收藏"
+                entry.addedAt = 10
+                entry.lastReadAt = 20
+                entry.lastActivity = .listening
+                entry.hasListened = true
+            }
+            var replacement = original
+            replacement.fields["title"] = .string("更新后的书")
+            let progress = ReadingProgress(chapter: 1, position: 1, updatedAt: 30)
+            let url = base.appendingPathComponent("替换备份.json")
+            try Integrity.encoder().encode(BackupPacket(book: replacement, progress: progress)).write(to: url)
+            try await model.importFiles([url])
+
+            XCTAssertTrue(model.visibleEntries.isEmpty, "重导入不应公开隐藏书")
+            let saved = try XCTUnwrap(disk.catalog().first)
+            XCTAssertEqual(saved.title, replacement.title)
+            XCTAssertEqual(saved.group, "科幻/收藏")
+            XCTAssertTrue(saved.isHidden)
+            XCTAssertEqual(saved.addedAt, 10)
+            XCTAssertEqual(saved.lastReadAt, 20)
+            XCTAssertEqual(saved.lastActivity, .listening)
+            XCTAssertEqual(saved.hasListened, true)
+            XCTAssertEqual(saved.progress.chapter, progress.chapter)
+            XCTAssertEqual(saved.progress.position, progress.position)
+        }
+    }
+
+    @MainActor func testFailedImportPreservesPendingReadingPositionForNextSave() async throws {
+        try await withDesignModel { model, disk, base in
+            let book = self.readingFirstBook("kept")
+            try await model.add(book)
+            let catalog = disk.root.appendingPathComponent("catalog.json")
+            let savedCatalog = base.appendingPathComponent("saved-catalog.json")
+            let fm = FileManager.default
+            try fm.moveItem(at: catalog, to: savedCatalog)
+            try fm.createDirectory(at: catalog, withIntermediateDirectories: false)
+            model.saveProgress(book.id, chapter: 1, position: 1)
+            do {
+                try await model.add(self.readingFirstBook("failed-import"))
+                XCTFail("目录不可写时应拒绝提交导入")
+            } catch {
+                XCTAssertEqual(model.entries.map(\.id), [book.id])
+            }
+
+            try fm.removeItem(at: catalog)
+            try fm.moveItem(at: savedCatalog, to: catalog)
+            model.flushPendingSaves()
+            let saved = try XCTUnwrap(disk.catalog().first)
+            XCTAssertEqual(saved.progress.chapter, 1)
+            XCTAssertEqual(saved.progress.position, 1)
         }
     }
 
@@ -1793,21 +1854,6 @@ extension NativeCoreTests {
         XCTAssertEqual(ChineseConvert.apply(simplified, "none"), simplified)
     }
 
-    func testDialogueRolesUseAttributionAroundQuotes() {
-        let sentences = Sentence.split("天色已晚。\n他笑道：“你来了。”\n“快走！”\n她喊了一声。\n“谁在那里？”")
-        XCTAssertEqual(sentences.map(\.text), ["天色已晚。", "他笑道：“你来了。”", "“快走！”", "她喊了一声。", "“谁在那里？”"])
-        XCTAssertEqual(DialogueRoles.role(0, in: sentences), .narrator)
-        XCTAssertEqual(DialogueRoles.role(1, in: sentences), .male)
-        XCTAssertEqual(DialogueRoles.role(2, in: sentences), .female, "纯引语看后一句的说话提示")
-        XCTAssertEqual(DialogueRoles.role(4, in: sentences), .narrator, "判断不出来时用旁白")
-        XCTAssertEqual(DialogueRoles.attribution("他对她说"), .male, "最先出现的称谓是说话人")
-        var options = VoiceOptions(provider: "system", model: "", voice: "narrator", rate: 1, key: "", groupID: "")
-        XCTAssertEqual(options.forRole(.female).voice, "narrator", "未开启分角色时始终用旁白")
-        options.roles = true; options.femaleVoice = "female"
-        XCTAssertEqual(options.forRole(.female).voice, "female")
-        XCTAssertEqual(options.forRole(.male).voice, "narrator", "没选男声时沿用旁白")
-    }
-
     func testOPDSFeedParsesNavigationAcquisitionPagingAndSearch() {
         let xml = """
         <feed xmlns="http://www.w3.org/2005/Atom">
@@ -1881,18 +1927,12 @@ extension NativeCoreTests {
         XCTAssertTrue(CloudSpeech.hasSpeakableText("123"))
         XCTAssertTrue(CloudSpeech.hasSpeakableText("Hello!"))
 
-        // 2. GLM 支持自定义/复刻音色，同时拦截其他服务商遗留音色；分角色音色同样按服务商校验
+        // 2. GLM 支持自定义/复刻音色，同时拦截其他服务商遗留音色
         XCTAssertEqual(VoiceOptions.sanitized(provider: "glm", model: "glm-tts", voice: "my_cloned_voice_01").voice, "my_cloned_voice_01")
         XCTAssertEqual(VoiceOptions.sanitized(provider: "glm", model: "glm-tts", voice: "female-shaonv").voice, "tongtong")
         XCTAssertEqual(VoiceOptions.sanitized(provider: "glm", model: "glm-tts", voice: "com.apple.voice.compact.zh-CN.Tingting").voice, "tongtong")
         XCTAssertEqual(VoiceOptions.sanitized(provider: "glm", model: "glm-tts", voice: "zh-CN-XiaoxiaoNeural").voice, "tongtong")
         XCTAssertEqual(VoiceOptions.sanitized(provider: "glm", model: "glm-tts", voice: "21m00Tcm4TlvDq8ikWAM").voice, "tongtong")
-        XCTAssertEqual(VoiceOptions.sanitizedRoleVoice(provider: "glm", voice: ""), "")
-        XCTAssertEqual(VoiceOptions.sanitizedRoleVoice(provider: "glm", voice: "female-shaonv"), "")
-        XCTAssertEqual(VoiceOptions.sanitizedRoleVoice(provider: "glm", voice: "xiaochen"), "xiaochen")
-        XCTAssertEqual(VoiceOptions.sanitizedRoleVoice(provider: "glm", voice: "my_cloned_voice_01"), "my_cloned_voice_01")
-        XCTAssertEqual(VoiceOptions.sanitizedRoleVoice(provider: "azure", voice: "tongtong"), "")
-        XCTAssertEqual(VoiceOptions.sanitizedRoleVoice(provider: "azure", voice: "zh-CN-YunxiNeural"), "zh-CN-YunxiNeural")
 
         // 3. WAV 校验与修复：支持 RIFF 长度少 4、流式 0xFFFFFFFF 占位长度、末尾奇数块未补齐，同时拒绝真正截断的音频
         let rate = 16000

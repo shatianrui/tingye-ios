@@ -314,10 +314,10 @@ struct ShelfView: View {
     }
 
     private func filmStage(_ books: [ShelfEntry]) -> some View {
+        let theme = AppThemeDirection.current
         let preferred = projectedID ?? model.lastReadingBook?.id
         let index = books.firstIndex { $0.id == preferred } ?? 0
         let entry = books[index]
-        let direction = AppThemeDirection.current
         let countLabel = Text("正在阅读 · \(index + 1) / \(books.count)")
             .font(.caption.monospacedDigit()).foregroundStyle(Theme.accent)
         // 封面轮播：真实书封优先；滑动或箭头换书，选中书由 projectedID 承载。
@@ -337,23 +337,19 @@ struct ShelfView: View {
             Spacer()
             reelArrow("下一本", "chevron.right", enabled: index + 1 < books.count) { projectedID = books[index + 1].id }
         }
-        // 白页的封面直接从纸面上立起；其余方向沿用两张衬底书页。
         let cover = ZStack {
-            switch direction {
-            case .warmPaper, .editorial, .pineSoot, .moonWhite:
-                // 白页/松烟封面独立立在纸面上；红框/月白封面衬底交给 softCardShadow 的硬偏移投影。
-                EmptyView()
-            case .nightInkGold, .systemClear, .oledCyan, .teaSmoke:
-                RoundedRectangle(cornerRadius: Theme.coverRadius(112)).fill(Theme.surface2).frame(width: 112, height: 146).rotationEffect(.degrees(-9)).offset(x: -8)
-                RoundedRectangle(cornerRadius: Theme.coverRadius(112)).fill(Theme.line).frame(width: 112, height: 146).rotationEffect(.degrees(7)).offset(x: 8)
+            if theme == .orbit, let asset = theme.illustration {
+                ThemeIllustration(asset: asset)
+                    .opacity(0.55)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
             }
             carousel
             arrows
         }.frame(height: 156)
         let details = VStack(alignment: .leading, spacing: Theme.space2) {
             Text(entry.title)
-                .font(heroTitleFont(direction))
-                .lineSpacing(direction == .warmPaper ? 6 : 2)
+                .font(Theme.serif(30, relativeTo: .largeTitle))
+                .lineSpacing(6)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("study.heroTitle")
@@ -364,233 +360,62 @@ struct ShelfView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        return Group {
-            switch direction {
-            case .warmPaper, .pineSoot:
-                // 白页/松烟：超大宋体书名左对齐压在前景，封面偏右压住页面右缘；无卡片，只留细线分区。
-                // 辅助大字号下封面回到书名上方独立成行，避免文字被挤成竖排。
-                VStack(alignment: .leading, spacing: Theme.space4) {
-                    countLabel
-                    if typeSize.isAccessibilitySize {
-                        cover.frame(width: 168)
+        return VStack(alignment: .leading, spacing: Theme.space4) {
+            if theme != .orbit, let asset = theme.illustration {
+                ThemeIllustration(asset: asset)
+                    .frame(height: theme == .witch ? 120 : 104)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.heroRadius)
+                            .strokeBorder(theme == .manga ? Theme.ink : Theme.line, lineWidth: theme == .manga ? 2 : 1)
+                            .allowsHitTesting(false)
+                    }
+            }
+            countLabel
+            if typeSize.isAccessibilitySize {
+                cover.frame(width: 168)
+                details
+                heroActions(entry)
+            } else {
+                ZStack(alignment: .topTrailing) {
+                    VStack(alignment: .leading, spacing: Theme.space3) {
                         details
-                        heroActions(entry, direction: direction)
-                    } else {
-                        ZStack(alignment: .topTrailing) {
-                            VStack(alignment: .leading, spacing: Theme.space3) {
-                                details
-                                heroActions(entry, direction: direction)
-                            }
-                            .padding(.trailing, 92)
-                            cover.frame(width: 128)
-                                .offset(x: Theme.space4, y: Theme.space1)
-                        }
+                        heroActions(entry)
                     }
-                    InkRule()
-                }
-                .padding(.vertical, Theme.space3)
-            case .nightInkGold, .oledCyan:
-                // 深蓝电台/玄青：封面居中坐在刻度圆环上，粗系统标题，横排滑选相邻书。
-                VStack(spacing: Theme.space3) {
-                    HStack {
-                        countLabel
-                        Spacer(minLength: Theme.space2)
-                        Text("ON AIR").font(.caption2.weight(.heavy)).tracking(1.6).foregroundStyle(Theme.accent)
-                            .accessibilityHidden(true)
-                    }
-                    ZStack {
-                        dialRing(diameter: 188)
-                        cover.frame(width: 168)
-                    }
-                    .frame(maxWidth: .infinity)
-                    VStack(alignment: .leading, spacing: Theme.space2) {
-                        details
-                        heroActions(entry, direction: direction)
-                    }
-                    bookReel(books, currentID: entry.id)
-                }
-                .padding(Theme.cardInset)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
-            case .editorial, .moonWhite:
-                // 红框/月白：直角框 + 硬阴影，编号错位压角，封面带书脊线。
-                VStack(alignment: .leading, spacing: Theme.space3) {
-                    countLabel
-                    RowDivider()
-                    if typeSize.isAccessibilitySize {
-                        // 大字号：编号回到行首独立成行，不再错位挤压书名。
-                        Text(String(format: "%02d", index + 1))
-                            .font(Theme.display(24, relativeTo: .title)).monospacedDigit()
-                            .foregroundStyle(Theme.accent)
-                            .accessibilityHidden(true)
-                        details
-                        heroActions(entry, direction: direction)
-                    } else {
-                        ZStack(alignment: .topLeading) {
-                            VStack(alignment: .leading, spacing: Theme.space3) {
-                                details
-                                heroActions(entry, direction: direction)
-                            }
-                            .padding(.leading, Theme.space6)
-                            Text(String(format: "%02d", index + 1))
-                                .font(Theme.display(30, relativeTo: .title)).monospacedDigit()
-                                .foregroundStyle(Theme.accent)
-                                .offset(x: -Theme.space1, y: -Theme.space2)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    cover
-                        .softCardShadow()
-                        .overlay(alignment: .leading) {
-                            Rectangle().fill(Theme.ink.opacity(0.82)).frame(width: 9)
-                                .overlay(alignment: .trailing) {
-                                    Rectangle().fill(Theme.surface.opacity(0.5)).frame(width: 1).padding(.trailing, 2)
-                                }
-                                .accessibilityHidden(true).allowsHitTesting(false)
-                        }
-                }
-                .padding(Theme.cardInset)
-                .background(Theme.surface)
-                .overlay { Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleHeavy) }
-                .softCardShadow()
-            case .systemClear, .teaSmoke:
-                // 雾紫/茶烟：封面悬浮软影，信息与动作装进圆角浮层，按钮呈胶囊。
-                VStack(alignment: .leading, spacing: 0) {
-                    cover
-                        .frame(width: 168)
-                        .frame(maxWidth: .infinity)
-                        .softCardShadow()
-                        .padding(.bottom, Theme.space3)
-                    VStack(alignment: .leading, spacing: Theme.space2) {
-                        countLabel
-                        details
-                        heroActions(entry, direction: direction)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(Theme.cardInset)
-                    .floatingPanel(cornerRadius: Theme.heroRadius)
+                    .padding(.trailing, 92)
+                    cover.frame(width: 128)
+                        .offset(x: Theme.space4, y: Theme.space1)
                 }
             }
+            InkRule()
         }
+        .padding(.vertical, Theme.space3)
         .buttonStyle(.plain).foregroundStyle(Theme.heroInk)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 大卡书名字体：白页用超大宋体（衬线），电台用粗系统字，红框用宋体标题，雾紫用轻系统字。
-    private func heroTitleFont(_ direction: AppThemeDirection) -> Font {
-        switch direction {
-        case .warmPaper: return Theme.serif(30, relativeTo: .largeTitle)
-        case .nightInkGold: return .system(.title2, weight: .heavy)
-        case .editorial: return Theme.serif(24, relativeTo: .title2)
-        case .systemClear: return .system(.title2, weight: .light)
-        case .moonWhite: return .system(.title2, design: .monospaced).weight(.semibold)
-        case .teaSmoke: return .system(.title2, design: .rounded).weight(.bold)
-        case .pineSoot: return Theme.serif(28, relativeTo: .largeTitle)
-        case .oledCyan: return .system(.title2, weight: .heavy)
-        }
-    }
-
-    /// 大卡两项动作与读听接口不变：白页走文字式入口，电台/红框走实底方角，雾紫走胶囊。
     @ViewBuilder
-    private func heroActions(_ entry: ShelfEntry, direction: AppThemeDirection) -> some View {
+    private func heroActions(_ entry: ShelfEntry) -> some View {
         let continueTitle = entry.started ? "继续阅读" : "开始阅读"
-        switch direction {
-        case .warmPaper, .pineSoot:
-            adaptiveRow {
-                Button { Haptics.light(); model.open(entry) } label: {
+        adaptiveRow {
+            Button { Haptics.light(); model.open(entry) } label: {
+                HStack(spacing: Theme.space1) {
+                    Text(continueTitle).font(Theme.serif(17, relativeTo: .headline))
+                    ThemeIcon(symbol: Icon.disclosure, size: 13)
+                }
+                .foregroundStyle(Theme.accent)
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }.accessibilityIdentifier("study.heroContinue")
+            if !entry.isComic {
+                Button { Haptics.light(); model.listen(entry.id) } label: {
                     HStack(spacing: Theme.space1) {
-                        Text(continueTitle).font(Theme.serif(17, relativeTo: .headline))
-                        ThemeIcon(symbol: Icon.disclosure, size: 13)
-                    }
-                    .foregroundStyle(Theme.accent)
-                    .frame(minHeight: 44).contentShape(Rectangle())
-                }.accessibilityIdentifier("study.heroContinue")
-                Button {
-                    if !entry.isComic { UserDefaults.standard.set(entry.id, forKey: "study.openFocus.bookID") }
-                    Haptics.light(); model.open(entry)
-                } label: {
-                    HStack(spacing: Theme.space1) {
-                        ThemeIcon(symbol: Icon.sleepTimer, size: 14)
-                        Text("开始专注").font(Theme.serif(15, relativeTo: .subheadline))
+                        ThemeIcon(symbol: Icon.listen, size: 14)
+                        Text(model.player.book?.id == entry.id && model.player.playing ? "正在听" : "听书")
+                            .font(Theme.serif(15, relativeTo: .subheadline))
                     }
                     .foregroundStyle(Theme.ink2)
                     .frame(minHeight: 44).contentShape(Rectangle())
-                }.accessibilityIdentifier("study.heroFocus")
-            }
-        case .nightInkGold, .editorial, .oledCyan, .moonWhite:
-            adaptiveRow {
-                Button { Haptics.light(); model.open(entry) } label: {
-                    Text(continueTitle).font(.headline).padding(.horizontal, 18)
-                        .frame(minHeight: 44).foregroundStyle(Theme.onAccent).background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.buttonRadius))
-                }.accessibilityIdentifier("study.heroContinue")
-                Button("开始专注") {
-                    if !entry.isComic { UserDefaults.standard.set(entry.id, forKey: "study.openFocus.bookID") }
-                    Haptics.light(); model.open(entry)
-                }
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, Theme.space3)
-                .frame(minHeight: 44)
-                .overlay { RoundedRectangle(cornerRadius: Theme.buttonRadius).strokeBorder(Theme.ink2, lineWidth: Theme.rule) }
-                .accessibilityIdentifier("study.heroFocus")
-            }
-        case .systemClear, .teaSmoke:
-            adaptiveRow {
-                Button { Haptics.light(); model.open(entry) } label: {
-                    Text(continueTitle).font(.subheadline.weight(.semibold)).padding(.horizontal, Theme.space5)
-                        .frame(minHeight: 44).foregroundStyle(Theme.onClay).background(Theme.clay, in: Capsule())
-                }.accessibilityIdentifier("study.heroContinue")
-                Button {
-                    if !entry.isComic { UserDefaults.standard.set(entry.id, forKey: "study.openFocus.bookID") }
-                    Haptics.light(); model.open(entry)
-                } label: {
-                    Text("开始专注").font(.subheadline.weight(.medium)).padding(.horizontal, Theme.space4)
-                        .frame(minHeight: 44).foregroundStyle(Theme.ink).background(Theme.surface2, in: Capsule())
-                }.accessibilityIdentifier("study.heroFocus")
-            }
-        }
-    }
-
-    /// 电台刻度圆环：60 格刻度绕封面一周，纯装饰不参与命中与朗读。
-    private func dialRing(diameter: CGFloat) -> some View {
-        ZStack {
-            Circle().strokeBorder(Theme.line, lineWidth: Theme.hairline)
-            ForEach(0..<60, id: \.self) { tick in
-                Capsule()
-                    .fill(tick % 5 == 0 ? Theme.accent : Theme.line)
-                    .frame(width: tick % 5 == 0 ? 2 : 1, height: tick % 5 == 0 ? 9 : 5)
-                    .offset(y: -diameter / 2 + 8)
-                    .rotationEffect(.degrees(Double(tick) * 6))
-            }
-        }
-        .frame(width: diameter, height: diameter)
-        .accessibilityHidden(true).allowsHitTesting(false)
-    }
-
-    /// 电台横排选书：相邻书封横向滑动，点按即换台（与轮播共用 projectedID）。
-    private func bookReel(_ books: [ShelfEntry], currentID: String) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Theme.space3) {
-                    ForEach(books, id: \.id) { book in
-                        Button { Haptics.selection(); projectedID = book.id } label: {
-                            BookCoverView(title: book.title, color: book.color, image: model.covers[book.id], width: 44)
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: Theme.coverRadius(44))
-                                        .strokeBorder(book.id == currentID ? Theme.accent : .clear, lineWidth: Theme.ruleMedium)
-                                }
-                                .opacity(book.id == currentID ? 1 : 0.6)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("选择《\(book.title)》")
-                        .accessibilityAddTraits(book.id == currentID ? .isSelected : [])
-                        .id(book.id)
-                    }
-                }
-                .padding(.vertical, Theme.space1)
-            }
-            .onAppear { proxy.scrollTo(currentID, anchor: .center) }
-            .onChange(of: currentID) { _, id in
-                withAnimation(Theme.pressAnimation) { proxy.scrollTo(id, anchor: .center) }
+                }.accessibilityIdentifier("study.heroListen")
             }
         }
     }
@@ -756,7 +581,7 @@ struct ShelfView: View {
             }
             VStack(alignment: .leading, spacing: Theme.space1) {
                 Text(summary).font(.caption).foregroundStyle(Theme.ink2)
-                HStack(spacing: Theme.space2) { viewOptionsButton; organizeButton }
+                if !searching { HStack(spacing: Theme.space2) { viewOptionsButton; organizeButton } }
             }
         }
     }
@@ -884,14 +709,13 @@ struct ShelfView: View {
                     .frame(minHeight: Theme.iconButtonSize)
                     .accessibilityIdentifier("shelf.finishOrganizing")
             }
-        } else if !isRoot {
+        } else if !isRoot && searching {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { searching = false; showingSources = true } label: {
                     Text("添书").font(.subheadline.weight(.medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
                 }
                 .accessibilityIdentifier("import.book")
                 .accessibilityLabel("添书")
-                // 搜索框已常驻在正文顶部，导航栏只保留添加与整理
                 Button(action: beginEditing) {
                     Text("整理").font(.subheadline.weight(.medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
                 }
@@ -1024,6 +848,7 @@ struct ShelfView: View {
             ForEach(folders, id: \.self) { path in
                 VStack(alignment: .leading, spacing: 0) {
                     NavigationLink { ShelfView(group: path) } label: { folderTile(path) }
+                        .accessibilityIdentifier("shelf.group.\(path)")
                         .buttonStyle(PressButtonStyle())
                         .contextMenu { folderMenu(path) }
                     folderActions(path)
@@ -1054,34 +879,13 @@ struct ShelfView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 detailLink(entry).padding(.leading, Theme.space1)
             }
-        } else if AppThemeDirection.current == .warmPaper {
-            // 白页：网格单元也落在纸面上，无卡壳，细线分隔信息与详情。
+        } else {
             VStack(alignment: .leading, spacing: 0) {
                 readingButton(entry, label: label)
                 InkRule().padding(.top, Theme.space2)
                 detailLink(entry)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-        } else if AppThemeDirection.current == .editorial {
-            // 红框：直角粗框单元 + 硬阴影（softCardShadow 按方向提供）。
-            VStack(alignment: .leading, spacing: 0) {
-                readingButton(entry, label: label)
-                RowDivider().padding(.top, Theme.space2)
-                detailLink(entry)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(Theme.cardInset)
-            .background(Theme.surface)
-            .overlay { Rectangle().strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium) }
-            .softCardShadow()
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                readingButton(entry, label: label)
-                RowDivider().padding(.top, Theme.space2)
-                detailLink(entry)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .paperPanel(inset: Theme.cardInset)
         }
     }
 
@@ -1185,9 +989,8 @@ struct ShelfView: View {
     }
 
     private func gridTile(_ entry: ShelfEntry, index: Int? = nil) -> some View {
-        let direction = AppThemeDirection.current
-        return VStack(alignment: .leading, spacing: 0) {
-            FlexibleCover(title: entry.title, color: entry.color, author: entry.author, image: model.covers[entry.id], index: direction == .editorial ? index : nil)
+        VStack(alignment: .leading, spacing: 0) {
+            FlexibleCover(title: entry.title, color: entry.color, author: entry.author, image: model.covers[entry.id], index: nil)
                 .overlay(alignment: .topLeading) {
                     if entry.isHidden {
                         SealBadge(text: "已隐藏", color: Theme.ink2, background: Theme.surface)
@@ -1195,17 +998,8 @@ struct ShelfView: View {
                             .accessibilityLabel("已隐藏")
                     }
                 }
-                .overlay(alignment: .leading) {
-                    // 红框：网格封面左缘同样压一道书脊。
-                    if direction == .editorial {
-                        Rectangle().fill(Theme.ink.opacity(0.82)).frame(width: 6)
-                            .accessibilityHidden(true).allowsHitTesting(false)
-                    }
-                }
-                .softCardShadow()
-                .padding(.bottom, direction == .editorial || direction == .systemClear ? Theme.space2 : 0)
             Text(entry.title)
-                .font(direction == .nightInkGold ? .subheadline.weight(.heavy) : Theme.serif(17))
+                .font(Theme.serif(17))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(2)
                 .padding(.top, Theme.space2)
@@ -1299,33 +1093,20 @@ struct ShelfView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressButtonStyle())
+                    .accessibilityIdentifier("shelf.group.\(path)")
                     .contextMenu { folderMenu(path) }
                     folderActions(path).padding(.trailing, Theme.space3)
                 }
                 RowDivider()
             }
-            ForEach(Array(sorted.enumerated()), id: \.element.id) { index, row in
+            ForEach(sorted) { row in
                 HairlineRow {
                     bookCell(row) {
-                        let cover = CoverView(title: row.title, color: row.color, author: row.author, image: model.covers[row.id], width: (AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan) ? 44 : 60)
-                            .overlay(alignment: .leading) {
-                                // 红框：列表小封面也带书脊线。
-                                if AppThemeDirection.current == .editorial {
-                                    Rectangle().fill(Theme.ink.opacity(0.82)).frame(width: 4)
-                                        .accessibilityHidden(true).allowsHitTesting(false)
-                                }
-                            }
                         HStack(spacing: Theme.space4) {
-                            if AppThemeDirection.current == .editorial || AppThemeDirection.current == .moonWhite {
-                                // 编号错位：向左上偏移压住行首，制造刊目错位感。
-                                Text(String(format: "%02d", index + 1)).font(.caption.monospacedDigit()).foregroundStyle(Theme.accent)
-                                    .offset(x: -Theme.space1, y: -Theme.space2)
-                                    .accessibilityHidden(true)
-                            }
-                            if AppThemeDirection.current != .systemClear && AppThemeDirection.current != .teaSmoke { cover }
+                            CoverView(title: row.title, color: row.color, author: row.author, image: model.covers[row.id], width: 60)
                             VStack(alignment: .leading, spacing: Theme.space1) {
                                 Text(row.title)
-                                .font((AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan) ? .headline.weight(.heavy) : Theme.display(17, relativeTo: .headline))
+                                .font(Theme.display(17, relativeTo: .headline))
                                 .foregroundStyle(Theme.ink)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                 Text(listSubtitle(row))
@@ -1346,9 +1127,8 @@ struct ShelfView: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            if AppThemeDirection.current == .systemClear || AppThemeDirection.current == .teaSmoke { cover }
                         }
-                        .padding(.vertical, (AppThemeDirection.current == .nightInkGold || AppThemeDirection.current == .oledCyan) ? Theme.space2 : Theme.space4)
+                        .padding(.vertical, Theme.space4)
                         .frame(minHeight: Theme.rowMinHeight)
                         .contentShape(Rectangle())
                     }

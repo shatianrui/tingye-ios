@@ -94,7 +94,13 @@ struct ReaderSelection: Equatable {
 
 // MARK: - 选择面板
 
-/// 长按正文后的圆角选段面板；保留颜色、样式与动作的可配置顺序。
+/// 选中文字后的操作面板分组。
+enum SelectionTool: String, CaseIterable, Hashable, Identifiable {
+    case mark = "标注", note = "笔记", quote = "引用"
+    var id: String { rawValue }
+}
+
+/// 长按正文后的圆角选段面板；固定展示标注、笔记、引用三组。
 struct SelectionPanel: View {
     let text: String
     let existing: Highlight?
@@ -113,12 +119,12 @@ struct SelectionPanel: View {
     @AppStorage("highlight.lastColor") private var lastColor = "clay"
     @AppStorage("highlight.lastStyle") private var lastStyle = "background"
 
-    @State private var tool: Tool = SelectionTool.visible().first ?? .mark
+    @State private var tool: Tool = .mark
     @State private var chosenColor = "clay"
     @State private var chosenStyle = "background"
     @State private var removing = false
     private typealias Tool = SelectionTool
-    private let tools = SelectionTool.visible()
+    private let tools = SelectionTool.allCases
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -266,10 +272,8 @@ struct SelectionPanel: View {
 
     private func styleButton(style: String, title: String, icon: String) -> some View {
         let isSelected = chosenStyle == style
-        let isEditorial = AppThemeDirection.current == .editorial
         let fg: Color = isSelected ? accent : tint
         let fill: Color = isSelected ? accent.opacity(0.14) : tint.opacity(0.05)
-        let border: Color = isSelected ? accent : Theme.line
         return Button {
             chosenStyle = style
             lastStyle = style
@@ -277,28 +281,14 @@ struct SelectionPanel: View {
             Label(title, systemImage: icon).font(.caption.weight(.medium))
                 .foregroundStyle(fg)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background {
-                    if isEditorial {
-                        Rectangle().fill(fill)
-                    } else {
-                        Capsule().fill(fill)
-                    }
-                }
-                .overlay {
-                    // 红框：样式签用直角描边代替胶囊。
-                    if isEditorial {
-                        Rectangle().strokeBorder(border, lineWidth: Theme.rule)
-                    }
-                }
+                .background(Capsule().fill(fill))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func action(_ title: String, _ icon: String, _ run: @escaping () -> Void, prominent: Bool = false) -> some View {
-        let shape = AppThemeDirection.current == .systemClear || AppThemeDirection.current == .teaSmoke
-            ? AnyShape(Capsule())
-            : AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
         return Button(action: run) {
             HStack(spacing: Theme.space2) {
                 ThemeIcon(symbol: icon, size: 20)
@@ -532,5 +522,74 @@ struct AllNotesView: View {
             lines.append("")
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+// MARK: - 摘句卡片（分享图）
+
+struct QuoteShareCard: View {
+    let text: String
+    let title: String
+    var author = ""
+    var chapter = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            HStack {
+                Label("听页 · 书摘", systemImage: Icon.quote)
+                    .font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.accent)
+                Spacer()
+                Text(Date().formatted(.dateTime.year().month(.twoDigits).day(.twoDigits)))
+                    .font(.system(size: 16)).monospacedDigit().foregroundStyle(Theme.ink3)
+            }
+            Rectangle().fill(Theme.line).frame(height: 1)
+            Text(text)
+                .font(Theme.display(quoteSize)).lineSpacing(quoteSize * 0.4)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, Theme.sectionSpacing)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 10) {
+                Rectangle().fill(Theme.marker).frame(width: 56, height: 4)
+                Text("《\(title)》").font(Theme.display(26))
+                let byline = [author, chapter].filter { !$0.isEmpty }.joined(separator: " · ")
+                if !byline.isEmpty {
+                    Text(byline).font(.system(size: 18)).foregroundStyle(Theme.ink3)
+                }
+            }
+            Spacer(minLength: 48)
+            Rectangle().fill(Theme.line).frame(height: 1)
+            Text("TINGYE · QUOTE").font(.system(size: 14, weight: .semibold)).tracking(2.5)
+                .foregroundStyle(Theme.accent)
+        }
+        .padding(Theme.cardInset * 2.5)
+        .frame(width: 900, alignment: .leading)
+        .frame(minHeight: 1125, alignment: .top)
+        .foregroundStyle(Theme.ink)
+        .background(Theme.bg)
+    }
+
+    private var quoteSize: CGFloat { text.count <= 24 ? 52 : text.count <= 60 ? 42 : 34 }
+
+    @MainActor func render(colorScheme: ColorScheme = UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light) -> UIImage? {
+        let renderer = ImageRenderer(content: self.environment(\.colorScheme, colorScheme))
+        renderer.scale = 2
+        return renderer.uiImage
+    }
+}
+
+/// 分享摘句：有图时分享卡片图片，否则分享纯文字。
+struct QuoteShareLink<Label: View>: View {
+    let text: String
+    let title: String
+    var author = ""
+    var chapter = ""
+    @Environment(\.colorScheme) private var colorScheme
+    @ViewBuilder var label: Label
+    var body: some View {
+        let card = QuoteShareCard(text: text, title: title, author: author, chapter: chapter)
+        if let image = card.render(colorScheme: colorScheme) {
+            ShareLink(item: Image(uiImage: image), preview: SharePreview("《\(title)》摘句", image: Image(uiImage: image))) { label }
+        } else {
+            ShareLink(item: "“\(text)”——《\(title)》") { label }
+        }
     }
 }

@@ -13,7 +13,7 @@ enum ReadiumPreferencesBridge {
         max(1, (fontLineHeight + lineSpacing) / max(1, fontSize))
     }
     static func usesTwoColumns(_ prefs: ReaderPreferences, doublePage: Bool, viewportWidth: Double) -> Bool {
-        doublePage && !prefs.scrolling && prefs.kind != .eink && viewportWidth > 650
+        doublePage && !prefs.scrolling && prefs.kind != .press && viewportWidth > 650
     }
     static func preferences(_ prefs: ReaderPreferences, darkAppearance: Bool, alwaysLight: Bool,
                             doublePage: Bool, viewportWidth: Double, fixedLayout: Bool,
