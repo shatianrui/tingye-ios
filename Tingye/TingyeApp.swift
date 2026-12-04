@@ -29,8 +29,9 @@ private struct StudyWindow: View {
     @State private var path: [StudyRoute] = []
     @State private var didDriveReview = false
     @State private var didAttemptLaunchResume = false
-    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.warmPaper.rawValue
+    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
     @AppStorage("app.appearance") private var appearanceMode = "system"
+    private var selectedTheme: AppThemeDirection { .init(storedValue: direction) }
     var body: some View {
         StudyRootView(path: $path, didDriveReview: $didDriveReview, didAttemptLaunchResume: $didAttemptLaunchResume)
             #if DEBUG
@@ -38,10 +39,11 @@ private struct StudyWindow: View {
             #endif
             .tint(Theme.clayDeep)
             .paperBackground()
-            .background(WindowAppearance(style: UIUserInterfaceStyle(appearance: appearanceMode)))
-            .id(direction)
-            .onChange(of: direction, initial: true) { _, value in
-                AppBars.apply(AppThemeDirection(rawValue: value) ?? .warmPaper)
+            .background(WindowAppearance(style: selectedTheme == .night ? .dark : UIUserInterfaceStyle(appearance: appearanceMode)))
+            .id(selectedTheme)
+            .onChange(of: selectedTheme, initial: true) { _, theme in
+                AppBars.apply(theme)
+                model.player.updateArtworkTheme(theme)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.reduceTransparencyStatusDidChangeNotification)) { _ in
                 AppBars.apply(.current)
@@ -69,9 +71,10 @@ enum UIReview {
         guard isolated else { return nil }
         if ProcessInfo.processInfo.arguments.contains("-ui-reset-preferences") {
             // 仅自动化临时书库：写入可修改的初值。启动参数域会锁住 @AppStorage，无法测试用户切换。
-            UserDefaults.standard.set(AppThemeDirection.warmPaper.rawValue, forKey: AppThemeDirection.storageKey)
+            UserDefaults.standard.set(AppThemeDirection.defaultDirection.rawValue, forKey: AppThemeDirection.storageKey)
             UserDefaults.standard.set("system", forKey: "reader.font")
-            UserDefaults.standard.set("paper", forKey: "reader.paper")
+            UserDefaults.standard.set(ReaderPaper.followTheme, forKey: ReaderPaper.storageKey)
+            UserDefaults.standard.set(false, forKey: ReaderPaper.alwaysLightKey)
             UserDefaults.standard.set("list", forKey: "shelf.layout")
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-ui-appearance"), args.indices.contains(i + 1),
@@ -457,7 +460,7 @@ private struct UIReviewAppearance: ViewModifier {
 #endif
 
 @MainActor private enum AppBars {
-    static func apply(_ direction: AppThemeDirection = .warmPaper) {
+    static func apply(_ direction: AppThemeDirection) {
         let palette = ThemePalette.palette(for: direction)
         let navigation = UINavigationBarAppearance()
         let toolbar = UIToolbarAppearance()

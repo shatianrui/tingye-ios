@@ -292,7 +292,7 @@ struct OriginalBookView: UIViewRepresentable {
     /// 正文颜色跟随阅读页纸色；背景透明，露出阅读页自己的纸色。
     var foreground: Color? = nil
     /// 阅读页纸色，用于修正书籍样式里低对比的文字颜色。
-    var paper: Color = ReaderPaper.xuan
+    var paper: Color = ReaderPaper(storedValue: ReaderPaper.followTheme).swatch
     /// 只用于阅读交互（链接、选区）；出版物的图片与版面保持原样。
     var accent: Color? = nil
     var preferences: ReaderPreferences = .init()

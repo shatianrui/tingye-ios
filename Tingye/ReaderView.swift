@@ -338,7 +338,7 @@ struct ReaderView: View {
     @AppStorage("reader.fontSize") private var fontSize = 19.0
     @AppStorage("reader.lineSpacing") private var lineSpacing = 11.0
     @AppStorage("reader.font") private var font = "system"
-    @AppStorage("reader.paper") private var paper = "paper"
+    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
     @AppStorage("reader.scrolling") private var scrolling = false
     @AppStorage("reader.pageTurn") private var pageTurn = "slide"
     @AppStorage("reader.paragraphSpacing") private var paragraphSpacing = 15.0
@@ -1062,7 +1062,7 @@ struct ReaderView: View {
         // 真正改变字号/窗口时，以眼前页首字符重排；跨页长句的句首可能还在上一页。
         let preservesPageStart = ready && paginationKey?.chapter == chapter
             && paginationKey?.prefs.scrolling == false && !scrolling
-        let double = automaticDouble && paper != "eink" && size.width > 650 && !scrolling
+        let double = automaticDouble && prefs.kind != .press && size.width > 650 && !scrolling
         let string = NativeTypesetter.attributed(current, preferences: prefs)
         let blocks = document.blocks(chapter)
         let pageSize = CGSize(width: double ? (size.width - 36) / 2 : size.width, height: size.height)
@@ -1238,11 +1238,12 @@ struct ReaderView: View {
     }
     private func toggleNightMode() {
         if isDarkPaper {
-            paper = dayPaper ?? "white"
+            paper = dayPaper ?? (prefs.kind.dark ? ReaderPaper.terracotta.rawValue : paper)
             dayPaper = nil
+            if isDarkPaper { paperAlwaysLight = true }
         } else {
             dayPaper = paper
-            paper = "night"
+            paper = ReaderPaper.night.rawValue
         }
     }
     private func shareBook() {
@@ -2020,11 +2021,10 @@ struct ReadingPreferencesView: View {
     @AppStorage("reader.fontSize") private var size = 19.0
     @AppStorage("reader.lineSpacing") private var spacing = 11.0
     @AppStorage("reader.font") private var font = "system"
-    @AppStorage("reader.paper") private var paper = "paper"
+    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
     @AppStorage("study.paperAlwaysLight") private var paperAlwaysLight = false
     @AppStorage("reader.scrolling") private var scrolling = false
     @AppStorage("reader.pageTurn") private var pageTurn = "slide"
-    private let mainPapers: [ReaderPaper] = [.paper, .white, .mist, .ancient, .night]
 
     var body: some View {
         ScrollView {
@@ -2086,49 +2086,39 @@ struct ReadingPreferencesView: View {
                 }
                 PaperCard {
                 VStack(alignment: .leading, spacing: Theme.space2) {
-                    HStack {
-                        Text("纸色").font(.caption).foregroundStyle(Theme.ink3)
-                        Spacer()
-                        Menu {
-                            Picker("全部纸色", selection: $paper) {
-                                ForEach(ReaderPaper.allCases) { item in Text(item.name).tag(item.rawValue) }
-                            }
-                        } label: {
-                            HStack(spacing: Theme.space1) {
-                                Text(L((ReaderPaper(rawValue: paper) ?? .paper).name))
-                                Image(systemName: Icon.collapse).font(.caption2)
-                            }
-                            .font(.caption).frame(minHeight: 44)
-                        }
-                        .accessibilityLabel("全部纸色")
-                    }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space3), count: dynamicTypeSize.isAccessibilitySize ? 3 : 5), spacing: Theme.space3) {
-                        ForEach(mainPapers) { item in
+                    Text("纸色").font(.caption).foregroundStyle(Theme.ink3)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space3), count: dynamicTypeSize.isAccessibilitySize ? 2 : 4), spacing: Theme.space3) {
+                        ForEach(ReaderPaper.allCases) { item in
+                            let selected = paper != ReaderPaper.followTheme && ReaderPaper(storedValue: paper) == item
                             Button { Haptics.selection(); paper = item.rawValue } label: {
                                 VStack(spacing: Theme.space2) {
                                     RoundedRectangle(cornerRadius: Theme.radiusField)
-                                        .fill(item == .paper ? ReaderPaper.xuan : item.swatch)
+                                        .fill(item.swatch)
                                         .frame(maxWidth: .infinity).frame(height: 44)
                                         .overlay {
                                             RoundedRectangle(cornerRadius: Theme.radiusField)
-                                                .strokeBorder(paper == item.rawValue ? Theme.ink : Theme.line, lineWidth: paper == item.rawValue ? 2 : 1)
+                                                .strokeBorder(selected ? Theme.ink : Theme.line, lineWidth: selected ? 2 : 1)
                                         }
                                         .overlay {
-                                            if paper == item.rawValue {
+                                            if selected {
                                                 ThemeIcon(symbol: Icon.checkmark, size: 18)
                                                     .foregroundStyle(ReaderPreferences(paper: item.rawValue).foreground)
                                             }
                                         }
-                                    Text(item.name).font(.caption2).foregroundStyle(Theme.ink3)
+                                    Text(L(item.name)).font(.caption2).foregroundStyle(Theme.ink3)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(item.name)
+                            .accessibilityLabel(L(item.name))
                             .accessibilityIdentifier("reader.paper.\(item.rawValue)")
-                            .accessibilityAddTraits(paper == item.rawValue ? .isSelected : [])
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
+                    Button("跟随主题") { paper = ReaderPaper.followTheme }
+                        .buttonStyle(ChipPillStyle(selected: paper == ReaderPaper.followTheme))
+                        .accessibilityAddTraits(paper == ReaderPaper.followTheme ? .isSelected : [])
+                        .accessibilityIdentifier("reader.paper.theme")
                 }
 
                 }
@@ -2246,7 +2236,7 @@ private struct MoreTypographyView: View {
     @AppStorage("reader.fontSize") private var size = 19.0
     @AppStorage("reader.lineSpacing") private var spacing = 11.0
     @AppStorage("reader.font") private var font = "system"
-    @AppStorage("reader.paper") private var paper = "paper"
+    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
     @AppStorage("reader.scrolling") private var scrolling = false
     @AppStorage("reader.paragraphSpacing") private var paragraph = 15.0
     @AppStorage("reader.margin") private var margin = 24.0
@@ -2291,7 +2281,7 @@ private struct MoreTypographyView: View {
             Section {
                 Button("恢复护眼默认排版") {
                     size = 19; spacing = 11; paragraph = 15; margin = 24; indent = true; justified = true
-                    font = "system"; paper = "paper"; doublePage = true; scrolling = false
+                    font = "system"; paper = ReaderPaper.followTheme; doublePage = true; scrolling = false
                     letterSpacing = 0; convert = "none"
                 }
                 .frame(maxWidth: .infinity)

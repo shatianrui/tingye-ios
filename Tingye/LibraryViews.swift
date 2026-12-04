@@ -652,18 +652,68 @@ struct ProfileView: View {
 
 // MARK: - 外观 / 关于
 
+struct AppThemePicker: View {
+    @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space2),
+                                 count: typeSize.isAccessibilitySize ? 1 : 2), spacing: Theme.space2) {
+            ForEach(AppThemeDirection.allCases) { theme in
+                let palette = ThemePalette.palette(for: theme)
+                let selected = AppThemeDirection(storedValue: direction) == theme
+                Button {
+                    Haptics.selection()
+                    direction = theme.rawValue
+                } label: {
+                    HStack(spacing: Theme.space2) {
+                        RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall)
+                            .fill(palette.accent)
+                            .frame(width: 18, height: 18)
+                            .accessibilityHidden(true)
+                        Text(L(theme.directionTitle))
+                            .font(.subheadline.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        if selected {
+                            Image(systemName: "checkmark").font(.caption.weight(.semibold)).accessibilityHidden(true)
+                        }
+                    }
+                    .padding(.horizontal, Theme.space3)
+                    .frame(minHeight: Theme.iconButtonSize)
+                    .foregroundStyle(palette.ink)
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius)
+                            .strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+}
+
 struct AppearanceView: View {
     @AppStorage("app.appearance") private var appearance = "system"
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
-                Masthead(title: "明暗外观", subtitle: "书籍封面保留原色，正文纸色可在「阅读排版」中单独选择。", kicker: "外观", titleSize: 28)
+                Masthead(title: "外观", subtitle: "正文纸色可在「阅读排版」中单独选择。", kicker: "外观", titleSize: 28)
+                SectionTitle(text: "主题")
+                AppThemePicker()
                 SectionTitle(text: "明暗模式")
                 VStack(spacing: Theme.space3) {
                     appearanceOption("system", title: "跟随系统", subtitle: "随设备外观自动切换")
                     appearanceOption("light", title: "日间", subtitle: "始终使用浅色纸面外观")
                     appearanceOption("dark", title: "夜间", subtitle: "始终使用深色夜间外观")
+                }
+                .disabled(AppThemeDirection.current == .night)
+                if AppThemeDirection.current == .night {
+                    Text("夜航始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
                 }
             }
             .padding(.horizontal, Theme.inset)

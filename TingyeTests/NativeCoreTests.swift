@@ -40,20 +40,24 @@ final class NativeCoreTests: XCTestCase {
         }
     }
 
-    @MainActor func testV31PaletteResolvesToSpecifiedColors() {
+    @MainActor func testThemePalettesResolveToSpecifiedColors() {
         forEachThemeTrait { direction, traits in
             let dark = traits.userInterfaceStyle == .dark
-            let values: [UInt32] = dark
-                ? [0x161511,0x201E18,0x2A271F,0x111009,0xF1EDE2,0xD8D3C4,0x98937F,0x948F79,0x2B2921,0x8FA2F2,0x232A47,0x8FA2F2,0x10122B,0xF4A6A3,0x362020]
-                : [0xFAF7F1,0xFDFBF6,0xF1ECE1,0xF4F0E7,0x1B1913,0x45413A,0x6F6A58,0x6F6A5B,0xE5DFD2,0x2742C6,0xE7EAF8,0x2742C6,0xFFFFFF,0x9E2A2B,0xF9EAE8]
-            let expected = values.map { UIColor(hex: $0) }
-            let tokens: [(String, Color)] = [("bg", Theme.bg), ("surface", Theme.surface), ("surface2", Theme.surface2),
-                ("surfaceSunken", Theme.surfaceSunken), ("ink", Theme.ink), ("ink2", Theme.ink2), ("ink3", Theme.ink3),
-                ("ink4", Theme.ink4), ("line", Theme.line), ("accent", Theme.accent), ("accentSoft", Theme.accentSoft),
-                ("clay", Theme.clay), ("onClay", Theme.onClay), ("danger", Theme.danger), ("dangerSoft", Theme.dangerSoft)]
-            XCTAssertEqual(tokens.count, expected.count)
-            let colors = Dictionary(uniqueKeysWithValues: zip(tokens.map { $0.0 }, expected))
-            for ((name, color), reference) in zip(tokens, expected) { assertColor(color, reference, traits, "\(direction).\(name)") }
+            let expected: (background: UInt32, accent: UInt32) = switch direction {
+            case .terracotta: dark ? (0x271C19, 0xF3AA8E) : (0xFAF2E7, 0x963F2C)
+            case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
+            case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
+            case .night: (0x1E2B38, 0xECC681)
+            }
+            assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
+            assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
+            let palette = ThemePalette.palette(for: direction)
+            let colors: [String: UIColor] = [
+                "bg": UIColor(palette.bg), "surface": UIColor(palette.surface), "surface2": UIColor(palette.surface2),
+                "ink": UIColor(palette.ink), "ink2": UIColor(palette.ink2), "line": UIColor(palette.line),
+                "accent": UIColor(palette.accent), "accentSoft": UIColor(palette.accentSoft),
+                "clay": UIColor(palette.clay), "onClay": UIColor(palette.onClay)
+            ]
             let aliases: [(String, Color, String)] = [("focus", Theme.focus, "clay"), ("marker", Theme.marker, "clay"),
                 ("onMarker", Theme.onMarker, "onClay"), ("onInk", Theme.onInk, "bg"), ("clayDeep", Theme.clayDeep, "accent"),
                 ("claySoft", Theme.claySoft, "accentSoft"), ("rulePaint", Theme.rulePaint, "ink"), ("cardEdge", Theme.cardEdge, "line"),
@@ -73,14 +77,22 @@ final class NativeCoreTests: XCTestCase {
         withDirectionDefaults { defaults, key in
             XCTAssertEqual(key, "app.uiDirection")
             defaults.removeObject(forKey: key)
-            XCTAssertEqual(AppThemeDirection.current, .warmPaper)
-            let traits = UITraitCollection(userInterfaceStyle: .light)
-            for raw in ["warmPaper", "editorial", "oledCyan", "unknown"] {
+            XCTAssertEqual(AppThemeDirection.current, .terracotta)
+            XCTAssertEqual(AppThemeDirection.allCases, [.terracotta, .moss, .press, .night])
+            let legacy: [String: AppThemeDirection] = [
+                "warmPaper": .terracotta, "editorial": .terracotta, "teaSmoke": .moss,
+                "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
+                "pineSoot": .night, "oledCyan": .night, "unknown": .terracotta
+            ]
+            for (raw, theme) in legacy {
                 defaults.set(raw, forKey: key)
-                XCTAssertEqual(AppThemeDirection.current, .warmPaper)
-                XCTAssertEqual(Theme.radius, 3)
-                XCTAssertEqual(Theme.inset, 26)
-                assertColor(Theme.bg, UIColor(hex: 0xFAF7F1), traits, raw)
+                XCTAssertEqual(AppThemeDirection.current, theme, raw)
+            }
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16]) {
+                defaults.set(theme.rawValue, forKey: key)
+                XCTAssertEqual(Theme.radius, radius)
+                XCTAssertEqual(ReaderPreferences().kind.rawValue, theme.rawValue)
+                XCTAssertEqual(ReaderPreferences(paper: "ancient").kind, .terracotta)
             }
         }
     }

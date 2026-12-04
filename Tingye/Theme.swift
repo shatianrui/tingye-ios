@@ -3,14 +3,30 @@ import UIKit
 import CoreImage
 
 enum AppThemeDirection: String, CaseIterable, Identifiable {
-    case warmPaper
+    case terracotta, moss, press, night
     var id: String { rawValue }
-    var directionTitle: String { "默认" }
-    static let storageKey = "app.uiDirection"
-    static var current: Self {
-        get { .warmPaper }
-        set { UserDefaults.standard.set(Self.warmPaper.rawValue, forKey: storageKey) }
+    var directionTitle: String {
+        switch self {
+        case .terracotta: "赤陶书刊"
+        case .moss: "苔庭"
+        case .press: "铅字"
+        case .night: "夜航"
+        }
     }
+
+    static let storageKey = "app.uiDirection"
+    static let defaultDirection: Self = .terracotta
+
+    init(storedValue: String?) {
+        switch storedValue {
+        case "teaSmoke": self = .moss
+        case "systemClear", "moonWhite": self = .press
+        case "nightInkGold", "pineSoot", "oledCyan": self = .night
+        default: self = storedValue.flatMap(Self.init(rawValue:)) ?? Self.defaultDirection
+        }
+    }
+
+    static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
 }
 
 struct ThemePalette {
@@ -26,17 +42,51 @@ struct ThemePalette {
     private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? dark : light) })
     }
-    private static let warmPaper = Self(
-        bg: pair(0xFAF7F1, 0x161511), surface: pair(0xFDFBF6, 0x201E18),
-        surface2: pair(0xF1ECE1, 0x2A271F), surfaceSunken: pair(0xF4F0E7, 0x111009),
-        ink: pair(0x1B1913, 0xF1EDE2), ink2: pair(0x45413A, 0xD8D3C4),
-        ink3: pair(0x6F6A58, 0x98937F), ink4: pair(0x6F6A5B, 0x948F79), line: pair(0xE5DFD2, 0x2B2921),
-        accent: pair(0x2742C6, 0x8FA2F2), accentSoft: pair(0xE7EAF8, 0x232A47),
-        clay: pair(0x2742C6, 0x8FA2F2), onClay: pair(0xFFFFFF, 0x10122B),
-        danger: pair(0x9E2A2B, 0xF4A6A3), dangerSoft: pair(0xF9EAE8, 0x362020))
+    private init(bg: Color, surface: Color, surface2: Color, surfaceSunken: Color,
+                 ink: Color, ink2: Color, ink3: Color, line: Color,
+                 accent: Color, accentSoft: Color, onAccent: Color, alwaysDark: Bool = false) {
+        self.bg = bg; self.surface = surface; self.surface2 = surface2; self.surfaceSunken = surfaceSunken
+        self.ink = ink; self.ink2 = ink2; self.ink3 = ink3; ink4 = ink3; self.line = line
+        self.accent = accent; self.accentSoft = accentSoft; clay = accent; onClay = onAccent
+        danger = Self.pair(alwaysDark ? 0xF4A6A3 : 0x9E2A2B, 0xF4A6A3)
+        dangerSoft = Self.pair(alwaysDark ? 0x472D35 : 0xF9EAE8, 0x472D35)
+    }
 
-    static func palette(for direction: AppThemeDirection = .warmPaper) -> Self {
-        warmPaper
+    private static let terracotta = Self(
+        bg: pair(0xFAF2E7, 0x271C19), surface: pair(0xFFF5E7, 0x33231F),
+        surface2: pair(0xEFDFD1, 0x412C26), surfaceSunken: pair(0xE9DCD0, 0x1F1715),
+        ink: pair(0x382620, 0xF6E7D6), ink2: pair(0x5C4337, 0xDDC3B2), ink3: pair(0x70574A, 0xC7A795),
+        line: pair(0xD8BFB1, 0x5B4037), accent: pair(0x963F2C, 0xF3AA8E),
+        accentSoft: pair(0xF4E1D4, 0x503329), onAccent: pair(0xFFF5EB, 0x301C16))
+
+    private static let moss = Self(
+        bg: pair(0xEDF2E8, 0x202C24), surface: pair(0xF3F5E9, 0x28372D),
+        surface2: pair(0xDCE7D7, 0x32473A), surfaceSunken: pair(0xD5DFD0, 0x17221B),
+        ink: pair(0x23362C, 0xE7F2E6), ink2: pair(0x3F5647, 0xC9DACB), ink3: pair(0x4F6555, 0xB5C9B8),
+        line: pair(0xBBCBB8, 0x4B6553), accent: pair(0x345A45, 0xABD5B2),
+        accentSoft: pair(0xDBE7D7, 0x374E3E), onAccent: pair(0xF6FAEF, 0x1A2A20))
+
+    private static let press = Self(
+        bg: pair(0xF6F5EF, 0x22211F), surface: pair(0xFFFEF8, 0x2B2A26),
+        surface2: pair(0xEAE8DE, 0x383732), surfaceSunken: pair(0xDCDAD4, 0x191917),
+        ink: pair(0x20201F, 0xF1EEE6), ink2: pair(0x403F3A, 0xD6D2C7), ink3: pair(0x56544E, 0xBBB8AD),
+        line: pair(0xAAA69A, 0x5C594F), accent: pair(0x2B2925, 0xE7DDC2),
+        accentSoft: pair(0xEAE8DE, 0x454236), onAccent: pair(0xFFFEF8, 0x25241F))
+
+    private static let night = Self(
+        bg: Color(UIColor(hex: 0x1E2B38)), surface: Color(UIColor(hex: 0x243343)),
+        surface2: Color(UIColor(hex: 0x293B4C)), surfaceSunken: Color(UIColor(hex: 0x16212C)),
+        ink: Color(UIColor(hex: 0xF4E9D6)), ink2: Color(UIColor(hex: 0xD9D9D4)), ink3: Color(UIColor(hex: 0xC0C5C9)),
+        line: Color(UIColor(hex: 0x485666)), accent: Color(UIColor(hex: 0xECC681)),
+        accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
+
+    static func palette(for direction: AppThemeDirection) -> Self {
+        switch direction {
+        case .terracotta: terracotta
+        case .moss: moss
+        case .press: press
+        case .night: night
+        }
     }
 }
 
@@ -50,13 +100,19 @@ struct ThemeMetrics {
     let iconButtonSize: CGFloat = 44, sealDotSize: CGFloat = 6
     let pressedOpacity: CGFloat = 0.88, disabledOpacity: CGFloat = 0.4
 
-    private static let defaultMetrics = Self(
-        radius: 3, heroRadius: 6, buttonRadius: 3, radiusField: 3, radiusSmall: 2, radiusPill: 3, buttonRadiusSmall: 2,
-        coverMin: 2, coverMax: 4, coverWidthMultiplier: 0.03, inset: 26, insetCompact: 20, cardInset: 22, sectionSpacing: 36,
-        hairline: 0.5, rule: 0.75, ruleMedium: 1.5, ruleHeavy: 2.5, progressHeight: 2, mastheadTracking: 1.6)
-
-    static func metrics(for direction: AppThemeDirection = .warmPaper) -> Self {
-        defaultMetrics
+    static func metrics(for direction: AppThemeDirection) -> Self {
+        let radius: CGFloat = switch direction {
+        case .terracotta: 12
+        case .moss: 21
+        case .press: 2
+        case .night: 16
+        }
+        return Self(
+            radius: radius, heroRadius: radius, buttonRadius: radius * 0.65, radiusField: radius * 0.65,
+            radiusSmall: radius * 0.5, radiusPill: radius, buttonRadiusSmall: radius * 0.5,
+            coverMin: 2, coverMax: 4, coverWidthMultiplier: 0.03, inset: 26, insetCompact: 20,
+            cardInset: 22, sectionSpacing: 36, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
+            ruleHeavy: direction == .press ? 3 : 2.5, progressHeight: 2, mastheadTracking: 1.6)
     }
 }
 
@@ -184,12 +240,18 @@ enum Theme {
     // MARK: - 无图书籍的低饱和封面（真实书封始终优先）
 
     static func coverColor(_ color: String) -> Color { Color(uiColor: coverUIColor(color)) }
-    /// 海报底色不随外观反转，始终搭配深靛字。
+    /// 无图书封随主题着色，保留同一本书的颜色分组。
     static func coverUIColor(_ color: String) -> UIColor {
+        let tones: (red: UInt32, gold: UInt32, neutral: UInt32) = switch AppThemeDirection.current {
+        case .terracotta: (0xE4A378, 0xE7CA9C, 0xB8C3BE)
+        case .moss: (0xD8B8A3, 0xDCD1AD, 0xB9C89B)
+        case .press: (0xD8C8BF, 0xDCCCA5, 0xE6E1D2)
+        case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
+        }
         switch color {
-        case "red", "vermilion": return UIColor(hex: 0xF4BEA6)
-        case "gold", "cream": return UIColor(hex: 0xFFDF97)
-        default: return UIColor(hex: 0xD8CEF0)
+        case "red", "vermilion": return UIColor(hex: tones.red)
+        case "gold", "cream": return UIColor(hex: tones.gold)
+        default: return UIColor(hex: tones.neutral)
         }
     }
     static func coverForeground(_ color: String) -> Color { Color(hex: 0x232340) }
@@ -205,7 +267,7 @@ enum Theme {
 
 }
 
-// MARK: - 层次：四套方向的画布与内容表面（白页纸面 / 深蓝面板 / 红框粗框 / 雾紫浮层）
+// MARK: - 画布与内容表面
 
 extension View {
     /// 完整眉题样式：字号与字距必须一起应用。
@@ -1257,31 +1319,36 @@ struct StatBlock: View {
     }
 }
 
-// MARK: - 阅读偏好（七种中性阅读纸色）
+// MARK: - 阅读偏好
 
 enum ReaderPaper: String, CaseIterable, Identifiable {
-    // 已保存的键继续指向最接近的纸色；white 对应陶土暖白。
-    case paper, ancient, mist, sky, eink, blue, night, white
+    case terracotta, moss, press, night
 
     static let storageKey = "reader.paper"
     static let alwaysLightKey = "study.paperAlwaysLight"
-    static let defaultPaper: Self = .paper
+    static let followTheme = "theme"
 
-    init(storedValue: String) { self = Self(rawValue: storedValue) ?? Self.defaultPaper }
-    var id: String { rawValue }
-
-    var name: String {
-        switch self {
-        case .paper: "米宣"
-        case .ancient: "麦笺"
-        case .mist: "松雾"
-        case .sky: "云蓝"
-        case .eink: "灰陶"
-        case .blue: "海墨"
-        case .night: "烛夜"
-        case .white: "陶土纸"
+    init(storedValue: String) {
+        switch storedValue {
+        case "paper", "ancient", "white": self = .terracotta
+        case "mist", "sky": self = .moss
+        case "eink": self = .press
+        case "blue": self = .night
+        default: self = Self(rawValue: storedValue) ?? Self(theme: .current)
         }
     }
+
+    private init(theme: AppThemeDirection) {
+        switch theme {
+        case .terracotta: self = .terracotta
+        case .moss: self = .moss
+        case .press: self = .press
+        case .night: self = .night
+        }
+    }
+    var id: String { rawValue }
+
+    var name: String { AppThemeDirection(storedValue: rawValue).directionTitle }
 
     struct Palette: Equatable {
         let background: UInt32
@@ -1292,27 +1359,20 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
         let isDark: Bool
     }
 
-    var dark: Bool { self == .blue || self == .night }
+    var dark: Bool { self == .night }
 
     /// 原生正文和 Readium 使用相同的纸面、文字与跟读颜色。
     func resolve(darkAppearance: Bool, alwaysLight: Bool) -> Palette {
         let isDark = dark || (darkAppearance && !alwaysLight)
         let values: (background: UInt32, foreground: UInt32, secondary: UInt32, highlight: UInt32, accent: UInt32) =
             switch (self, isDark) {
-            case (.paper, false): (0xFBF6E9, 0x30271F, 0x665849, 0xEFE2CB, 0x94553D)
-            case (.paper, true): (0x27231D, 0xF1E9D8, 0xC9BCA8, 0x493B2C, 0xE7AF90)
-            case (.ancient, false): (0xF2E5CA, 0x372C20, 0x695640, 0xE5D1AB, 0x8C4D32)
-            case (.ancient, true): (0x30271C, 0xF4E6C9, 0xD1BC98, 0x51412A, 0xEBAB82)
-            case (.mist, false): (0xE3EEE4, 0x20362B, 0x4A6351, 0xCBDDCB, 0x386648)
-            case (.mist, true): (0x222F28, 0xE2EFE6, 0xADC8B4, 0x374E3E, 0xA8D4AF)
-            case (.sky, false): (0xE4ECF7, 0x25364A, 0x50637C, 0xCDDDF2, 0x405E92)
-            case (.sky, true): (0x222D3E, 0xE5EEF9, 0xB3C4DF, 0x344968, 0xAFC9F5)
-            case (.eink, false): (0xEAE7E3, 0x302D2C, 0x625958, 0xDCD6D3, 0x76534D)
-            case (.eink, true): (0x292726, 0xEEE9E7, 0xC8BDB8, 0x443B38, 0xE3B2A9)
-            case (.blue, _): (0x192A3A, 0xDAE7F3, 0xA1B6CB, 0x2D445D, 0x9DC1EC)
-            case (.night, _): (0x201C19, 0xEADCCB, 0xC1AC97, 0x453326, 0xEFAD80)
-            case (.white, false): (0xFAF9F5, 0x141413, 0x615B51, 0xF4DED3, 0xA6482B)
-            case (.white, true): (0x26221F, 0xF4EEE7, 0xC8BDB0, 0x49342B, 0xEFA283)
+            case (.terracotta, false): (0xFFF5E7, 0x382620, 0x70574A, 0xF4E1D4, 0x963F2C)
+            case (.terracotta, true): (0x2E211C, 0xF6E7D6, 0xC7A795, 0x503329, 0xF3AA8E)
+            case (.moss, false): (0xF3F5E9, 0x23362C, 0x4F6555, 0xDBE7D7, 0x345A45)
+            case (.moss, true): (0x243128, 0xE7F2E6, 0xB5C9B8, 0x374E3E, 0xABD5B2)
+            case (.press, false): (0xFFFEF8, 0x20201F, 0x56544E, 0xEAE8DE, 0x2B2925)
+            case (.press, true): (0x262521, 0xF1EEE6, 0xBBB8AD, 0x454236, 0xE7DDC2)
+            case (.night, _): (0x1C2936, 0xF4E9D6, 0xC0C5C9, 0x3A4450, 0xECC681)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)
@@ -1332,14 +1392,13 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
 
     var swatch: Color { color(\.background) }
 
-    static let xuan = defaultPaper.color(\.background)
 }
 
 struct ReaderPreferences: Equatable {
     var fontSize: Double = 19
     var lineSpacing: Double = 11
     var font = "system"
-    var paper = ReaderPaper.defaultPaper.rawValue
+    var paper = ReaderPaper.followTheme
     var scrolling = false
     var paragraphSpacing: Double = 15
     var margin: Double = 24

@@ -161,7 +161,7 @@ struct ReadiumReaderView: View {
     @AppStorage("reader.fontSize") private var fontSize = 19.0
     @AppStorage("reader.lineSpacing") private var lineSpacing = 11.0
     @AppStorage("reader.font") private var font = "system"
-    @AppStorage("reader.paper") private var paper = "paper"
+    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
     @AppStorage("reader.scrolling") private var scrolling = false
     @AppStorage("reader.paragraphSpacing") private var paragraphSpacing = 15.0
     @AppStorage("reader.margin") private var margin = 24.0
@@ -180,7 +180,9 @@ struct ReadiumReaderView: View {
               paragraphSpacing: paragraphSpacing, margin: margin, indent: indent, justified: justified,
               letterSpacing: letterSpacing, convert: convert)
     }
-    private var darkAppearance: Bool { appearance == "dark" || (appearance == "system" && colorScheme == .dark) }
+    private var darkAppearance: Bool {
+        AppThemeDirection.current == .night || appearance == "dark" || (appearance == "system" && colorScheme == .dark)
+    }
     private var palette: ReaderPaper.Palette { prefs.kind.resolve(darkAppearance: darkAppearance, alwaysLight: alwaysLight) }
     private var counts: [Int] {
         if let counts = entry?.sentenceCounts, counts.count == book.chapters.count { return counts }

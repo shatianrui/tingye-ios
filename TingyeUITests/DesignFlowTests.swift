@@ -1058,6 +1058,19 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ settings.exists && settings.isHittable }, "应返回带设置入口的「我的」页")
     }
 
+    func testAppThemePickerSwitchesAllFourThemes() {
+        let app = launch("settings")
+        let settings = app.navigationBars["设置"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["appearance.theme.terracotta"].isSelected)
+        for theme in ["moss", "press", "night", "terracotta"] {
+            let option = app.buttons["appearance.theme.\(theme)"]
+            reveal(option, in: app)
+            option.tap()
+            waitForReadingCondition({ settings.exists && option.isSelected }, "选择主题后应留在设置，并标记当前主题")
+        }
+    }
+
     func testMarginAppearanceKeepsReadingTypographyIndependent() {
         let app = launch("shelf")
         let settings = app.buttons["study.openSettings"]
@@ -1076,10 +1089,10 @@ final class DesignFlowTests: XCTestCase {
         reveal(app.buttons["系统字体"], in: app)
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "外观切换不能改变正文的独立字体偏好")
         screenshot(app, "听页-夜间阅读排版")
-        let paper = app.buttons["reader.paper.ancient"]
+        let paper = app.buttons["reader.paper.moss"]
         revealAboveDone(paper, in: app)
         paper.tap()
-        waitForReadingCondition({ paper.isSelected }, "麦笺应保存为当前纸色")
+        waitForReadingCondition({ paper.isSelected }, "苔庭应保存为当前纸色")
         app.buttons["完成"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         reveal(app.buttons["appearance.dark"], in: app)
@@ -1089,8 +1102,8 @@ final class DesignFlowTests: XCTestCase {
         reveal(reading, in: app)
         reading.tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
-        revealAboveDone(app.buttons["reader.paper.ancient"], in: app)
-        XCTAssertTrue(app.buttons["reader.paper.ancient"].isSelected, "全局外观切换不能重置独立选择的纸色")
+        revealAboveDone(app.buttons["reader.paper.moss"], in: app)
+        XCTAssertTrue(app.buttons["reader.paper.moss"].isSelected, "全局外观切换不能重置独立选择的纸色")
         reveal(app.buttons["系统字体"], in: app)
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "日夜切换不能改变正文字体")
     }
@@ -1105,17 +1118,17 @@ final class DesignFlowTests: XCTestCase {
         app.buttons["reader.preferences"].tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["系统字体"].isSelected)
-        revealAboveDone(app.buttons["reader.paper.white"], in: app)
-        app.buttons["reader.paper.white"].tap()
-        waitForReadingCondition({ app.buttons["reader.paper.white"].isSelected }, "陶土纸应在纸色网格中选中")
+        revealAboveDone(app.buttons["reader.paper.terracotta"], in: app)
+        app.buttons["reader.paper.terracotta"].tap()
+        waitForReadingCondition({ app.buttons["reader.paper.terracotta"].isSelected }, "赤陶书刊应在纸色网格中选中")
         app.buttons["完成"].tap()
         waitForOriginalChapter("第一章 · 纸上的风景", in: web, app: app)
         openEPUBChapter("第二章 · 安静的回声", in: app)
         waitForOriginalChapter("第二章 · 安静的回声", in: web, app: app)
         app.buttons["reader.preferences"].tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
-        revealAboveDone(app.buttons["reader.paper.white"], in: app)
-        XCTAssertTrue(app.buttons["reader.paper.white"].isSelected)
+        revealAboveDone(app.buttons["reader.paper.terracotta"], in: app)
+        XCTAssertTrue(app.buttons["reader.paper.terracotta"].isSelected)
         app.buttons["完成"].tap()
         app.buttons["reader.back"].tap()
         XCTAssertTrue(app.buttons["study.heroContinue"].waitForExistence(timeout: 10))

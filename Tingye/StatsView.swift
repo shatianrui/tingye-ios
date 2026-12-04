@@ -621,12 +621,17 @@ struct SettingsDirectoryView: View {
     var body: some View {
         SettingsPage(title: "设置", detail: "外观、阅读、声音与数据，一页直达。") {
             SettingsGroup(title: "外观", footer: "正文纸色可在「阅读排版」中单独选择。") {
+                AppThemePicker()
                 HStack(spacing: Theme.space2) {
                     appearanceChip("system", title: "跟随系统")
                     appearanceChip("light", title: "日间")
                     appearanceChip("dark", title: "夜间")
                 }
                 .padding(.top, Theme.space2)
+                .disabled(AppThemeDirection.current == .night)
+                if AppThemeDirection.current == .night {
+                    Text("夜航始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
+                }
             }
             SettingsGroup(title: "阅读") {
                 settingsEntry(icon: Icon.typography, title: "阅读排版", subtitle: "字号、纸色、字体与翻页方式") { settingsRoute = .reading }

@@ -911,7 +911,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             context.fill(CGRect(origin: .zero, size: size))
             let glyph = String(book.title.prefix(1)) as NSString
             let font = UIFont(name: Theme.serifName, size: 260) ?? .systemFont(ofSize: 260)
-            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(Theme.ink).resolvedColor(with: traits)]
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(Theme.coverForeground(book.color))]
             let bounds = glyph.size(withAttributes: attributes)
             glyph.draw(at: CGPoint(x: (size.width - bounds.width) / 2, y: (size.height - bounds.height) / 2), withAttributes: attributes)
         }
