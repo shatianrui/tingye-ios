@@ -264,7 +264,7 @@ final class NativeCoreTests: XCTestCase {
         XCTAssertEqual(ReaderPreferences().font, "system")
         let saved = ReaderPreferences(font: "serif", paper: "ancient")
         XCTAssertEqual(saved.font, "serif")
-        XCTAssertEqual(saved.kind, .ancient)
+        XCTAssertEqual(saved.kind, .terracotta)
         XCTAssertEqual(ReaderPreferences(font: "custom:MyFont").font, "custom:MyFont")
     }
 
