@@ -161,7 +161,7 @@ struct SelectionPanel: View {
                         .disabled(!canExtendForward)
                 } label: {
                     Label("扩大选区", systemImage: Icon.extendRange)
-                        .font(.caption.weight(.medium)).frame(minHeight: 44)
+                        .font(Theme.text(.caption, weight: .medium)).frame(minHeight: 44)
                 }
                 Button(action: onClose) {
                     ThemeIcon(symbol: Icon.close, size: 20)
@@ -181,10 +181,10 @@ struct SelectionPanel: View {
                 case .note:
                     VStack(alignment: .leading, spacing: Theme.space3) {
                         if let note = existing?.note, !note.isEmpty {
-                            Text(note).font(.subheadline).lineLimit(3).foregroundStyle(Theme.ink3)
+                            Text(note).font(Theme.text(.subheadline)).lineLimit(3).foregroundStyle(Theme.ink3)
                         } else {
                             Text("给这段文字，留一点自己的想法。")
-                                .font(.subheadline).foregroundStyle(Theme.ink3)
+                                .font(Theme.text(.subheadline)).foregroundStyle(Theme.ink3)
                         }
                         action(existing?.note == nil ? "写笔记" : "编辑笔记", Icon.note, onNote, prominent: true)
                     }
@@ -194,7 +194,7 @@ struct SelectionPanel: View {
                             action("复制原文", Icon.copy, onCopy)
                             ShareLink(item: text) {
                                 Label("分享选段", systemImage: Icon.share)
-                                    .font(.subheadline.weight(.medium))
+                                    .font(Theme.text(.subheadline, weight: .medium))
                                     .frame(maxWidth: .infinity, minHeight: 46)
                                     .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.buttonRadius))
                             }
@@ -234,7 +234,7 @@ struct SelectionPanel: View {
             action(existing == nil ? "添加标注" : "保存标注", Icon.checkmark, { onMark(chosenColor, chosenStyle) }, prominent: true)
             if existing != nil {
                 Button("删除这条标注…") { removing = true }
-                    .font(.caption).foregroundStyle(Theme.danger)
+                    .font(Theme.text(.caption)).foregroundStyle(Theme.danger)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .buttonStyle(.plain)
             }
@@ -254,13 +254,13 @@ struct SelectionPanel: View {
                     .overlay {
                         if isSelected {
                             Image(systemName: Icon.checkmark)
-                                .font(.system(size: 11, weight: .bold))
+                                .font(Theme.sans(11, weight: .bold))
                                 .foregroundStyle(Theme.onAccent)
                                 .padding(2)
                                 .background(Theme.accent, in: Circle())
                         }
                     }
-                Text(item.name).font(.caption2)
+                Text(item.name).font(Theme.text(.caption2))
             }
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(swatchBg, in: RoundedRectangle(cornerRadius: Theme.buttonRadius))
@@ -278,7 +278,7 @@ struct SelectionPanel: View {
             chosenStyle = style
             lastStyle = style
         } label: {
-            Label(title, systemImage: icon).font(.caption.weight(.medium))
+            Label(title, systemImage: icon).font(Theme.text(.caption, weight: .medium))
                 .foregroundStyle(fg)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Capsule().fill(fill))
@@ -294,7 +294,7 @@ struct SelectionPanel: View {
                 ThemeIcon(symbol: icon, size: 20)
                 Text(L(title))
             }
-                .font(.body.weight(.medium))
+                .font(Theme.text(.body, weight: .medium))
                 .foregroundStyle(prominent ? Theme.bg : Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .background(prominent ? Theme.ink : Theme.surface2, in: shape)
@@ -317,16 +317,16 @@ struct NoteEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     EditorialIntro(title: "把想法留在这里", detail: "原文与笔记分别保存，随时可以修改笔记。")
-                    Text("选中的原文").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink2)
+                    Text("选中的原文").font(Theme.text(.caption, weight: .semibold)).foregroundStyle(Theme.ink2)
                     Text(quote)
                         .font(Theme.serif(19, relativeTo: .body))
                         .foregroundStyle(Theme.ink).lineSpacing(8)
                         .fixedSize(horizontal: false, vertical: true).padding(20)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.warm, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
-                    Text("我的想法").font(.caption).foregroundStyle(Theme.ink3)
+                    Text("我的想法").font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                     TextEditor(text: $text)
-                        .font(.body).foregroundStyle(Theme.ink)
+                        .font(Theme.text(.body)).foregroundStyle(Theme.ink)
                         .focused($focused)
                         .scrollContentBackground(.hidden)
                         .padding(10).frame(minHeight: 180)
@@ -388,7 +388,7 @@ struct NotesList: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Button { onJump(note) } label: { NoteRow(note: note, chapter: chapterTitle(note.chapter)) }
                         .buttonStyle(.plain)
-                    if unresolvedIDs.contains(note.id) { Text("尚未定位 · 原文与笔记已保留").font(.caption).foregroundStyle(Theme.ink3) }
+                    if unresolvedIDs.contains(note.id) { Text("尚未定位 · 原文与笔记已保留").font(Theme.text(.caption)).foregroundStyle(Theme.ink3) }
                     (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))) {
                         Button { onJump(note) } label: { Label("回到原文", systemImage: Icon.read).frame(minHeight: 44) }
                         Button { editing = note } label: { Label(note.note == nil ? "写笔记" : "编辑笔记", systemImage: Icon.note).frame(minHeight: 44) }
@@ -406,7 +406,7 @@ struct NotesList: View {
                             }
                         } label: { Label("更多", systemImage: Icon.more).frame(minHeight: 44) }
                     }
-                    .font(.caption.weight(.medium))
+                    .font(Theme.text(.caption, weight: .medium))
                     .foregroundStyle(Theme.accent)
                     .frame(minHeight: 44)
                     .buttonStyle(.borderless)
@@ -452,7 +452,7 @@ struct NoteRow: View {
                 Spacer()
                 Text(note.date.formatted(date: .abbreviated, time: .omitted))
             }
-            .font(.caption2)
+            .font(Theme.text(.caption2))
             .foregroundStyle(Theme.ink3)
             Text(note.text)
                 .font(Theme.serif(17, relativeTo: .body))
@@ -463,7 +463,7 @@ struct NoteRow: View {
                 .overlay(alignment: .leading) { Capsule().fill(ReaderMark.color(note.color)).frame(width: 2.5) }
             if let text = note.note {
                 Text(text)
-                    .font(.subheadline)
+                    .font(Theme.text(.subheadline))
                     .foregroundStyle(Theme.ink2)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -498,10 +498,10 @@ struct AllNotesView: View {
                     } header: {
                         HStack(spacing: 8) {
                             BookCoverView(title: entry.title, color: entry.color, image: model.covers[entry.id], width: 24)
-                            Text(entry.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).textCase(nil)
+                            Text(entry.title).font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.ink).textCase(nil)
                             SealBadge(text: "\(notes.count) 条", color: Theme.gold, background: Theme.goldSoft)
                             Spacer()
-                            ShareLink(item: Self.markdown(entry)) { Label("导出", systemImage: Icon.share).font(.caption.weight(.medium)).foregroundStyle(Theme.accent).frame(minHeight: 44) }
+                            ShareLink(item: Self.markdown(entry)) { Label("导出", systemImage: Icon.share).font(Theme.text(.caption, weight: .medium)).foregroundStyle(Theme.accent).frame(minHeight: 44) }
                                 .accessibilityLabel("导出《\(entry.title)》书摘")
                         }
                     }
@@ -536,10 +536,10 @@ struct QuoteShareCard: View {
         VStack(alignment: .leading, spacing: 26) {
             HStack {
                 Label("听页 · 书摘", systemImage: Icon.quote)
-                    .font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.accent)
+                    .font(Theme.sans(18, weight: .semibold)).foregroundStyle(Theme.accent)
                 Spacer()
                 Text(Date().formatted(.dateTime.year().month(.twoDigits).day(.twoDigits)))
-                    .font(.system(size: 16)).monospacedDigit().foregroundStyle(Theme.ink3)
+                    .font(Theme.sans(16)).monospacedDigit().foregroundStyle(Theme.ink3)
             }
             Rectangle().fill(Theme.line).frame(height: 1)
             Text(text)
@@ -552,12 +552,12 @@ struct QuoteShareCard: View {
                 Text("《\(title)》").font(Theme.display(26))
                 let byline = [author, chapter].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !byline.isEmpty {
-                    Text(byline).font(.system(size: 18)).foregroundStyle(Theme.ink3)
+                    Text(byline).font(Theme.sans(18)).foregroundStyle(Theme.ink3)
                 }
             }
             Spacer(minLength: 48)
             Rectangle().fill(Theme.line).frame(height: 1)
-            Text("TINGYE · QUOTE").font(.system(size: 14, weight: .semibold)).tracking(2.5)
+            Text("TINGYE · QUOTE").font(Theme.sans(14, weight: .semibold)).tracking(2.5)
                 .foregroundStyle(Theme.accent)
         }
         .padding(Theme.cardInset * 2.5)

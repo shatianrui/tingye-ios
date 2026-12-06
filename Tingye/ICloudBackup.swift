@@ -986,14 +986,14 @@ private struct ICloudTransferCard: View {
             if let fraction = transfer.fraction, transfer.running {
                 ProgressLine(value: fraction, track: Theme.surface2, tint: Theme.accent, height: Theme.progressHeight).accessibilityLabel(transfer.activity)
             } else if transfer.running {
-                Text("此步骤无法预估进度").font(.caption).foregroundStyle(Theme.ink3)
+                Text("此步骤无法预估进度").font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
             }
             VStack(alignment: .leading, spacing: Theme.space2) {
                 ForEach(Array(transfer.steps.enumerated()), id: \.offset) { _, stage in
                     let state = stepState(stage)
                     HStack(spacing: Theme.space2) {
                         ThemeIcon(symbol: state.symbol, size: 18).foregroundStyle(state.tint).frame(width: 18)
-                        Text(ICloudTransfer.title(stage, transfer.kind)).font(.subheadline).foregroundStyle(state.pending ? Theme.ink3 : Theme.ink)
+                        Text(ICloudTransfer.title(stage, transfer.kind)).font(Theme.text(.subheadline)).foregroundStyle(state.pending ? Theme.ink3 : Theme.ink)
                     }.accessibilityElement(children: .combine)
                 }
             }
@@ -1014,7 +1014,7 @@ private struct ICloudTransferCard: View {
                     Button("收起状态") { model.dismissICloudStatus() }.frame(minHeight: Theme.iconButtonSize).foregroundStyle(Theme.ink2)
                 }
             }
-            .buttonStyle(.borderless).font(.subheadline.weight(.medium))
+            .buttonStyle(.borderless).font(Theme.text(.subheadline, weight: .medium))
         }
         .padding(.vertical, Theme.space1)
         .accessibilityElement(children: .contain)
@@ -1070,10 +1070,10 @@ private struct ProgressSyncStatusRows: View {
             HStack(alignment: .top, spacing: Theme.space3) {
                 ThemeIcon(symbol: summary.symbol, size: 24).foregroundStyle(summary.problem ? Theme.danger : Theme.ink).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Theme.space1) {
-                    Text("同步状态").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+                    Text("同步状态").font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.ink)
                     SealBadge(text: summary.title, color: summary.problem ? Theme.danger : Theme.clayDeep,
                               background: summary.problem ? Theme.dangerSoft : Theme.claySoft)
-                    Text(summary.detail).font(.caption).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+                    Text(summary.detail).font(Theme.text(.caption)).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .accessibilityElement(children: .combine).accessibilityIdentifier("icloud.sync.status")
@@ -1085,7 +1085,7 @@ private struct ProgressSyncStatusRows: View {
                     }
                     .padding(.top, Theme.space2).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .font(.caption).tint(Theme.ink2)
+                .font(Theme.text(.caption)).tint(Theme.ink2)
             }
         }
         .paperPanel()
@@ -1099,8 +1099,8 @@ private struct ProgressSyncStatusRows: View {
     private func time(_ date: Date) -> String { date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened) }
     private func row(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: Theme.space1) {
-            Text(L(title)).font(.caption).foregroundStyle(Theme.ink3)
-            Text(L(value)).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            Text(L(title)).font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
+            Text(L(value)).font(Theme.text(.footnote)).fixedSize(horizontal: false, vertical: true)
         }.accessibilityElement(children: .combine)
     }
 }

@@ -3,57 +3,144 @@ import UIKit
 import CoreImage
 
 enum AppThemeDirection: String, CaseIterable, Identifiable {
-    case terracotta, moss, press, night
-    case sakura, manga, witch, orbit
+    case ink, grid, aurora, journal
     var id: String { rawValue }
+
     var directionTitle: String {
         switch self {
-        case .terracotta: "赤陶书刊"
-        case .moss: "苔庭"
-        case .press: "铅字"
-        case .night: "夜航"
-        case .sakura: "樱色来信"
-        case .manga: "分镜书房"
-        case .witch: "魔女档案馆"
-        case .orbit: "星轨电台"
+        case .ink: "墨池"
+        case .grid: "坐标纸"
+        case .aurora: "极光仪表"
+        case .journal: "暖陶手账"
+        }
+    }
+
+    /// 一句设计意图：直接显示在方向预览卡上。
+    var intent: String {
+        switch self {
+        case .ink: "一页宣纸：字是墨，控件是印，靠留白与发丝线分区。"
+        case .grid: "一张网格报表：粗线、编号与硬阴影，零装饰。"
+        case .aurora: "夜间驾驶舱：发光描边与等宽读数，一眼可读。"
+        case .journal: "一本手账：奶油纸、胶带与圆润贴纸，楷体标题。"
+        }
+    }
+
+    /// 纸面与结构速览，预览卡副标题。
+    var summary: String {
+        switch self {
+        case .ink: "宣纸 · 宋体 · 直角 · 发丝线"
+        case .grid: "白纸 · 粗黑体 · 零圆角 · 硬阴影"
+        case .aurora: "深色 · 圆体 · 胶囊 · 发光描边"
+        case .journal: "奶油纸 · 楷体 · 大圆角 · 柔影"
         }
     }
 
     static let storageKey = "app.uiDirection"
-    static let defaultDirection: Self = .terracotta
+    static let defaultDirection: Self = .ink
+
+    /// 旧方向与更早的偏好键迁移表：用户已选的外观不会丢。
+    private static let legacy: [String: Self] = [
+        "terracotta": .journal, "sakura": .journal, "warmPaper": .journal, "editorial": .journal,
+        "moss": .ink, "teaSmoke": .ink,
+        "press": .grid, "manga": .grid, "systemClear": .grid, "moonWhite": .grid,
+        "night": .aurora, "witch": .aurora, "orbit": .aurora,
+        "nightInkGold": .aurora, "pineSoot": .aurora, "oledCyan": .aurora,
+    ]
 
     init(storedValue: String?) {
-        switch storedValue {
-        case "teaSmoke": self = .moss
-        case "systemClear", "moonWhite": self = .press
-        case "nightInkGold", "pineSoot", "oledCyan": self = .night
-        default: self = storedValue.flatMap(Self.init(rawValue:)) ?? Self.defaultDirection
-        }
+        guard let storedValue else { self = Self.defaultDirection; return }
+        if let mapped = Self.legacy[storedValue] { self = mapped; return }
+        self = Self(rawValue: storedValue) ?? Self.defaultDirection
     }
 
     static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
 
-    var forcesDarkAppearance: Bool { self == .night || self == .witch || self == .orbit }
+    /// 极光仪表只在夜间成立，强制深色；其余三套同时提供深浅两版。
+    var forcesDarkAppearance: Bool { self == .aurora }
 
-    var illustration: String? {
+    /// 四套方向都用矢量空态插画，不再依赖位图资源。
+    var emptyArt: ThemeEmptyArt {
         switch self {
-        case .sakura, .manga, .witch, .orbit: "ThemeArt-\(rawValue)"
-        default: nil
+        case .ink: .inkWash
+        case .grid: .gridBlocks
+        case .aurora: .orbitRings
+        case .journal: .tapeSticker
         }
     }
 }
 
-struct ThemeIllustration: View {
-    let asset: String
+/// 空态插画风格：四套方向各一种，全部用矢量图形绘制，颜色跟主题走。
+enum ThemeEmptyArt { case inkWash, gridBlocks, orbitRings, tapeSticker }
+
+/// 方向空态插画：四套方向各画各的，尺寸自适应，不参与朗读与命中测试。
+struct ThemeEmptyArtView: View {
+    var art: ThemeEmptyArt = AppThemeDirection.current.emptyArt
+    var size: CGFloat = 120
 
     var body: some View {
-        GeometryReader { geometry in
-            Image(asset)
-                .resizable()
-                .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
+        Canvas { context, canvasSize in
+            let w = canvasSize.width, h = canvasSize.height
+            let unit = min(w, h)
+            switch art {
+            case .inkWash:
+                // 一笔淡墨圆环 + 落笔的墨点
+                var ring = Path()
+                ring.addArc(center: CGPoint(x: w / 2, y: h / 2), radius: unit * 0.34,
+                            startAngle: .degrees(-70), endAngle: .degrees(250), clockwise: false)
+                context.stroke(ring, with: .color(Theme.ink3), style: StrokeStyle(lineWidth: unit * 0.03, lineCap: .round))
+                var dot = Path()
+                dot.addEllipse(in: CGRect(x: w / 2 - unit * 0.06, y: h / 2 - unit * 0.06, width: unit * 0.12, height: unit * 0.12))
+                context.fill(dot, with: .color(Theme.accent))
+                var wash = Path()
+                wash.addEllipse(in: CGRect(x: w / 2 - unit * 0.2, y: h / 2 + unit * 0.1, width: unit * 0.4, height: unit * 0.12))
+                context.fill(wash, with: .color(Theme.ink4.opacity(0.18)))
+            case .gridBlocks:
+                // 网格坐标 + 实心方块
+                var grid = Path()
+                let step = unit / 4
+                for index in 0...4 {
+                    let x = CGFloat(index) * step
+                    grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: h))
+                    grid.move(to: CGPoint(x: 0, y: x)); grid.addLine(to: CGPoint(x: w, y: x))
+                }
+                context.stroke(grid, with: .color(Theme.line.opacity(0.35)), style: StrokeStyle(lineWidth: 1))
+                var block = Path()
+                block.addRect(CGRect(x: step, y: step, width: step * 2, height: step * 2))
+                context.fill(block, with: .color(Theme.ink))
+                var accent = Path()
+                accent.addRect(CGRect(x: step * 2.2, y: step * 2.2, width: step * 1.4, height: step * 1.4))
+                context.fill(accent, with: .color(Theme.accent))
+            case .orbitRings:
+                // 仪表轨道 + 发光节点
+                for (index, scale) in [CGFloat(0.44), CGFloat(0.3), CGFloat(0.16)].enumerated() {
+                    var ring = Path()
+                    ring.addEllipse(in: CGRect(x: w / 2 - unit * scale, y: h / 2 - unit * scale,
+                                               width: unit * scale * 2, height: unit * scale * 2))
+                    context.stroke(ring, with: .color(Theme.accent.opacity(0.3 + Double(index) * 0.2)),
+                                   style: StrokeStyle(lineWidth: unit * 0.015))
+                }
+                var node = Path()
+                node.addEllipse(in: CGRect(x: w / 2 + unit * 0.3, y: h / 2 - unit * 0.34, width: unit * 0.1, height: unit * 0.1))
+                context.fill(node, with: .color(Theme.accent))
+                var core = Path()
+                core.addEllipse(in: CGRect(x: w / 2 - unit * 0.06, y: h / 2 - unit * 0.06, width: unit * 0.12, height: unit * 0.12))
+                context.fill(core, with: .color(Theme.ink))
+            case .tapeSticker:
+                // 胶带贴纸 + 手账圆角卡
+                var card = Path(roundedRect: CGRect(x: unit * 0.14, y: unit * 0.2, width: unit * 0.72, height: unit * 0.6),
+                                cornerRadius: unit * 0.12)
+                context.fill(card, with: .color(Theme.surface2))
+                context.stroke(card, with: .color(Theme.line), style: StrokeStyle(lineWidth: unit * 0.015))
+                var tape = Path(roundedRect: CGRect(x: unit * 0.34, y: unit * 0.1, width: unit * 0.32, height: unit * 0.14),
+                                cornerRadius: unit * 0.02)
+                context.fill(tape, with: .color(Theme.accent.opacity(0.85)))
+                var line = Path()
+                line.move(to: CGPoint(x: unit * 0.26, y: unit * 0.42)); line.addLine(to: CGPoint(x: unit * 0.74, y: unit * 0.42))
+                line.move(to: CGPoint(x: unit * 0.26, y: unit * 0.56)); line.addLine(to: CGPoint(x: unit * 0.6, y: unit * 0.56))
+                context.stroke(line, with: .color(Theme.ink3), style: StrokeStyle(lineWidth: unit * 0.02, lineCap: .round))
+            }
         }
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
@@ -82,71 +169,58 @@ struct ThemePalette {
         dangerSoft = Self.pair(alwaysDark ? 0x472D35 : 0xF9EAE8, 0x472D35)
     }
 
-    private static let terracotta = Self(
-        bg: pair(0xFAF2E7, 0x271C19), surface: pair(0xFFF5E7, 0x33231F),
-        surface2: pair(0xEFDFD1, 0x412C26), surfaceSunken: pair(0xE9DCD0, 0x1F1715),
-        ink: pair(0x382620, 0xF6E7D6), ink2: pair(0x5C4337, 0xDDC3B2), ink3: pair(0x70574A, 0xC7A795),
-        line: pair(0xD8BFB1, 0x5B4037), accent: pair(0x963F2C, 0xF3AA8E),
-        accentSoft: pair(0xF4E1D4, 0x503329), onAccent: pair(0xFFF5EB, 0x301C16))
+    /// 墨池：宣纸白、墨色线、朱砂印。
+    private static let ink = Self(
+        bg: pair(0xF7F4EC, 0x171614), surface: pair(0xFCFBF6, 0x1E1D1A),
+        surface2: pair(0xEDEAE0, 0x2A2824), surfaceSunken: pair(0xE9E5DA, 0x100F0E),
+        ink: pair(0x1B1A17, 0xF2EFE6), ink2: pair(0x45423B, 0xD0CBBF), ink3: pair(0x6B675E, 0xA9A498),
+        line: pair(0xC9C4B4, 0x4A473F), accent: pair(0xB23A2E, 0xE87B6B),
+        accentSoft: pair(0xF3E4DF, 0x3B2622), onAccent: pair(0xFFF8F2, 0x2A1512))
 
-    private static let moss = Self(
-        bg: pair(0xEDF2E8, 0x202C24), surface: pair(0xF3F5E9, 0x28372D),
-        surface2: pair(0xDCE7D7, 0x32473A), surfaceSunken: pair(0xD5DFD0, 0x17221B),
-        ink: pair(0x23362C, 0xE7F2E6), ink2: pair(0x3F5647, 0xC9DACB), ink3: pair(0x4F6555, 0xB5C9B8),
-        line: pair(0xBBCBB8, 0x4B6553), accent: pair(0x345A45, 0xABD5B2),
-        accentSoft: pair(0xDBE7D7, 0x374E3E), onAccent: pair(0xF6FAEF, 0x1A2A20))
+    /// 坐标纸：白纸、墨线、蓝晒强调色。
+    private static let grid = Self(
+        bg: pair(0xF4F4F1, 0x0E0E0D), surface: pair(0xFFFFFF, 0x171716),
+        surface2: pair(0xE7E7E2, 0x232321), surfaceSunken: pair(0xDCDCD6, 0x070707),
+        ink: pair(0x111111, 0xF5F5F0), ink2: pair(0x333333, 0xD2D2CB), ink3: pair(0x55554F, 0xA8A8A0),
+        line: pair(0x111111, 0x5A5A55), accent: pair(0x0B4BD6, 0x7FA8FF),
+        accentSoft: pair(0xDCE5FB, 0x1E2A44), onAccent: pair(0xFFFFFF, 0x0A1428))
 
-    private static let press = Self(
-        bg: pair(0xF6F5EF, 0x22211F), surface: pair(0xFFFEF8, 0x2B2A26),
-        surface2: pair(0xEAE8DE, 0x383732), surfaceSunken: pair(0xDCDAD4, 0x191917),
-        ink: pair(0x20201F, 0xF1EEE6), ink2: pair(0x403F3A, 0xD6D2C7), ink3: pair(0x56544E, 0xBBB8AD),
-        line: pair(0xAAA69A, 0x5C594F), accent: pair(0x2B2925, 0xE7DDC2),
-        accentSoft: pair(0xEAE8DE, 0x454236), onAccent: pair(0xFFFEF8, 0x25241F))
+    /// 极光仪表：夜间驾驶舱，薄荷青发光。
+    private static let aurora = Self(
+        bg: Color(hex: 0x0B1220), surface: Color(hex: 0x111B2E), surface2: Color(hex: 0x18263E), surfaceSunken: Color(hex: 0x070C16),
+        ink: Color(hex: 0xEAF6FF), ink2: Color(hex: 0xC4DBEE), ink3: Color(hex: 0x9FB9CF), line: Color(hex: 0x2C4160),
+        accent: Color(hex: 0x4FE3C1), accentSoft: Color(hex: 0x143A3A), onAccent: Color(hex: 0x04231F), alwaysDark: true)
 
-    private static let night = Self(
-        bg: Color(UIColor(hex: 0x1E2B38)), surface: Color(UIColor(hex: 0x243343)),
-        surface2: Color(UIColor(hex: 0x293B4C)), surfaceSunken: Color(UIColor(hex: 0x16212C)),
-        ink: Color(UIColor(hex: 0xF4E9D6)), ink2: Color(UIColor(hex: 0xD9D9D4)), ink3: Color(UIColor(hex: 0xC0C5C9)),
-        line: Color(UIColor(hex: 0x485666)), accent: Color(UIColor(hex: 0xECC681)),
-        accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
-
-    private static let sakura = Self(
-        bg: pair(0xFFFBF8, 0x2C2029), surface: pair(0xFFF7F4, 0x382A35),
-        surface2: pair(0xF8E8E8, 0x483341), surfaceSunken: pair(0xEAD4DB, 0x231922),
-        ink: pair(0x412835, 0xFBEAF1), ink2: pair(0x604451, 0xE6CBD8), ink3: pair(0x775664, 0xD9B5C7),
-        line: pair(0xE9CCD3, 0x685063), accent: pair(0xA13A59, 0xF8A7C5),
-        accentSoft: pair(0xF5DCE5, 0x553749), onAccent: pair(0xFFF9F7, 0x351C2B))
-
-    private static let manga = Self(
-        bg: pair(0xFAF9F4, 0x201F1E), surface: pair(0xFFFEFA, 0x2A2827),
-        surface2: pair(0xEEEDE5, 0x363332), surfaceSunken: pair(0xD6D4CD, 0x191817),
-        ink: pair(0x171715, 0xFAF4EE), ink2: pair(0x35332E, 0xE5DAD3), ink3: pair(0x58564E, 0xC9BBB5),
-        line: pair(0xA29D91, 0x5C5551), accent: pair(0xA22135, 0xFFADB7),
-        accentSoft: pair(0xF4E2E3, 0x493134), onAccent: pair(0xFFFCF7, 0x361D22))
-
-    private static let witch = Self(
-        bg: Color(hex: 0x342641), surface: Color(hex: 0x3C2C4A), surface2: Color(hex: 0x483353), surfaceSunken: Color(hex: 0x282038),
-        ink: Color(hex: 0xFBEDD9), ink2: Color(hex: 0xE7D4E1), ink3: Color(hex: 0xD8BFD8), line: Color(hex: 0x705581),
-        accent: Color(hex: 0xEDC781), accentSoft: Color(hex: 0x533E56), onAccent: Color(hex: 0x322139), alwaysDark: true)
-
-    private static let orbit = Self(
-        bg: Color(hex: 0x18273F), surface: Color(hex: 0x1A2E47), surface2: Color(hex: 0x213953), surfaceSunken: Color(hex: 0x101B33),
-        ink: Color(hex: 0xE8FBFF), ink2: Color(hex: 0xD0EBF3), ink3: Color(hex: 0xBAD4E3), line: Color(hex: 0x456480),
-        accent: Color(hex: 0x80EBE7), accentSoft: Color(hex: 0x28495B), onAccent: Color(hex: 0x102A39), alwaysDark: true)
+    /// 暖陶手账：奶油纸、杏色卡、砖红贴纸。
+    private static let journal = Self(
+        bg: pair(0xFFF7EC, 0x221A16), surface: pair(0xFFFCF6, 0x2B211C),
+        surface2: pair(0xF9EDDD, 0x382B24), surfaceSunken: pair(0xF2E4D0, 0x18120F),
+        ink: pair(0x3A2A22, 0xFBEDE0), ink2: pair(0x5E4A40, 0xE0CBBB), ink3: pair(0x7C665A, 0xC3AC9B),
+        line: pair(0xE2CDB6, 0x5A463B), accent: pair(0xA53E28, 0xF0A184),
+        accentSoft: pair(0xFBE9E1, 0x4A2F26), onAccent: pair(0xFFF9F3, 0x2A1711))
 
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
-        case .terracotta: terracotta
-        case .moss: moss
-        case .press: press
-        case .night: night
-        case .sakura: sakura
-        case .manga: manga
-        case .witch: witch
-        case .orbit: orbit
+        case .ink: ink
+        case .grid: grid
+        case .aurora: aurora
+        case .journal: journal
         }
     }
 }
+
+// MARK: - 方向结构：卡片、按钮、字族、播放器、导航
+
+/// 卡片与表面处理：发丝线 / 粗框硬阴影 / 发光玻璃 / 柔和填充。
+enum ThemeCardStyle { case hairline, gridBlock, glowGlass, softFill }
+/// 按钮处理：直角 / 方块硬阴影 / 发光胶囊 / 圆润胶囊。
+enum ThemeButtonShape { case square, block, capsule, pill }
+/// 标题字族：宋体 / 粗黑体 / 圆体 / 楷体。
+enum ThemeDisplayFont { case serif, sansHeavy, rounded, kai }
+/// 播放器布局：居中封面 / 左封右信息 / 沉浸封面 / 卡片堆叠。
+enum ThemePlayerLayout { case centered, split, immersive, stacked }
+/// 导航与工具栏：透明 / 粗线 / 发光 / 柔影。
+enum ThemeChromeStyle { case transparent, ruled, glow, soft }
 
 struct ThemeMetrics {
     let radius, heroRadius, buttonRadius, radiusField, radiusSmall, radiusPill, buttonRadiusSmall: CGFloat
@@ -157,25 +231,92 @@ struct ThemeMetrics {
     let rowMinHeight: CGFloat = 52, pageWidth: CGFloat = 720, buttonHeight: CGFloat = 50
     let iconButtonSize: CGFloat = 44, sealDotSize: CGFloat = 6
     let pressedOpacity: CGFloat = 0.88, disabledOpacity: CGFloat = 0.4
+    /// 播放键直径：播放器的间隔、按钮与命中区三处共用同一个值，播放键才能保持居中。
+    let playKeySize: CGFloat = 72
+
+    let card: ThemeCardStyle
+    let button: ThemeButtonShape
+    let display: ThemeDisplayFont
+    let player: ThemePlayerLayout
+    let chrome: ThemeChromeStyle
+    /// 坐标纸方向的硬阴影偏移。
+    let hardShadow: CGFloat
+    /// 手账方向的柔影半径。
+    let softShadow: CGFloat
+    /// 极光方向的发光半径。
+    let glow: CGFloat
+    /// 跟读高亮的左侧标记宽度。
+    let markerWidth: CGFloat
+    /// 阅读页版心内边距（只影响版心留白，不改用户字号与行距偏好）。
+    let pageInset: CGFloat
+
+    init(radius: CGFloat, heroRadius: CGFloat, buttonRadius: CGFloat, radiusField: CGFloat,
+         radiusSmall: CGFloat, radiusPill: CGFloat, buttonRadiusSmall: CGFloat,
+         coverMin: CGFloat, coverMax: CGFloat, coverWidthMultiplier: CGFloat,
+         inset: CGFloat, insetCompact: CGFloat, cardInset: CGFloat, sectionSpacing: CGFloat,
+         hairline: CGFloat, rule: CGFloat, ruleMedium: CGFloat, ruleHeavy: CGFloat,
+         progressHeight: CGFloat, mastheadTracking: CGFloat,
+         card: ThemeCardStyle, button: ThemeButtonShape, display: ThemeDisplayFont,
+         player: ThemePlayerLayout, chrome: ThemeChromeStyle,
+         hardShadow: CGFloat, softShadow: CGFloat, glow: CGFloat,
+         markerWidth: CGFloat, pageInset: CGFloat) {
+        self.radius = radius; self.heroRadius = heroRadius; self.buttonRadius = buttonRadius
+        self.radiusField = radiusField; self.radiusSmall = radiusSmall; self.radiusPill = radiusPill
+        self.buttonRadiusSmall = buttonRadiusSmall
+        self.coverMin = coverMin; self.coverMax = coverMax; self.coverWidthMultiplier = coverWidthMultiplier
+        self.inset = inset; self.insetCompact = insetCompact; self.cardInset = cardInset
+        self.sectionSpacing = sectionSpacing
+        self.hairline = hairline; self.rule = rule; self.ruleMedium = ruleMedium; self.ruleHeavy = ruleHeavy
+        self.progressHeight = progressHeight; self.mastheadTracking = mastheadTracking
+        self.card = card; self.button = button; self.display = display
+        self.player = player; self.chrome = chrome
+        self.hardShadow = hardShadow; self.softShadow = softShadow; self.glow = glow
+        self.markerWidth = markerWidth; self.pageInset = pageInset
+    }
 
     static func metrics(for direction: AppThemeDirection) -> Self {
-        let radius: CGFloat = switch direction {
-        case .terracotta: 12
-        case .moss: 21
-        case .press: 2
-        case .night: 16
-        case .sakura: 19
-        case .manga: 1
-        case .witch: 14
-        case .orbit: 7
+        switch direction {
+        case .ink:
+            // 墨池：直角、发丝线、宽留白。
+            return Self(radius: 2, heroRadius: 2, buttonRadius: 2, radiusField: 2, radiusSmall: 1,
+                        radiusPill: 2, buttonRadiusSmall: 1,
+                        coverMin: 0, coverMax: 1, coverWidthMultiplier: 0.01,
+                        inset: 28, insetCompact: 22, cardInset: 24, sectionSpacing: 40,
+                        hairline: 0.5, rule: 0.75, ruleMedium: 1.5, ruleHeavy: 3,
+                        progressHeight: 2, mastheadTracking: 3.2,
+                        card: .hairline, button: .square, display: .serif, player: .centered, chrome: .transparent,
+                        hardShadow: 0, softShadow: 0, glow: 0, markerWidth: 4, pageInset: 30)
+        case .grid:
+            // 坐标纸：零圆角、粗线、硬阴影、紧凑间距。
+            return Self(radius: 0, heroRadius: 0, buttonRadius: 0, radiusField: 0, radiusSmall: 0,
+                        radiusPill: 0, buttonRadiusSmall: 0,
+                        coverMin: 0, coverMax: 0, coverWidthMultiplier: 0,
+                        inset: 20, insetCompact: 16, cardInset: 18, sectionSpacing: 28,
+                        hairline: 1, rule: 1, ruleMedium: 2, ruleHeavy: 3,
+                        progressHeight: 6, mastheadTracking: 2.4,
+                        card: .gridBlock, button: .block, display: .sansHeavy, player: .split, chrome: .ruled,
+                        hardShadow: 4, softShadow: 0, glow: 0, markerWidth: 3, pageInset: 24)
+        case .aurora:
+            // 极光仪表：大圆角、胶囊、发光描边。
+            return Self(radius: 22, heroRadius: 28, buttonRadius: 26, radiusField: 18, radiusSmall: 14,
+                        radiusPill: 26, buttonRadiusSmall: 18,
+                        coverMin: 6, coverMax: 14, coverWidthMultiplier: 0.06,
+                        inset: 24, insetCompact: 18, cardInset: 20, sectionSpacing: 32,
+                        hairline: 0.5, rule: 1, ruleMedium: 1.5, ruleHeavy: 2,
+                        progressHeight: 4, mastheadTracking: 2.0,
+                        card: .glowGlass, button: .capsule, display: .rounded, player: .immersive, chrome: .glow,
+                        hardShadow: 0, softShadow: 0, glow: 14, markerWidth: 3, pageInset: 26)
+        case .journal:
+            // 暖陶手账：大圆角、柔和填充、柔影。
+            return Self(radius: 20, heroRadius: 26, buttonRadius: 20, radiusField: 16, radiusSmall: 12,
+                        radiusPill: 20, buttonRadiusSmall: 14,
+                        coverMin: 4, coverMax: 10, coverWidthMultiplier: 0.05,
+                        inset: 24, insetCompact: 18, cardInset: 20, sectionSpacing: 30,
+                        hairline: 0.5, rule: 1, ruleMedium: 1.5, ruleHeavy: 2.5,
+                        progressHeight: 6, mastheadTracking: 1.2,
+                        card: .softFill, button: .pill, display: .kai, player: .stacked, chrome: .soft,
+                        hardShadow: 0, softShadow: 12, glow: 0, markerWidth: 5, pageInset: 26)
         }
-        return Self(
-            radius: radius, heroRadius: radius, buttonRadius: radius * 0.65, radiusField: radius * 0.65,
-            radiusSmall: radius * 0.5, radiusPill: radius, buttonRadiusSmall: radius * 0.5,
-            coverMin: 2, coverMax: 4, coverWidthMultiplier: 0.03, inset: 26, insetCompact: 20,
-            cardInset: 22, sectionSpacing: 36, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
-            ruleHeavy: direction == .press || direction == .manga ? 3 : 2.5,
-            progressHeight: direction == .orbit ? 3 : 2, mastheadTracking: 1.6)
     }
 }
 
@@ -268,6 +409,37 @@ enum Theme {
     static var ruleMedium: CGFloat { metrics.ruleMedium }
     static var rule: CGFloat { metrics.rule }
 
+    // MARK: - 方向结构
+
+    static var cardStyle: ThemeCardStyle { metrics.card }
+    static var buttonShape: ThemeButtonShape { metrics.button }
+    static var displayFont: ThemeDisplayFont { metrics.display }
+    static var playerLayout: ThemePlayerLayout { metrics.player }
+    static var chromeStyle: ThemeChromeStyle { metrics.chrome }
+    static var hardShadow: CGFloat { metrics.hardShadow }
+    static var softShadow: CGFloat { metrics.softShadow }
+    static var glow: CGFloat { metrics.glow }
+    static var markerWidth: CGFloat { metrics.markerWidth }
+    static var pageInset: CGFloat { metrics.pageInset }
+    static var playKeySize: CGFloat { metrics.playKeySize }
+    /// 播放键形状随方向走；直径固定，播放器里的居中关系才不会变。
+    static var playKeyShape: AnyShape {
+        switch metrics.button {
+        case .square: return AnyShape(RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
+        case .block: return AnyShape(RoundedRectangle(cornerRadius: 0, style: .continuous))
+        case .capsule: return AnyShape(Circle())
+        case .pill: return AnyShape(RoundedRectangle(cornerRadius: metrics.radius, style: .continuous))
+        }
+    }
+
+    /// 系统文本样式的方向化等价物：保留 Dynamic Type 缩放，字族与字重随方向走。
+    static func text(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+        switch AppThemeDirection.current {
+        case .aurora: return .system(style, design: .rounded, weight: weight)
+        case .ink, .grid, .journal: return .system(style, design: .default, weight: weight)
+        }
+    }
+
     // MARK: - 动效
 
     static let pressSpring = Animation.spring(response: 0.32, dampingFraction: 0.86)
@@ -277,6 +449,8 @@ enum Theme {
     // MARK: - 字体：界面使用系统字体；宋体用于书名、摘句与正文偏好
 
     static let serifName = "NotoSerifCJKsc-Regular"
+    static let kaiName = "LXGWWenKaiLite-Regular"
+    /// 宋体只用于内容（书名、摘句、正文偏好），不随界面方向改。
     static func serif(_ size: CGFloat, relativeTo style: Font.TextStyle = .body) -> Font {
         .custom(serifName, size: size, relativeTo: style)
     }
@@ -289,13 +463,34 @@ enum Theme {
         serif(size, relativeTo: style)
     }
     /// 界面字体：系统字体（真实字重、与 SF Symbols 基线对齐）。固定字号，不再随 relativeTo 缩放。
+    /// 极光仪表改用圆体，其余三套保持标准系统体，靠标题字族与字距区分。
     static func sans(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight)
+        switch AppThemeDirection.current {
+        case .aurora: return .system(size: size, weight: weight, design: .rounded)
+        case .ink, .grid, .journal: return .system(size: size, weight: weight)
+        }
     }
     /// Font 不承载 tracking；配合 .mastheadStyle() 应用完整眉题样式。
-    static var masthead: Font { serif(12, relativeTo: .caption) }
+    static var masthead: Font {
+        switch AppThemeDirection.current {
+        case .ink: return .custom(serifName, size: 12, relativeTo: .caption)
+        case .journal: return .custom(kaiName, size: 12, relativeTo: .caption)
+        case .grid: return .system(size: scaled(11, .caption), weight: .bold)
+        case .aurora: return .system(size: scaled(11, .caption), weight: .semibold, design: .rounded)
+        }
+    }
+    /// 标题字族随方向走：墨池宋体、坐标纸粗黑体、极光圆体、手账楷体。
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
-        serif(size, relativeTo: style)
+        switch AppThemeDirection.current {
+        case .ink: return .custom(serifName, size: size, relativeTo: style)
+        case .journal: return .custom(kaiName, size: size, relativeTo: style)
+        case .grid: return .system(size: scaled(size, style), weight: .heavy)
+        case .aurora: return .system(size: scaled(size, style), weight: .semibold, design: .rounded)
+        }
+    }
+    /// 系统字族没有 relativeTo：按同一文本样式换算，保持 Dynamic Type 缩放。
+    private static func scaled(_ size: CGFloat, _ style: Font.TextStyle) -> CGFloat {
+        UIFontMetrics(forTextStyle: style.uiTextStyle).scaledValue(for: size)
     }
     static var kicker: Font { masthead }
     static func headline(_ size: CGFloat) -> Font { display(size, relativeTo: .title) }
@@ -306,14 +501,10 @@ enum Theme {
     /// 无图书封随主题着色，保留同一本书的颜色分组。
     static func coverUIColor(_ color: String) -> UIColor {
         let tones: (red: UInt32, gold: UInt32, neutral: UInt32) = switch AppThemeDirection.current {
-        case .terracotta: (0xE4A378, 0xE7CA9C, 0xB8C3BE)
-        case .moss: (0xD8B8A3, 0xDCD1AD, 0xB9C89B)
-        case .press: (0xD8C8BF, 0xDCCCA5, 0xE6E1D2)
-        case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
-        case .sakura: (0xE9B5CB, 0xF0D7AF, 0xBCD5D2)
-        case .manga: (0xD9B5BB, 0xE8DDBD, 0xD9D6CF)
-        case .witch: (0xD2AABB, 0xEBC782, 0xC0ACD3)
-        case .orbit: (0xE8B5CD, 0xEDD296, 0x9BDDDD)
+        case .ink: (0xD9A79C, 0xDDD2B4, 0xC6C2B4)
+        case .grid: (0xD6D6D0, 0xE4E2D8, 0xCFCFC8)
+        case .aurora: (0xD98CA8, 0x9BE8D2, 0x8FB8D6)
+        case .journal: (0xE8B49C, 0xEDD8A8, 0xD8C9B8)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -351,8 +542,8 @@ extension View {
     }
 
     @ViewBuilder func glassCard(cornerRadius: CGFloat = Theme.radius, interactive: Bool = false) -> some View {
-        // 默认纸面：无卡壳，内容直接落在纸面上，只留一道发丝细线。
-        self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
+        // 卡片表面随方向走：墨池只留一道发丝线，坐标纸粗框硬阴影，极光发光玻璃，手账柔和填充。
+        modifier(ThemeSurface(cornerRadius: cornerRadius))
     }
 
     /// 瑞士分栏：上方发丝线，内容直接落在纸面上。
@@ -364,10 +555,9 @@ extension View {
     func softCardShadow() -> some View { modifier(SoftCardShadow()) }
 
     func floatingPanel(cornerRadius: CGFloat = Theme.radius) -> some View {
-        self.glassSurface(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Theme.cardEdge, lineWidth: Theme.rule) }
-            .modifier(FloatingPanelShadow())
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self.glassSurface(in: shape)
+            .modifier(ThemePanelEdge(shape: AnyShape(shape)))
     }
 
     func glassSurface(in shape: Capsule, interactive: Bool = false) -> some View {
@@ -392,7 +582,7 @@ extension View {
         self.background { Theme.bg.ignoresSafeArea() }
     }
 
-    /// 跟读：淡陶土底与陶土竖条共同标记当前句，不只依赖颜色。
+    /// 跟读：底色与竖条共同标记当前句，不只依赖颜色；竖条宽度与外框随方向走。
     func markerHighlight() -> some View {
         self
             .foregroundStyle(Theme.ink)
@@ -401,9 +591,10 @@ extension View {
             .background(Theme.readingHighlight)
             .overlay(alignment: .leading) {
                 Rectangle().fill(Theme.clay)
-                    .frame(width: 4)
+                    .frame(width: Theme.markerWidth)
                     .accessibilityHidden(true)
             }
+            .modifier(ThemeMarkerSkin())
     }
 }
 
@@ -421,6 +612,174 @@ private struct ReducedMotionPolicy: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
         content.transaction { if reduceMotion { $0.animation = nil; $0.disablesAnimations = true } }
+    }
+}
+
+private extension Font.TextStyle {
+    var uiTextStyle: UIFont.TextStyle {
+        switch self {
+        case .largeTitle: return .largeTitle
+        case .title: return .title1
+        case .title2: return .title2
+        case .title3: return .title3
+        case .headline: return .headline
+        case .subheadline: return .subheadline
+        case .body: return .body
+        case .callout: return .callout
+        case .footnote: return .footnote
+        case .caption: return .caption1
+        case .caption2: return .caption2
+        @unknown default: return .body
+        }
+    }
+}
+
+// MARK: - 方向表面、按钮与标记
+
+/// 卡片表面：发丝线 / 粗框硬阴影 / 发光玻璃 / 柔和填充。
+struct ThemeSurface: ViewModifier {
+    var cornerRadius: CGFloat
+    @ViewBuilder func body(content: Content) -> some View {
+        switch Theme.cardStyle {
+        case .hairline:
+            content.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
+        case .gridBlock:
+            content
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(Theme.ink, lineWidth: Theme.ruleMedium)
+                }
+                .background(alignment: .bottomTrailing) {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Theme.ink)
+                        .offset(x: Theme.hardShadow, y: Theme.hardShadow)
+                }
+        case .glowGlass:
+            content
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(Theme.accent.opacity(0.45), lineWidth: Theme.rule)
+                }
+                .shadow(color: Theme.accent.opacity(0.22), radius: Theme.glow, x: 0, y: 0)
+        case .softFill:
+            content
+                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(Theme.line, lineWidth: Theme.rule)
+                }
+                .shadow(color: Color.black.opacity(0.08), radius: Theme.softShadow, x: 0, y: 4)
+        }
+    }
+}
+
+/// 浮层描边与投影：弹层、菜单、面板共用，随方向走。
+struct ThemePanelEdge: ViewModifier {
+    var shape: AnyShape
+    @ViewBuilder func body(content: Content) -> some View {
+        switch Theme.cardStyle {
+        case .hairline:
+            content.overlay { shape.stroke(Theme.line, lineWidth: Theme.hairline) }
+        case .gridBlock:
+            content.overlay { shape.stroke(Theme.ink, lineWidth: Theme.ruleMedium) }
+        case .glowGlass:
+            content.overlay { shape.stroke(Theme.accent.opacity(0.45), lineWidth: Theme.rule) }
+                .shadow(color: Theme.accent.opacity(0.25), radius: Theme.glow, x: 0, y: 0)
+        case .softFill:
+            content.overlay { shape.stroke(Theme.line, lineWidth: Theme.rule) }
+                .shadow(color: Color.black.opacity(0.10), radius: Theme.softShadow, x: 0, y: 4)
+        }
+    }
+}
+
+/// 按钮皮肤：直角无装饰 / 方块硬阴影 / 发光胶囊 / 圆润柔影。
+struct ThemeButtonSkin: ViewModifier {
+    var filled: Bool
+    var cornerRadius: CGFloat
+    @ViewBuilder func body(content: Content) -> some View {
+        switch Theme.buttonShape {
+        case .square:
+            content
+        case .block:
+            content
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(Theme.ink, lineWidth: Theme.ruleMedium)
+                }
+                .background(alignment: .bottomTrailing) {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Theme.ink)
+                        .offset(x: Theme.hardShadow, y: Theme.hardShadow)
+                }
+        case .capsule:
+            content.shadow(color: Theme.accent.opacity(filled ? 0.45 : 0), radius: Theme.glow, x: 0, y: 0)
+        case .pill:
+            content.shadow(color: Color.black.opacity(filled ? 0.12 : 0), radius: Theme.softShadow * 0.5, x: 0, y: 3)
+        }
+    }
+}
+
+/// 进度条皮肤：坐标纸加粗框，极光与手账收圆角并带光晕/柔影。
+struct ThemeProgressSkin: ViewModifier {
+    var height: CGFloat
+    @ViewBuilder func body(content: Content) -> some View {
+        switch Theme.cardStyle {
+        case .hairline:
+            content
+        case .gridBlock:
+            content.overlay { Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.rule) }
+        case .glowGlass:
+            content.clipShape(RoundedRectangle(cornerRadius: height / 2, style: .continuous))
+                .shadow(color: Theme.accent.opacity(0.35), radius: Theme.glow * 0.4, x: 0, y: 0)
+        case .softFill:
+            content.clipShape(RoundedRectangle(cornerRadius: height / 2, style: .continuous))
+        }
+    }
+}
+
+/// 封面描边：坐标纸墨线粗框、极光发光描边、手账细线、墨池不描边。
+struct ThemeCoverEdge: ViewModifier {
+    var cornerRadius: CGFloat
+    @ViewBuilder func body(content: Content) -> some View {
+        switch Theme.cardStyle {
+        case .hairline:
+            content
+        case .gridBlock:
+            content.overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Theme.ink, lineWidth: Theme.ruleMedium)
+            }
+        case .glowGlass:
+            content.overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Theme.accent.opacity(0.55), lineWidth: Theme.rule)
+            }
+        case .softFill:
+            content.overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Theme.line, lineWidth: Theme.rule)
+            }
+        }
+    }
+}
+
+/// 跟读高亮皮肤：坐标纸加墨框，极光加发光下划线，手账收圆角。
+struct ThemeMarkerSkin: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        switch Theme.cardStyle {
+        case .hairline:
+            content
+        case .gridBlock:
+            content.overlay { Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.ruleMedium) }
+        case .glowGlass:
+            content.overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.accent).frame(height: Theme.ruleMedium).accessibilityHidden(true)
+            }
+        case .softFill:
+            content.clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous))
+        }
     }
 }
 
@@ -655,10 +1014,16 @@ struct SealBadge: View {
         .padding(.horizontal, Theme.space2)
         .padding(.vertical, Theme.space1)
         .background(background ?? Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous))
+        .overlay {
+            if Theme.cardStyle == .gridBlock {
+                RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous)
+                    .strokeBorder(Theme.ink, lineWidth: Theme.rule)
+            }
+        }
     }
 }
 
-// MARK: - 按钮（clay 实底主块 + onClay 高对比字；红框直角粗框、雾紫胶囊）
+// MARK: - 按钮（主块实底 + 高对比字；形状与阴影随方向走）
 
 /// 主按钮采用与界面外观对应的高对比实底。
 struct PrimaryButtonStyle: ButtonStyle {
@@ -675,6 +1040,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(foreground)
             .background(fill, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+            .modifier(ThemeButtonSkin(filled: true, cornerRadius: Theme.buttonRadius))
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .contentShape(RoundedRectangle(cornerRadius: Theme.buttonRadius))
             .opacity(isEnabled ? 1 : Theme.disabledOpacity)
@@ -685,6 +1051,14 @@ struct SecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     var height: CGFloat = Theme.buttonHeight
     var emphasized = false
+    private var strokeColor: Color {
+        switch Theme.buttonShape {
+        case .block: return Theme.ink
+        case .capsule: return Theme.accent.opacity(0.6)
+        case .square, .pill: return emphasized ? Theme.clay : Theme.line
+        }
+    }
+    private var strokeWidth: CGFloat { Theme.buttonShape == .block ? Theme.ruleMedium : Theme.rule }
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.sans(15, weight: .medium))
@@ -696,8 +1070,9 @@ struct SecondaryButtonStyle: ButtonStyle {
             .background(emphasized ? Theme.accentSoft : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-                    .strokeBorder(emphasized ? Theme.clay : Theme.line, lineWidth: Theme.rule)
+                    .strokeBorder(strokeColor, lineWidth: strokeWidth)
             }
+            .modifier(ThemeButtonSkin(filled: false, cornerRadius: Theme.buttonRadius))
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .contentShape(RoundedRectangle(cornerRadius: Theme.buttonRadius))
             .opacity(isEnabled ? 1 : Theme.disabledOpacity)
@@ -708,7 +1083,8 @@ struct GlassSkin: ViewModifier {
     var interactive = false
     var shape: AnyShape = AnyShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
     func body(content: Content) -> some View {
-        content.background(Theme.surface, in: shape)
+        // 手账方向的浮层用柔和填充色，其余方向用表面色。
+        content.background(Theme.cardStyle == .softFill ? Theme.surface2 : Theme.surface, in: shape)
     }
 }
 
@@ -728,6 +1104,7 @@ struct ChipPillStyle: ButtonStyle {
         .frame(minHeight: Theme.iconButtonSize)
         .background(selected ? Theme.clay : Theme.surface, in: shape)
         .overlay { shape.strokeBorder(selected ? Theme.accent : Theme.line, lineWidth: Theme.rule) }
+        .modifier(ThemeButtonSkin(filled: selected, cornerRadius: Theme.radiusPill))
         .contentShape(shape)
         .modifier(PressFeedback(pressed: configuration.isPressed))
         .opacity(isEnabled ? 1 : Theme.disabledOpacity)
@@ -965,6 +1342,7 @@ struct ProgressBar: View {
             }
         }
         .frame(height: height)
+        .modifier(ThemeProgressSkin(height: height))
         .accessibilityElement()
         .accessibilityLabel("进度")
         .accessibilityValue("\(Int((value * 100).rounded()))%")
@@ -1198,12 +1576,12 @@ struct ClayButton: View {
         if let symbol {
             Button(action: action) {
                 ZStack {
-                    Circle().fill(Theme.clay)
+                    Theme.playKeyShape.fill(Theme.clay)
                     if loading { ProgressView().tint(Theme.onClay) }
                     else { ThemeIcon(symbol: symbol, size: 28).foregroundStyle(Theme.onClay) }
                 }
-                .frame(width: Theme.space7 + Theme.space5, height: Theme.space7 + Theme.space5)
-                .contentShape(Circle())
+                .frame(width: Theme.playKeySize, height: Theme.playKeySize)
+                .contentShape(Theme.playKeyShape)
             }
             .buttonStyle(PressButtonStyle()).accessibilityLabel(L(title))
         } else {
@@ -1332,9 +1710,8 @@ struct SheetChrome<Content: View>: View {
         }
         .padding(Theme.cardInset)
         .glassSurface(in: AnyShape(SheetTopShape()))
-        .overlay { SheetTopShape().stroke(Theme.line, lineWidth: Theme.hairline).allowsHitTesting(false) }
+        .modifier(ThemePanelEdge(shape: AnyShape(SheetTopShape())))
         .clipShape(SheetTopShape())
-        .modifier(FloatingPanelShadow())
     }
 }
 
@@ -1349,6 +1726,7 @@ struct EmptyState: View {
     var action: (() -> Void)? = nil
     var body: some View {
         VStack(spacing: Theme.space4) {
+            if state == .empty || state == .error { ThemeEmptyArtView(size: 88) }
             if state == .loading { ProgressView().tint(Theme.ink2) }
             if let badge {
                 SealBadge(text: badge, color: state == .error ? Theme.danger : Theme.accent,
@@ -1389,21 +1767,23 @@ struct StatBlock: View {
 // MARK: - 阅读偏好
 
 enum ReaderPaper: String, CaseIterable, Identifiable {
-    case terracotta, moss, press, night
-    case sakura, manga, witch, orbit
+    case ink, grid, aurora, journal
 
     static let storageKey = "reader.paper"
     static let alwaysLightKey = "study.paperAlwaysLight"
     static let followTheme = "theme"
 
+    /// 旧纸色与更早的偏好键迁移表：用户已选的纸色不会丢。
+    private static let legacy: [String: Self] = [
+        "terracotta": .journal, "sakura": .journal, "paper": .journal, "ancient": .journal, "white": .journal,
+        "moss": .ink, "mist": .ink, "sky": .ink,
+        "press": .grid, "manga": .grid, "eink": .grid,
+        "night": .aurora, "witch": .aurora, "orbit": .aurora, "blue": .aurora,
+    ]
+
     init(storedValue: String) {
-        switch storedValue {
-        case "paper", "ancient", "white": self = .terracotta
-        case "mist", "sky": self = .moss
-        case "eink": self = .press
-        case "blue": self = .night
-        default: self = Self(rawValue: storedValue) ?? Self(rawValue: AppThemeDirection.current.rawValue) ?? .terracotta
-        }
+        if let mapped = Self.legacy[storedValue] { self = mapped; return }
+        self = Self(rawValue: storedValue) ?? Self(rawValue: AppThemeDirection.current.rawValue) ?? .ink
     }
 
     var id: String { rawValue }
@@ -1426,19 +1806,13 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
         let isDark = dark || (darkAppearance && !alwaysLight)
         let values: (background: UInt32, foreground: UInt32, secondary: UInt32, highlight: UInt32, accent: UInt32) =
             switch (self, isDark) {
-            case (.terracotta, false): (0xFFF5E7, 0x382620, 0x70574A, 0xF4E1D4, 0x963F2C)
-            case (.terracotta, true): (0x2E211C, 0xF6E7D6, 0xC7A795, 0x503329, 0xF3AA8E)
-            case (.moss, false): (0xF3F5E9, 0x23362C, 0x4F6555, 0xDBE7D7, 0x345A45)
-            case (.moss, true): (0x243128, 0xE7F2E6, 0xB5C9B8, 0x374E3E, 0xABD5B2)
-            case (.press, false): (0xFFFEF8, 0x20201F, 0x56544E, 0xEAE8DE, 0x2B2925)
-            case (.press, true): (0x262521, 0xF1EEE6, 0xBBB8AD, 0x454236, 0xE7DDC2)
-            case (.night, _): (0x1C2936, 0xF4E9D6, 0xC0C5C9, 0x3A4450, 0xECC681)
-            case (.sakura, false): (0xFFFBF8, 0x412835, 0x775664, 0xF5DCE5, 0xA13A59)
-            case (.sakura, true): (0x2C2029, 0xFBEAF1, 0xD9B5C7, 0x553749, 0xF8A7C5)
-            case (.manga, false): (0xFAF9F4, 0x171715, 0x58564E, 0xF4E2E3, 0xA22135)
-            case (.manga, true): (0x201F1E, 0xFAF4EE, 0xC9BBB5, 0x493134, 0xFFADB7)
-            case (.witch, _): (0x342641, 0xFBEDD9, 0xD8BFD8, 0x533E56, 0xEDC781)
-            case (.orbit, _): (0x18273F, 0xE8FBFF, 0xBAD4E3, 0x28495B, 0x80EBE7)
+            case (.ink, false): (0xF8F5ED, 0x1B1A17, 0x5F5B52, 0xEDE7DA, 0xB23A2E)
+            case (.ink, true): (0x191816, 0xEFEBE1, 0xB3AE9F, 0x33302A, 0xE87B6B)
+            case (.grid, false): (0xFFFFFF, 0x111111, 0x55554F, 0xE7E7E2, 0x0B4BD6)
+            case (.grid, true): (0x121211, 0xF5F5F0, 0xB5B5AD, 0x2A2A28, 0x7FA8FF)
+            case (.aurora, _): (0x0B1220, 0xEAF6FF, 0x9FB9CF, 0x18263E, 0x4FE3C1)
+            case (.journal, false): (0xFFF9F0, 0x3A2A22, 0x6E594E, 0xFBE9E1, 0xA53E28)
+            case (.journal, true): (0x241B17, 0xFBEDE0, 0xC3AC9B, 0x4A2F26, 0xF0A184)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)

@@ -173,12 +173,12 @@ struct BookDetailView: View {
             Button { showingIntro = true } label: {
                 VStack(alignment: .leading, spacing: Theme.space2) {
                     Text(intro ?? (entry.local ? "这本书未提供简介。" : "还原到本机后可查看简介与目录。"))
-                        .font(.subheadline)
+                        .font(Theme.text(.subheadline))
                         .lineSpacing(6)
                         .foregroundStyle(Theme.ink2)
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
-                    if intro != nil { Text("全文 →").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink) }
+                    if intro != nil { Text("全文 →").font(Theme.text(.footnote, weight: .medium)).foregroundStyle(Theme.ink) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -191,7 +191,7 @@ struct BookDetailView: View {
     private func introSection(_ entry: ShelfEntry) -> some View {
         VStack(alignment: .leading, spacing: Theme.space4) {
             Text(intro ?? (entry.local ? "这本书未提供简介。" : "还原到本机后可查看简介与目录。"))
-                .font(.body)
+                .font(Theme.text(.body))
                 .lineSpacing(7)
                 .foregroundStyle(Theme.ink2)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -228,13 +228,13 @@ struct BookDetailView: View {
                                             .accessibilityHidden(true)
                                         }
                                         Text(String(format: "%02d", index + 1))
-                                        .font(.caption).monospacedDigit().foregroundStyle(Theme.ink2)
+                                        .font(Theme.text(.caption)).monospacedDigit().foregroundStyle(Theme.ink2)
                                         VStack(alignment: .leading, spacing: Theme.space1) {
                                             Text(chapterTitles[index]).font(Theme.serif(17))
                                             .foregroundStyle(entry.started && index == entry.progress.chapter ? Theme.clayDeep : Theme.ink).multilineTextAlignment(.leading)
                                             .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                             if entry.started && index == entry.progress.chapter {
-                                                Text("读到这里").font(.caption2).foregroundStyle(Theme.accent)
+                                                Text("读到这里").font(Theme.text(.caption2)).foregroundStyle(Theme.accent)
                                             }
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -250,7 +250,7 @@ struct BookDetailView: View {
                         }
                     }
                 } else if loadingPreview {
-                    Text("正在载入目录预览…").font(.caption).foregroundStyle(Theme.ink2)
+                    Text("正在载入目录预览…").font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                 }
                 NavigationLink {
                     List { EditorialIntro(title: "书摘与笔记", detail: "保留原文，也留住当时的想法。")
@@ -277,9 +277,9 @@ struct BookDetailView: View {
                         ForEach(entry.bookmarks.sorted { $0.date > $1.date }) { bookmark in
                             Button { model.open(entry, target: .init(bookmark)) } label: {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text("第 \(bookmark.chapter + 1) \(chapterUnit(entry))").font(.caption).foregroundStyle(Theme.accent)
+                                    Text("第 \(bookmark.chapter + 1) \(chapterUnit(entry))").font(Theme.text(.caption)).foregroundStyle(Theme.accent)
                                     Text(bookmark.excerpt.isEmpty ? "回到这个阅读位置" : bookmark.excerpt)
-                                        .font(.body).foregroundStyle(Theme.ink).lineLimit(3)
+                                        .font(Theme.text(.body)).foregroundStyle(Theme.ink).lineLimit(3)
                                 }
                                 .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -375,9 +375,9 @@ struct ChapterManagerView: View {
                 VStack(alignment: .leading, spacing: Theme.space3) {
                     Text(book.title).font(Theme.serif(20, relativeTo: .title2)).foregroundStyle(Theme.ink)
                     Text("共 \(chapters.count) 章 · 已读 \(read.count) 章")
-                        .font(.caption).foregroundStyle(Theme.ink3)
+                        .font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                     Text(selecting ? "轻点章节进行选择，再在底部标记阅读状态。" : "轻点章节开始阅读，或选择「听此章」。")
-                        .font(.subheadline).foregroundStyle(Theme.ink2)
+                        .font(Theme.text(.subheadline)).foregroundStyle(Theme.ink2)
                 }
                 .padding(.vertical, Theme.space3)
                 .listRowBackground(Color.clear)
@@ -416,12 +416,12 @@ struct ChapterManagerView: View {
             if selecting {
                 VStack(spacing: Theme.space3) {
                     HStack {
-                        Text("已选 \(selected.count) 章").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+                        Text("已选 \(selected.count) 章").font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.ink)
                         Spacer()
                         Button(allVisibleSelected ? "取消当前全选" : query.isEmpty ? "全选章节" : "全选搜索结果") {
                             if allVisibleSelected { selected.subtract(visibleIndices) } else { selected.formUnion(visibleIndices) }
                         }
-                        .font(.subheadline).frame(minHeight: Theme.iconButtonSize).disabled(visibleIndices.isEmpty)
+                        .font(Theme.text(.subheadline)).frame(minHeight: Theme.iconButtonSize).disabled(visibleIndices.isEmpty)
                     }
                     HStack(spacing: Theme.space3) {
                         Button { mark(true) } label: { Label { Text("标记已读") } icon: { ThemeIcon(symbol: Icon.markRead) } }
@@ -456,13 +456,13 @@ struct ChapterManagerView: View {
                     }
                     if selecting {
                         ThemeIcon(symbol: Icon.selection(selected.contains(index)))
-                            .font(.system(size: 22)).foregroundStyle(selected.contains(index) ? Theme.ink : Theme.ink3)
+                            .font(Theme.sans(22)).foregroundStyle(selected.contains(index) ? Theme.ink : Theme.ink3)
                             .frame(width: 28)
                     }
                     VStack(alignment: .leading, spacing: Theme.space1) {
                         Text(chapter.title).font(Theme.serif(17)).foregroundStyle(isCurrent(index) ? Theme.clayDeep : Theme.ink).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         Text((isCurrent(index) ? "读到这里 · " : "") + "\(read.contains(index) ? "已读" : "未读") · 共 \(chapter.text.count) 字")
-                            .font(.caption).foregroundStyle(read.contains(index) ? Theme.accent : Theme.ink3)
+                            .font(Theme.text(.caption)).foregroundStyle(read.contains(index) ? Theme.accent : Theme.ink3)
                     }
                     Spacer(minLength: 0)
                 }
@@ -474,7 +474,7 @@ struct ChapterManagerView: View {
             if !selecting {
                 Button { listen(chapter: index) } label: {
                     Label { Text("听此章") } icon: { ThemeIcon(symbol: Icon.listen) }
-                        .font(.caption).foregroundStyle(Theme.ink2)
+                        .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                         .padding(.horizontal, Theme.space3).frame(minHeight: Theme.iconButtonSize)
                         .contentShape(Rectangle())
                 }
@@ -652,6 +652,7 @@ struct ProfileView: View {
 
 // MARK: - 外观 / 关于
 
+/// 四向预览入口：每张卡按该方向的纸面、字族、圆角与按钮画一个缩略界面，点一下整应用切换。
 struct AppThemePicker: View {
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -661,43 +662,111 @@ struct AppThemePicker: View {
                                  count: typeSize.isAccessibilitySize ? 1 : 2), spacing: Theme.space2) {
             ForEach(AppThemeDirection.allCases) { theme in
                 let palette = ThemePalette.palette(for: theme)
+                let metrics = ThemeMetrics.metrics(for: theme)
                 let selected = AppThemeDirection(storedValue: direction) == theme
                 Button {
                     Haptics.selection()
                     direction = theme.rawValue
                 } label: {
-                    HStack(spacing: Theme.space2) {
-                        if let asset = theme.illustration {
-                            ThemeIllustration(asset: asset)
-                                .frame(width: 22, height: 22)
-                                .clipShape(RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall))
-                        } else {
-                            RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall)
-                                .fill(palette.accent)
-                                .frame(width: 18, height: 18)
-                                .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Theme.space2) {
+                        ThemeDirectionPreview(theme: theme)
+                            .frame(height: 84)
+                            .accessibilityHidden(true)
+                        HStack(spacing: Theme.space2) {
+                            Text(L(theme.directionTitle))
+                                .font(Theme.text(.subheadline, weight: .semibold))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            if selected {
+                                Image(systemName: Icon.checkmark)
+                                    .font(Theme.text(.caption, weight: .semibold))
+                                    .accessibilityHidden(true)
+                            }
                         }
-                        Text(L(theme.directionTitle))
-                            .font(.subheadline.weight(.semibold))
+                        Text(L(theme.intent))
+                            .font(Theme.text(.caption))
+                            .foregroundStyle(palette.ink2)
+                            .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if selected {
-                            Image(systemName: "checkmark").font(.caption.weight(.semibold)).accessibilityHidden(true)
-                        }
+                        Text(L(theme.summary))
+                            .font(Theme.text(.caption2))
+                            .foregroundStyle(palette.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.horizontal, Theme.space3)
-                    .frame(minHeight: Theme.iconButtonSize)
+                    .padding(Theme.space3)
+                    .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize, alignment: .leading)
                     .foregroundStyle(palette.ink)
-                    .background(palette.surface, in: RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius))
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: metrics.radius, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius)
-                            .strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
+                        RoundedRectangle(cornerRadius: metrics.radius, style: .continuous)
+                            .strokeBorder(selected ? palette.accent : palette.line,
+                                          lineWidth: selected ? metrics.ruleHeavy : metrics.rule)
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityHint(L(theme.intent))
             }
+        }
+    }
+}
+
+/// 方向缩略图：用该方向自己的调色、圆角、字族与按钮画一小块界面，不读当前主题。
+struct ThemeDirectionPreview: View {
+    let theme: AppThemeDirection
+
+    var body: some View {
+        let palette = ThemePalette.palette(for: theme)
+        let metrics = ThemeMetrics.metrics(for: theme)
+        let coverRadius = min(metrics.coverMax, max(metrics.coverMin, 22 * metrics.coverWidthMultiplier))
+        return VStack(alignment: .leading, spacing: metrics.space2) {
+            HStack(spacing: metrics.space2) {
+                RoundedRectangle(cornerRadius: coverRadius, style: .continuous)
+                    .fill(palette.accent)
+                    .frame(width: 22, height: 30)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("听页").font(previewTitle).foregroundStyle(palette.ink)
+                    Text(L(theme.directionTitle))
+                        .font(Theme.text(.caption2))
+                        .foregroundStyle(palette.ink3)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: metrics.space2) {
+                Text("继续阅读")
+                    .font(Theme.text(.caption, weight: .semibold))
+                    .foregroundStyle(palette.onClay)
+                    .padding(.horizontal, metrics.space2)
+                    .frame(minHeight: 24)
+                    .background(palette.clay, in: RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
+                Text("听书")
+                    .font(Theme.text(.caption))
+                    .foregroundStyle(palette.ink)
+                    .padding(.horizontal, metrics.space2)
+                    .frame(minHeight: 24)
+                    .background(palette.surface2, in: RoundedRectangle(cornerRadius: metrics.buttonRadius, style: .continuous))
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 0)
+            Rectangle().fill(palette.line).frame(height: metrics.hairline)
+        }
+        .padding(metrics.space2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(palette.bg, in: RoundedRectangle(cornerRadius: metrics.radiusSmall, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: metrics.radiusSmall, style: .continuous)
+                .strokeBorder(palette.line, lineWidth: metrics.rule)
+        }
+    }
+
+    private var previewTitle: Font {
+        switch ThemeMetrics.metrics(for: theme).display {
+        case .serif: return .custom(Theme.serifName, size: 15, relativeTo: .subheadline)
+        case .kai: return .custom(Theme.kaiName, size: 15, relativeTo: .subheadline)
+        case .sansHeavy: return .system(size: 15, weight: .heavy)
+        case .rounded: return .system(size: 15, weight: .semibold, design: .rounded)
         }
     }
 }
@@ -708,7 +777,7 @@ struct AppearanceView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
-                Masthead(title: "外观", subtitle: "正文纸色可在「阅读排版」中单独选择。", kicker: "外观", titleSize: 28)
+                Masthead(title: "外观", subtitle: "四套界面方向各自带纸面、字族、圆角与按钮；点选后整个应用一起切换。正文纸色可在「阅读排版」中单独选择。", kicker: "外观", titleSize: 28)
                 SectionTitle(text: "主题")
                 AppThemePicker()
                 SectionTitle(text: "明暗模式")
@@ -719,12 +788,12 @@ struct AppearanceView: View {
                 }
                 .disabled(AppThemeDirection.current.forcesDarkAppearance)
                 if AppThemeDirection.current.forcesDarkAppearance {
-                    Text("此主题始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
+                    Text("此主题始终使用深色界面。").font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                 }
             }
             .padding(.horizontal, Theme.inset)
             .padding(.vertical, Theme.space5)
-            .frame(maxWidth: 600)
+            .frame(maxWidth: Theme.pageWidth)
             .frame(maxWidth: .infinity)
         }
         .paperBackground()
@@ -744,10 +813,10 @@ struct AppearanceView: View {
                         appearancePreview(value)
                         VStack(alignment: .leading, spacing: Theme.space2) {
                             Text(L(title))
-                                .font(.headline)
+                                .font(Theme.text(.headline))
                                 .foregroundStyle(Theme.ink)
                             Text(L(subtitle))
-                                .font(.caption)
+                                .font(Theme.text(.caption))
                                 .foregroundStyle(Theme.ink3)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -765,7 +834,7 @@ struct AppearanceView: View {
 
     private func appearancePreview(_ value: String) -> some View {
         Image(systemName: value == "system" ? "circle.lefthalf.filled" : value == "dark" ? "moon.fill" : "sun.max.fill")
-            .font(.title3).foregroundStyle(Theme.clayDeep)
+            .font(Theme.text(.title3)).foregroundStyle(Theme.clayDeep)
             .frame(width: 32, height: 32).accessibilityHidden(true)
     }
 }
@@ -810,13 +879,13 @@ struct FontLicenseView: View {
                     }
                 }
                 ForEach(["Readium-LICENSE", "Readium-Dependencies-LICENSE", "ZIPFoundation-LICENSE", "SMBClient-LICENSE", "Pow-LICENSE", "Lucide-LICENSE"], id: \.self) { resource in
-                    DisclosureGroup(resource) { Text(license(resource)).font(.caption.monospaced()).textSelection(.enabled) }
+                    DisclosureGroup(resource) { Text(license(resource)).font(Theme.text(.caption).monospacedDigit()).textSelection(.enabled) }
                 }
                 DisclosureGroup("依赖解析中的可选组件与构建工具") {
                     ForEach(resolvedTools, id: \.name) { component in
                         VStack(alignment: .leading, spacing: Theme.space1) {
                             Link(component.name, destination: URL(string: component.url)!).foregroundStyle(Theme.clayDeep)
-                            Text(component.license).font(.caption).foregroundStyle(Theme.ink2)
+                            Text(component.license).font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                         }
                     }
                 }
@@ -826,7 +895,7 @@ struct FontLicenseView: View {
                     VStack(alignment: .leading, spacing: Theme.space2) {
                         SectionTitle(text: font.name)
                         Text(license(font.resource))
-                            .font(.system(.caption, design: .monospaced))
+                            .font(Theme.text(.caption).monospacedDigit())
                             .foregroundStyle(Theme.ink2)
                             .textSelection(.enabled)
                             .padding(Theme.space4)
@@ -839,7 +908,7 @@ struct FontLicenseView: View {
                     }
                 }
                 Text("两款字体均以 SIL Open Font License 1.1 授权,可自由用于阅读与嵌入。")
-                    .font(.footnote)
+                    .font(Theme.text(.footnote))
                     .foregroundStyle(Theme.ink3)
             }
             .padding(.horizontal, Theme.inset)
@@ -885,7 +954,7 @@ struct PrivacyPolicyView: View {
         PaperCard {
             VStack(alignment: .leading, spacing: Theme.space2) {
                 SectionTitle(text: title)
-                Text(body).font(.subheadline).lineSpacing(4).foregroundStyle(Theme.ink2)
+                Text(body).font(Theme.text(.subheadline)).lineSpacing(4).foregroundStyle(Theme.ink2)
             }
         }
     }

@@ -314,12 +314,11 @@ struct ShelfView: View {
     }
 
     private func filmStage(_ books: [ShelfEntry]) -> some View {
-        let theme = AppThemeDirection.current
         let preferred = projectedID ?? model.lastReadingBook?.id
         let index = books.firstIndex { $0.id == preferred } ?? 0
         let entry = books[index]
         let countLabel = Text("正在阅读 · \(index + 1) / \(books.count)")
-            .font(.caption.monospacedDigit()).foregroundStyle(Theme.accent)
+            .font(Theme.text(.caption).monospacedDigit()).foregroundStyle(Theme.accent)
         // 封面轮播：真实书封优先；滑动或箭头换书，选中书由 projectedID 承载。
         let carousel = TabView(selection: Binding(get: { entry.id }, set: { projectedID = $0 })) {
             ForEach(books, id: \.id) { book in
@@ -338,14 +337,11 @@ struct ShelfView: View {
             reelArrow("下一本", "chevron.right", enabled: index + 1 < books.count) { projectedID = books[index + 1].id }
         }
         let cover = ZStack {
-            if theme == .orbit, let asset = theme.illustration {
-                ThemeIllustration(asset: asset)
-                    .opacity(0.55)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
-            }
             carousel
             arrows
-        }.frame(height: 156)
+        }
+        .frame(height: 156)
+        .modifier(ThemeSurface(cornerRadius: Theme.heroRadius))
         let details = VStack(alignment: .leading, spacing: Theme.space2) {
             Text(entry.title)
                 .font(Theme.serif(30, relativeTo: .largeTitle))
@@ -353,24 +349,14 @@ struct ShelfView: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("study.heroTitle")
-            Text(entry.author.isEmpty ? "作者未注明" : entry.author).font(.subheadline)
+            Text(entry.author.isEmpty ? "作者未注明" : entry.author).font(Theme.text(.subheadline))
             if entry.started && entry.chapterCount > 0 {
                 Text("第 \(min(max(1, entry.progress.chapter + 1), entry.chapterCount)) / \(entry.chapterCount) \(entry.isComic ? "页" : "章")")
-                    .font(.caption).accessibilityIdentifier("study.heroChapter")
+                    .font(Theme.text(.caption)).accessibilityIdentifier("study.heroChapter")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         return VStack(alignment: .leading, spacing: Theme.space4) {
-            if theme != .orbit, let asset = theme.illustration {
-                ThemeIllustration(asset: asset)
-                    .frame(height: theme == .witch ? 120 : 104)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Theme.heroRadius)
-                            .strokeBorder(theme == .manga ? Theme.ink : Theme.line, lineWidth: theme == .manga ? 2 : 1)
-                            .allowsHitTesting(false)
-                    }
-            }
             countLabel
             if typeSize.isAccessibilitySize {
                 cover.frame(width: 168)
@@ -429,13 +415,13 @@ struct ShelfView: View {
     private func heroProgress(_ entry: ShelfEntry) -> some View {
         ProgressLine(value: entry.started ? entry.readFraction : 0)
         if !entry.started {
-            Text("还没开始读").font(.caption).foregroundStyle(Theme.ink3)
+            Text("还没开始读").font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
         } else if entry.readFraction >= 0.995 {
-            Text("已读完").font(.caption).foregroundStyle(Theme.accent)
+            Text("已读完").font(Theme.text(.caption)).foregroundStyle(Theme.accent)
         } else {
             HStack(spacing: Theme.space2) {
                 Text(entry.percentText)
-                    .font(.caption2).foregroundStyle(Theme.ink2).monospacedDigit()
+                    .font(Theme.text(.caption2)).foregroundStyle(Theme.ink2).monospacedDigit()
             }
             .padding(.top, Theme.space1)
         }
@@ -478,7 +464,7 @@ struct ShelfView: View {
                 ThemeIcon(symbol: Icon.search, size: 19)
                     .foregroundStyle(Theme.ink2)
                 Text(searchText.isEmpty ? "搜索书名、作者或分组" : searchText)
-                    .font(.subheadline)
+                    .font(Theme.text(.subheadline))
                     .foregroundStyle(Theme.ink3)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -525,20 +511,20 @@ struct ShelfView: View {
             adaptiveRow {
                 VStack(alignment: .leading, spacing: Theme.space1) {
                     Text("已选择 \(selection.count) 本书").font(Theme.serif(20)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                    Text(summary).font(.caption).foregroundStyle(Theme.ink3)
+                    Text(summary).font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                 }
                 Spacer(minLength: Theme.space2)
                 Button(selection == Set(sorted.map(\.id)) && !sorted.isEmpty ? "取消全选" : "全选") {
                     selection = selection == Set(sorted.map(\.id)) ? [] : Set(sorted.map(\.id))
                 }
-                .font(.subheadline.weight(.medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+                .font(Theme.text(.subheadline, weight: .medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
                 .disabled(sorted.isEmpty).accessibilityIdentifier("shelf.selectAll")
             }
         } else {
             viewOptions
             if hasFilters || !searchText.isEmpty {
                 Text("\(!searchText.isEmpty ? "搜索结果" : "筛选结果") · \(summary)")
-                    .font(.caption).foregroundStyle(Theme.ink3).padding(.top, Theme.space1)
+                    .font(Theme.text(.caption)).foregroundStyle(Theme.ink3).padding(.top, Theme.space1)
             }
         }
     }
@@ -547,21 +533,21 @@ struct ShelfView: View {
         VStack(alignment: .leading, spacing: Theme.space2) {
             if editing {
                 Text(isRoot ? "可跨分组选择。选好后用下方操作整理；新建分组在「移动分组」中。" : "选择本分组的书籍后，在下方移动、隐藏或删除。")
-                    .font(.caption)
+                    .font(Theme.text(.caption))
                     .foregroundStyle(Theme.ink3)
             }
             if !searchText.isEmpty && !searching {
                 Label { Text(kind == "comics" ? "正在搜索所有分组中的漫画" : "正在搜索所有分组中的书籍") } icon: { ThemeIcon(symbol: Icon.search) }
-                    .font(.caption)
+                    .font(Theme.text(.caption))
                     .foregroundStyle(Theme.ink2)
             }
             if hasFilters {
                 HStack(spacing: Theme.space2) {
                     Text([filter == "全部" ? nil : filter, category].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption)
+                        .font(Theme.text(.caption))
                         .foregroundStyle(Theme.accent)
                     Button("清除筛选") { filter = "全部"; category = nil }
-                        .font(.caption.weight(.medium))
+                        .font(Theme.text(.caption, weight: .medium))
                         .frame(minHeight: Theme.iconButtonSize)
                         .accessibilityIdentifier("shelf.clearFilters.inline")
                     Spacer()
@@ -575,19 +561,19 @@ struct ShelfView: View {
     private var viewOptions: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.space2) {
-                Text(searching ? "找到 \(sorted.count) 本书" : "全部 \(sorted.count)").font(.caption).foregroundStyle(Theme.ink2)
+                Text(searching ? "找到 \(sorted.count) 本书" : "全部 \(sorted.count)").font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                 Spacer(minLength: Theme.space1)
                 if !searching { viewOptionsButton; organizeButton }
             }
             VStack(alignment: .leading, spacing: Theme.space1) {
-                Text(summary).font(.caption).foregroundStyle(Theme.ink2)
+                Text(summary).font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                 if !searching { HStack(spacing: Theme.space2) { viewOptionsButton; organizeButton } }
             }
         }
     }
 
     private var organizeButton: some View {
-        Button("整理", action: beginEditing).font(.caption).foregroundStyle(Theme.accent)
+        Button("整理", action: beginEditing).font(Theme.text(.caption)).foregroundStyle(Theme.accent)
             .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize).disabled(visibleKindEntries.isEmpty)
             .accessibilityLabel("整理书库").accessibilityIdentifier("shelf.organize")
     }
@@ -691,7 +677,7 @@ struct ShelfView: View {
             ThemeIcon(symbol: icon).accessibilityHidden(true)
             Text(L(text))
         }
-        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+        .font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.ink)
         .padding(.horizontal, Theme.space3).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
         .overlay { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.line, lineWidth: Theme.rule) }
@@ -705,19 +691,19 @@ struct ShelfView: View {
         if editing {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("取消整理", action: finishEditing)
-                    .font(.subheadline.weight(.medium))
+                    .font(Theme.text(.subheadline, weight: .medium))
                     .frame(minHeight: Theme.iconButtonSize)
                     .accessibilityIdentifier("shelf.finishOrganizing")
             }
         } else if !isRoot && searching {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { searching = false; showingSources = true } label: {
-                    Text("添书").font(.subheadline.weight(.medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+                    Text("添书").font(Theme.text(.subheadline, weight: .medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
                 }
                 .accessibilityIdentifier("import.book")
                 .accessibilityLabel("添书")
                 Button(action: beginEditing) {
-                    Text("整理").font(.subheadline.weight(.medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+                    Text("整理").font(Theme.text(.subheadline, weight: .medium)).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
                 }
                 .disabled(visibleKindEntries.isEmpty)
                 .accessibilityIdentifier("shelf.organize")
@@ -734,7 +720,7 @@ struct ShelfView: View {
                     ThemeIcon(symbol: Icon.search, size: 22)
                         .foregroundStyle(Theme.ink3)
                     TextField("书名、作者、分类或分组", text: $query)
-                        .font(.subheadline)
+                        .font(Theme.text(.subheadline))
                         .foregroundStyle(Theme.ink)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -758,11 +744,11 @@ struct ShelfView: View {
                 .frame(minHeight: Theme.rowMinHeight)
                 .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 Button("取消", action: cancelSearch)
-                    .font(.subheadline)
+                    .font(Theme.text(.subheadline))
                     .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
             }
             Text(kind == "comics" ? "搜索所有分组中的漫画" : "搜索所有分组中的书籍")
-                .font(.caption)
+                .font(Theme.text(.caption))
                 .foregroundStyle(Theme.ink3)
         }
         .frame(maxWidth: .infinity)
@@ -796,13 +782,13 @@ struct ShelfView: View {
                 HStack {
                     SectionHeader(title: "最近搜索")
                     Spacer()
-                    Button("清空") { savedSearches = "" }.font(.caption).frame(minHeight: Theme.iconButtonSize)
+                    Button("清空") { savedSearches = "" }.font(Theme.text(.caption)).frame(minHeight: Theme.iconButtonSize)
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Theme.space2) {
                         ForEach(savedSearches.split(separator: "\n").map(String.init), id: \.self) { term in
                             Button { query = term; searchFocused = false } label: {
-                                Text(term).font(.caption).foregroundStyle(Theme.ink2).padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
+                                Text(term).font(Theme.text(.caption)).foregroundStyle(Theme.ink2).padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
                                     .background(Theme.surface2, in: Capsule())
                             }.buttonStyle(.plain)
                         }
@@ -810,7 +796,7 @@ struct ShelfView: View {
                 }
             }
             Text("搜索覆盖所有分组。隐藏书籍需验证后查看。")
-                .font(.caption).foregroundStyle(Theme.ink2).padding(Theme.space4).frame(maxWidth: .infinity, alignment: .leading)
+                .font(Theme.text(.caption)).foregroundStyle(Theme.ink2).padding(Theme.space4).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.surfaceSunken, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         }
     }
@@ -866,7 +852,7 @@ struct ShelfView: View {
             Button { toggle(entry.id) } label: {
                 HStack(spacing: Theme.space4) {
                     ThemeIcon(symbol: Icon.selection(selection.contains(entry.id)))
-                        .font(.system(size: 22)).foregroundStyle(selection.contains(entry.id) ? Theme.ink : Theme.ink3)
+                        .font(Theme.sans(22)).foregroundStyle(selection.contains(entry.id) ? Theme.ink : Theme.ink3)
                     label()
                 }
             }
@@ -914,8 +900,8 @@ struct ShelfView: View {
                         .foregroundStyle(Theme.ink2)
                     Spacer(minLength: 0)
                 }
-                Text("详情").font(.caption).foregroundStyle(Theme.accent)
-                ThemeIcon(symbol: Icon.disclosure).font(.caption2).foregroundStyle(Theme.ink3)
+                Text("详情").font(Theme.text(.caption)).foregroundStyle(Theme.accent)
+                ThemeIcon(symbol: Icon.disclosure).font(Theme.text(.caption2)).foregroundStyle(Theme.ink3)
             }
             .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
             .contentShape(Rectangle())
@@ -962,7 +948,7 @@ struct ShelfView: View {
             }
             .padding(.top, Theme.space2)
             Text("\(books.count) 本书")
-                .font(.system(size: 11.5))
+                .font(Theme.sans(11.5))
                 .foregroundStyle(Theme.ink3)
                 .padding(.top, Theme.space1)
         }
@@ -980,7 +966,7 @@ struct ShelfView: View {
     private func folderActions(_ path: String) -> some View {
         Menu { folderMenu(path) } label: {
             Label { Text("管理") } icon: { ThemeIcon(symbol: Icon.moreCircle) }
-                .font(.caption.weight(.medium))
+                .font(Theme.text(.caption, weight: .medium))
                 .foregroundStyle(Theme.ink2)
                 .frame(minWidth: Theme.rowMinHeight, minHeight: Theme.iconButtonSize)
                 .contentShape(Rectangle())
@@ -1007,7 +993,7 @@ struct ShelfView: View {
                 .padding(.top, Theme.space1)
             if let lastRead = lastReadLabel(entry) {
                 Text(lastRead)
-                    .font(.caption2).foregroundStyle(Theme.ink2)
+                    .font(Theme.text(.caption2)).foregroundStyle(Theme.ink2)
                     .lineLimit(1).padding(.top, Theme.space1)
             }
         }
@@ -1076,7 +1062,7 @@ struct ShelfView: View {
                     NavigationLink { ShelfView(group: path) } label: {
                         HStack(spacing: Theme.space4) {
                             ThemeIcon(symbol: Icon.folderFill)
-                                .font(.system(size: 22))
+                                .font(Theme.sans(22))
                                 .foregroundStyle(Theme.ink)
                                 .frame(width: Theme.iconButtonSize)
                             VStack(alignment: .leading, spacing: Theme.space1) {
@@ -1084,7 +1070,7 @@ struct ShelfView: View {
                                     .font(Theme.serif(17))
                                     .foregroundStyle(Theme.ink)
                                 Text("\(booksInCurrentKind(path).count) 本书")
-                                    .font(.caption)
+                                    .font(Theme.text(.caption))
                                     .foregroundStyle(Theme.ink3)
                             }
                             Spacer(minLength: Theme.space2)
@@ -1115,14 +1101,14 @@ struct ShelfView: View {
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                 if editing {
                                     Text(selection.contains(row.id) ? "已选择" : "未选择")
-                                    .font(.caption).foregroundStyle(Theme.accent)
+                                    .font(Theme.text(.caption)).foregroundStyle(Theme.accent)
                                     .fixedSize(horizontal: false, vertical: true)
                                 } else {
                                     listProgress(row)
                                 }
                                 if !editing, let lastRead = lastReadLabel(row) {
                                     Text(lastRead)
-                                    .font(.caption2).foregroundStyle(Theme.ink2)
+                                    .font(Theme.text(.caption2)).foregroundStyle(Theme.ink2)
                                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                 }
                             }
@@ -1178,7 +1164,7 @@ struct ShelfView: View {
                 Spacer()
                 if !selection.isEmpty && removableSelection.isEmpty {
                     Text("示例书籍可分组或隐藏")
-                        .font(.caption2)
+                        .font(Theme.text(.caption2))
                         .foregroundStyle(Theme.ink3)
                 }
             }
@@ -1206,8 +1192,8 @@ struct ShelfView: View {
     private func editButton(_ title: String, _ icon: String, destructive: Bool = false, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: Theme.space1) {
-                ThemeIcon(symbol: icon).font(.system(size: 18))
-                Text(L(title)).font(.caption.weight(.medium)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                ThemeIcon(symbol: icon).font(Theme.sans(18))
+                Text(L(title)).font(Theme.text(.caption, weight: .medium)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(destructive ? Theme.danger : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: Theme.rowMinHeight)
@@ -1462,10 +1448,10 @@ struct ImportResultsView: View {
     }
     @ViewBuilder private func resultDescription(_ item: ImportItem) -> some View {
         switch item.state {
-        case .waiting: Text("等待导入").font(.caption).foregroundStyle(Theme.ink2)
-        case .importing: Text("正在解析并保存").font(.caption).foregroundStyle(Theme.accent)
-        case .imported: Text("已加入书库").font(.caption).foregroundStyle(Theme.ink2)
-        case .failed(let reason): Text(reason).font(.caption).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+        case .waiting: Text("等待导入").font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
+        case .importing: Text("正在解析并保存").font(Theme.text(.caption)).foregroundStyle(Theme.accent)
+        case .imported: Text("已加入书库").font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
+        case .failed(let reason): Text(reason).font(Theme.text(.caption)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

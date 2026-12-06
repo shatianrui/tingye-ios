@@ -103,14 +103,10 @@ struct PlayerView: View {
                 NavigationStack {
                     ScrollView {
                         VStack(spacing: Theme.cardInset) {
-                            let theme = AppThemeDirection.current
-                            if let asset = theme.illustration, model.covers[book.id] == nil {
-                                themedCover(asset: asset, theme: theme, width: 220)
-                            } else {
-                                BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: 220)
-                            }
+                            BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: 220)
+                                .modifier(ThemeCoverEdge(cornerRadius: Theme.heroRadius))
                             Text(book.title).font(Theme.serif(22)).multilineTextAlignment(.center)
-                            Text(book.author).font(.body)
+                            Text(book.author).font(Theme.text(.body))
                         }.padding(Theme.space5).frame(maxWidth: .infinity)
                     }
                     .paperBackground().navigationTitle("书籍封面")
@@ -201,8 +197,9 @@ struct PlayerView: View {
     // MARK: 紧凑书名栏
 
     private func hero(_ book: Book, coverWidth: CGFloat, compact: Bool = false) -> some View {
-        let theme = AppThemeDirection.current
-        let coverLayout = compact ? AnyLayout(HStackLayout(spacing: Theme.space3)) : AnyLayout(VStackLayout(spacing: Theme.space3))
+        // 封面布局随方向：坐标纸左封右信息，其余方向封面在上；紧凑高度仍走横排。
+        let sideBySide = compact || Theme.playerLayout == .split
+        let coverLayout = sideBySide ? AnyLayout(HStackLayout(spacing: Theme.space3)) : AnyLayout(VStackLayout(spacing: Theme.space3))
         return VStack(alignment: .leading, spacing: compact ? Theme.space2 : Theme.space3) {
             HStack {
                 Button { dismiss() } label: {
@@ -229,17 +226,14 @@ struct PlayerView: View {
             HStack {
                 Label(player.voiceLabel, systemImage: Icon.voice)
                 Spacer(minLength: 8)
-                Text("辅助朗读").font(.caption)
-            }.font(.subheadline).foregroundStyle(Theme.ink2)
+                Text("辅助朗读").font(Theme.text(.caption))
+            }.font(Theme.text(.subheadline)).foregroundStyle(Theme.ink2)
             RowDivider().padding(.vertical, Theme.space1)
             coverLayout {
                 Button { showingCover = true } label: {
-                    if let asset = theme.illustration, model.covers[book.id] == nil {
-                        themedCover(asset: asset, theme: theme, width: coverWidth)
-                    } else {
-                        BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
-                    }
+                    BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
+                        .modifier(ThemeCoverEdge(cornerRadius: Theme.heroRadius))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("查看《\(book.title)》封面")
@@ -258,39 +252,13 @@ struct PlayerView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.space2)
-            .background {
-                if let asset = theme.illustration, model.covers[book.id] != nil {
-                    ThemeIllustration(asset: asset)
-                        .overlay(Theme.surface.opacity(0.93))
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
-                } else {
-                    VStack { Spacer(); InkRule() }
-                }
-            }
+            .modifier(ThemeSurface(cornerRadius: Theme.heroRadius))
             .foregroundStyle(Theme.ink)
 
         }
         .foregroundStyle(content)
         .padding(.horizontal, Theme.inset).padding(.top, Theme.space2).padding(.bottom, Theme.space2)
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
-    }
-
-    private func themedCover(asset: String, theme: AppThemeDirection, width: CGFloat) -> some View {
-        let shape: AnyShape = switch theme {
-        case .sakura: AnyShape(Circle())
-        case .witch: AnyShape(UnevenRoundedRectangle(topLeadingRadius: width * 0.42, bottomLeadingRadius: 8,
-                                                    bottomTrailingRadius: 8, topTrailingRadius: width * 0.42))
-        default: AnyShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
-        }
-        return ThemeIllustration(asset: asset)
-            .frame(width: width, height: width)
-            .clipShape(shape)
-            .background(Theme.surface, in: shape)
-            .contentShape(Rectangle())
-            .overlay {
-                shape.stroke(theme == .manga ? Theme.ink : Theme.accent, lineWidth: theme == .manga ? 2 : 1)
-                    .allowsHitTesting(false)
-            }
     }
 
     // MARK: 句子流：状态固定，正文跟随朗读；上下文可读，轻点定位
@@ -302,7 +270,7 @@ struct PlayerView: View {
             }
             Text(player.buffering ? "正在准备声音" : (player.playing ? "正在朗读" : "朗读已暂停"))
         }
-        .font(.caption2.weight(.medium)).foregroundStyle(Theme.accent)
+        .font(Theme.text(.caption2, weight: .medium)).foregroundStyle(Theme.accent)
         .accessibilityIdentifier("player.readingStatus")
     }
 
@@ -329,7 +297,7 @@ struct PlayerView: View {
                     .id(Self.currentSentenceID)
             } else {
                 Text(player.book?.chapters.first?.text ?? "暂无内容")
-                    .font(.body).lineSpacing(7).lineLimit(4)
+                    .font(Theme.text(.body)).lineSpacing(7).lineLimit(4)
             }
             if showingContext {
                 ForEach([1, 2, 3], id: \.self) { ahead in
@@ -435,7 +403,7 @@ struct PlayerView: View {
 
     private var transportRow: some View {
         // 播放键绝对居中，左右跳句键再宽也不会把播放键挤离工具表面中心。
-        let playSize = Theme.space7 + Theme.space5
+        let playSize = Theme.playKeySize
         return ZStack {
             HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
                 TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
@@ -483,7 +451,7 @@ struct PlayerView: View {
             }
             VStack(spacing: 4) {
                 AirPlayButton().frame(width: 44, height: 44)
-                Text("音频输出").font(.caption2).foregroundStyle(Theme.ink2)
+                Text("音频输出").font(Theme.text(.caption2)).foregroundStyle(Theme.ink2)
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .contain)
@@ -689,7 +657,7 @@ private struct SentenceProgressControl: View {
                 HStack { Text(sentenceLabel); Spacer(); estimate }
                 VStack(alignment: .leading, spacing: Theme.space1) { Text(sentenceLabel); estimate }
             }
-            .font(.caption).monospacedDigit().foregroundStyle(Theme.ink2)
+            .font(Theme.text(.caption)).monospacedDigit().foregroundStyle(Theme.ink2)
 
         }
     }
@@ -754,7 +722,7 @@ struct ChapterListView: View {
                         Button { player.skipChapter(1) } label: { Label("下一章", systemImage: Icon.disclosure) }
                             .disabled(player.chapter + 1 >= player.chapterCount)
                     }
-                    .font(.subheadline).buttonStyle(.borderless)
+                    .font(Theme.text(.subheadline)).buttonStyle(.borderless)
                     .frame(minHeight: 44)
                     ChapterProgressSlider(player: player)
                 }
@@ -768,7 +736,7 @@ struct ChapterListView: View {
                     } label: {
                         HStack(spacing: Theme.space3) {
                             Text(String(format: "%02d", item.index + 1))
-                                .font(.system(size: 12, weight: current ? .semibold : .regular).monospacedDigit())
+                                .font(Theme.sans(12, weight: current ? .semibold : .regular).monospacedDigit())
                                 .foregroundStyle(current ? Theme.accent : Theme.ink3)
                                 .frame(width: 30, alignment: .leading)
                             VStack(alignment: .leading, spacing: 5) {
@@ -777,7 +745,7 @@ struct ChapterListView: View {
                                     .foregroundStyle(current ? Theme.clayDeep : Theme.ink2)
                                 if current {
                                     Text("正在听 · \(Int(player.progress * 100))%")
-                                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                        .font(Theme.sans(11, weight: .medium).monospacedDigit())
                                         .foregroundStyle(Theme.accent)
                                 }
                             }
@@ -805,7 +773,7 @@ struct ChapterListView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: Icon.close)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(Theme.sans(14, weight: .semibold))
                     }
                     .accessibilityLabel("关闭章节列表")
                 }
@@ -873,9 +841,9 @@ struct VoiceSettingsView: View {
             Section {
                 NavigationLink { cloudConfiguration } label: {
                     VStack(alignment: .leading, spacing: Theme.space1) {
-                        Text("连接云语音服务").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+                        Text("连接云语音服务").font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.ink)
                         Text("GLM / MiniMax / Azure / ElevenLabs / 自定义")
-                            .font(.caption).foregroundStyle(Theme.ink2)
+                            .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                     }.padding(.vertical, 6)
                 }
                 .accessibilityIdentifier("voice.cloud")
@@ -924,12 +892,12 @@ struct VoiceSettingsView: View {
                 ThemeIcon(symbol: Icon.listening, size: 32).foregroundStyle(Theme.ink2)
                 Spacer()
                 Text(provider == "system" ? "离线可用" : "云端合成")
-                    .font(.caption).foregroundStyle(Theme.accent)
+                    .font(Theme.text(.caption)).foregroundStyle(Theme.accent)
             }
             Text(VoiceOptions.providerName(provider)).font(Theme.serif(20, relativeTo: .title3))
                 .foregroundStyle(Theme.ink)
             Text(provider == "system" ? "使用这台设备的声音，无需密钥。" : currentVoiceSubtitle)
-                .font(.caption).foregroundStyle(Theme.ink2)
+                .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             Button { previewing ? stopPreview() : testVoice() } label: {
                 Text(previewing ? "停止试听" : "试听当前声音")
@@ -984,7 +952,7 @@ struct VoiceSettingsView: View {
 
     private var voiceNotices: some View {
         Section {
-            Text(auditionHint).font(.footnote).foregroundStyle(Theme.ink2)
+            Text(auditionHint).font(Theme.text(.footnote)).foregroundStyle(Theme.ink2)
             if let error { EditorialNotice(title: "声音设置需要检查", detail: error, kind: .failure) }
             if !notice.isEmpty { EditorialNotice(title: notice) }
         }
@@ -1070,9 +1038,9 @@ struct VoiceSettingsView: View {
         Section {
             VStack(alignment: .leading, spacing: Theme.space2) {
                 HStack {
-                    Text("语速").font(.subheadline)
+                    Text("语速").font(Theme.text(.subheadline))
                     Spacer()
-                    Text(rate.rateText + "×").font(.title3.weight(.medium)).monospacedDigit().foregroundStyle(Theme.accent)
+                    Text(rate.rateText + "×").font(Theme.text(.title3, weight: .medium)).monospacedDigit().foregroundStyle(Theme.accent)
                 }
                 ReaderPreferenceSlider(value: $rate, in: 0.5...2, step: 0.05)
                     .accessibilityLabel("试听与朗读语速").accessibilityValue(rate.rateText + "倍")
@@ -1088,7 +1056,7 @@ struct VoiceSettingsView: View {
             if !voicesLoaded {
                 HStack(spacing: Theme.space2) {
                     ProgressView().controlSize(.small)
-                    Text("正在加载音色…").font(.subheadline).foregroundStyle(Theme.ink2)
+                    Text("正在加载音色…").font(Theme.text(.subheadline)).foregroundStyle(Theme.ink2)
                 }
             }
             Picker("系统声音", selection: $voice) {

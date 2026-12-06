@@ -111,7 +111,7 @@ struct NotesUnifiedView: View {
                         Text(group.entry.title).font(Theme.display(17, relativeTo: .headline)).foregroundStyle(Theme.ink).textCase(nil)
                         SealBadge(text: "\(group.items.count) 条", color: Theme.ink3, background: Theme.surface2)
                         Spacer()
-                        ShareLink(item: Self.markdown(group.entry)) { Label("导出", systemImage: Icon.share).font(.caption.weight(.medium)).foregroundStyle(Theme.link).frame(minHeight: Theme.iconButtonSize) }
+                        ShareLink(item: Self.markdown(group.entry)) { Label("导出", systemImage: Icon.share).font(Theme.text(.caption, weight: .medium)).foregroundStyle(Theme.link).frame(minHeight: Theme.iconButtonSize) }
                             .accessibilityLabel("导出《\(group.entry.title)》摘记")
                     }
                     .overlay(alignment: .bottom) {
@@ -156,7 +156,7 @@ struct NotesUnifiedView: View {
                         .frame(width: item.kind == .bookmark ? Theme.ruleMedium : max(2, Theme.ruleHeavy))
                         VStack(alignment: .leading, spacing: Theme.space2) {
                             Label(item.kind.rawValue, systemImage: item.kind == .bookmark ? "bookmark" : (item.kind == .note ? "pencil" : "highlighter"))
-                                .font(.caption.weight(.medium)).foregroundStyle(Theme.ink3)
+                                .font(Theme.text(.caption, weight: .medium)).foregroundStyle(Theme.ink3)
                             Text(item.text).font(Theme.serif(17, relativeTo: .body))
                                 .lineSpacing(6).foregroundStyle(Theme.ink).lineLimit(5)
                             if let noteText = item.noteText {

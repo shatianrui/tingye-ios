@@ -223,18 +223,18 @@ struct ReadiumReaderView: View {
             if session.loading {
                 VStack(spacing: 12) {
                     ProgressView().controlSize(.large)
-                    Text("正在打开 EPUB…").font(.headline)
-                    Text("正在准备原书与阅读位置").font(.subheadline)
+                    Text("正在打开 EPUB…").font(Theme.text(.headline))
+                    Text("正在准备原书与阅读位置").font(Theme.text(.subheadline))
                 }.padding(24).background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
                 .accessibilityElement(children: .combine)
             }
             if let error = session.error {
                 VStack(spacing: 16) {
-                    Image(systemName: "exclamationmark.triangle").font(.title2).accessibilityHidden(true)
-                    Text("EPUB 打开失败").font(.title3.weight(.semibold))
-                    Text(error).font(.callout).multilineTextAlignment(.center)
+                    Image(systemName: "exclamationmark.triangle").font(Theme.text(.title2)).accessibilityHidden(true)
+                    Text("EPUB 打开失败").font(Theme.text(.title3, weight: .semibold))
+                    Text(error).font(Theme.text(.callout)).multilineTextAlignment(.center)
                     Text("阅读位置和摘记已保留。可重试，或返回书架通过修书补齐文件。")
-                        .font(.footnote).foregroundStyle(Theme.ink3)
+                        .font(Theme.text(.footnote)).foregroundStyle(Theme.ink3)
                     Button("重试") { persist(); ready = false; retry = UUID() }.buttonStyle(.borderedProminent)
                 }
                 .padding(24).frame(maxWidth: 500)
@@ -248,7 +248,7 @@ struct ReadiumReaderView: View {
                 // 网页无障碍坐标会持续跳动。UI 测试改读这个稳定页码，阅读栏位置仍用网页视图本身的 frame。
                 // 只占左上角 8 点，避免挡住翻页点击。
                 Text("·")
-                    .font(.system(size: 4))
+                    .font(Theme.sans(4))
                     .foregroundStyle(Color(hex: palette.background))
                     .frame(width: 8, height: 8)
                     .accessibilityIdentifier("reader.epubPage")
@@ -315,7 +315,7 @@ struct ReadiumReaderView: View {
                         ReadingPreferencesView(showsPreview: false)
                             .safeAreaInset(edge: .bottom) {
                                 Text("EPUB 使用标准翻页。简繁转换仅作用于显示，摘记保存原文位置。")
-                                    .font(.footnote).foregroundStyle(Theme.ink3).padding(12).frame(maxWidth: .infinity).background(Theme.bg)
+                                    .font(Theme.text(.footnote)).foregroundStyle(Theme.ink3).padding(12).frame(maxWidth: .infinity).background(Theme.bg)
                             }
                     }
                 case .contents: NavigationStack { contentsView }

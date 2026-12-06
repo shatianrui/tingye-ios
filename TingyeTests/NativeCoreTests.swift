@@ -44,14 +44,10 @@ final class NativeCoreTests: XCTestCase {
         forEachThemeTrait { direction, traits in
             let dark = traits.userInterfaceStyle == .dark
             let expected: (background: UInt32, accent: UInt32) = switch direction {
-            case .terracotta: dark ? (0x271C19, 0xF3AA8E) : (0xFAF2E7, 0x963F2C)
-            case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
-            case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
-            case .night: (0x1E2B38, 0xECC681)
-            case .sakura: dark ? (0x2C2029, 0xF8A7C5) : (0xFFFBF8, 0xA13A59)
-            case .manga: dark ? (0x201F1E, 0xFFADB7) : (0xFAF9F4, 0xA22135)
-            case .witch: (0x342641, 0xEDC781)
-            case .orbit: (0x18273F, 0x80EBE7)
+            case .ink: dark ? (0x171614, 0xE87B6B) : (0xF7F4EC, 0xB23A2E)
+            case .grid: dark ? (0x0E0E0D, 0x7FA8FF) : (0xF4F4F1, 0x0B4BD6)
+            case .aurora: (0x0B1220, 0x4FE3C1)
+            case .journal: dark ? (0x221A16, 0xF0A184) : (0xFFF7EC, 0xA53E28)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -81,26 +77,28 @@ final class NativeCoreTests: XCTestCase {
         withDirectionDefaults { defaults, key in
             XCTAssertEqual(key, "app.uiDirection")
             defaults.removeObject(forKey: key)
-            XCTAssertEqual(AppThemeDirection.current, .terracotta)
-            XCTAssertEqual(AppThemeDirection.allCases, [.terracotta, .moss, .press, .night, .sakura, .manga, .witch, .orbit])
+            XCTAssertEqual(AppThemeDirection.current, .ink)
+            XCTAssertEqual(AppThemeDirection.allCases, [.ink, .grid, .aurora, .journal])
+            // 旧方向与更早的偏好键都要迁移到新方向，用户设置不丢。
             let legacy: [String: AppThemeDirection] = [
-                "warmPaper": .terracotta, "editorial": .terracotta, "teaSmoke": .moss,
-                "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
-                "pineSoot": .night, "oledCyan": .night, "unknown": .terracotta
+                "warmPaper": .journal, "editorial": .journal, "terracotta": .journal, "sakura": .journal,
+                "teaSmoke": .ink, "moss": .ink,
+                "systemClear": .grid, "moonWhite": .grid, "press": .grid, "manga": .grid,
+                "nightInkGold": .aurora, "pineSoot": .aurora, "oledCyan": .aurora,
+                "night": .aurora, "witch": .aurora, "orbit": .aurora, "unknown": .ink
             ]
             for (raw, theme) in legacy {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 19, 1, 14, 7]) {
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(2), 0, 22, 20]) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(Theme.radius, radius)
                 XCTAssertEqual(ReaderPreferences().kind.rawValue, theme.rawValue)
-                XCTAssertEqual(ReaderPreferences(paper: "ancient").kind, .terracotta)
-                if let asset = theme.illustration {
-                    XCTAssertNotNil(UIImage(named: asset), asset)
-                }
+                XCTAssertEqual(ReaderPreferences(paper: "ancient").kind, .journal)
             }
+            // 四套方向各有一种矢量空态插画，不再依赖位图资源。
+            XCTAssertEqual(Set(AppThemeDirection.allCases.map { "\($0.emptyArt)" }).count, 4)
         }
     }
 
@@ -271,7 +269,7 @@ final class NativeCoreTests: XCTestCase {
         XCTAssertEqual(ReaderPreferences().font, "system")
         let saved = ReaderPreferences(font: "serif", paper: "ancient")
         XCTAssertEqual(saved.font, "serif")
-        XCTAssertEqual(saved.kind, .terracotta)
+        XCTAssertEqual(saved.kind, .journal)
         XCTAssertEqual(ReaderPreferences(font: "custom:MyFont").font, "custom:MyFont")
     }
 

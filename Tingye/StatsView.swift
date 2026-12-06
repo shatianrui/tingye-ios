@@ -149,7 +149,7 @@ struct StatsView: View {
                 .accessibilityIdentifier("profile.notes")
             profileEntry("设置", value: "阅读 · 声音 · 数据") { openSettings() }
             Text("无需账号，你的书留在你的设备。")
-                .font(.caption).foregroundStyle(Theme.ink2)
+                .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
         }
         .foregroundStyle(Theme.ink)
     }
@@ -177,7 +177,7 @@ struct StatsView: View {
                     HStack { Text("累计读完 \(finished) 本"); Spacer(); Text("连续阅读 \(streak) 天") }
                     VStack(alignment: .leading, spacing: Theme.space2) { Text("累计读完 \(finished) 本"); Text("连续阅读 \(streak) 天") }
                 }
-                .font(.caption).foregroundStyle(Theme.ink2)
+                .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
             }
             .foregroundStyle(Theme.ink)
             .paperPanel()
@@ -244,7 +244,7 @@ struct StatsView: View {
         let unclassified = max(0, totalSeconds - reading - listening)
         return VStack(alignment: .leading, spacing: Theme.space2) {
             Text(period == .day && offset == 0 ? "今天读听时长" : "本期读听时长")
-                .font(.caption).foregroundStyle(Theme.ink2)
+                .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
             Text(Self.preciseDuration(totalSeconds))
                 .font(Theme.display(durationSize, relativeTo: .largeTitle)).monospacedDigit()
                 .minimumScaleFactor(0.6).lineLimit(1)
@@ -253,12 +253,12 @@ struct StatsView: View {
                 Text("阅读 " + Self.preciseDuration(reading))
                 Text("听书 " + Self.preciseDuration(listening))
             }
-            .font(.caption).foregroundStyle(Theme.ink2)
+            .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
             if unclassified >= 60 {
                 Text("另有 \(Int(unclassified / 60)) 分钟旧版记录未区分阅读与听书")
-                    .font(.caption2).foregroundStyle(Theme.ink2)
+                    .font(Theme.text(.caption2)).foregroundStyle(Theme.ink2)
             }
-            if period == .all { Text(intervalLabel).font(.caption).foregroundStyle(Theme.ink2) }
+            if period == .all { Text(intervalLabel).font(Theme.text(.caption)).foregroundStyle(Theme.ink2) }
         }
         .padding(.vertical, Theme.space1)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -273,7 +273,7 @@ struct StatsView: View {
             }
             .accessibilityLabel("上一" + unit)
             Button { offset = 0 } label: {
-                Text(intervalLabel).font(.caption).multilineTextAlignment(.center)
+                Text(intervalLabel).font(Theme.text(.caption)).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize)
             }
             .accessibilityHint(offset == 0 ? "正在显示" + current : "轻点回到" + current)
@@ -343,11 +343,11 @@ struct StatsView: View {
     private func metric(_ title: String, _ value: Int, _ unit: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
             HStack(spacing: Theme.space2) { ThemeIcon(symbol: icon, size: 16); Text(L(title)) }
-                .font(.caption)
+                .font(Theme.text(.caption))
                 .foregroundStyle(Theme.ink2)
             HStack(alignment: .firstTextBaseline, spacing: Theme.space1) {
                 Text("\(value)").font(Theme.display(30, relativeTo: .title2)).monospacedDigit().foregroundStyle(Theme.ink)
-                Text(L(unit)).font(.caption).foregroundStyle(Theme.ink3)
+                Text(L(unit)).font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -363,15 +363,15 @@ struct StatsView: View {
             HStack {
                 Text("每日目标").font(Theme.display(20, relativeTo: .title3))
                 Spacer()
-                Button("修改") { editGoal() }.font(.caption).frame(minHeight: Theme.iconButtonSize)
+                Button("修改") { editGoal() }.font(Theme.text(.caption)).frame(minHeight: Theme.iconButtonSize)
             }
             Button { editGoal() } label: {
                 VStack(alignment: .leading, spacing: Theme.space3) {
                     HStack {
-                        Text("今天 \(Int(today / 60)) / \(goalMinutes) 分钟").font(.subheadline.weight(.medium))
+                        Text("今天 \(Int(today / 60)) / \(goalMinutes) 分钟").font(Theme.text(.subheadline, weight: .medium))
                         Spacer(minLength: 8)
                         Text(fraction >= 1 ? "已完成 ✓" : "\(Int(fraction * 100))%")
-                            .font(.caption).monospacedDigit()
+                            .font(Theme.text(.caption)).monospacedDigit()
                     }
                     ProgressLine(value: fraction, track: Theme.line, tint: Theme.accent, height: Theme.progressHeight)
                 }
@@ -470,9 +470,9 @@ struct StatsView: View {
         }()
         return VStack(alignment: .leading, spacing: Theme.space3) {
             HStack(alignment: .lastTextBaseline) {
-                Text("阅读节奏").font(.caption.weight(.medium)).foregroundStyle(Theme.ink2)
+                Text("阅读节奏").font(Theme.text(.caption, weight: .medium)).foregroundStyle(Theme.ink2)
                 Text(period == .day ? (offset == 0 ? "本周 · 分钟" : "所在周 · 分钟") : unit == .day ? "分钟 / 天" : "分钟 / 月")
-                    .font(.caption2).foregroundStyle(Theme.ink2)
+                    .font(Theme.text(.caption2)).foregroundStyle(Theme.ink2)
                     .fixedSize()
             }
             Chart(points, id: \.date) { point in
@@ -518,13 +518,13 @@ struct StatsView: View {
                             ThemeIcon(symbol: session.listening ? Icon.listen : Icon.read, size: 24)
                                 .foregroundStyle(Theme.ink).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: Theme.space1) {
-                                Text(session.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(2)
+                                Text(session.title).font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(2)
                                 Text((session.listening ? "听书 " : "阅读 ") + "\(max(1, Int(session.seconds / 60))) 分钟 · " + timeRange(session))
-                                    .font(.caption).monospacedDigit().foregroundStyle(Theme.ink2)
+                                    .font(Theme.text(.caption)).monospacedDigit().foregroundStyle(Theme.ink2)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             if let entry {
-                                Text(entry.percentText).font(.caption).monospacedDigit().foregroundStyle(Theme.clayDeep)
+                                Text(entry.percentText).font(Theme.text(.caption)).monospacedDigit().foregroundStyle(Theme.clayDeep)
                                     .accessibilityLabel("全书进度 " + entry.percentText)
                             }
                         }
@@ -562,7 +562,7 @@ struct StatsView: View {
                             BookCoverView(title: entry?.title ?? row.value.title, color: entry?.color ?? "gray", image: model.covers[row.key], width: 34)
                             Text(entry?.title ?? row.value.title).font(Theme.display(17)).lineLimit(1)
                             Spacer(minLength: 8)
-                            Text(Self.durationText(row.value.seconds)).font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.ink2)
+                            Text(Self.durationText(row.value.seconds)).font(Theme.sans(13, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.ink2)
                         }
                         .frame(minHeight: 72)
                         RowDivider()
@@ -630,7 +630,7 @@ struct SettingsDirectoryView: View {
                 .padding(.top, Theme.space2)
                 .disabled(AppThemeDirection.current.forcesDarkAppearance)
                 if AppThemeDirection.current.forcesDarkAppearance {
-                    Text("此主题始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
+                    Text("此主题始终使用深色界面。").font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                 }
             }
             SettingsGroup(title: "阅读") {

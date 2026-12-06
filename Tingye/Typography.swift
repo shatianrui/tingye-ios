@@ -109,12 +109,12 @@ struct MyFontsView: View {
             Section {
                 PaperCard {
                 VStack(alignment: .leading, spacing: Theme.space3) {
-                    Label("让文字更合心意", systemImage: Icon.fonts).font(.headline).foregroundStyle(Theme.ink)
+                    Label("让文字更合心意", systemImage: Icon.fonts).font(Theme.text(.headline)).foregroundStyle(Theme.ink)
                     Text("山静似太古，日长如小年。")
                         .font(Theme.serif(22)).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("在阅读排版中选用内置字体，也可以导入自己的字体。原文阅读与文字模式共用字体偏好。")
-                        .font(.footnote).foregroundStyle(Theme.ink2)
+                        .font(Theme.text(.footnote)).foregroundStyle(Theme.ink2)
                 }
                 }
             }.listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -127,7 +127,7 @@ struct MyFontsView: View {
                         HairlineRow {
                         HStack {
                             VStack(alignment: .leading, spacing: Theme.space1) {
-                                Text(item.name).font(.subheadline).foregroundStyle(Theme.ink3)
+                                Text(item.name).font(Theme.text(.subheadline)).foregroundStyle(Theme.ink3)
                                 Text("山静似太古，日长如小年。").font(.custom(item.postScript, size: 19)).foregroundStyle(Theme.ink)
                             }
                             Spacer()

@@ -267,7 +267,7 @@ struct StudyRootView: View {
                             .accessibilityIdentifier("study.openSettings")
                             NavigationLink(value: StudyRoute.me) {
                                 Label("我的", systemImage: Icon.profile)
-                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    .font(Theme.text(.subheadline, weight: .semibold)).foregroundStyle(Theme.ink)
                                     .padding(.horizontal, Theme.space3).frame(minHeight: Theme.iconButtonSize)
                                     .contentShape(Rectangle())
                             }
@@ -462,19 +462,38 @@ private struct UIReviewAppearance: ViewModifier {
 @MainActor private enum AppBars {
     static func apply(_ direction: AppThemeDirection) {
         let palette = ThemePalette.palette(for: direction)
+        let metrics = ThemeMetrics.metrics(for: direction)
         let navigation = UINavigationBarAppearance()
         let toolbar = UIToolbarAppearance()
         let tab = UITabBarAppearance()
         for bar: UIBarAppearance in [navigation, toolbar, tab] {
-            bar.configureWithOpaqueBackground()
-            bar.backgroundColor = UIColor(palette.bg)
+            switch metrics.chrome {
+            case .transparent:
+                // 墨池：栏直接落在纸面上，不铺底色。
+                bar.configureWithTransparentBackground()
+                bar.backgroundColor = .clear
+            case .ruled, .glow, .soft:
+                bar.configureWithOpaqueBackground()
+                bar.backgroundColor = UIColor(palette.bg)
+            }
             bar.shadowColor = .clear
         }
-        navigation.shadowImage = nil
-        toolbar.shadowImage = nil
-        tab.shadowImage = nil
+        // 栏底分隔线随方向：坐标纸粗墨线，其余方向发丝线。
+        let ruleColor = metrics.chrome == .ruled ? UIColor(palette.ink) : UIColor(palette.line)
+        let ruleHeight = metrics.chrome == .ruled ? metrics.ruleMedium : metrics.hairline
+        let rule = UIImage.ruleLine(color: ruleColor, height: ruleHeight)
+        navigation.shadowImage = rule
+        toolbar.shadowImage = rule
+        tab.shadowImage = rule
         func titleFont(_ size: CGFloat, style: UIFont.TextStyle) -> UIFont {
-            let base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
+            let base: UIFont
+            switch metrics.display {
+            case .serif: base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
+            case .kai: base = UIFont(name: Theme.kaiName, size: size) ?? .systemFont(ofSize: size)
+            case .sansHeavy: base = .systemFont(ofSize: size, weight: .heavy)
+            case .rounded: base = .systemFont(ofSize: size, weight: .semibold).withDesign(.rounded)
+                ?? .systemFont(ofSize: size, weight: .semibold)
+            }
             return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
         }
         navigation.titleTextAttributes = [.foregroundColor: UIColor(palette.ink), .font: titleFont(17, style: .headline)]
@@ -571,7 +590,7 @@ struct MiniPlayer: View {
                                     .foregroundStyle(Theme.ink)
                                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                                 Text(subtitle)
-                                    .font(.caption2)
+                                    .font(Theme.text(.caption2))
                                     .monospacedDigit()
                                     .foregroundStyle(Theme.ink2)
                                     .lineLimit(1)
@@ -662,7 +681,7 @@ private struct FeedbackOverlay: ViewModifier {
             } else if let notice = model.notice {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top, spacing: Theme.space2) {
-                        Text(L(notice.text)).font(.subheadline).foregroundStyle(Theme.ink)
+                        Text(L(notice.text)).font(Theme.text(.subheadline)).foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, Theme.space3)
                         Button { model.notice = nil } label: {
                             ThemeIcon(symbol: Icon.close).frame(width: 44, height: 44)
@@ -670,7 +689,7 @@ private struct FeedbackOverlay: ViewModifier {
                     }
                     if notice.importResults {
                         Button("查看逐项结果") { model.notice = nil; showingResults = true }
-                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                            .font(Theme.text(.subheadline, weight: .semibold)).frame(minHeight: 44)
                             .accessibilityIdentifier("import.results")
                     }
                 }

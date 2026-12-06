@@ -116,7 +116,7 @@ struct SourcesView: View {
                         .buttonStyle(SecondaryButtonStyle()).disabled(model.busy)
                         .accessibilityIdentifier("sources.importBatch")
                         Text("普通导入选择一本即开始；多本书请使用批量导入。")
-                        .font(.footnote).foregroundStyle(Theme.ink2)
+                        .font(Theme.text(.footnote)).foregroundStyle(Theme.ink2)
                     }
                 }
                 NavigationLink(value: "wifi-transfer") {
@@ -173,7 +173,7 @@ struct SourcesView: View {
                 }
                 .buttonStyle(.plain)
                 Text("支持 EPUB、TXT、MOBI、AZW3、PDF、DOCX、Markdown、CBZ、CBT 等格式。")
-                    .font(.caption).foregroundStyle(Theme.ink2)
+                    .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                 if let report = model.importReport {
                     NavigationLink { ImportResultsView() } label: {
                         SourceActionRow(icon: Icon.importFile, title: "最近导入结果", subtitle: report.summary)
@@ -181,7 +181,7 @@ struct SourcesView: View {
                 }
                 if !sources.isEmpty {
                     Text("连接只保存在这台设备。移除连接不会删除服务器文件或已导入的书籍。")
-                        .font(.caption).foregroundStyle(Theme.ink2)
+                        .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                 }
             }
             .padding(.horizontal, Theme.inset).padding(.top, Theme.space3).padding(.bottom, Theme.space6)
@@ -308,7 +308,7 @@ private struct SourceEditor: View {
                         }
                     }
                     Text(source.kind == .smb ? "填写 smb:// 加 NAS 或电脑的局域网地址，共享文件夹在连接后选择。不填用户名则以访客登录。" : source.kind == .webdav ? "填写完整的 http:// 或 https:// 地址。坚果云请使用第三方应用管理中生成的应用密码。" : "填写完整的 http:// 或 https:// 书目地址。多数 OPDS 服务无需登录，开启登录的书库请填写账号。")
-                        .font(.caption).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+                        .font(Theme.text(.caption)).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, Theme.inset).padding(.top, Theme.space3).padding(.bottom, Theme.space5)
                 .frame(maxWidth: Theme.pageWidth).frame(maxWidth: .infinity)
@@ -391,9 +391,9 @@ struct WebDAVBrowser: View {
             Section {
                 VStack(alignment: .leading, spacing: Theme.space2) {
                     Text(loading ? "WebDAV · 正在连接" : error == nil ? "WebDAV · 已连接" : "WebDAV · 连接失败")
-                        .font(.caption).foregroundStyle(Theme.ink2)
+                        .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                     Text(path.isEmpty ? source.name : path.removingPercentEncoding ?? path)
-                        .font(.subheadline).foregroundStyle(Theme.ink)
+                        .font(Theme.text(.subheadline)).foregroundStyle(Theme.ink)
                         .lineLimit(2)
                 }.padding(.vertical, Theme.space1)
             }
@@ -617,12 +617,12 @@ struct OPDSBrowser: View {
                 .clipShape(RoundedRectangle(cornerRadius: Theme.coverRadius(44), style: .continuous))
                 VStack(alignment: .leading, spacing: Theme.space2) {
                     Text(entry.title).font(Theme.display(17, relativeTo: .headline)).foregroundStyle(Theme.ink).lineLimit(2)
-                    if !entry.author.isEmpty { Text(entry.author).font(.caption).foregroundStyle(Theme.ink3).lineLimit(1) }
+                    if !entry.author.isEmpty { Text(entry.author).font(Theme.text(.caption)).foregroundStyle(Theme.ink3).lineLimit(1) }
                     SealBadge(text: acquisition.fileExtension.uppercased())
                 }
                 Spacer()
                 Label { Text("导入") } icon: { ThemeIcon(symbol: Icon.downloadFile) }
-                .font(.caption.weight(.semibold))
+                .font(Theme.text(.caption, weight: .semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
             }
@@ -758,8 +758,8 @@ struct WiFiTransferView: View {
                         Text(server.address == nil ? "连接同一 WiFi" : "等待电脑连接")
                         .font(Theme.display(20)).foregroundStyle(Theme.ink)
                         if let address = server.address {
-                            Text("在电脑浏览器打开").font(.caption).foregroundStyle(Theme.ink2)
-                            Text(address).font(.subheadline.weight(.medium)).monospacedDigit()
+                            Text("在电脑浏览器打开").font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
+                            Text(address).font(Theme.text(.subheadline, weight: .medium)).monospacedDigit()
                             .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                             .foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -770,7 +770,7 @@ struct WiFiTransferView: View {
                                     .strokeBorder(Theme.lineField, lineWidth: Theme.hairline)
                             }
                             Text("完整链接包含本次传书凭证")
-                            .font(.caption).foregroundStyle(Theme.ink2)
+                            .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                             Button {
                                 UIPasteboard.general.string = address
                                 copiedAddress = true
@@ -783,7 +783,7 @@ struct WiFiTransferView: View {
                             Button("重新连接") { copiedAddress = false; server.stop(); server.start() }
                             .buttonStyle(SecondaryButtonStyle())
                         } else {
-                            ProgressView("正在启动传书服务…").font(.subheadline)
+                            ProgressView("正在启动传书服务…").font(Theme.text(.subheadline))
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -792,12 +792,12 @@ struct WiFiTransferView: View {
                 HStack(spacing: Theme.space3) {
                     ThemeIcon(symbol: Icon.downloadFile, size: 24).foregroundStyle(Theme.ink).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: Theme.space1) {
-                        Text("本次接收").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                        Text("文件会自动加入书架").font(.caption).foregroundStyle(Theme.ink2)
+                        Text("本次接收").font(Theme.text(.subheadline, weight: .medium)).foregroundStyle(Theme.ink)
+                        Text("文件会自动加入书架").font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                     }
                     Spacer(minLength: Theme.space2)
                     Text("\(server.received.filter { $0.hasPrefix("✓") }.count) 本")
-                        .font(.caption).foregroundStyle(Theme.accent).monospacedDigit()
+                        .font(Theme.text(.caption)).foregroundStyle(Theme.accent).monospacedDigit()
                 }
                 .padding(.vertical, Theme.space3)
                 .overlay(alignment: .bottom) {
@@ -807,7 +807,7 @@ struct WiFiTransferView: View {
                 }
                 if server.received.isEmpty {
                     Text("还没有收到文件。\n从电脑选择文件，接收后会自动加入书库。")
-                        .font(.caption).foregroundStyle(Theme.ink2)
+                        .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                         .padding(.vertical, Theme.space4).frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     VStack(alignment: .leading, spacing: Theme.space2) {
@@ -821,7 +821,7 @@ struct WiFiTransferView: View {
                     }
                 }
                 Text("传书时请停留在此页，屏幕会保持常亮。离开后服务立即关闭；文件大小不限。")
-                    .font(.caption).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+                    .font(Theme.text(.caption)).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, Theme.inset).padding(.top, Theme.space3).padding(.bottom, Theme.space5)
             .frame(maxWidth: Theme.pageWidth).frame(maxWidth: .infinity)

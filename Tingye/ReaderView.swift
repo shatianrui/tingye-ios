@@ -438,7 +438,7 @@ struct ReaderView: View {
                         if autoTurn > 0 && selection == nil && !active && !chrome {
                             Button { autoTurn = 0 } label: {
                                 Label("自动翻页 · 每 \(autoTurn) 秒 · 轻点停止", systemImage: Icon.autoTurn)
-                                    .font(.caption.weight(.semibold))
+                                    .font(Theme.text(.caption, weight: .semibold))
                                     .padding(.horizontal, 12).frame(minHeight: 44)
                                     .background(readerPanelPaper, in: Capsule())
                             }
@@ -600,13 +600,13 @@ struct ReaderView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text(book.title)
-                    .font(.caption)
+                    .font(Theme.text(.caption))
                     .lineLimit(1)
                     .foregroundStyle(prefs.foreground)
                 Text("·")
                     .foregroundStyle(prefs.secondary.opacity(0.5))
                 Text(current.title)
-                    .font(.caption2)
+                    .font(Theme.text(.caption2))
                     .lineLimit(1)
                     .foregroundStyle(prefs.secondary)
                 Spacer()
@@ -615,21 +615,21 @@ struct ReaderView: View {
                         Image(systemName: Icon.listening)
                             .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
                         Text("正在朗读")
-                            .font(.caption2.weight(.medium))
+                            .font(Theme.text(.caption2, weight: .medium))
                     }
                     .foregroundStyle(prefs.kind.color(\.accent))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("正在朗读")
                 }
             }
-            .font(.system(size: 12))
+            .font(Theme.sans(12))
             .frame(height: 46, alignment: .bottom)
             .padding(.bottom, 10)
             .opacity(chrome ? 0 : 1)
             .accessibilityHidden(chrome)
 
             VStack(alignment: .leading, spacing: 12) {
-                Text("第 \(chapter + 1) 章").font(.caption).foregroundStyle(prefs.secondary)
+                Text("第 \(chapter + 1) 章").font(Theme.text(.caption)).foregroundStyle(prefs.secondary)
                 Text(current.title)
                     .font(Theme.serif(23, relativeTo: .title2)).foregroundStyle(prefs.foreground)
                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
@@ -690,7 +690,7 @@ struct ReaderView: View {
                 Text(pageLabel)
             }
             .monospacedDigit()
-            .font(.caption2)
+            .font(Theme.text(.caption2))
             .foregroundStyle(prefs.secondary)
             .frame(minHeight: 26)
             .opacity(chrome ? 0 : 1)
@@ -712,7 +712,7 @@ struct ReaderView: View {
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                 Text(chapterSubheading)
-                    .font(.caption2)
+                    .font(Theme.text(.caption2))
                     .foregroundStyle(Theme.ink3)
                     .lineLimit(1)
             }
@@ -875,7 +875,7 @@ struct ReaderView: View {
         Button { moreShowsAutoTurn = false } label: {
             HStack(spacing: 8) {
                 ThemeIcon(symbol: Icon.back, size: 16)
-                Text("自动翻页").font(.subheadline.weight(.medium))
+                Text("自动翻页").font(Theme.text(.subheadline, weight: .medium))
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 48).contentShape(Rectangle())
@@ -889,7 +889,7 @@ struct ReaderView: View {
 
     private func moreSectionHeader(_ title: String) -> some View {
         Text(L(title))
-            .font(.caption.weight(.semibold))
+            .font(Theme.text(.caption, weight: .semibold))
             .foregroundStyle(Theme.ink3)
             .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 6)
             .accessibilityAddTraits(.isHeader)
@@ -905,10 +905,10 @@ struct ReaderView: View {
         } label: {
             HStack(spacing: 12) {
                 ThemeIcon(symbol: icon, size: 18).frame(width: 22)
-                Text(L(title)).font(.subheadline)
+                Text(L(title)).font(Theme.text(.subheadline))
                 Spacer()
                 if let trailing {
-                    Text(trailing).font(.caption).foregroundStyle(Theme.ink3)
+                    Text(trailing).font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                     ThemeIcon(symbol: Icon.disclosure, size: 13).foregroundStyle(Theme.ink3)
                 }
                 if checkmarked {
@@ -964,7 +964,7 @@ struct ReaderView: View {
                 ZStack {
                     Circle().fill(Theme.ink.opacity(0.07))
                     if player.buffering { ProgressView().tint(Theme.ink) }
-                    else { Image(systemName: Icon.playback(player.playing)).font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.ink) }
+                    else { Image(systemName: Icon.playback(player.playing)).font(Theme.sans(18, weight: .semibold)).foregroundStyle(Theme.ink) }
                 }
                 .frame(width: 46, height: 46)
             }
@@ -989,9 +989,9 @@ struct ReaderView: View {
     private var listeningStatus: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(player.buffering ? "正在准备声音…" : (player.playing ? (following ? "跟随朗读" : "辅助听书中") : "朗读已暂停"))
-                .font(.caption.weight(.medium))
+                .font(Theme.text(.caption, weight: .medium))
             Text(player.error ?? "第 \(player.chapter + 1) 章 · \(player.rate.rateText)× · \(player.timingLabel)")
-                .font(.caption).foregroundStyle(player.error == nil ? Theme.ink2 : Theme.danger)
+                .font(Theme.text(.caption)).foregroundStyle(player.error == nil ? Theme.ink2 : Theme.danger)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1000,7 +1000,7 @@ struct ReaderView: View {
     private var returnPill: some View {
         Button { following = true; followSpeech() } label: {
             Label(player.chapter == chapter ? "回到朗读处" : "回到朗读处 · 第 \(player.chapter + 1) 章", systemImage: Icon.listening)
-                .font(.caption).foregroundStyle(prefs.secondary)
+                .font(Theme.text(.caption)).foregroundStyle(prefs.secondary)
                 .padding(.horizontal, 12).frame(minHeight: 44)
         }
         .buttonStyle(.plain)
@@ -1062,7 +1062,7 @@ struct ReaderView: View {
         // 真正改变字号/窗口时，以眼前页首字符重排；跨页长句的句首可能还在上一页。
         let preservesPageStart = ready && paginationKey?.chapter == chapter
             && paginationKey?.prefs.scrolling == false && !scrolling
-        let double = automaticDouble && prefs.kind != .press && size.width > 650 && !scrolling
+        let double = automaticDouble && prefs.kind != .grid && size.width > 650 && !scrolling
         let string = NativeTypesetter.attributed(current, preferences: prefs)
         let blocks = document.blocks(chapter)
         let pageSize = CGSize(width: double ? (size.width - 36) / 2 : size.width, height: size.height)
@@ -1238,12 +1238,12 @@ struct ReaderView: View {
     }
     private func toggleNightMode() {
         if isDarkPaper {
-            paper = dayPaper ?? (prefs.kind.dark ? ReaderPaper.terracotta.rawValue : paper)
+            paper = dayPaper ?? (prefs.kind.dark ? ReaderPaper.ink.rawValue : paper)
             dayPaper = nil
             if isDarkPaper { paperAlwaysLight = true }
         } else {
             dayPaper = paper
-            paper = ReaderPaper.night.rawValue
+            paper = ReaderPaper.aurora.rawValue
         }
     }
     private func shareBook() {
@@ -1330,7 +1330,7 @@ private struct ReaderMediaPage: View {
             case .text: Color.clear
             case .image:
                 if let image { Image(uiImage: image).resizable().scaledToFit().padding(8) }
-                else if loadFailed { Image(systemName: Icon.illustration).font(.largeTitle).foregroundStyle(secondary) }
+                else if loadFailed { Image(systemName: Icon.illustration).font(Theme.text(.largeTitle)).foregroundStyle(secondary) }
                 else { ProgressView() }
             case .table(let rows, let header):
                 tableGrid(rows: rows, header: header).padding(4)
@@ -1353,7 +1353,7 @@ private struct ReaderMediaPage: View {
                 HStack(spacing: 0) {
                     ForEach(0..<columns, id: \.self) { column in
                         Text(column < rows[row].count ? rows[row][column] : "")
-                            .font(.system(size: fontSize, weight: header && row == 0 ? .semibold : .regular))
+                            .font(Theme.sans(fontSize, weight: header && row == 0 ? .semibold : .regular))
                             .foregroundStyle(foreground)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 6).padding(.vertical, 5)
@@ -1500,7 +1500,7 @@ private struct ReaderStatusLine: View {
                     if batteryState == .charging || batteryState == .full { Text("充电中") }
                 }
             }
-            .font(.caption2)
+            .font(Theme.text(.caption2))
             .monospacedDigit()
             .foregroundStyle(foreground)
             .accessibilityElement(children: .combine)
@@ -1731,7 +1731,7 @@ struct ContentsView: View {
                     if let hits {
                         if !hits.isEmpty {
                             Text(hits.count >= 200 ? "显示前 200 处匹配，可输入更完整的词句缩小范围。" : "找到 \(hits.count) 处匹配")
-                                .font(.caption).foregroundStyle(Theme.ink2)
+                                .font(Theme.text(.caption)).foregroundStyle(Theme.ink2)
                                 .accessibilityIdentifier("reader.searchResultCount")
                                 .listRowBackground(Color.clear)
                         }
@@ -1766,17 +1766,17 @@ struct ContentsView: View {
                     } else if mode == 3 {
                         NotesList(entryID: book.id, chapterTitle: { chapters.indices.contains($0) ? chapters[$0].title : "第 \($0 + 1) 章" }) { note in openTarget(.init(note)) }
                     } else if mode == 1 {
-                        if bookmarks.isEmpty { Text("在阅读页顶部轻点书签图标，为当前页留下记号。").font(.subheadline).foregroundStyle(Theme.ink2).listRowBackground(Color.clear) }
+                        if bookmarks.isEmpty { Text("在阅读页顶部轻点书签图标，为当前页留下记号。").font(Theme.text(.subheadline)).foregroundStyle(Theme.ink2).listRowBackground(Color.clear) }
                         ForEach(bookmarks.sorted { ($0.chapter, $0.position) < ($1.chapter, $1.position) }) { bookmark in
                             // 构建 142：跳转用锚点解析后的目标；下方移除仍用存储原坐标匹配切换。
                             HStack(spacing: 10) {
                                 Button { openTarget(.init(bookmark)) } label: {
                                     VStack(alignment: .leading, spacing: 7) {
                                         Text(chapters.indices.contains(bookmark.chapter) ? chapters[bookmark.chapter].title : "第 \(bookmark.chapter + 1) 章")
-                                            .font(.body).foregroundStyle(Theme.ink)
-                                        Text(bookmark.excerpt).font(.caption).lineLimit(3).foregroundStyle(Theme.ink2)
+                                            .font(Theme.text(.body)).foregroundStyle(Theme.ink)
+                                        Text(bookmark.excerpt).font(Theme.text(.caption)).lineLimit(3).foregroundStyle(Theme.ink2)
                                         Label("回到此处", systemImage: Icon.jumpHere)
-                                            .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.accent)
+                                            .font(Theme.sans(11, weight: .medium)).foregroundStyle(Theme.accent)
                                     }
                                     .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(Rectangle())
                                 }
@@ -1794,7 +1794,7 @@ struct ContentsView: View {
                         }
                     } else {
                         let refs = imageRefs
-                        if refs.isEmpty { Text("本章没有可显示的插图。").font(.subheadline).foregroundStyle(Theme.ink2).listRowBackground(Color.clear) }
+                        if refs.isEmpty { Text("本章没有可显示的插图。").font(Theme.text(.subheadline)).foregroundStyle(Theme.ink2).listRowBackground(Color.clear) }
                         ForEach(Array(refs.enumerated()), id: \.offset) { _, ref in IllustrationRow(book: book, ref: ref) }
                     }
                 }
@@ -1834,13 +1834,13 @@ struct ContentsView: View {
     private func chapterRow(index: Int, chapter: Chapter, snippet: String?, matchOffset: Int?) -> some View {
         Button { open(index, chapter, matchOffset: matchOffset) } label: {
             HStack(spacing: 12) {
-                Text(String(format: "%02d", index + 1)).font(.caption.weight(index == currentChapter ? .semibold : .regular)).monospacedDigit().foregroundStyle(index == currentChapter ? Theme.accent : Theme.ink3).frame(minWidth: 26, alignment: .leading)
+                Text(String(format: "%02d", index + 1)).font(Theme.text(.caption, weight: index == currentChapter ? .semibold : .regular)).monospacedDigit().foregroundStyle(index == currentChapter ? Theme.accent : Theme.ink3).frame(minWidth: 26, alignment: .leading)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(chapter.title).font(Theme.serif(17)).foregroundStyle(index == currentChapter ? Theme.accent : Theme.ink)
-                    if let snippet, !snippet.isEmpty { Text(snippet).font(.caption).lineLimit(2).foregroundStyle(Theme.ink2) }
+                    if let snippet, !snippet.isEmpty { Text(snippet).font(Theme.text(.caption)).lineLimit(2).foregroundStyle(Theme.ink2) }
                 }
                 Spacer()
-                if index == listeningChapter { Image(systemName: Icon.listening).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent).accessibilityLabel("正在朗读") }
+                if index == listeningChapter { Image(systemName: Icon.listening).font(Theme.sans(12, weight: .semibold)).foregroundStyle(Theme.accent).accessibilityLabel("正在朗读") }
                 if index == currentChapter {
                     SealDot(text: "在读")
                 }
@@ -1969,11 +1969,11 @@ struct ChapterScrubber: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 ThemeIcon(symbol: name, size: 18)
-                Text(L(title)).font(.caption)
+                Text(L(title)).font(Theme.text(.caption))
             }.fixedSize(horizontal: true, vertical: true)
             VStack(spacing: 4) {
                 ThemeIcon(symbol: name, size: 18)
-                Text(L(title)).font(.caption).fixedSize(horizontal: false, vertical: true)
+                Text(L(title)).font(Theme.text(.caption)).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
@@ -2044,10 +2044,10 @@ struct ReadingPreferencesView: View {
                 PaperCard {
                     VStack(spacing: Theme.space2) {
                     HStack(spacing: Theme.space2) {
-                        Text("字号").font(.body.weight(.medium))
+                        Text("字号").font(Theme.text(.body, weight: .medium))
                         stepButton("A−", label: "减小字号") { size = max(14, size - 1) }
                         Spacer(minLength: 0)
-                        Text("\(Int(size))").font(.body.weight(.medium)).monospacedDigit()
+                        Text("\(Int(size))").font(Theme.text(.body, weight: .medium)).monospacedDigit()
                         stepButton("A+", label: "增大字号") { size = min(34, size + 1) }
                     }
                     ReaderPreferenceSlider(value: $size, in: 14...34, step: 1)
@@ -2069,11 +2069,11 @@ struct ReadingPreferencesView: View {
                 PaperCard {
                 VStack(alignment: .leading, spacing: Theme.space2) {
                     HStack {
-                        Text("字体").font(.caption).foregroundStyle(Theme.ink3)
+                        Text("字体").font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                         Spacer()
                         NavigationLink { MyFontsView() } label: {
                             Text(font.hasPrefix("custom:") ? (FontLibrary.fonts.first { "custom:" + $0.postScript == font }?.name ?? "我的字体") : "我的字体")
-                                .font(.caption).lineLimit(2).frame(minHeight: 44)
+                                .font(Theme.text(.caption)).lineLimit(2).frame(minHeight: 44)
                         }
                     }
                     if dynamicTypeSize.isAccessibilitySize {
@@ -2086,7 +2086,7 @@ struct ReadingPreferencesView: View {
                 }
                 PaperCard {
                 VStack(alignment: .leading, spacing: Theme.space2) {
-                    Text("纸色").font(.caption).foregroundStyle(Theme.ink3)
+                    Text("纸色").font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space3), count: dynamicTypeSize.isAccessibilitySize ? 2 : 4), spacing: Theme.space3) {
                         ForEach(ReaderPaper.allCases) { item in
                             let selected = paper != ReaderPaper.followTheme && ReaderPaper(storedValue: paper) == item
@@ -2105,7 +2105,7 @@ struct ReadingPreferencesView: View {
                                                     .foregroundStyle(ReaderPreferences(paper: item.rawValue).foreground)
                                             }
                                         }
-                                    Text(L(item.name)).font(.caption2).foregroundStyle(Theme.ink3)
+                                    Text(L(item.name)).font(Theme.text(.caption2)).foregroundStyle(Theme.ink3)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
@@ -2125,9 +2125,9 @@ struct ReadingPreferencesView: View {
                 PaperCard {
                 Toggle(isOn: $paperAlwaysLight) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("浅纸常亮").font(.body.weight(.medium))
+                        Text("浅纸常亮").font(Theme.text(.body, weight: .medium))
                         Text("深色外观下，纸色也保持日间值")
-                            .font(.caption).foregroundStyle(Theme.ink3)
+                            .font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                     }
                 }
                 }
@@ -2148,9 +2148,9 @@ struct ReadingPreferencesView: View {
                     HStack(spacing: Theme.space3) {
                         ThemeIcon(symbol: Icon.moreTypography, size: 24)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("更多排版").font(.body.weight(.medium))
+                            Text("更多排版").font(Theme.text(.body, weight: .medium))
                             Text("行距、段距、页边距与简繁转换")
-                                .font(.caption).foregroundStyle(Theme.ink3)
+                                .font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         ThemeIcon(symbol: Icon.disclosure, size: 18)
@@ -2193,7 +2193,7 @@ struct ReadingPreferencesView: View {
 
     private func stepButton(_ text: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(text).font(.body.weight(.medium))
+            Text(text).font(Theme.text(.body, weight: .medium))
                 .foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(label)
@@ -2253,7 +2253,7 @@ private struct MoreTypographyView: View {
                     HStack {
                         Text("字间距")
                         Spacer()
-                        Text(letterSpacing.formatted(.number.precision(.fractionLength(0...1)))).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.ink3)
+                        Text(letterSpacing.formatted(.number.precision(.fractionLength(0...1)))).font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3)
                     }
                     ReaderPreferenceSlider(value: $letterSpacing, in: -1...6, step: 0.5).accessibilityLabel("字间距")
                 }
@@ -2268,7 +2268,7 @@ private struct MoreTypographyView: View {
                     Toggle(isOn: $doublePage) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("宽屏自动双页")
-                            Text("iPad 或横屏时并排显示两页").font(.caption).foregroundStyle(Theme.ink3)
+                            Text("iPad 或横屏时并排显示两页").font(Theme.text(.caption)).foregroundStyle(Theme.ink3)
                         }
                     }
                 }
@@ -2296,7 +2296,7 @@ private struct MoreTypographyView: View {
             HStack {
                 Text(name)
                 Spacer()
-                Text("\(Int(value.wrappedValue))").font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.ink3)
+                Text("\(Int(value.wrappedValue))").font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3)
             }
             ReaderPreferenceSlider(value: value, in: range, step: 1).accessibilityLabel(name)
         }
@@ -2304,21 +2304,10 @@ private struct MoreTypographyView: View {
 }
 
 extension View {
-    /// 阅读工具条：细线纸面表面。
+    /// 阅读工具条：表面与描边随方向走（墨池发丝线、坐标纸粗框、极光发光、手账柔和填充）。
     func readingControlSurface(illustrated: Bool = false) -> some View {
         self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
-            .background {
-                if illustrated, let asset = AppThemeDirection.current.illustration {
-                    ThemeIllustration(asset: asset)
-                        .overlay(Theme.surface.opacity(0.91))
-                } else {
-                    Theme.surface
-                }
-            }
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Theme.line).frame(height: Theme.hairline)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
+            .modifier(ThemeSurface(cornerRadius: 0))
     }
 }
 

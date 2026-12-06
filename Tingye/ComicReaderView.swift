@@ -157,7 +157,7 @@ struct ComicReaderView: View {
                         }
                         .buttonStyle(.plain)
                         Text("双指缩放 · 双击适应屏幕")
-                            .font(.caption2).foregroundStyle(Theme.ink3).padding(.vertical, Theme.space2)
+                            .font(Theme.text(.caption2)).foregroundStyle(Theme.ink3).padding(.vertical, Theme.space2)
                     }
                     .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
                     .background(Theme.surface)
@@ -199,7 +199,7 @@ struct ComicReaderView: View {
         let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
         return VStack(spacing: Theme.space2) {
             ThemeIcon(symbol: icon, size: 24)
-            Text(L(title)).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Text(L(title)).font(Theme.text(.footnote)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(selected ? Theme.clayDeep : Theme.ink2)
         .frame(maxWidth: .infinity, minHeight: 58)
@@ -233,7 +233,7 @@ struct ComicReaderView: View {
                         .accessibilityLabel("页面类型").listRowBackground(Color.clear)
                     if onlyBookmarks && directoryPages.isEmpty {
                         Text("还没有书签。阅读时轻点顶部的书签图标，保存当前页。")
-                            .font(.subheadline).foregroundStyle(Theme.ink2).listRowBackground(Color.clear)
+                            .font(Theme.text(.subheadline)).foregroundStyle(Theme.ink2).listRowBackground(Color.clear)
                     }
                     ForEach(directoryPages, id: \.self) { index in
                         Button { goToPage(index); showingPages = false } label: {
@@ -241,11 +241,11 @@ struct ComicReaderView: View {
                             HStack(spacing: Theme.space3) {
                                 ComicPage(book: book, index: index, fit: .thumbnail)
                                     .frame(width: 44, height: 60).clipped().allowsHitTesting(false)
-                                Text(String(format: "%02d", index + 1)).font(.system(size: 13, weight: .medium).monospacedDigit())
+                                Text(String(format: "%02d", index + 1)).font(Theme.sans(13, weight: .medium).monospacedDigit())
                                     .foregroundStyle(index == page ? Theme.clayDeep : Theme.ink3).frame(width: 36)
                                 Text("第 \(index + 1) 页").font(Theme.serif(17)).monospacedDigit().foregroundStyle(Theme.ink)
                                 Spacer()
-                                if bookmarks.contains(where: { $0.chapter == index }) { Image(systemName: Icon.bookmark(true)).font(.system(size: 13)).foregroundStyle(Theme.accent) }
+                                if bookmarks.contains(where: { $0.chapter == index }) { Image(systemName: Icon.bookmark(true)).font(Theme.sans(13)).foregroundStyle(Theme.accent) }
                                 if index == page { SealDot(text: "在读") }
                             }
                             .frame(minHeight: Theme.rowMinHeight).contentShape(Rectangle())
@@ -300,9 +300,9 @@ private struct ComicPage: View {
                 }
             } else if attempted {
                 VStack(spacing: 12) {
-                    Image(systemName: Icon.warning).font(.title2).accessibilityHidden(true)
-                    Text("这一页暂时无法显示").font(.subheadline)
-                    Text("可以返回书库，通过修复原书补齐图片。").font(.footnote)
+                    Image(systemName: Icon.warning).font(Theme.text(.title2)).accessibilityHidden(true)
+                    Text("这一页暂时无法显示").font(Theme.text(.subheadline))
+                    Text("可以返回书库，通过修复原书补齐图片。").font(Theme.text(.footnote))
                 }.foregroundStyle(Theme.ink2).padding(16).frame(maxWidth: .infinity, minHeight: fit == .width ? 200 : nil)
             } else {
                 ProgressView("正在加载图片…").tint(Theme.accent).frame(maxWidth: .infinity, minHeight: fit == .width ? 400 : nil, maxHeight: fit == .width ? nil : .infinity)
