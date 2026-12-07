@@ -486,9 +486,11 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("reader-original", original: true)
         let web = epubWeb(in: app)
         waitForOriginalChapter("第一章 · 纸上的风景", in: web, app: app)
-        app.buttons["reader.contents"].tap()
-        XCTAssertTrue(app.navigationBars["目录"].waitForExistence(timeout: 5))
-        app.buttons["reader.search"].tap()
+        let searchButton = app.buttons["reader.search"]
+        waitForReadingCondition({ searchButton.exists && searchButton.isHittable && searchButton.isEnabled },
+                                "EPUB 工具栏应直接提供书内搜索，不需要先打开目录")
+        assertMinimumTapHeight(searchButton)
+        searchButton.tap()
         let search = app.searchFields["搜索章节与全文"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap(); search.typeText("把日子放慢一点")

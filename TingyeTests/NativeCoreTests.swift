@@ -44,7 +44,7 @@ final class NativeCoreTests: XCTestCase {
         forEachThemeTrait { direction, traits in
             let dark = traits.userInterfaceStyle == .dark
             let expected: (background: UInt32, accent: UInt32) = switch direction {
-            case .terracotta: dark ? (0x271C19, 0xF3AA8E) : (0xFAF2E7, 0x963F2C)
+            case .terracotta: dark ? (0x271C19, 0xF3AA8E) : (0xF5F2EA, 0x813B30)
             case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
             case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
             case .night: (0x1E2B38, 0xECC681)

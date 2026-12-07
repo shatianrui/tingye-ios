@@ -83,11 +83,11 @@ struct ThemePalette {
     }
 
     private static let terracotta = Self(
-        bg: pair(0xFAF2E7, 0x271C19), surface: pair(0xFFF5E7, 0x33231F),
-        surface2: pair(0xEFDFD1, 0x412C26), surfaceSunken: pair(0xE9DCD0, 0x1F1715),
-        ink: pair(0x382620, 0xF6E7D6), ink2: pair(0x5C4337, 0xDDC3B2), ink3: pair(0x70574A, 0xC7A795),
-        line: pair(0xD8BFB1, 0x5B4037), accent: pair(0x963F2C, 0xF3AA8E),
-        accentSoft: pair(0xF4E1D4, 0x503329), onAccent: pair(0xFFF5EB, 0x301C16))
+        bg: pair(0xF5F2EA, 0x271C19), surface: pair(0xFBF8F0, 0x33231F),
+        surface2: pair(0xEBE5D8, 0x412C26), surfaceSunken: pair(0xE3DCD0, 0x1F1715),
+        ink: pair(0x27231E, 0xF6E7D6), ink2: pair(0x474139, 0xDDC3B2), ink3: pair(0x645B4F, 0xC7A795),
+        line: pair(0xD3CABC, 0x5B4037), accent: pair(0x813B30, 0xF3AA8E),
+        accentSoft: pair(0xEFE2D8, 0x503329), onAccent: pair(0xFFF8F0, 0x301C16))
 
     private static let moss = Self(
         bg: pair(0xEDF2E8, 0x202C24), surface: pair(0xF3F5E9, 0x28372D),
@@ -1426,7 +1426,7 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
         let isDark = dark || (darkAppearance && !alwaysLight)
         let values: (background: UInt32, foreground: UInt32, secondary: UInt32, highlight: UInt32, accent: UInt32) =
             switch (self, isDark) {
-            case (.terracotta, false): (0xFFF5E7, 0x382620, 0x70574A, 0xF4E1D4, 0x963F2C)
+            case (.terracotta, false): (0xFBF8F0, 0x27231E, 0x645B4F, 0xEFE2D8, 0x813B30)
             case (.terracotta, true): (0x2E211C, 0xF6E7D6, 0xC7A795, 0x503329, 0xF3AA8E)
             case (.moss, false): (0xF3F5E9, 0x23362C, 0x4F6555, 0xDBE7D7, 0x345A45)
             case (.moss, true): (0x243128, 0xE7F2E6, 0xB5C9B8, 0x374E3E, 0xABD5B2)

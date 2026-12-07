@@ -315,6 +315,9 @@ struct ShelfView: View {
 
     private func filmStage(_ books: [ShelfEntry]) -> some View {
         let theme = AppThemeDirection.current
+        // The default theme uses a clothbound, cover-first layout. Keep the
+        // other themes and their saved theme identifiers unchanged.
+        let boundEdition = theme == .terracotta
         let preferred = projectedID ?? model.lastReadingBook?.id
         let index = books.firstIndex { $0.id == preferred } ?? 0
         let entry = books[index]
@@ -345,7 +348,7 @@ struct ShelfView: View {
             }
             carousel
             arrows
-        }.frame(height: 156)
+        }.frame(height: boundEdition ? 174 : 156)
         let details = VStack(alignment: .leading, spacing: Theme.space2) {
             Text(entry.title)
                 .font(Theme.serif(30, relativeTo: .largeTitle))
@@ -372,7 +375,22 @@ struct ShelfView: View {
                     }
             }
             countLabel
-            if typeSize.isAccessibilitySize {
+            if boundEdition {
+                adaptiveRow {
+                    cover.frame(width: 128)
+                        .background {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Theme.surface2.opacity(0.55))
+                                .padding(.horizontal, 18)
+                        }
+                    VStack(alignment: .leading, spacing: Theme.space2) {
+                        details
+                        heroActions(entry)
+                    }
+                }
+                ProgressLine(value: entry.started ? entry.readFraction : 0, track: Theme.line, height: 1.5)
+                    .accessibilityIdentifier("study.boundEditionProgress")
+            } else if typeSize.isAccessibilitySize {
                 cover.frame(width: 168)
                 details
                 heroActions(entry)

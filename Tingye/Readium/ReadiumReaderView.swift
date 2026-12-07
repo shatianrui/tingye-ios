@@ -361,6 +361,14 @@ struct ReadiumReaderView: View {
                     .foregroundStyle(marked ? Theme.accent : Theme.ink)
                     .frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
             }.disabled(!ready || !mappedChapter).accessibilityLabel("书签").accessibilityIdentifier("reader.bookmark")
+            Button { openBookSearch() } label: {
+                ThemeIcon(symbol: Icon.search)
+                    .frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
+                    .contentShape(Rectangle())
+            }
+            .disabled(!ready || session.error != nil)
+            .accessibilityLabel("书内搜索")
+            .accessibilityIdentifier("reader.search")
         }
         .foregroundStyle(Theme.ink)
         .buttonStyle(.plain)
@@ -436,10 +444,15 @@ struct ReadiumReaderView: View {
         .buttonStyle(.plain).disabled(!enabled)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+    private func openBookSearch() {
+        following = false
+        sheet = .search
+    }
+
     private var contentsView: some View {
         List {
             EditorialIntro(title: "目录与摘记", detail: book.title, eyebrow: "阅读导航")
-            Button("搜索书内文字") { following = false; sheet = .search }.accessibilityIdentifier("reader.search")
+            Button("搜索书内文字") { openBookSearch() }.accessibilityIdentifier("reader.contentsSearch")
             SegmentedBar(options: [0, 1, 2], selection: contentsMode,
                          title: { ["目录", "书签", "摘记"][$0] }, onSelect: { contentsMode = $0 })
                 .listRowBackground(Color.clear)
