@@ -21,6 +21,8 @@ name: Internal TestFlight
 
 on:
   push:
+    branches:
+      - 'testflight/tingye-bound-edition-20261207'
     tags:
       - 'testflight-*'
   workflow_dispatch:
