@@ -364,6 +364,7 @@ struct ShelfView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         return VStack(alignment: .leading, spacing: Theme.space4) {
+            if theme == .film { FilmSprocketRail() }
             if theme != .orbit, let asset = theme.illustration {
                 ThemeIllustration(asset: asset)
                     .frame(height: theme == .witch ? 120 : 104)
@@ -406,6 +407,7 @@ struct ShelfView: View {
                 }
             }
             InkRule()
+            if theme == .film { FilmSprocketRail() }
         }
         .padding(.vertical, Theme.space3)
         .buttonStyle(.plain).foregroundStyle(Theme.heroInk)

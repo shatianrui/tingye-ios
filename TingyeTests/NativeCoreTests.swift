@@ -52,6 +52,10 @@ final class NativeCoreTests: XCTestCase {
             case .manga: dark ? (0x201F1E, 0xFFADB7) : (0xFAF9F4, 0xA22135)
             case .witch: (0x342641, 0xEDC781)
             case .orbit: (0x18273F, 0x80EBE7)
+            case .glass: dark ? (0x15161D, 0x9EA0FF) : (0xEEF1F8, 0x4345D9)
+            case .film: (0x100F0D, 0xFF6A2B)
+            case .porcelain: dark ? (0x0B1626, 0x7FB0F5) : (0xFAFCFF, 0x1B4FA6)
+            case .pixel: dark ? (0x0F380F, 0x9BBC0F) : (0x8BAC0F, 0x0F380F)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -82,7 +86,8 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(key, "app.uiDirection")
             defaults.removeObject(forKey: key)
             XCTAssertEqual(AppThemeDirection.current, .terracotta)
-            XCTAssertEqual(AppThemeDirection.allCases, [.terracotta, .moss, .press, .night, .sakura, .manga, .witch, .orbit])
+            XCTAssertEqual(AppThemeDirection.allCases, [.terracotta, .moss, .press, .night, .sakura, .manga, .witch, .orbit,
+                                                        .glass, .film, .porcelain, .pixel])
             let legacy: [String: AppThemeDirection] = [
                 "warmPaper": .terracotta, "editorial": .terracotta, "teaSmoke": .moss,
                 "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
@@ -92,7 +97,7 @@ final class NativeCoreTests: XCTestCase {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 19, 1, 14, 7]) {
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 19, 1, 14, 7, 24, 2, 6, 0]) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(Theme.radius, radius)
                 XCTAssertEqual(ReaderPreferences().kind.rawValue, theme.rawValue)
