@@ -1157,6 +1157,122 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "日夜切换不能改变正文字体")
     }
 
+    func testTXTPremiumThemePreservesManualTypographyAndChapter() {
+        let app = launch("reader")
+        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "纯文本应完成排版")
+        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        app.buttons["reader.nextChapter"].tap()
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "先留下第二章断点")
+        let fontSize = saveManualReadingPreferences(in: app)
+        app.buttons["reader.back"].tap()
+        selectEditionFromShelf("sakura", in: app)
+        let resume = app.buttons["study.heroContinue"]
+        reveal(resume, in: app)
+        resume.tap()
+        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "从书房应重开同一本 TXT")
+        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "渡口应恢复已保存的章节")
+        assertManualReadingPreferences(fontSize, in: app)
+    }
+
+    func testReflowableEPUBPremiumThemePreservesManualTypographyAndChapter() {
+        let app = launch("reader-original", original: true)
+        let web = epubWeb(in: app)
+        let title = "第二章 · 安静的回声"
+        openEPUBChapter(title, in: app)
+        waitForOriginalChapter(title, in: web, app: app)
+        let fontSize = saveManualReadingPreferences(in: app)
+        waitForOriginalChapter(title, in: web, app: app)
+        app.buttons["reader.back"].tap()
+        selectEditionFromShelf("orbit", in: app)
+        let resume = app.buttons["study.heroContinue"]
+        reveal(resume, in: app)
+        resume.tap()
+        let reopened = epubWeb(in: app)
+        waitForOriginalChapter(title, in: reopened, app: app)
+        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "构成应恢复已保存的 EPUB 章节")
+        assertManualReadingPreferences(fontSize, in: app)
+    }
+
+    func testTidePlayerKeepsHighlightAndTransportTogether() {
+        let app = launch("player")
+        let collapse = app.buttons["player.collapse"]
+        XCTAssertTrue(collapse.waitForExistence(timeout: 15))
+        collapse.tap()
+        selectEditionFromShelf("manga", in: app)
+        let miniPlayer = app.buttons["miniPlayer.open"]
+        XCTAssertTrue(miniPlayer.waitForExistence(timeout: 10))
+        miniPlayer.tap()
+
+        let toggle = app.buttons["player.toggle"]
+        let current = app.staticTexts["player.currentSentence"]
+        let scrubber = app.descendants(matching: .any)["player.sentence-progress"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(current.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.label.contains("继续朗读"))
+        let firstSentence = current.label
+        let firstProgress = scrubber.value as? String
+        app.buttons["player.nextSentence"].tap()
+        XCTAssertTrue(waitForValueChange(of: scrubber, from: firstProgress))
+        waitForReadingCondition({ current.exists && current.label != firstSentence }, "下一句应更新跟读当前句")
+        app.buttons["player.previousSentence"].tap()
+        waitForReadingCondition({ current.exists && current.label == firstSentence && scrubber.value as? String == firstProgress },
+                                "上一句应恢复跟读文字和进度")
+        XCTAssertTrue(toggle.label.contains("继续朗读"))
+        toggle.tap()
+        waitForReadingCondition({ toggle.label.contains("暂停朗读") }, "潮汐应继续播放")
+        toggle.tap()
+        waitForReadingCondition({ toggle.label.contains("继续朗读") && current.exists }, "暂停后仍应保留当前句")
+        screenshot(app, "精品主题-潮汐-暂停跟读")
+    }
+
+    private func selectEditionFromShelf(_ id: String, in app: XCUIApplication) {
+        let settings = app.buttons["study.openSettings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
+        let navigation = app.navigationBars["设置"]
+        XCTAssertTrue(navigation.waitForExistence(timeout: 10))
+        let option = app.buttons["appearance.theme.\(id)"]
+        reveal(option, in: app)
+        option.tap()
+        waitForReadingCondition({ option.exists && option.isSelected }, "主题应保存为当前选择")
+        let back = navigation.buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        back.tap()
+        XCTAssertTrue(navigation.waitForNonExistence(timeout: 10))
+    }
+
+    private func saveManualReadingPreferences(in app: XCUIApplication) -> String {
+        let settings = app.buttons["reader.preferences"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 10))
+        let size = app.sliders["字号"]
+        let original = size.value as? String
+        revealAboveDone(app.buttons["增大字号"], in: app)
+        if original == "34" { app.buttons["减小字号"].tap() }
+        else { app.buttons["增大字号"].tap() }
+        XCTAssertTrue(waitForValueChange(of: size, from: original), "先手动更改字号")
+        let saved = size.value as? String ?? ""
+        XCTAssertFalse(saved.isEmpty)
+        let paper = app.buttons["reader.paper.moss"]
+        revealAboveDone(paper, in: app)
+        paper.tap()
+        waitForReadingCondition({ paper.isSelected }, "先手选苔庭纸色")
+        app.buttons["完成"].tap()
+        return saved
+    }
+
+    private func assertManualReadingPreferences(_ fontSize: String, in app: XCUIApplication) {
+        app.buttons["reader.preferences"].tap()
+        XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.sliders["字号"].value as? String, fontSize)
+        let paper = app.buttons["reader.paper.moss"]
+        revealAboveDone(paper, in: app)
+        XCTAssertTrue(paper.isSelected, "切换主题后应保留手选纸色")
+        app.buttons["完成"].tap()
+    }
+
     func testOriginalReaderKeepsTypographyAndContentsReachable() {
         let app = launch("reader-original", original: true)
         let web = epubWeb(in: app)

@@ -1441,25 +1441,23 @@ struct EditionJacket: View {
 
     var body: some View {
         ZStack {
-            if let asset = theme.illustration {
-                ThemeIllustration(asset: asset).clipShape(aperture)
-            } else {
-                aperture.fill(Theme.surface2)
-            }
             if let image {
-                // 保留真实封面的完整比例，装帧插画只占两侧与上下的外边。
+                aperture.fill(Theme.surface2)
                 Image(uiImage: image).resizable().scaledToFit()
                     .padding(.vertical, 5).padding(.horizontal, 12)
-            } else if [.witch, .orbit, .sakura].contains(theme) {
-                Text(title)
-                    .font(theme == .witch ? .caption2.monospacedDigit().weight(.semibold) : .caption2.weight(.semibold))
-                    .lineLimit(1)
-                    .padding(.vertical, 3).padding(.horizontal, 6)
-                    .foregroundStyle(Theme.ink).background(Theme.surface)
-                    .padding(5)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity,
-                           alignment: theme == .orbit ? .bottomTrailing : .bottomLeading)
-                    .dynamicTypeSize(.medium)
+            } else if let asset = theme.illustration {
+                ThemeIllustration(asset: asset).clipShape(aperture)
+                if [.witch, .orbit, .sakura].contains(theme) {
+                    Text(title)
+                        .font(theme == .witch ? .caption2.monospacedDigit().weight(.semibold) : .caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.vertical, 3).padding(.horizontal, 6)
+                        .foregroundStyle(Theme.ink).background(Theme.surface)
+                        .padding(5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity,
+                               alignment: theme == .orbit ? .bottomTrailing : .bottomLeading)
+                        .dynamicTypeSize(.medium)
+                }
             }
         }
         .overlay(alignment: .leading) {

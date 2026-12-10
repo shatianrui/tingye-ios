@@ -609,6 +609,7 @@ struct StatsView: View {
 /// 不能复用「我的」的 destination state，否则 SwiftUI 会替换设置目录这一层。
 struct SettingsDirectoryView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("app.appearance") private var appearance = "system"
     @AppStorage(GeneralSettings.resumeOnLaunchKey) private var resumeOnLaunch = false
     @AppStorage(GeneralSettings.goalNoticeKey) private var goalNotice = true
@@ -622,7 +623,10 @@ struct SettingsDirectoryView: View {
         SettingsPage(title: "设置", detail: "外观、阅读、声音与数据，一页直达。") {
             SettingsGroup(title: "外观", footer: "正文纸色可在「阅读排版」中单独选择。") {
                 AppThemePicker()
-                HStack(spacing: Theme.space2) {
+                let modeLayout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space2))
+                    : AnyLayout(HStackLayout(spacing: Theme.space2))
+                modeLayout {
                     appearanceChip("system", title: "跟随系统")
                     appearanceChip("light", title: "日间")
                     appearanceChip("dark", title: "夜间")

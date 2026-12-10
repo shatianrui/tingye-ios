@@ -332,6 +332,7 @@ struct PlayerView: View {
                     .id(player.position)
                     .transition(.opacity)
                     .accessibilityLabel("当前句：\(sentence.text)")
+                    .accessibilityIdentifier(Self.currentSentenceID)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { currentHeight = $0 }
                     .id(Self.currentSentenceID)
             } else {
