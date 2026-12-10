@@ -1,10 +1,17 @@
 #!/bin/bash
 # Xcode Cloud: runs AFTER Xcode Cloud assigns its managed version/build number
 # (CI_BUILD_NUMBER) and BEFORE xcodebuild. Xcode Cloud "Manage Version and Build
-# Number" overwrites CFBundleVersion with CI_BUILD_NUMBER (e.g. 175), which is
-# <= the highest version already on App Store Connect (183), causing:
+# Number" can overwrite CFBundleVersion with CI_BUILD_NUMBER (e.g. 175), which
+# is <= the highest version already on App Store Connect (183), causing:
 #   "The bundle version must be higher than the previously uploaded version."
-# Force the build number to be >= 185 (strictly greater than ASC's 183/184).
+#
+# HARD enforcement (no agvtool dependency):
+#   1. Python3 rewrites EVERY `CURRENT_PROJECT_VERSION = <digits>;` in
+#      Tingye.xcodeproj/project.pbxproj to BUILD_NUMBER (fail if 0 replaced).
+#   2. PlistBuddy (fallback: python3 plistlib) writes a LITERAL CFBundleVersion
+#      into Tingye/Info.plist, so even if pbxproj gets clobbered again the
+#      archived IPA still carries BUILD_NUMBER.
+#   3. Verify both files; any mismatch => exit 1 with file excerpts.
 set -euo pipefail
 
 FLOOR=185
@@ -12,6 +19,7 @@ ASC_HIGHEST_KNOWN=183
 
 REPO_ROOT="${CI_PRIMARY_REPOSITORY_PATH:-.}"
 cd "$REPO_ROOT"
+echo "[ci_pre_xcodebuild] repo root: $(pwd)"
 
 # Pick max(FLOOR, CI_BUILD_NUMBER) so later cloud builds keep increasing.
 BUILD_NUMBER="$FLOOR"
@@ -21,7 +29,6 @@ if [[ -n "${CI_BUILD_NUMBER:-}" && "${CI_BUILD_NUMBER}" =~ ^[0-9]+$ ]]; then
   fi
 fi
 # Final guarantee: >= FLOOR and strictly greater than ASC's known highest.
-if (( BUILD_NUMBER < FLOOR )); then BUILD_NUMBER="$FLOOR"; fi
 if (( BUILD_NUMBER <= ASC_HIGHEST_KNOWN )); then BUILD_NUMBER=$((ASC_HIGHEST_KNOWN + 1)); fi
 if (( BUILD_NUMBER < FLOOR )); then BUILD_NUMBER="$FLOOR"; fi
 
@@ -29,40 +36,136 @@ echo "[ci_pre_xcodebuild] CI_BUILD_NUMBER=${CI_BUILD_NUMBER:-<unset>}"
 echo "[ci_pre_xcodebuild] Forcing CFBundleVersion / CURRENT_PROJECT_VERSION = ${BUILD_NUMBER} (floor=${FLOOR}, ASC highest known=${ASC_HIGHEST_KNOWN})"
 
 PBXPROJ="Tingye.xcodeproj/project.pbxproj"
+INFOPLIST="Tingye/Info.plist"
 
-# agvtool is best-effort only: without apple-generic versioning enabled it
-# commonly exits 3 ("no versioning system"), which must NOT abort this script.
-AGVTOOL_STATUS=0
-if command -v xcrun >/dev/null 2>&1 && xcrun --find agvtool >/dev/null 2>&1; then
-  echo "[ci_pre_xcodebuild] Trying agvtool new-version -all ${BUILD_NUMBER} (best-effort)"
-  if xcrun agvtool new-version -all "$BUILD_NUMBER"; then
-    echo "[ci_pre_xcodebuild] agvtool succeeded"
+for f in "$PBXPROJ" "$INFOPLIST"; do
+  if [[ ! -f "$f" ]]; then
+    echo "[ci_pre_xcodebuild] ERROR: missing file: $f" >&2
+    exit 1
+  fi
+done
+
+# ---------------------------------------------------------------------------
+# 1) Rewrite ALL CURRENT_PROJECT_VERSION entries in pbxproj via Python3.
+#    agvtool is intentionally NOT used (fails with exit 3 when apple-generic
+#    versioning is not enabled, and previously killed this script).
+# ---------------------------------------------------------------------------
+echo "[ci_pre_xcodebuild] Rewriting CURRENT_PROJECT_VERSION entries in ${PBXPROJ} via python3"
+python3 - "$PBXPROJ" "$BUILD_NUMBER" <<'PYEOF'
+import re, sys
+
+path, build_number = sys.argv[1], sys.argv[2]
+with open(path, "r", encoding="utf-8") as fh:
+    text = fh.read()
+
+pattern = re.compile(r"CURRENT_PROJECT_VERSION = \d+;")
+matches = pattern.findall(text)
+print(f"[ci_pre_xcodebuild] found {len(matches)} CURRENT_PROJECT_VERSION entries: {matches}")
+if not matches:
+    print("[ci_pre_xcodebuild] ERROR: no CURRENT_PROJECT_VERSION entries found; aborting", file=sys.stderr)
+    sys.exit(1)
+
+new_text, count = pattern.subn(f"CURRENT_PROJECT_VERSION = {build_number};", text)
+print(f"[ci_pre_xcodebuild] replaced {count} entries -> {build_number}")
+if count == 0:
+    print("[ci_pre_xcodebuild] ERROR: 0 replacements made; aborting", file=sys.stderr)
+    sys.exit(1)
+
+with open(path, "w", encoding="utf-8") as fh:
+    fh.write(new_text)
+PYEOF
+echo "[ci_pre_xcodebuild] pbxproj entries after rewrite:"
+grep -n "CURRENT_PROJECT_VERSION" "$PBXPROJ" || true
+
+# ---------------------------------------------------------------------------
+# 2) Write a LITERAL CFBundleVersion into Info.plist (replacing the
+#    $(CURRENT_PROJECT_VERSION) placeholder). PlistBuddy first, plistlib backup.
+# ---------------------------------------------------------------------------
+echo "[ci_pre_xcodebuild] Setting literal CFBundleVersion=${BUILD_NUMBER} in ${INFOPLIST}"
+PLIST_SET_OK=0
+if [[ -x /usr/libexec/PlistBuddy ]]; then
+  if /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" "$INFOPLIST"; then
+    echo "[ci_pre_xcodebuild] PlistBuddy Set succeeded"
+    PLIST_SET_OK=1
   else
-    AGVTOOL_STATUS=$?
-    echo "[ci_pre_xcodebuild] WARNING: agvtool failed (exit ${AGVTOOL_STATUS}); falling back to sed on ${PBXPROJ}"
+    echo "[ci_pre_xcodebuild] WARNING: PlistBuddy Set failed; trying Add"
+    if /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${BUILD_NUMBER}" "$INFOPLIST"; then
+      echo "[ci_pre_xcodebuild] PlistBuddy Add succeeded"
+      PLIST_SET_OK=1
+    fi
   fi
 else
-  echo "[ci_pre_xcodebuild] agvtool unavailable; editing ${PBXPROJ} directly"
+  echo "[ci_pre_xcodebuild] PlistBuddy not available"
 fi
+if (( PLIST_SET_OK == 0 )); then
+  echo "[ci_pre_xcodebuild] Falling back to python3 plistlib"
+  python3 - "$INFOPLIST" "$BUILD_NUMBER" <<'PYEOF'
+import plistlib, sys
 
-# ALWAYS enforce via sed regardless of agvtool outcome
-# (Info.plist uses $(CURRENT_PROJECT_VERSION)).
-echo "[ci_pre_xcodebuild] Rewriting all CURRENT_PROJECT_VERSION entries to ${BUILD_NUMBER} via sed"
-sed -i.bak -E "s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/g" "$PBXPROJ"
-rm -f "${PBXPROJ}.bak"
+path, build_number = sys.argv[1], sys.argv[2]
+with open(path, "rb") as fh:
+    fmt = plistlib.FMT_XML
+    data = fh.read()
+try:
+    plist = plistlib.loads(data)
+except Exception:
+    print("[ci_pre_xcodebuild] ERROR: cannot parse Info.plist", file=sys.stderr)
+    raise
+plist["CFBundleVersion"] = str(build_number)
+with open(path, "wb") as fh:
+    plistlib.dump(plist, fh, fmt=plistlib.FMT_XML)
+print(f"[ci_pre_xcodebuild] plistlib wrote CFBundleVersion={build_number}")
+PYEOF
+fi
+echo "[ci_pre_xcodebuild] Info.plist CFBundleVersion lines:"
+grep -n -A1 "CFBundleVersion" "$INFOPLIST" || true
 
-echo "[ci_pre_xcodebuild] Resulting entries:"
-grep -n "CURRENT_PROJECT_VERSION" "$PBXPROJ"
+# ---------------------------------------------------------------------------
+# 3) Verify: Info.plist CFBundleVersion == BUILD_NUMBER, and EVERY pbxproj
+#    CURRENT_PROJECT_VERSION == BUILD_NUMBER. All checks are explicit `if`s;
+#    no bare grep pipelines that could kill the success path via pipefail.
+# ---------------------------------------------------------------------------
+echo "[ci_pre_xcodebuild] Verifying..."
 
-# Final verification: every CURRENT_PROJECT_VERSION must equal BUILD_NUMBER.
-if ! grep -q "CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};" "$PBXPROJ"; then
-  echo "[ci_pre_xcodebuild] ERROR: no CURRENT_PROJECT_VERSION entries found in ${PBXPROJ}" >&2
+ACTUAL_PLIST_VERSION=""
+if [[ -x /usr/libexec/PlistBuddy ]]; then
+  ACTUAL_PLIST_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFOPLIST" 2>/dev/null || true)"
+fi
+if [[ "$ACTUAL_PLIST_VERSION" != "$BUILD_NUMBER" ]] && command -v plutil >/dev/null 2>&1; then
+  ACTUAL_PLIST_VERSION="$(plutil -extract CFBundleVersion raw -o - "$INFOPLIST" 2>/dev/null || true)"
+fi
+if [[ "$ACTUAL_PLIST_VERSION" != "$BUILD_NUMBER" ]]; then
+  ACTUAL_PLIST_VERSION="$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb")).get("CFBundleVersion",""))' "$INFOPLIST" 2>/dev/null || true)"
+fi
+echo "[ci_pre_xcodebuild] Info.plist CFBundleVersion read back: '${ACTUAL_PLIST_VERSION}' (expected '${BUILD_NUMBER}')"
+if [[ "$ACTUAL_PLIST_VERSION" != "$BUILD_NUMBER" ]]; then
+  echo "[ci_pre_xcodebuild] ERROR: Info.plist CFBundleVersion mismatch" >&2
+  echo "[ci_pre_xcodebuild] ---- Info.plist excerpt ----" >&2
+  grep -n -B1 -A1 "CFBundleVersion" "$INFOPLIST" >&2 || true
   exit 1
 fi
-if grep -E "CURRENT_PROJECT_VERSION = [0-9]+;" "$PBXPROJ" | grep -qv "= ${BUILD_NUMBER};"; then
-  echo "[ci_pre_xcodebuild] ERROR: some CURRENT_PROJECT_VERSION entries != ${BUILD_NUMBER}" >&2
-  grep -nE "CURRENT_PROJECT_VERSION = [0-9]+;" "$PBXPROJ" | grep -v "= ${BUILD_NUMBER};" >&2 || true
+
+if ! python3 - "$PBXPROJ" "$BUILD_NUMBER" <<'PYEOF'
+import re, sys
+
+path, build_number = sys.argv[1], sys.argv[2]
+with open(path, "r", encoding="utf-8") as fh:
+    text = fh.read()
+entries = re.findall(r"CURRENT_PROJECT_VERSION = (\d+);", text)
+print(f"[ci_pre_xcodebuild] pbxproj verification: {len(entries)} entries, values={sorted(set(entries))}")
+if not entries:
+    print("[ci_pre_xcodebuild] ERROR: no CURRENT_PROJECT_VERSION entries found", file=sys.stderr)
+    sys.exit(1)
+bad = [v for v in entries if v != build_number]
+if bad:
+    print(f"[ci_pre_xcodebuild] ERROR: entries != {build_number}: {bad}", file=sys.stderr)
+    sys.exit(1)
+PYEOF
+then
+  echo "[ci_pre_xcodebuild] ERROR: pbxproj verification failed" >&2
+  echo "[ci_pre_xcodebuild] ---- pbxproj excerpt ----" >&2
+  grep -n "CURRENT_PROJECT_VERSION" "$PBXPROJ" >&2 || true
   exit 1
 fi
 
-echo "[ci_pre_xcodebuild] Done. Build number = ${BUILD_NUMBER} (verified in all entries)"
+echo "[ci_pre_xcodebuild] SUCCESS: CFBundleVersion (literal Info.plist) and all CURRENT_PROJECT_VERSION (pbxproj) = ${BUILD_NUMBER} (> ${ASC_HIGHEST_KNOWN})"
