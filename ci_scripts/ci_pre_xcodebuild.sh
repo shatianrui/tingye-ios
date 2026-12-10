@@ -17,7 +17,41 @@ set -euo pipefail
 FLOOR=185
 ASC_HIGHEST_KNOWN=183
 
-REPO_ROOT="${CI_PRIMARY_REPOSITORY_PATH:-.}"
+# ---------------------------------------------------------------------------
+# Resolve the REAL repository root. Xcode Cloud sometimes sets
+# CI_PRIMARY_REPOSITORY_PATH to the ci_scripts directory itself (seen in
+# test-without-building), not the repo root. Probe candidates for the repo
+# marker file and cd into the first one that contains it.
+# ---------------------------------------------------------------------------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_MARKER="Tingye.xcodeproj/project.pbxproj"
+CANDIDATES=()
+if [[ -n "${CI_PRIMARY_REPOSITORY_PATH:-}" ]]; then
+  CANDIDATES+=("$CI_PRIMARY_REPOSITORY_PATH" "$(dirname "$CI_PRIMARY_REPOSITORY_PATH")")
+fi
+CANDIDATES+=("${SCRIPT_DIR}/.." "." "..")
+
+REPO_ROOT=""
+for cand in "${CANDIDATES[@]}"; do
+  if [[ -f "${cand}/${REPO_MARKER}" ]]; then
+    REPO_ROOT="$(cd "$cand" && pwd)"
+    break
+  fi
+done
+
+if [[ -z "$REPO_ROOT" ]]; then
+  echo "[ci_pre_xcodebuild] ERROR: could not locate repo root (marker: ${REPO_MARKER})" >&2
+  echo "[ci_pre_xcodebuild] CI_PRIMARY_REPOSITORY_PATH=${CI_PRIMARY_REPOSITORY_PATH:-<unset>}" >&2
+  echo "[ci_pre_xcodebuild] candidates tried:" >&2
+  for cand in "${CANDIDATES[@]}"; do
+    echo "[ci_pre_xcodebuild]   - ${cand}" >&2
+  done
+  echo "[ci_pre_xcodebuild] pwd: $(pwd)" >&2
+  echo "[ci_pre_xcodebuild] ls:" >&2
+  ls -la >&2 || true
+  exit 1
+fi
+
 cd "$REPO_ROOT"
 echo "[ci_pre_xcodebuild] repo root: $(pwd)"
 
