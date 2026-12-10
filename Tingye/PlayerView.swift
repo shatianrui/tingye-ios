@@ -267,6 +267,8 @@ struct PlayerView: View {
                     VStack { Spacer(); InkRule() }
                 }
             }
+            .overlay(alignment: .top) { if theme == .film { FilmSprocketRail() } }
+            .overlay(alignment: .bottom) { if theme == .film { FilmSprocketRail() } }
             .foregroundStyle(Theme.ink)
 
         }

@@ -312,11 +312,9 @@ struct ReadiumReaderView: View {
                 switch value {
                 case .preferences:
                     NavigationStack {
-                        ReadingPreferencesView(showsPreview: false)
-                            .safeAreaInset(edge: .bottom) {
-                                Text("EPUB 使用标准翻页。简繁转换仅作用于显示，摘记保存原文位置。")
-                                    .font(.footnote).foregroundStyle(Theme.ink3).padding(12).frame(maxWidth: .infinity).background(Theme.bg)
-                            }
+                        // 说明文字交给 ReadingPreferencesView 的滚动内容，避免双层底部 safeAreaInset 在小屏上挡住纸色格与「完成」。
+                        ReadingPreferencesView(showsPreview: false,
+                                               footerNote: "EPUB 使用标准翻页。简繁转换仅作用于显示，摘记保存原文位置。")
                     }
                 case .contents: NavigationStack { contentsView }
                 case .player: PlayerView(player: model.player, fromReader: true)

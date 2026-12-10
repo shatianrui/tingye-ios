@@ -5,6 +5,7 @@ import CoreImage
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
     case sakura, manga, witch, orbit
+    case glass, film, porcelain, pixel
     var id: String { rawValue }
     var directionTitle: String {
         switch self {
@@ -16,6 +17,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .manga: "分镜书房"
         case .witch: "魔女档案馆"
         case .orbit: "星轨电台"
+        case .glass: "琉光玻璃"
+        case .film: "暗房胶卷"
+        case .porcelain: "青花瓷谱"
+        case .pixel: "像素掌机"
         }
     }
 
@@ -33,7 +38,7 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
 
     static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
 
-    var forcesDarkAppearance: Bool { self == .night || self == .witch || self == .orbit }
+    var forcesDarkAppearance: Bool { self == .night || self == .witch || self == .orbit || self == .film }
 
     var illustration: String? {
         switch self {
@@ -134,6 +139,38 @@ struct ThemePalette {
         ink: Color(hex: 0xE8FBFF), ink2: Color(hex: 0xD0EBF3), ink3: Color(hex: 0xBAD4E3), line: Color(hex: 0x456480),
         accent: Color(hex: 0x80EBE7), accentSoft: Color(hex: 0x28495B), onAccent: Color(hex: 0x102A39), alwaysDark: true)
 
+    /// 琉光玻璃：纸面与卡片都是不透明浅色，玻璃质感由组件里的系统材质与页面渐变承担。
+    private static let glass = Self(
+        bg: pair(0xEEF1F8, 0x15161D), surface: pair(0xFFFFFF, 0x1E2029),
+        surface2: pair(0xE4E8F4, 0x262833), surfaceSunken: pair(0xDADFEF, 0x101116),
+        ink: pair(0x14151B, 0xF3F4FA), ink2: pair(0x3B3E52, 0xC9CCE0), ink3: pair(0x5F637A, 0xA0A4BD),
+        line: pair(0xC9CEE4, 0x3A3D4E), accent: pair(0x4345D9, 0x9EA0FF),
+        accentSoft: pair(0xE2E3FB, 0x2A2C52), onAccent: pair(0xFFFFFF, 0x10111A))
+
+    /// 暗房胶卷：始终深色，唯一光源是红橙安全灯。
+    private static let film = Self(
+        bg: Color(UIColor(hex: 0x100F0D)), surface: Color(UIColor(hex: 0x191614)),
+        surface2: Color(UIColor(hex: 0x211D19)), surfaceSunken: Color(UIColor(hex: 0x0A0908)),
+        ink: Color(UIColor(hex: 0xF2EADC)), ink2: Color(UIColor(hex: 0xD6CCBD)), ink3: Color(UIColor(hex: 0x9A8F82)),
+        line: Color(UIColor(hex: 0x3A332C)), accent: Color(UIColor(hex: 0xFF6A2B)),
+        accentSoft: Color(UIColor(hex: 0x3A1D10)), onAccent: Color(UIColor(hex: 0x180C05)), alwaysDark: true)
+
+    /// 青花瓷谱：白瓷底、钴蓝墨。
+    private static let porcelain = Self(
+        bg: pair(0xFAFCFF, 0x0B1626), surface: pair(0xFFFFFF, 0x111E33),
+        surface2: pair(0xEDF3FB, 0x16263F), surfaceSunken: pair(0xE2EBF7, 0x070E1A),
+        ink: pair(0x0F2445, 0xEAF1FB), ink2: pair(0x2B4472, 0xC3D2EA), ink3: pair(0x4E6A96, 0x93A9CC),
+        line: pair(0xB4C8E6, 0x2C4163), accent: pair(0x1B4FA6, 0x7FB0F5),
+        accentSoft: pair(0xDCE8F9, 0x1B2E4E), onAccent: pair(0xFFFFFF, 0x0A1524))
+
+    /// 像素掌机：四阶橄榄绿点阵屏，卡片比页面亮一档。
+    private static let pixel = Self(
+        bg: pair(0x8BAC0F, 0x0F380F), surface: pair(0x9BBC0F, 0x143B14),
+        surface2: pair(0xA2C213, 0x1B4A1B), surfaceSunken: pair(0x7C9A0E, 0x0A2A0A),
+        ink: pair(0x0F380F, 0x9BBC0F), ink2: pair(0x0F380F, 0xA2C213), ink3: pair(0x143B14, 0xA2C213),
+        line: pair(0x306230, 0x306230), accent: pair(0x0F380F, 0x9BBC0F),
+        accentSoft: pair(0x9BBC0F, 0x143B14), onAccent: pair(0x9BBC0F, 0x0F380F))
+
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
         case .terracotta: terracotta
@@ -144,6 +181,10 @@ struct ThemePalette {
         case .manga: manga
         case .witch: witch
         case .orbit: orbit
+        case .glass: glass
+        case .film: film
+        case .porcelain: porcelain
+        case .pixel: pixel
         }
     }
 }
@@ -168,14 +209,32 @@ struct ThemeMetrics {
         case .manga: 1
         case .witch: 14
         case .orbit: 7
+        case .glass: 24
+        case .film: 2
+        case .porcelain: 6
+        case .pixel: 0
+        }
+        // 琉光玻璃的按钮、筛选签与输入框走胶囊：超大圆角由 RoundedRectangle 自动夹到半高。
+        let capsule: CGFloat = direction == .glass ? 999 : 0
+        let coverMax: CGFloat = switch direction {
+        case .glass: 10
+        case .film: 1
+        case .porcelain: 3
+        case .pixel: 0
+        default: 4
         }
         return Self(
-            radius: radius, heroRadius: radius, buttonRadius: radius * 0.65, radiusField: radius * 0.65,
-            radiusSmall: radius * 0.5, radiusPill: radius, buttonRadiusSmall: radius * 0.5,
-            coverMin: 2, coverMax: 4, coverWidthMultiplier: 0.03, inset: 26, insetCompact: 20,
+            radius: radius, heroRadius: radius,
+            buttonRadius: capsule > 0 ? capsule : radius * 0.65,
+            radiusField: capsule > 0 ? capsule : radius * 0.65,
+            radiusSmall: capsule > 0 ? capsule : radius * 0.5,
+            radiusPill: capsule > 0 ? capsule : radius,
+            buttonRadiusSmall: capsule > 0 ? capsule : radius * 0.5,
+            coverMin: direction == .pixel ? 0 : 2, coverMax: coverMax, coverWidthMultiplier: 0.03,
+            inset: 26, insetCompact: 20,
             cardInset: 22, sectionSpacing: 36, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
-            ruleHeavy: direction == .press || direction == .manga ? 3 : 2.5,
-            progressHeight: direction == .orbit ? 3 : 2, mastheadTracking: 1.6)
+            ruleHeavy: direction == .press || direction == .manga || direction == .pixel ? 3 : 2.5,
+            progressHeight: direction == .pixel ? 8 : (direction == .orbit ? 3 : 2), mastheadTracking: 1.6)
     }
 }
 
@@ -290,7 +349,10 @@ enum Theme {
     }
     /// 界面字体：系统字体（真实字重、与 SF Symbols 基线对齐）。固定字号，不再随 relativeTo 缩放。
     static func sans(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight)
+        // 暗房胶卷：数字与拉丁字符走等宽，中文仍由系统字体回退。
+        AppThemeDirection.current == .film
+            ? .system(size: size, weight: weight, design: .monospaced)
+            : .system(size: size, weight: weight)
     }
     /// Font 不承载 tracking；配合 .mastheadStyle() 应用完整眉题样式。
     static var masthead: Font { serif(12, relativeTo: .caption) }
@@ -314,6 +376,10 @@ enum Theme {
         case .manga: (0xD9B5BB, 0xE8DDBD, 0xD9D6CF)
         case .witch: (0xD2AABB, 0xEBC782, 0xC0ACD3)
         case .orbit: (0xE8B5CD, 0xEDD296, 0x9BDDDD)
+        case .glass: (0xF2B8A6, 0xF3DDA9, 0xC6CCEC)
+        case .film: (0xE8B79A, 0xEFC483, 0xB9C3C9)
+        case .porcelain: (0xE8C4C0, 0xEFE3C2, 0xC9D9F0)
+        case .pixel: (0xA6C416, 0xB4D01E, 0x9BBC0F)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -330,6 +396,27 @@ enum Theme {
     static func coverGradient(_ base: UIColor, depth: CGFloat = 1) -> LinearGradient {
         let c = Color(uiColor: base.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
         return LinearGradient(colors: [c, c], startPoint: .top, endPoint: .bottom)
+    }
+
+    // MARK: - 四套新方向的共享入口
+
+    static var direction: AppThemeDirection { AppThemeDirection.current }
+
+    /// 页面底：琉光玻璃是一层彩色雾面渐变，其余方向是纯色纸面。
+    @ViewBuilder static var pageBackground: some View {
+        if direction == .glass { GlassWallpaper() } else { Theme.bg }
+    }
+
+    /// 面板描边：像素掌机 2pt 墨线、青花瓷谱 1.5pt 钴蓝线，其余方向发丝线。
+    static var chromeStrokeColor: Color {
+        if direction == .pixel { return ink }
+        if direction == .porcelain { return accent }
+        return line
+    }
+    static var chromeStrokeWidth: CGFloat {
+        if direction == .pixel { return 2 }
+        if direction == .porcelain { return 1.5 }
+        return hairline
     }
 
 }
@@ -351,8 +438,21 @@ extension View {
     }
 
     @ViewBuilder func glassCard(cornerRadius: CGFloat = Theme.radius, interactive: Bool = false) -> some View {
-        // 默认纸面：无卡壳，内容直接落在纸面上，只留一道发丝细线。
-        self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
+        if AppThemeDirection.current == .glass {
+            // 琉光玻璃：系统材质做底，描一道镜面高光线。
+            self.glassSurface(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(Theme.line, lineWidth: Theme.rule)
+                }
+        } else if AppThemeDirection.current == .porcelain {
+            self.overlay { PorcelainFrame(cornerRadius: cornerRadius) }
+        } else if AppThemeDirection.current == .pixel {
+            self.overlay { PixelFrame(cornerRadius: cornerRadius) }
+        } else {
+            // 默认纸面：无卡壳，内容直接落在纸面上，只留一道发丝细线。
+            self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
+        }
     }
 
     /// 瑞士分栏：上方发丝线，内容直接落在纸面上。
@@ -389,7 +489,7 @@ extension View {
     func serifHeavy(_ size: CGFloat) -> some View { self }
 
     func paperBackground() -> some View {
-        self.background { Theme.bg.ignoresSafeArea() }
+        self.background { Theme.pageBackground.ignoresSafeArea() }
     }
 
     /// 跟读：淡陶土底与陶土竖条共同标记当前句，不只依赖颜色。
@@ -708,7 +808,19 @@ struct GlassSkin: ViewModifier {
     var interactive = false
     var shape: AnyShape = AnyShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
     func body(content: Content) -> some View {
-        content.background(Theme.surface, in: shape)
+        content.background { ThemeSurface(shape: shape) }
+    }
+}
+
+/// 表面填充：琉光玻璃用系统材质，其余方向用不透明纸面。
+private struct ThemeSurface: View {
+    let shape: AnyShape
+    @ViewBuilder var body: some View {
+        if AppThemeDirection.current == .glass {
+            shape.fill(Material.ultraThinMaterial)
+        } else {
+            shape.fill(Theme.surface)
+        }
     }
 }
 
@@ -854,11 +966,21 @@ struct RowDivider: View {
     }
 }
 
-/// 历史线条组件现在只绘制中性分隔线。
+/// 历史线条组件现在只绘制中性分隔线；青花瓷谱改为外粗内细的双线。
 struct InkRule: View {
     var height: CGFloat = Theme.rule
     var color: Color = Theme.line
-    var body: some View { Rectangle().fill(color).frame(height: height).accessibilityHidden(true) }
+    var body: some View {
+        if AppThemeDirection.current == .porcelain {
+            VStack(spacing: 2) {
+                Rectangle().fill(Theme.accent).frame(height: 1.5)
+                Rectangle().fill(Theme.accent.opacity(0.4)).frame(height: 1)
+            }
+            .accessibilityHidden(true)
+        } else {
+            Rectangle().fill(color).frame(height: height).accessibilityHidden(true)
+        }
+    }
 }
 
 /// 栏目标题：方向签名（细线 / 刻度 / 红杠 / 浮层）+ 标题字 + 可选编号与徽章。
@@ -898,8 +1020,24 @@ struct ThemeSignature<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
             content
-            if rule { InkRule(height: Theme.hairline) }
+            if rule { ThemeDividerRule() }
         }.padding(.vertical, Theme.space2)
+    }
+}
+
+/// 栏目标题下的分隔：青花瓷谱用「线 ◆ 线」，其余方向是发丝线。
+private struct ThemeDividerRule: View {
+    var body: some View {
+        if AppThemeDirection.current == .porcelain {
+            HStack(spacing: 6) {
+                Rectangle().fill(Theme.accent.opacity(0.45)).frame(height: 1)
+                Text("◆").font(.system(size: 8)).foregroundStyle(Theme.accent)
+                Rectangle().fill(Theme.accent.opacity(0.45)).frame(height: 1)
+            }
+            .accessibilityHidden(true)
+        } else {
+            InkRule(height: Theme.hairline)
+        }
     }
 }
 
@@ -959,15 +1097,39 @@ struct ProgressBar: View {
     var height: CGFloat = Theme.progressHeight
     var body: some View {
         GeometryReader { geo in
+            let filled = max(0, min(1, value)) * geo.size.width
             ZStack(alignment: .leading) {
-                Rectangle().fill(track)
-                Rectangle().fill(tint).frame(width: max(0, min(1, value)) * geo.size.width)
+                if AppThemeDirection.current == .pixel {
+                    pixelSegments(count: max(1, Int(geo.size.width / 8)), color: track)
+                } else {
+                    Rectangle().fill(track)
+                }
+                if AppThemeDirection.current == .pixel {
+                    pixelSegments(count: Int(filled / 8), color: tint)
+                } else {
+                    Rectangle().fill(tint).frame(width: filled)
+                }
+                if AppThemeDirection.current == .porcelain {
+                    Rectangle().fill(tint)
+                        .frame(width: 8, height: 8)
+                        .rotationEffect(.degrees(45))
+                        .offset(x: filled - 4)
+                }
             }
         }
         .frame(height: height)
         .accessibilityElement()
         .accessibilityLabel("进度")
         .accessibilityValue("\(Int((value * 100).rounded()))%")
+    }
+
+    /// 像素掌机：进度条是一格一格的方块。
+    private func pixelSegments(count: Int, color: Color) -> some View {
+        HStack(spacing: 2) {
+            ForEach(0..<count, id: \.self) { _ in
+                Rectangle().fill(color).frame(width: 6, height: height)
+            }
+        }
     }
 }
 
@@ -996,7 +1158,7 @@ struct BookCoverView: View {
             } else if width < 52 {
                 tinyPlaceholder(fg)
             } else {
-                slipPlaceholder(fg)
+                slipPlaceholder(fg).overlay { ThemeCoverArt() }
             }
         }
         .animation(Theme.pressAnimation, value: image != nil)
@@ -1194,16 +1356,23 @@ struct ClayButton: View {
     init(systemName: String, label: String, loading: Bool = false, action: @escaping () -> Void) {
         title = label; self.action = action; symbol = systemName; self.loading = loading
     }
+    /// 播放键：像素掌机与暗房胶卷用直角方块，其余方向是圆键。
+    private var playShape: AnyShape {
+        let direction = AppThemeDirection.current
+        return direction == .pixel || direction == .film
+            ? AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+            : AnyShape(Circle())
+    }
     var body: some View {
         if let symbol {
             Button(action: action) {
                 ZStack {
-                    Circle().fill(Theme.clay)
+                    playShape.fill(Theme.clay)
                     if loading { ProgressView().tint(Theme.onClay) }
                     else { ThemeIcon(symbol: symbol, size: 28).foregroundStyle(Theme.onClay) }
                 }
                 .frame(width: Theme.space7 + Theme.space5, height: Theme.space7 + Theme.space5)
-                .contentShape(Circle())
+                .contentShape(playShape)
             }
             .buttonStyle(PressButtonStyle()).accessibilityLabel(L(title))
         } else {
@@ -1332,7 +1501,7 @@ struct SheetChrome<Content: View>: View {
         }
         .padding(Theme.cardInset)
         .glassSurface(in: AnyShape(SheetTopShape()))
-        .overlay { SheetTopShape().stroke(Theme.line, lineWidth: Theme.hairline).allowsHitTesting(false) }
+        .overlay { SheetTopShape().stroke(Theme.chromeStrokeColor, lineWidth: Theme.chromeStrokeWidth).allowsHitTesting(false) }
         .clipShape(SheetTopShape())
         .modifier(FloatingPanelShadow())
     }
@@ -1391,6 +1560,7 @@ struct StatBlock: View {
 enum ReaderPaper: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
     case sakura, manga, witch, orbit
+    case glass, film, porcelain, pixel
 
     static let storageKey = "reader.paper"
     static let alwaysLightKey = "study.paperAlwaysLight"
@@ -1439,6 +1609,13 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.manga, true): (0x201F1E, 0xFAF4EE, 0xC9BBB5, 0x493134, 0xFFADB7)
             case (.witch, _): (0x342641, 0xFBEDD9, 0xD8BFD8, 0x533E56, 0xEDC781)
             case (.orbit, _): (0x18273F, 0xE8FBFF, 0xBAD4E3, 0x28495B, 0x80EBE7)
+            case (.glass, false): (0xFBFBFE, 0x14151B, 0x5F637A, 0xE2E3FB, 0x4345D9)
+            case (.glass, true): (0x15161D, 0xF3F4FA, 0xA0A4BD, 0x2A2C52, 0x9EA0FF)
+            case (.film, _): (0x131110, 0xF2EADC, 0x9A8F82, 0x3A1D10, 0xFF6A2B)
+            case (.porcelain, false): (0xFAFCFF, 0x0F2445, 0x4E6A96, 0xDCE8F9, 0x1B4FA6)
+            case (.porcelain, true): (0x0B1626, 0xEAF1FB, 0x93A9CC, 0x1B2E4E, 0x7FB0F5)
+            case (.pixel, false): (0x9BBC0F, 0x0F380F, 0x143B14, 0x8BAC0F, 0x0F380F)
+            case (.pixel, true): (0x0F380F, 0x9BBC0F, 0xA2C213, 0x143B14, 0x9BBC0F)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)
@@ -1631,5 +1808,158 @@ extension View {
         self.listStyle(.insetGrouped).listSectionSpacing(22)
             .scrollContentBackground(.hidden).background(Theme.bg).tint(Theme.accent)
             .environment(\.defaultMinListRowHeight, 52)
+    }
+}
+
+// MARK: - 四套新方向的纹样与底纹
+
+/// 琉光玻璃的页面底：四色雾面渐变；文字仍落在不透明纸面色的对比度范围内。
+private struct GlassWallpaper: View {
+    var body: some View {
+        ZStack {
+            Theme.bg
+            LinearGradient(colors: [Color(hex: 0xFFCBB6), Color(hex: 0xCDC6FF), Color(hex: 0xA6DFFF), Color(hex: 0xFFE7A6)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .opacity(0.8)
+        }
+    }
+}
+
+/// 青花瓷谱：外粗内细的双线框。
+private struct PorcelainFrame: View {
+    var cornerRadius: CGFloat
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(Theme.accent, lineWidth: 1.5)
+            .overlay {
+                RoundedRectangle(cornerRadius: max(0, cornerRadius - 4), style: .continuous)
+                    .strokeBorder(Theme.accent.opacity(0.4), lineWidth: 1)
+                    .padding(4)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 像素掌机：2pt 墨线加内侧亮边，读起来像液晶屏上的窗口。
+private struct PixelFrame: View {
+    var cornerRadius: CGFloat
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(Theme.ink, lineWidth: 2)
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Theme.surface2, lineWidth: 2)
+                    .padding(2)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 占位封面的方向纹样：胶卷漏光、青花线描、像素抖动。真实书封不叠加。
+private struct ThemeCoverArt: View {
+    var body: some View {
+        switch AppThemeDirection.current {
+        case .film: FilmCoverArt()
+        case .porcelain: PorcelainCoverArt()
+        case .pixel: PixelCoverArt()
+        default: EmptyView()
+        }
+    }
+}
+
+private struct FilmCoverArt: View {
+    var body: some View {
+        LinearGradient(colors: [Color(hex: 0xFF6A2B).opacity(0.5), .clear],
+                       startPoint: .bottomLeading, endPoint: .center)
+            .overlay(alignment: .topTrailing) {
+                RadialGradient(colors: [Color.white.opacity(0.2), .clear],
+                               center: .topTrailing, startRadius: 0, endRadius: 70)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct PorcelainCoverArt: View {
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let height = geo.size.height
+            Circle()
+                .strokeBorder(Theme.accent, lineWidth: 1.5)
+                .frame(width: width * 0.4, height: width * 0.4)
+                .position(x: width / 2, y: height * 0.6)
+            ForEach(0..<3, id: \.self) { index in
+                let step = CGFloat(index)
+                Circle()
+                    .stroke(Theme.accent.opacity(0.55), lineWidth: 1)
+                    .frame(width: width * (1.0 - step * 0.24), height: width * (0.62 - step * 0.16))
+                    .position(x: width / 2, y: height * 1.04)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct PixelCoverArt: View {
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let height = geo.size.height
+            let cell = max(3, width / 11)
+            let rows = max(1, Int(height * 0.4 / cell))
+            let columns = max(1, Int(width / cell) + 1)
+            ForEach(0..<(rows * columns), id: \.self) { index in
+                let row = index / columns
+                let column = index % columns
+                if (row + column).isMultiple(of: 2) {
+                    Rectangle()
+                        .fill(Theme.line)
+                        .frame(width: cell, height: cell)
+                        .position(x: CGFloat(column) * cell + cell / 2,
+                                  y: height - CGFloat(rows - row) * cell + cell / 2)
+                }
+            }
+            let block = max(3, width / 16)
+            let centerX = width / 2
+            let baseY = height * 0.66
+            ForEach(0..<5, id: \.self) { index in
+                Rectangle()
+                    .fill(Theme.ink)
+                    .frame(width: block, height: block)
+                    .position(x: centerX + CGFloat(index - 2) * block, y: baseY)
+            }
+            ForEach(0..<3, id: \.self) { index in
+                Rectangle()
+                    .fill(Theme.ink)
+                    .frame(width: block, height: block)
+                    .position(x: centerX + CGFloat(index - 1) * block, y: baseY - block)
+            }
+            Rectangle()
+                .fill(Theme.ink)
+                .frame(width: block, height: block)
+                .position(x: centerX, y: baseY - block * 2)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 暗房胶卷：卡片上下缘的齿孔。
+struct FilmSprocketRail: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<24, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(Theme.ink.opacity(0.28))
+                    .frame(width: 7, height: 5)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 9)
+        .accessibilityHidden(true)
     }
 }
