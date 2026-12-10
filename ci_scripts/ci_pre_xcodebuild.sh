@@ -42,6 +42,7 @@ done
 if [[ -z "$REPO_ROOT" ]]; then
   echo "[ci_pre_xcodebuild] ERROR: could not locate repo root (marker: ${REPO_MARKER})" >&2
   echo "[ci_pre_xcodebuild] CI_PRIMARY_REPOSITORY_PATH=${CI_PRIMARY_REPOSITORY_PATH:-<unset>}" >&2
+  echo "[ci_pre_xcodebuild] CI_XCODEBUILD_ACTION=${CI_XCODEBUILD_ACTION:-<unset>}" >&2
   echo "[ci_pre_xcodebuild] candidates tried:" >&2
   for cand in "${CANDIDATES[@]}"; do
     echo "[ci_pre_xcodebuild]   - ${cand}" >&2
@@ -49,6 +50,30 @@ if [[ -z "$REPO_ROOT" ]]; then
   echo "[ci_pre_xcodebuild] pwd: $(pwd)" >&2
   echo "[ci_pre_xcodebuild] ls:" >&2
   ls -la >&2 || true
+
+  # During test-without-building Xcode Cloud may provide ONLY the ci_scripts
+  # folder, with the source tree genuinely absent (seen in build #185). The
+  # build number was already rewritten during build-for-testing, so there is
+  # nothing to rewrite here: skip instead of failing the test action.
+  # Never skip for archive/build/build-for-testing (those MUST rewrite the
+  # build number). Reaching this branch already means the marker was NOT
+  # found among any probed candidate, so a present repo can never be skipped.
+  ACTION="${CI_XCODEBUILD_ACTION:-}"
+  SKIP=0
+  if [[ "$ACTION" == "test-without-building" ]]; then
+    SKIP=1
+  elif [[ -z "$ACTION" ]]; then
+    # Fallback when the action env var is absent: only skip from a lone
+    # ci_scripts directory whose parent also lacks the repo marker.
+    if [[ "$(basename "$(pwd)")" == "ci_scripts" ]] \
+       && [[ ! -f "./${REPO_MARKER}" && ! -f "../${REPO_MARKER}" ]]; then
+      SKIP=1
+    fi
+  fi
+  if (( SKIP == 1 )); then
+    echo "[ci_pre_xcodebuild] SKIP: repository source absent during test-without-building; nothing to rewrite, continuing"
+    exit 0
+  fi
   exit 1
 fi
 
