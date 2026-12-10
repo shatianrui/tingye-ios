@@ -286,6 +286,202 @@ final class ReaderDocument: ObservableObject {
 
 private struct UncheckedBox<T>: @unchecked Sendable { let value: T }
 
+/// Only unset typography choices inherit from the edition. A saved choice, including “system”
+/// or an explicit indent, keeps the same meaning when changing the interface or the paper.
+struct ReaderLayoutSettings: DynamicProperty {
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .body) private var textScale = 1.0
+    @AppStorage(AppThemeDirection.storageKey) private var theme = AppThemeDirection.defaultDirection.rawValue
+    @AppStorage("app.appearance") private var appearance = "system"
+    @AppStorage("reader.fontSize") var size = 19.0
+    @AppStorage("reader.font") var fontOverride: String?
+    @AppStorage("reader.lineSpacing") var lineSpacingOverride: Double?
+    @AppStorage("reader.paragraphSpacing") var paragraphSpacingOverride: Double?
+    @AppStorage("reader.margin") var marginOverride: Double?
+    @AppStorage("reader.indent") var indentOverride: Bool?
+    @AppStorage(ReaderPaper.storageKey) var paper = ReaderPaper.followTheme
+    @AppStorage(ReaderPaper.alwaysLightKey) var alwaysLight = false
+    @AppStorage("reader.scrolling") var scrolling = false
+    @AppStorage("reader.justified") var justified = true
+    @AppStorage("reader.letterSpacing") var letterSpacing = 0.0
+    @AppStorage("reader.convert") var convert = "none"
+
+    var direction: AppThemeDirection { .init(storedValue: theme) }
+    var darkAppearance: Bool {
+        direction.forcesDarkAppearance || appearance == "dark" || (appearance == "system" && colorScheme == .dark)
+    }
+    var palette: ReaderPaper.Palette {
+        ReaderPaper(storedValue: paper).resolve(darkAppearance: darkAppearance, alwaysLight: alwaysLight)
+    }
+
+    func values(allowsEdition: Bool = true) -> ReaderPreferences {
+        var prefs = ReaderPreferences()
+        if allowsEdition {
+            switch direction {
+            case .sakura:
+                prefs.font = "serif"; prefs.margin = 26
+            case .manga:
+                prefs.font = "serif"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 20; prefs.indent = false
+            case .witch:
+                prefs.font = "serif"; prefs.margin = 22
+            case .orbit:
+                prefs.font = "hansans"; prefs.lineSpacing = 9; prefs.paragraphSpacing = 12; prefs.margin = 22
+            case .glass:
+                prefs.font = "serif"; prefs.lineSpacing = 12; prefs.margin = 26
+            case .film:
+                prefs.font = "serif"; prefs.lineSpacing = 15; prefs.paragraphSpacing = 22; prefs.indent = false
+            case .porcelain:
+                prefs.font = "serif"; prefs.lineSpacing = 9; prefs.paragraphSpacing = 13; prefs.margin = 22
+            case .pixel:
+                prefs.font = "serif"; prefs.lineSpacing = 12; prefs.margin = 26
+            default: break
+            }
+        }
+        prefs.fontSize = size
+        prefs.font = fontOverride ?? prefs.font
+        prefs.lineSpacing = lineSpacingOverride ?? prefs.lineSpacing
+        prefs.paragraphSpacing = paragraphSpacingOverride ?? prefs.paragraphSpacing
+        prefs.margin = marginOverride ?? prefs.margin
+        prefs.indent = indentOverride ?? prefs.indent
+        prefs.paper = paper
+        prefs.scrolling = scrolling
+        prefs.justified = justified
+        prefs.letterSpacing = letterSpacing
+        prefs.convert = convert
+        prefs.resolvedPaper = palette
+        return prefs
+    }
+
+    func rendered(allowsEdition: Bool = true) -> ReaderPreferences {
+        var prefs = values(allowsEdition: allowsEdition)
+        prefs.fontSize *= textScale
+        prefs.lineSpacing *= textScale
+        prefs.paragraphSpacing *= textScale
+        prefs.letterSpacing *= textScale
+        return prefs
+    }
+
+    func reset() {
+        size = 19
+        fontOverride = nil
+        lineSpacingOverride = nil
+        paragraphSpacingOverride = nil
+        marginOverride = nil
+        indentOverride = nil
+        paper = ReaderPaper.followTheme
+        scrolling = false
+        justified = true
+        letterSpacing = 0
+        convert = "none"
+    }
+}
+
+struct ReaderEditionHeading: View {
+    let title: String
+    let detail: String
+    let direction: AppThemeDirection
+    let ink: Color
+    let secondary: Color
+    let accent: Color
+    var compact = false
+    var titleIdentifier: String? = nil
+
+    private var centered: Bool { !compact && (direction == .manga || direction == .pixel) }
+    private var font: Font {
+        let style: Font.TextStyle = compact ? .headline : .title2
+        switch direction {
+        case .orbit: return .system(style).weight(.black)
+        case .witch, .porcelain: return .system(style).weight(.semibold)
+        case .film: return .system(style, design: .rounded).weight(.medium)
+        default: return Theme.serif(compact ? 17 : 23, relativeTo: style)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: centered ? .center : .leading, spacing: compact ? Theme.space1 : Theme.space2) {
+            if direction.collectionIndex != nil && !compact && direction != .sakura && direction != .porcelain {
+                ReaderEditionMark(direction: direction, color: accent)
+            }
+            if !compact { subtitle }
+            if !title.isEmpty {
+                if let titleIdentifier { heading.accessibilityIdentifier(titleIdentifier) }
+                else { heading }
+            }
+            if compact { subtitle }
+        }
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+        .padding(.leading, !compact && (direction == .sakura || direction == .porcelain) ? 12 : 0)
+        .padding(.top, !compact && direction == .witch ? 6 : 0)
+        .overlay(alignment: .leading) {
+            if !compact && (direction == .sakura || direction == .porcelain) {
+                Canvas { context, size in
+                    var lines = Path()
+                    let offsets: [CGFloat] = direction == .sakura ? [0.5, 3.5] : [1.5]
+                    for x in offsets {
+                        lines.move(to: CGPoint(x: x, y: 0))
+                        lines.addLine(to: CGPoint(x: x, y: size.height))
+                    }
+                    let stroke = direction == .sakura ? StrokeStyle(lineWidth: 1) : StrokeStyle(lineWidth: 2, dash: [3, 3])
+                    context.stroke(lines, with: .color(accent), style: stroke)
+                }
+                .frame(width: 4)
+                .accessibilityHidden(true).allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .top) {
+            if !compact && direction == .witch {
+                Rectangle().fill(accent).frame(height: 1)
+                    .accessibilityHidden(true).allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var heading: some View {
+        Text(title)
+            .font(font)
+            .tracking(!compact && direction == .glass ? 2 : 0)
+            .foregroundStyle(ink)
+            .multilineTextAlignment(centered ? .center : .leading)
+            .lineLimit(2)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var subtitle: some View {
+        Text(detail)
+            .font(direction == .witch || direction == .orbit ? .caption.monospaced() : .caption)
+            .foregroundStyle(secondary)
+            .lineLimit(1)
+    }
+}
+
+private struct ReaderEditionMark: View {
+    let direction: AppThemeDirection
+    let color: Color
+
+    @ViewBuilder var body: some View {
+        Group {
+            switch direction {
+            case .manga:
+                UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
+                    .fill(color).frame(width: 24, height: 10)
+            case .witch:
+                HStack(spacing: 4) {
+                    ForEach(0..<9) { index in
+                        Rectangle().fill(color).frame(width: 1, height: index.isMultiple(of: 4) ? 7 : 4)
+                    }
+                }
+            case .orbit:
+                Rectangle().fill(color).frame(width: 45, height: 6)
+            case .film:
+                Ellipse().fill(color).frame(width: 23, height: 7)
+            default:
+                Rectangle().fill(color).frame(width: direction == .pixel ? 48 : 52, height: 1)
+            }
+        }
+        .accessibilityHidden(true).allowsHitTesting(false)
+    }
+}
+
 struct ReaderView: View {
     @AppStorage(GeneralSettings.hideHomeIndicatorKey) private var hideHomeIndicator = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -293,7 +489,7 @@ struct ReaderView: View {
     @State private var measuredStripHeight: CGFloat = 52
     @State private var measuredToolsHeight: CGFloat = 240
     @State private var measuredTopBarHeight: CGFloat = 76
-    @Environment(\.colorScheme) private var colorScheme
+    private var layout = ReaderLayoutSettings()
     let book: Book
     @ObservedObject var player: SpeechPlayer
     @EnvironmentObject var model: AppModel
@@ -335,20 +531,8 @@ struct ReaderView: View {
     /// 长按选中的句区间（划线 / 笔记 / 从这句听）
     @State private var selection: ReaderSelection?
     @State private var noteTarget: Highlight?
-    @AppStorage("reader.fontSize") private var fontSize = 19.0
-    @AppStorage("reader.lineSpacing") private var lineSpacing = 11.0
-    @AppStorage("reader.font") private var font = "system"
-    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
-    @AppStorage("reader.scrolling") private var scrolling = false
     @AppStorage("reader.pageTurn") private var pageTurn = "slide"
-    @AppStorage("reader.paragraphSpacing") private var paragraphSpacing = 15.0
-    @AppStorage("reader.margin") private var margin = 24.0
-    @AppStorage("reader.indent") private var indent = true
-    @AppStorage("reader.justified") private var justified = true
     @AppStorage("reader.doublePage") private var automaticDouble = true
-    @AppStorage("reader.letterSpacing") private var letterSpacing = 0.0
-    @AppStorage("reader.convert") private var convert = "none"
-    @AppStorage("study.paperAlwaysLight") private var paperAlwaysLight = false
     /// 自动翻页间隔（秒），0 为关闭；只在本次阅读有效
     @State private var autoTurn = 0
 
@@ -364,9 +548,10 @@ struct ReaderView: View {
         UserDefaults.standard.set(enabled, forKey: "reader.pdfText." + book.id)
         if enabled { ready = false }
     }
-    private var prefs: ReaderPreferences { .init(fontSize: fontSize, lineSpacing: lineSpacing, font: font, paper: paper, scrolling: scrolling, paragraphSpacing: paragraphSpacing, margin: margin, indent: indent, justified: justified, letterSpacing: letterSpacing, convert: convert) }
-    /// 固定浅纸不跟随 App 的深色强调色，避免浅色控件落在浅纸上失去对比。
-    private var isDarkPaper: Bool { prefs.kind.resolve(darkAppearance: colorScheme == .dark, alwaysLight: paperAlwaysLight).isDark }
+    private var prefs: ReaderPreferences { layout.rendered(allowsEdition: !document.isPDF) }
+    private var scrolling: Bool { layout.scrolling }
+    private var isDarkPaper: Bool { layout.palette.isDark }
+    private var edition: AppThemeDirection { document.isPDF ? .terracotta : layout.direction }
     /// 工具栏随界面主题，正文页眉随阅读纸色。
     private var readerAccent: Color { Theme.accent }
     private var readerPanelPaper: Color { Theme.surface }
@@ -571,7 +756,7 @@ struct ReaderView: View {
         .sheet(item: $sheet) { value in
             Group {
                 switch value {
-                case .preferences: NavigationStack { ReadingPreferencesView() }.presentationDetents([.large]).presentationDragIndicator(.visible)
+                case .preferences: NavigationStack { ReadingPreferencesView(allowsEdition: !document.isPDF) }.presentationDetents([.large]).presentationDragIndicator(.visible)
                 case .voice: NavigationStack { VoiceSettingsView() }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
                 case .focus: PlayerView(player: player, fromReader: true)
                 case .contents, .notes, .search:
@@ -623,19 +808,16 @@ struct ReaderView: View {
                 }
             }
             .font(.system(size: 12))
-            .frame(height: 46, alignment: .bottom)
+            .frame(minHeight: 46, alignment: .bottom)
             .padding(.bottom, 10)
             .opacity(chrome ? 0 : 1)
             .accessibilityHidden(chrome)
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("第 \(chapter + 1) 章").font(.caption).foregroundStyle(prefs.secondary)
-                Text(current.title)
-                    .font(Theme.serif(23, relativeTo: .title2)).foregroundStyle(prefs.foreground)
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 20).padding(.bottom, 8)
+            ReaderEditionHeading(title: current.title,
+                                 detail: document.isPDF ? L("第 \(chapter + 1) 页") : L("第 \(chapter + 1) 章"),
+                                 direction: edition, ink: prefs.foreground, secondary: prefs.secondary, accent: prefs.accent)
+                .padding(.top, typeSize.isAccessibilitySize ? Theme.space2 : Theme.space4)
+                .padding(.bottom, Theme.space2)
 
             GeometryReader { geometry in
                 // task 挂在稳定容器上，不能经透明 Group 传给带 pageIndex 身份的页视图。
@@ -647,7 +829,9 @@ struct ReaderView: View {
                         ScrollingText(attributed: scrollAttributed ?? attributed, highlight: scrollConverted(highlightRange), color: prefs.highlight, marks: scrollConvertedMarks, initialOffset: scrollConvertedOffset(currentOffset) ?? currentOffset, chapterID: "\(book.id)-\(chapter)-\(jumpRevision)", followOffset: active && following ? scrollConvertedOffset(highlightRange?.location) : nil, onSelect: { select(offset: scrollRestoredOffset($0)) }, onOverscroll: { delta in turn(delta) }) { offset in
                             following = false; let position = Sentence.index(at: scrollRestoredOffset(offset), in: sentences)
                             if position != sentencePosition { sentencePosition = position }
-                        }.simultaneousGesture(TapGesture().onEnded { toggleChrome() })
+                        }
+                        .simultaneousGesture(TapGesture().onEnded { toggleChrome() })
+                        .accessibilityAction(named: "显示阅读工具") { chrome = true }
                     } else {
                         HStack(spacing: 36) {
                             readerPageView(pageIndex)
@@ -696,7 +880,7 @@ struct ReaderView: View {
             .opacity(chrome ? 0 : 1)
             .accessibilityHidden(chrome)
         }
-        .padding(.horizontal, margin)
+        .padding(.horizontal, prefs.margin)
     }
 
     // MARK: 导航、章节进度与阅读操作
@@ -706,17 +890,9 @@ struct ReaderView: View {
             Button { dismiss() } label: { barIcon(Icon.back) }
                 .accessibilityLabel("返回书架")
                 .accessibilityIdentifier("reader.back")
-            VStack(alignment: .leading, spacing: Theme.space1) {
-                Text(chapterHeading)
-                    .font(Theme.serif(17, relativeTo: .headline))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(2)
-                Text(chapterSubheading)
-                    .font(.caption2)
-                    .foregroundStyle(Theme.ink3)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            ReaderEditionHeading(title: chapterHeading, detail: chapterSubheading,
+                                 direction: edition, ink: Theme.ink, secondary: Theme.ink3,
+                                 accent: Theme.accent, compact: true)
             // 书签只针对当前位置，放在顶栏随手可点；底栏留给打开面板类的操作
             Button {
                 Haptics.selection()
@@ -925,10 +1101,11 @@ struct ReaderView: View {
     private func readerActionLabel(_ icon: String, _ title: String, selected: Bool = false) -> some View {
         VStack(spacing: Theme.space2) {
             ThemeIcon(symbol: icon, size: 21)
-            Text(L(title)).font(Theme.sans(13)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Text(L(title)).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(selected ? Theme.accent : Theme.ink2)
         .frame(maxWidth: .infinity, minHeight: Theme.rowMinHeight)
+        .readerToolTile(selected: selected)
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -1238,12 +1415,12 @@ struct ReaderView: View {
     }
     private func toggleNightMode() {
         if isDarkPaper {
-            paper = dayPaper ?? (prefs.kind.dark ? ReaderPaper.terracotta.rawValue : paper)
+            layout.paper = dayPaper ?? (prefs.kind.dark ? ReaderPaper.terracotta.rawValue : layout.paper)
             dayPaper = nil
-            if isDarkPaper { paperAlwaysLight = true }
+            if isDarkPaper { layout.alwaysLight = true }
         } else {
-            dayPaper = paper
-            paper = ReaderPaper.night.rawValue
+            dayPaper = layout.paper
+            layout.paper = ReaderPaper.night.rawValue
         }
     }
     private func shareBook() {
@@ -2018,28 +2195,24 @@ struct ReadingPreferencesView: View {
     var showsPreview = true
     /// EPUB 等宿主可传入说明文字；随滚动内容展示，避免再叠一层底部 safeAreaInset 挡住纸色格。
     var footerNote: String? = nil
+    var allowsEdition = true
     @Environment(\.dismiss) var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage("reader.fontSize") private var size = 19.0
-    @AppStorage("reader.lineSpacing") private var spacing = 11.0
-    @AppStorage("reader.font") private var font = "system"
-    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
-    @AppStorage("study.paperAlwaysLight") private var paperAlwaysLight = false
-    @AppStorage("reader.scrolling") private var scrolling = false
+    private var layout = ReaderLayoutSettings()
     @AppStorage("reader.pageTurn") private var pageTurn = "slide"
+    private var values: ReaderPreferences { layout.values(allowsEdition: allowsEdition) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space4) {
                 EditorialIntro(title: "让这一页更舒服", detail: "设置即时应用。排版与纸色始终由你的阅读偏好决定。", eyebrow: "阅读排版")
                 if showsPreview {
-                    Text("清晨，湖面还没有醒来。\n让光缓缓移过纸面。")
-                        .font(Font(ReaderPreferences(fontSize: size, font: font).uiFont))
-                        .lineSpacing(spacing)
-                        .foregroundStyle(ReaderPreferences(paper: paper).foreground)
-                        .padding(Theme.cardInset)
+                    let prefs = layout.rendered(allowsEdition: allowsEdition)
+                    ReaderTypographyPreview(preferences: prefs)
+                        .padding(.horizontal, prefs.margin)
+                        .padding(.vertical, Theme.cardInset)
                         .frame(maxWidth: .infinity, minHeight: 136, alignment: .topLeading)
-                        .background(ReaderPreferences(paper: paper).background, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
+                        .background(prefs.background, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
                         .accessibilityLabel("排版预览")
                 }
 
@@ -2047,13 +2220,13 @@ struct ReadingPreferencesView: View {
                     VStack(spacing: Theme.space2) {
                     HStack(spacing: Theme.space2) {
                         Text("字号").font(.body.weight(.medium))
-                        stepButton("A−", label: "减小字号") { size = max(14, size - 1) }
+                        stepButton("A−", label: "减小字号") { layout.size = max(14, layout.size - 1) }
                         Spacer(minLength: 0)
-                        Text("\(Int(size))").font(.body.weight(.medium)).monospacedDigit()
-                        stepButton("A+", label: "增大字号") { size = min(34, size + 1) }
+                        Text("\(Int(layout.size))").font(.body.weight(.medium)).monospacedDigit()
+                        stepButton("A+", label: "增大字号") { layout.size = min(34, layout.size + 1) }
                     }
-                    ReaderPreferenceSlider(value: $size, in: 14...34, step: 1)
-                        .accessibilityLabel("字号").accessibilityValue("\(Int(size))")
+                    ReaderPreferenceSlider(value: layout.$size, in: 14...34, step: 1)
+                        .accessibilityLabel("字号").accessibilityValue("\(Int(layout.size))")
                     }
                 }
 
@@ -2062,9 +2235,9 @@ struct ReadingPreferencesView: View {
                         HStack {
                             Text("行距").font(Theme.sans(15))
                             Spacer()
-                            Text("\(Int(spacing))").font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3)
+                            Text("\(Int(values.lineSpacing))").font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3)
                         }
-                        ReaderPreferenceSlider(value: $spacing, in: 2...28, step: 1).accessibilityLabel("行距")
+                        ReaderPreferenceSlider(value: Binding(get: { values.lineSpacing }, set: { layout.lineSpacingOverride = $0 }), in: 2...28, step: 1).accessibilityLabel("行距")
                     }
                 }
 
@@ -2074,7 +2247,7 @@ struct ReadingPreferencesView: View {
                         Text("字体").font(.caption).foregroundStyle(Theme.ink3)
                         Spacer()
                         NavigationLink { MyFontsView() } label: {
-                            Text(font.hasPrefix("custom:") ? (FontLibrary.fonts.first { "custom:" + $0.postScript == font }?.name ?? "我的字体") : "我的字体")
+                            Text(values.font.hasPrefix("custom:") ? (FontLibrary.fonts.first { "custom:" + $0.postScript == values.font }?.name ?? "我的字体") : "我的字体")
                                 .font(.caption).lineLimit(2).frame(minHeight: 44)
                         }
                     }
@@ -2091,8 +2264,8 @@ struct ReadingPreferencesView: View {
                     Text("纸色").font(.caption).foregroundStyle(Theme.ink3)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space3), count: dynamicTypeSize.isAccessibilitySize ? 2 : 4), spacing: Theme.space3) {
                         ForEach(ReaderPaper.allCases) { item in
-                            let selected = paper != ReaderPaper.followTheme && ReaderPaper(storedValue: paper) == item
-                            Button { Haptics.selection(); paper = item.rawValue } label: {
+                            let selected = layout.paper != ReaderPaper.followTheme && ReaderPaper(storedValue: layout.paper) == item
+                            Button { Haptics.selection(); layout.paper = item.rawValue } label: {
                                 VStack(spacing: Theme.space2) {
                                     RoundedRectangle(cornerRadius: Theme.radiusField)
                                         .fill(item.swatch)
@@ -2119,16 +2292,16 @@ struct ReadingPreferencesView: View {
                             .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
-                    Button("跟随主题") { paper = ReaderPaper.followTheme }
-                        .buttonStyle(ChipPillStyle(selected: paper == ReaderPaper.followTheme))
+                    Button("跟随主题") { layout.paper = ReaderPaper.followTheme }
+                        .buttonStyle(ChipPillStyle(selected: layout.paper == ReaderPaper.followTheme))
                         .accessibilityRemoveTraits(.isSelected)
-                        .accessibilityAddTraits(paper == ReaderPaper.followTheme ? .isSelected : [])
+                        .accessibilityAddTraits(layout.paper == ReaderPaper.followTheme ? .isSelected : [])
                         .accessibilityIdentifier("reader.paper.theme")
                 }
 
                 }
                 PaperCard {
-                Toggle(isOn: $paperAlwaysLight) {
+                Toggle(isOn: layout.$alwaysLight) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("浅纸常亮").font(.body.weight(.medium))
                         Text("深色外观下，纸色也保持日间值")
@@ -2137,11 +2310,11 @@ struct ReadingPreferencesView: View {
                 }
                 }
 
-                SegmentedBar(options: [false, true], selection: scrolling,
-                             title: { $0 ? "上下滚动" : "左右翻页" }, onSelect: { scrolling = $0 })
+                SegmentedBar(options: [false, true], selection: layout.scrolling,
+                             title: { $0 ? "上下滚动" : "左右翻页" }, onSelect: { layout.scrolling = $0 })
                     .accessibilityLabel("翻页方式")
 
-                if !scrolling {
+                if !layout.scrolling {
                     SegmentedBar(options: ["slide", "fade", "blur", "none"], selection: pageTurn,
                                  title: { ["slide": "滑动", "fade": "淡入", "blur": "模糊", "none": "无"][$0] ?? $0 },
                                  onSelect: { pageTurn = $0 })
@@ -2149,7 +2322,7 @@ struct ReadingPreferencesView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
-                NavigationLink { MoreTypographyView() } label: {
+                NavigationLink { MoreTypographyView(allowsEdition: allowsEdition) } label: {
                     HStack(spacing: Theme.space3) {
                         ThemeIcon(symbol: Icon.moreTypography, size: 24)
                         VStack(alignment: .leading, spacing: 3) {
@@ -2196,10 +2369,18 @@ struct ReadingPreferencesView: View {
         fontChip("hansans", "思源黑体")
         fontChip("xixihei", "霞鹜新晰黑")
         fontChip("system", "系统字体")
+        if allowsEdition && layout.direction.collectionIndex != nil {
+            Chip(title: "主题字体", selected: layout.fontOverride == nil) {
+                Haptics.selection(); layout.fontOverride = nil
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
 
     private func fontChip(_ key: String, _ title: String) -> some View {
-        Chip(title: title, selected: font == key) { Haptics.selection(); font = key }
+        Chip(title: title, selected: values.font == key && (layout.direction.collectionIndex == nil || !allowsEdition || layout.fontOverride != nil)) {
+            Haptics.selection(); layout.fontOverride = key
+        }
             .frame(maxWidth: .infinity)
     }
 
@@ -2209,6 +2390,26 @@ struct ReadingPreferencesView: View {
                 .foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(label)
+    }
+}
+
+private struct ReaderTypographyPreview: UIViewRepresentable {
+    let preferences: ReaderPreferences
+
+    func makeUIView(context: Context) -> UILabel {
+        let label = UILabel()
+        label.numberOfLines = 0
+        return label
+    }
+
+    func updateUIView(_ label: UILabel, context: Context) {
+        let sample = Chapter(title: "", text: String(localized: "清晨，湖面还没有醒来。\n让光缓缓移过纸面。"))
+        label.attributedText = NativeTypesetter.attributed(sample, preferences: preferences)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UILabel, context: Context) -> CGSize? {
+        guard let width = proposal.width else { return nil }
+        return CGSize(width: width, height: uiView.sizeThatFits(.init(width: width, height: .greatestFiniteMagnitude)).height)
     }
 }
 
@@ -2245,18 +2446,11 @@ struct ReaderPreferenceSlider: View {
 
 /// 不常用的排版项：行距、段距、边距、缩进、对齐、双页、恢复默认。
 private struct MoreTypographyView: View {
-    @AppStorage("reader.fontSize") private var size = 19.0
-    @AppStorage("reader.lineSpacing") private var spacing = 11.0
-    @AppStorage("reader.font") private var font = "system"
-    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
-    @AppStorage("reader.scrolling") private var scrolling = false
-    @AppStorage("reader.paragraphSpacing") private var paragraph = 15.0
-    @AppStorage("reader.margin") private var margin = 24.0
-    @AppStorage("reader.indent") private var indent = true
-    @AppStorage("reader.justified") private var justified = true
+    var allowsEdition = true
+    private var layout = ReaderLayoutSettings()
     @AppStorage("reader.doublePage") private var doublePage = true
-    @AppStorage("reader.letterSpacing") private var letterSpacing = 0.0
-    @AppStorage("reader.convert") private var convert = "none"
+    private var values: ReaderPreferences { layout.values(allowsEdition: allowsEdition) }
+
     var body: some View {
         Form {
             EditorialIntro(title: "细调阅读的节奏", detail: "字与字、段与段之间，留出适合自己的距离。")
@@ -2265,17 +2459,17 @@ private struct MoreTypographyView: View {
                     HStack {
                         Text("字间距")
                         Spacer()
-                        Text(letterSpacing.formatted(.number.precision(.fractionLength(0...1)))).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.ink3)
+                        Text(layout.letterSpacing.formatted(.number.precision(.fractionLength(0...1)))).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.ink3)
                     }
-                    ReaderPreferenceSlider(value: $letterSpacing, in: -1...6, step: 0.5).accessibilityLabel("字间距")
+                    ReaderPreferenceSlider(value: layout.$letterSpacing, in: -1...6, step: 0.5).accessibilityLabel("字间距")
                 }
-                adjustment("行距", value: $spacing, range: 2...28)
-                adjustment("段落间距", value: $paragraph, range: 0...36)
-                adjustment("页边距", value: $margin, range: 16...52)
-                Toggle("首行两字缩进", isOn: $indent)
-                Toggle("两端对齐", isOn: $justified)
+                adjustment("行距", value: Binding(get: { values.lineSpacing }, set: { layout.lineSpacingOverride = $0 }), range: 2...28)
+                adjustment("段落间距", value: Binding(get: { values.paragraphSpacing }, set: { layout.paragraphSpacingOverride = $0 }), range: 0...36)
+                adjustment("页边距", value: Binding(get: { values.margin }, set: { layout.marginOverride = $0 }), range: 16...52)
+                Toggle("首行两字缩进", isOn: Binding(get: { values.indent }, set: { layout.indentOverride = $0 }))
+                Toggle("两端对齐", isOn: layout.$justified)
             }
-            if !scrolling {
+            if !layout.scrolling {
                 Section {
                     Toggle(isOn: $doublePage) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -2286,15 +2480,14 @@ private struct MoreTypographyView: View {
                 }
             }
             Section {
-                SegmentedBar(options: ["none", "s2t", "t2s"], selection: convert,
+                SegmentedBar(options: ["none", "s2t", "t2s"], selection: layout.convert,
                              title: { ["none": "原文", "s2t": "简→繁", "t2s": "繁→简"][$0] ?? $0 },
-                             onSelect: { convert = $0 }).accessibilityLabel("简繁")
+                             onSelect: { layout.convert = $0 }).accessibilityLabel("简繁")
             } header: { Text("简繁转换") } footer: { Text("只改变显示，不修改书籍文件；朗读仍按原文。") }
             Section {
                 Button("恢复护眼默认排版") {
-                    size = 19; spacing = 11; paragraph = 15; margin = 24; indent = true; justified = true
-                    font = "system"; paper = ReaderPaper.followTheme; doublePage = true; scrolling = false
-                    letterSpacing = 0; convert = "none"
+                    layout.reset()
+                    doublePage = true
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -2316,20 +2509,38 @@ private struct MoreTypographyView: View {
 }
 
 extension View {
-    /// 阅读工具条：细线纸面表面。
-    func readingControlSurface(illustrated: Bool = false) -> some View {
-        self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
-            .background {
-                Theme.surface.overlay {
-                    if illustrated, Theme.direction.collectionIndex != nil {
-                        CollectionArtwork(theme: Theme.direction, strength: 0.16)
-                    }
+    /// 实心的工具层压在正文之上，端部形态沿用当前界面主题。
+    func readingControlSurface(illustrated spansWidth: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: spansWidth ? 0 : Theme.radius, style: .continuous)
+        return self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
+            .background(Theme.surface, in: shape)
+            .overlay {
+                if !spansWidth && Theme.direction.collectionIndex != nil {
+                    shape.strokeBorder(Theme.chromeStrokeColor, lineWidth: Theme.chromeStrokeWidth)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .overlay(alignment: .bottom) {
-                Rectangle().fill(Theme.line).frame(height: Theme.hairline)
+                if spansWidth {
+                    Rectangle().fill(Theme.chromeStrokeColor).frame(height: Theme.chromeStrokeWidth)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+    }
+
+    func readerToolTile(selected: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+        return self.background {
+            if Theme.direction.collectionIndex != nil {
+                shape.fill(selected ? Theme.accentSoft : Color.clear)
+            }
+        }
+        .overlay {
+            if Theme.direction.collectionIndex != nil {
+                shape.strokeBorder(selected ? Theme.accent : Theme.line, lineWidth: selected ? 2 : 1)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
+        }
     }
 }
 
