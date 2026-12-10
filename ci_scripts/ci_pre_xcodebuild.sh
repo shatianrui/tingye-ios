@@ -30,23 +30,39 @@ echo "[ci_pre_xcodebuild] Forcing CFBundleVersion / CURRENT_PROJECT_VERSION = ${
 
 PBXPROJ="Tingye.xcodeproj/project.pbxproj"
 
+# agvtool is best-effort only: without apple-generic versioning enabled it
+# commonly exits 3 ("no versioning system"), which must NOT abort this script.
+AGVTOOL_STATUS=0
 if command -v xcrun >/dev/null 2>&1 && xcrun --find agvtool >/dev/null 2>&1; then
-  echo "[ci_pre_xcodebuild] Using agvtool new-version -all ${BUILD_NUMBER}"
-  xcrun agvtool new-version -all "$BUILD_NUMBER"
+  echo "[ci_pre_xcodebuild] Trying agvtool new-version -all ${BUILD_NUMBER} (best-effort)"
+  if xcrun agvtool new-version -all "$BUILD_NUMBER"; then
+    echo "[ci_pre_xcodebuild] agvtool succeeded"
+  else
+    AGVTOOL_STATUS=$?
+    echo "[ci_pre_xcodebuild] WARNING: agvtool failed (exit ${AGVTOOL_STATUS}); falling back to sed on ${PBXPROJ}"
+  fi
 else
   echo "[ci_pre_xcodebuild] agvtool unavailable; editing ${PBXPROJ} directly"
 fi
 
-# Verify / enforce in pbxproj regardless (Info.plist uses $(CURRENT_PROJECT_VERSION)).
-if grep -q "CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};" "$PBXPROJ" && \
-   ! grep -E "CURRENT_PROJECT_VERSION = [0-9]+;" "$PBXPROJ" | grep -qv "= ${BUILD_NUMBER};"; then
-  echo "[ci_pre_xcodebuild] pbxproj already consistent at ${BUILD_NUMBER}"
-else
-  echo "[ci_pre_xcodebuild] Rewriting all CURRENT_PROJECT_VERSION entries to ${BUILD_NUMBER}"
-  sed -i.bak -E "s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/g" "$PBXPROJ"
-  rm -f "${PBXPROJ}.bak"
-fi
+# ALWAYS enforce via sed regardless of agvtool outcome
+# (Info.plist uses $(CURRENT_PROJECT_VERSION)).
+echo "[ci_pre_xcodebuild] Rewriting all CURRENT_PROJECT_VERSION entries to ${BUILD_NUMBER} via sed"
+sed -i.bak -E "s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/g" "$PBXPROJ"
+rm -f "${PBXPROJ}.bak"
 
 echo "[ci_pre_xcodebuild] Resulting entries:"
 grep -n "CURRENT_PROJECT_VERSION" "$PBXPROJ"
-echo "[ci_pre_xcodebuild] Done. Build number = ${BUILD_NUMBER}"
+
+# Final verification: every CURRENT_PROJECT_VERSION must equal BUILD_NUMBER.
+if ! grep -q "CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};" "$PBXPROJ"; then
+  echo "[ci_pre_xcodebuild] ERROR: no CURRENT_PROJECT_VERSION entries found in ${PBXPROJ}" >&2
+  exit 1
+fi
+if grep -E "CURRENT_PROJECT_VERSION = [0-9]+;" "$PBXPROJ" | grep -qv "= ${BUILD_NUMBER};"; then
+  echo "[ci_pre_xcodebuild] ERROR: some CURRENT_PROJECT_VERSION entries != ${BUILD_NUMBER}" >&2
+  grep -nE "CURRENT_PROJECT_VERSION = [0-9]+;" "$PBXPROJ" | grep -v "= ${BUILD_NUMBER};" >&2 || true
+  exit 1
+fi
+
+echo "[ci_pre_xcodebuild] Done. Build number = ${BUILD_NUMBER} (verified in all entries)"
