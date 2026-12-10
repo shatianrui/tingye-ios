@@ -656,24 +656,33 @@ struct AppThemePicker: View {
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize >= .xxxLarge ? 1 : 2)
+    private var columnCount: Int { typeSize >= .xxxLarge ? 1 : 2 }
+
+    // There are only twelve cards. Render them eagerly so the complete selection
+    // remains in the accessibility tree while changing the app's appearance.
+    private func themeGrid(_ themes: [AppThemeDirection]) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+            ForEach(Array(stride(from: 0, to: themes.count, by: columnCount)), id: \.self) { start in
+                GridRow(alignment: .top) {
+                    ForEach(Array(themes[start..<min(start + columnCount, themes.count)])) { theme in
+                        themeOption(theme)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(AppThemeDirection.essentials) { theme in themeOption(theme) }
-            }
+            themeGrid(AppThemeDirection.essentials)
             VStack(alignment: .leading, spacing: 6) {
                 Text("听页 · 精品主题").font(Theme.headline(23)).accessibilityAddTraits(.isHeader)
                 Text("八种书房，同一座书库。轻点即切换，书籍、笔记和进度不变。")
                     .font(.footnote).foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                ForEach(AppThemeDirection.collection) { theme in themeOption(theme) }
-            }
+            themeGrid(AppThemeDirection.collection)
         }
         .foregroundStyle(Theme.ink)
     }

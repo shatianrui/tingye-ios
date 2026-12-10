@@ -1079,7 +1079,11 @@ final class DesignFlowTests: XCTestCase {
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
             option.tap()
-            waitForReadingCondition({ settings.exists && option.isSelected }, "选择主题后应留在设置，并标记当前主题")
+            // A theme change may reset the settings viewport. Re-find the real
+            // button after the appearance refresh; never query a missing snapshot.
+            XCTAssertTrue(settings.waitForExistence(timeout: 15))
+            waitForReadingCondition({ option.exists && option.isSelected }, "选择主题后应留在设置，并标记当前主题")
+            reveal(option, in: app)
             if !["moss", "press", "night", "terracotta"].contains(theme) {
                 screenshot(app, "听页-精品主题-\(theme)")
             }
