@@ -165,6 +165,10 @@ struct ShelfView: View {
         .sheet(isPresented: $showingImportResults, onDismiss: {
             model.releaseFileImportPresentation(importResultsToken)
         }) { NavigationStack { ImportResultsView() }.environmentObject(model).tint(Theme.accent) }
+        // 视图选项 sheet 必须挂在稳定的浏览容器上：viewOptionsButton 位于 ViewThatFits
+        // 的两个候选分支里，SE 小屏在 sheet 内改筛选/排序/布局后文案变长会触发分支切换，
+        // 宿主按钮被重建会让关闭 sheet 后 shelf.viewOptions 不可点（Xcode Cloud #174）。
+        .sheet(isPresented: $showingViewOptions) { viewOptionsPanel }
 
     }
 
@@ -622,52 +626,54 @@ struct ShelfView: View {
         .accessibilityLabel("筛选、排序与显示方式")
         .accessibilityValue(hasFilters ? [filter == "全部" ? nil : filter, category].compactMap { $0 }.joined(separator: "，") : "全部状态与分类，\(sortLabel)")
         .accessibilityIdentifier("shelf.viewOptions")
-        .sheet(isPresented: $showingViewOptions) {
-            SheetChrome(title: "书架视图", onClose: { showingViewOptions = false }) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.space5) {
-                        optionGroup("阅读状态") {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: Theme.space2) { filterChips }
-                                VStack(alignment: .leading, spacing: Theme.space2) { filterChips }
-                            }
-                        }
-                        optionGroup("分类") {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: Theme.space2) { categoryChips }
-                            }
-                        }
-                        optionGroup("排序") {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: Theme.space2) { sortChips }
-                                VStack(alignment: .leading, spacing: Theme.space2) { sortChips }
-                            }
-                        }
-                        optionGroup("显示方式") {
-                            HStack(spacing: Theme.space2) {
-                                optionChip("封面网格", selected: !useList, id: "shelf.layout.grid") { layout = "grid" }
-                                optionChip("书目列表", selected: useList, id: "shelf.layout.list") { layout = "list" }
-                            }
-                            .disabled(typeSize.isAccessibilitySize)
-                        }
-                        optionGroup("隐藏书籍") {
-                            if model.hiddenUnlocked {
-                                optionChip("收起隐藏书籍", selected: false, id: "shelf.hidden") { model.hiddenUnlocked = false }
-                            } else {
-                                optionChip("显示隐藏书籍", selected: false, id: "shelf.hidden") { Task { await model.unlockHidden() } }
-                            }
-                        }
-                        if hasFilters {
-                            Button("清除筛选") { filter = "全部"; category = nil }
-                                .buttonStyle(SecondaryButtonStyle())
-                                .accessibilityIdentifier("shelf.clearFilters")
+    }
+
+    /// 视图选项面板内容；presentation 挂在 shelfNavigation（稳定祖先）而非按钮本身。
+    private var viewOptionsPanel: some View {
+        SheetChrome(title: "书架视图", onClose: { showingViewOptions = false }) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.space5) {
+                    optionGroup("阅读状态") {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: Theme.space2) { filterChips }
+                            VStack(alignment: .leading, spacing: Theme.space2) { filterChips }
                         }
                     }
-                    .padding(.vertical, Theme.space2)
+                    optionGroup("分类") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: Theme.space2) { categoryChips }
+                        }
+                    }
+                    optionGroup("排序") {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: Theme.space2) { sortChips }
+                            VStack(alignment: .leading, spacing: Theme.space2) { sortChips }
+                        }
+                    }
+                    optionGroup("显示方式") {
+                        HStack(spacing: Theme.space2) {
+                            optionChip("封面网格", selected: !useList, id: "shelf.layout.grid") { layout = "grid" }
+                            optionChip("书目列表", selected: useList, id: "shelf.layout.list") { layout = "list" }
+                        }
+                        .disabled(typeSize.isAccessibilitySize)
+                    }
+                    optionGroup("隐藏书籍") {
+                        if model.hiddenUnlocked {
+                            optionChip("收起隐藏书籍", selected: false, id: "shelf.hidden") { model.hiddenUnlocked = false }
+                        } else {
+                            optionChip("显示隐藏书籍", selected: false, id: "shelf.hidden") { Task { await model.unlockHidden() } }
+                        }
+                    }
+                    if hasFilters {
+                        Button("清除筛选") { filter = "全部"; category = nil }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .accessibilityIdentifier("shelf.clearFilters")
+                    }
                 }
+                .padding(.vertical, Theme.space2)
             }
-            .presentationDetents([.medium, .large])
         }
+        .presentationDetents([.medium, .large])
     }
 
     private func optionGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

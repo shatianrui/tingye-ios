@@ -923,6 +923,7 @@ final class DesignFlowTests: XCTestCase {
         let close = app.buttons["sheet.close"].firstMatch
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 20), "书架视图选项面板应已关闭")
+        reveal(options, in: app)
         waitForReadingCondition({ options.exists && options.isHittable }, "应回到书库并完成布局", timeout: 20)
         let book = app.buttons["book.detail.ui-long"]
         reveal(book, in: app)
@@ -998,16 +999,24 @@ final class DesignFlowTests: XCTestCase {
         app.buttons["miniPlayer.open"].tap()
         XCTAssertTrue(app.buttons["player.toggle"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["player.toggle"].label.contains("继续"))
+        // 更多菜单行与确认按钮同标签「结束听书」：用谓词排除 player.endListening，
+        // 并等确认按钮真正可点后再 tap，避免误点仍在退场的菜单行（Xcode Cloud #174）。
+        let endListening = app.buttons["player.endListening"]
+        let confirmEnd = app.buttons.element(matching: NSPredicate(
+            format: "label == %@ AND identifier != %@", "结束听书", "player.endListening"
+        ))
         app.buttons["player.more"].tap()
-        app.buttons["player.endListening"].tap()
-        XCTAssertTrue(app.buttons["结束听书"].waitForExistence(timeout: 5))
+        endListening.tap()
+        waitForReadingCondition({ confirmEnd.exists && confirmEnd.isHittable }, "应显示可点按的结束听书确认框")
         cancelConfirmation(in: app, confirming: "结束听书")
         waitForReadingCondition({ app.buttons["player.toggle"].isHittable }, "取消结束听书后播放键应仍可点按")
         app.buttons["player.more"].tap()
-        app.buttons["player.endListening"].tap()
-        app.buttons["结束听书"].tap()
+        endListening.tap()
+        waitForReadingCondition({ confirmEnd.exists && confirmEnd.isHittable }, "应再次显示可点按的结束听书确认框")
+        confirmEnd.tap()
+        waitForReadingCondition({ !confirmEnd.exists }, "确认后确认框应关闭")
         XCTAssertTrue(app.buttons["shelf.organize"].waitForExistence(timeout: 5), "结束听书后应回到书库根页面（旧页签已删除）")
-        XCTAssertFalse(app.buttons["miniPlayer.open"].exists)
+        waitForReadingCondition({ !app.buttons["miniPlayer.open"].exists }, "确认结束听书后，迷你播放器应消失")
     }
 
     func testLargestTypeReaderToolsCanScrollWithoutLosingBackButton() {
