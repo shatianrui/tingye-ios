@@ -1074,20 +1074,50 @@ final class DesignFlowTests: XCTestCase {
         let settings = app.navigationBars["设置"]
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["appearance.theme.terracotta"].isSelected)
+        let collection = ["sakura": "渡口", "manga": "潮汐", "witch": "蓝晒", "orbit": "构成",
+                          "glass": "朱漆", "film": "盐田", "porcelain": "经纬", "pixel": "幕间"]
         for theme in ["moss", "press", "night", "sakura", "manga", "witch", "orbit",
                       "glass", "film", "porcelain", "pixel", "terracotta"] {
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
+            if let name = collection[theme] { XCTAssertTrue(option.label.contains(name), option.label) }
             option.tap()
             // A theme change may reset the settings viewport. Re-find the real
             // button after the appearance refresh; never query a missing snapshot.
             XCTAssertTrue(settings.waitForExistence(timeout: 15))
             waitForReadingCondition({ option.exists && option.isSelected }, "选择主题后应留在设置，并标记当前主题")
             reveal(option, in: app)
-            if !["moss", "press", "night", "terracotta"].contains(theme) {
-                screenshot(app, "听页-精品主题-\(theme)")
+            if let name = collection[theme] {
+                screenshot(app, "听页-精品主题-\(name)")
             }
         }
+    }
+
+    func testCollectionThemeCanSwitchAppearanceAtLargestType() {
+        let app = launch("settings", largeType: true)
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 20))
+        let ferry = app.buttons["appearance.theme.sakura"]
+        let tide = app.buttons["appearance.theme.manga"]
+        reveal(ferry, in: app)
+        XCTAssertTrue(ferry.label.contains("渡口"))
+        XCTAssertTrue(tide.exists)
+        XCTAssertGreaterThan(tide.frame.midY, ferry.frame.midY, "辅助功能字号下应纵向排列主题选项")
+        assertMinimumTapHeight(ferry)
+        ferry.tap()
+        waitForReadingCondition({ ferry.exists && ferry.isSelected }, "渡口应读作当前所选主题")
+
+        let day = app.buttons["appearance.light"]
+        let night = app.buttons["appearance.dark"]
+        reveal(night, in: app)
+        XCTAssertTrue(day.isSelected)
+        night.tap()
+        waitForReadingCondition({ night.exists && night.isSelected }, "精品主题应支持夜间外观")
+        reveal(ferry, in: app)
+        XCTAssertTrue(ferry.isSelected, "切换夜间外观应保留主题并明确标记选中状态")
+        screenshot(app, "听页-渡口-夜间最大字号")
+        reveal(day, in: app)
+        day.tap()
+        waitForReadingCondition({ day.exists && day.isSelected }, "精品主题应可切回日间外观")
     }
 
     func testMarginAppearanceKeepsReadingTypographyIndependent() {

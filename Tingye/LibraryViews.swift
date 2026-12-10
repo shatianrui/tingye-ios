@@ -698,7 +698,9 @@ struct AppThemePicker: View {
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 if theme.collectionIndex != nil {
-                    CollectionThemeBanner(theme: theme, compact: true)
+                    CollectionThemeBanner(theme: theme)
+                        .frame(maxHeight: typeSize.isAccessibilitySize ? 96 : 150)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     if theme.collectionIndex == nil {
