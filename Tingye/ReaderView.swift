@@ -2016,6 +2016,8 @@ private struct IllustrationRow: View {
 /// 在阅读页以半高 sheet 打开，正文实时预览；从设置进入时显示示例文字。
 struct ReadingPreferencesView: View {
     var showsPreview = true
+    /// EPUB 等宿主可传入说明文字；随滚动内容展示，避免再叠一层底部 safeAreaInset 挡住纸色格。
+    var footerNote: String? = nil
     @Environment(\.dismiss) var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("reader.fontSize") private var size = 19.0
@@ -2112,11 +2114,14 @@ struct ReadingPreferencesView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(L(item.name))
                             .accessibilityIdentifier("reader.paper.\(item.rawValue)")
+                            // 条件式 addTraits 在纸色切换后有时不撤销/不刷新；先显式移除再按需加回，保证 isSelected 与存储同步。
+                            .accessibilityRemoveTraits(.isSelected)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                     Button("跟随主题") { paper = ReaderPaper.followTheme }
                         .buttonStyle(ChipPillStyle(selected: paper == ReaderPaper.followTheme))
+                        .accessibilityRemoveTraits(.isSelected)
                         .accessibilityAddTraits(paper == ReaderPaper.followTheme ? .isSelected : [])
                         .accessibilityIdentifier("reader.paper.theme")
                 }
@@ -2161,6 +2166,13 @@ struct ReadingPreferencesView: View {
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
                 }
                 .buttonStyle(.plain)
+
+                if let footerNote {
+                    Text(footerNote)
+                        .font(.footnote).foregroundStyle(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .padding(.horizontal, Theme.space5).padding(.top, Theme.space2).padding(.bottom, Theme.cardInset)
             .frame(maxWidth: 620).frame(maxWidth: .infinity)
