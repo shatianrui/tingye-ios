@@ -1080,6 +1080,9 @@ final class DesignFlowTests: XCTestCase {
             reveal(option, in: app)
             option.tap()
             waitForReadingCondition({ settings.exists && option.isSelected }, "选择主题后应留在设置，并标记当前主题")
+            if !["moss", "press", "night", "terracotta"].contains(theme) {
+                screenshot(app, "听页-精品主题-\(theme)")
+            }
         }
     }
 

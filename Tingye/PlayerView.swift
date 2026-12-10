@@ -207,7 +207,7 @@ struct PlayerView: View {
             HStack {
                 Button { dismiss() } label: {
                     HStack(spacing: Theme.space2) {
-                        Text("正在听").font(Theme.serif(28, relativeTo: .title))
+                        Text("正在听").font(Theme.display(28, relativeTo: .title))
                         ThemeIcon(symbol: Icon.collapse, size: 20)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
@@ -231,7 +231,11 @@ struct PlayerView: View {
                 Spacer(minLength: 8)
                 Text("辅助朗读").font(.caption)
             }.font(.subheadline).foregroundStyle(Theme.ink2)
-            RowDivider().padding(.vertical, Theme.space1)
+            if theme.collectionIndex != nil {
+                CollectionThemeBanner(theme: theme, compact: true)
+            } else {
+                RowDivider().padding(.vertical, Theme.space1)
+            }
             coverLayout {
                 Button { showingCover = true } label: {
                     if let asset = theme.illustration, model.covers[book.id] == nil {
@@ -259,9 +263,8 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.space2)
             .background {
-                if let asset = theme.illustration, model.covers[book.id] != nil {
-                    ThemeIllustration(asset: asset)
-                        .overlay(Theme.surface.opacity(0.93))
+                if theme.collectionIndex != nil {
+                    Theme.surface.overlay { CollectionArtwork(theme: theme, strength: 0.14) }
                         .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
                 } else {
                     VStack { Spacer(); InkRule() }

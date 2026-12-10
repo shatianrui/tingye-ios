@@ -48,14 +48,14 @@ final class NativeCoreTests: XCTestCase {
             case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
             case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
             case .night: (0x1E2B38, 0xECC681)
-            case .sakura: dark ? (0x2C2029, 0xF8A7C5) : (0xFFFBF8, 0xA13A59)
-            case .manga: dark ? (0x201F1E, 0xFFADB7) : (0xFAF9F4, 0xA22135)
-            case .witch: (0x342641, 0xEDC781)
-            case .orbit: (0x18273F, 0x80EBE7)
-            case .glass: dark ? (0x15161D, 0x9EA0FF) : (0xEEF1F8, 0x4345D9)
-            case .film: (0x100F0D, 0xFF6A2B)
-            case .porcelain: dark ? (0x0B1626, 0x7FB0F5) : (0xFAFCFF, 0x1B4FA6)
-            case .pixel: dark ? (0x0F380F, 0x9BBC0F) : (0x8BAC0F, 0x0F380F)
+            case .sakura: dark ? (0x291C26, 0xF4B0C8) : (0xFFF8F5, 0x9C3755)
+            case .manga: dark ? (0x23201E, 0xFFAB9C) : (0xFAF7EF, 0x962F26)
+            case .witch: (0x241A32, 0xEAC988)
+            case .orbit: (0x142133, 0x84E0DF)
+            case .glass: dark ? (0x1A1E2E, 0xB9B9FB) : (0xF5F8FD, 0x4742A4)
+            case .film: (0x1C1715, 0xF3AC79)
+            case .porcelain: dark ? (0x142838, 0x91BBEE) : (0xF5FAFD, 0x235389)
+            case .pixel: dark ? (0x1B2918, 0xC6DA9A) : (0xE6EDD1, 0x344E25)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -88,6 +88,10 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(AppThemeDirection.current, .terracotta)
             XCTAssertEqual(AppThemeDirection.allCases, [.terracotta, .moss, .press, .night, .sakura, .manga, .witch, .orbit,
                                                         .glass, .film, .porcelain, .pixel])
+            XCTAssertEqual(AppThemeDirection.essentials + AppThemeDirection.collection, AppThemeDirection.allCases)
+            XCTAssertEqual(AppThemeDirection.collection.compactMap(\.collectionIndex), Array(1...8))
+            XCTAssertEqual(Set(AppThemeDirection.collection.map(\.collectionTag)).count, 8)
+            XCTAssertTrue(AppThemeDirection.essentials.allSatisfy { $0.collectionIndex == nil })
             let legacy: [String: AppThemeDirection] = [
                 "warmPaper": .terracotta, "editorial": .terracotta, "teaSmoke": .moss,
                 "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,

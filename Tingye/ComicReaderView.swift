@@ -103,7 +103,7 @@ struct ComicReaderView: View {
                     .accessibilityLabel("更多漫画操作")
                 }
                 .padding(Theme.space3)
-                .readingControlSurface()
+                .readingControlSurface(illustrated: true)
                 Spacer(minLength: 8)
                 ScrollView {
                     VStack(spacing: Theme.space1) {

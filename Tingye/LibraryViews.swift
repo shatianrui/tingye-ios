@@ -656,50 +656,75 @@ struct AppThemePicker: View {
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize >= .xxxLarge ? 1 : 2)
+    }
+
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space2),
-                                 count: typeSize.isAccessibilitySize ? 1 : 2), spacing: Theme.space2) {
-            ForEach(AppThemeDirection.allCases) { theme in
-                let palette = ThemePalette.palette(for: theme)
-                let selected = AppThemeDirection(storedValue: direction) == theme
-                Button {
-                    Haptics.selection()
-                    direction = theme.rawValue
-                } label: {
-                    HStack(spacing: Theme.space2) {
-                        if let asset = theme.illustration {
-                            ThemeIllustration(asset: asset)
-                                .frame(width: 22, height: 22)
-                                .clipShape(RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall))
-                        } else {
-                            RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall)
-                                .fill(palette.accent)
-                                .frame(width: 18, height: 18)
-                                .accessibilityHidden(true)
-                        }
-                        Text(L(theme.directionTitle))
-                            .font(.subheadline.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if selected {
-                            Image(systemName: "checkmark").font(.caption.weight(.semibold)).accessibilityHidden(true)
-                        }
-                    }
-                    .padding(.horizontal, Theme.space3)
-                    .frame(minHeight: Theme.iconButtonSize)
-                    .foregroundStyle(palette.ink)
-                    .background(palette.surface, in: RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius)
-                            .strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")
-                .accessibilityAddTraits(selected ? .isSelected : [])
+        VStack(alignment: .leading, spacing: 14) {
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(AppThemeDirection.essentials) { theme in themeOption(theme) }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("听页 · 精品主题").font(Theme.headline(23)).accessibilityAddTraits(.isHeader)
+                Text("八种书房，同一座书库。轻点即切换，书籍、笔记和进度不变。")
+                    .font(.footnote).foregroundStyle(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                ForEach(AppThemeDirection.collection) { theme in themeOption(theme) }
             }
         }
+        .foregroundStyle(Theme.ink)
     }
+
+    private func themeOption(_ theme: AppThemeDirection) -> some View {
+        let palette = ThemePalette.palette(for: theme)
+        let selected = AppThemeDirection(storedValue: direction) == theme
+        let shape = RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius, style: .continuous)
+        return Button {
+            guard !selected else { return }
+            Haptics.selection()
+            direction = theme.rawValue
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                if theme.collectionIndex != nil {
+                    CollectionThemeBanner(theme: theme, compact: true)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if theme.collectionIndex == nil {
+                        Circle().fill(palette.accent).frame(width: 10, height: 10).accessibilityHidden(true)
+                    }
+                    Text(L(theme.directionTitle))
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.accent)
+                            .accessibilityHidden(true)
+                    }
+                }
+                if theme.collectionIndex != nil {
+                    Text(L(theme.collectionDescription)).font(.caption2)
+                        .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(9)
+            .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize, alignment: .leading)
+            .foregroundStyle(palette.ink)
+            .background(palette.surface, in: shape)
+            .overlay { shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1) }
+            .contentShape(shape)
+            .environment(\.colorScheme, theme.forcesDarkAppearance ? .dark : currentScheme)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @Environment(\.colorScheme) private var currentScheme
 }
 
 struct AppearanceView: View {

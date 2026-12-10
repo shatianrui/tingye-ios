@@ -2320,11 +2320,10 @@ extension View {
     func readingControlSurface(illustrated: Bool = false) -> some View {
         self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
             .background {
-                if illustrated, let asset = AppThemeDirection.current.illustration {
-                    ThemeIllustration(asset: asset)
-                        .overlay(Theme.surface.opacity(0.91))
-                } else {
-                    Theme.surface
+                Theme.surface.overlay {
+                    if illustrated, Theme.direction.collectionIndex != nil {
+                        CollectionArtwork(theme: Theme.direction, strength: 0.16)
+                    }
                 }
             }
             .overlay(alignment: .bottom) {

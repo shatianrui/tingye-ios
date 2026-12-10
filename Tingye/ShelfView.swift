@@ -345,9 +345,8 @@ struct ShelfView: View {
             reelArrow("下一本", "chevron.right", enabled: index + 1 < books.count) { projectedID = books[index + 1].id }
         }
         let cover = ZStack {
-            if theme == .orbit, let asset = theme.illustration {
-                ThemeIllustration(asset: asset)
-                    .opacity(0.55)
+            if theme.collectionIndex != nil {
+                CollectionArtwork(theme: theme, strength: 0.34)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
             }
             carousel
@@ -355,7 +354,7 @@ struct ShelfView: View {
         }.frame(height: boundEdition ? 174 : 156)
         let details = VStack(alignment: .leading, spacing: Theme.space2) {
             Text(entry.title)
-                .font(Theme.serif(30, relativeTo: .largeTitle))
+                .font(Theme.display(30, relativeTo: .largeTitle))
                 .lineSpacing(6)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -368,17 +367,7 @@ struct ShelfView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         return VStack(alignment: .leading, spacing: Theme.space4) {
-            if theme == .film { FilmSprocketRail() }
-            if theme != .orbit, let asset = theme.illustration {
-                ThemeIllustration(asset: asset)
-                    .frame(height: theme == .witch ? 120 : 104)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Theme.heroRadius)
-                            .strokeBorder(theme == .manga ? Theme.ink : Theme.line, lineWidth: theme == .manga ? 2 : 1)
-                            .allowsHitTesting(false)
-                    }
-            }
+            if theme.collectionIndex != nil { CollectionThemeBanner(theme: theme) }
             countLabel
             if boundEdition {
                 adaptiveRow {
