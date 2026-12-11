@@ -76,17 +76,29 @@ final class DesignFlowTests: XCTestCase {
     }
     private func reveal(_ element: XCUIElement, in app: XCUIApplication,
                         file: StaticString = #filePath, line: UInt = #line) {
-        // 目标既可能在视口下方，也可能在上方：从设置目录底部（外观）返回后，
-        // 顶部的「阅读排版」就在视口上方，单向 swipeUp 永远滑不到它。
-        // 先向上方（swipeDown）找：目标已存在且不在上方时提前转入向下查找。
-        for _ in 0..<10 {
-            if element.isHittable { return }
-            if element.exists, !element.frame.isEmpty, element.frame.minY >= app.frame.minY { break }
-            app.swipeDown()
-        }
-        for _ in 0..<10 {
-            if element.isHittable { return }
-            app.swipeUp()
+        // 目标既可能在视口下方，也可能在上方（例如 12 套主题下方切回上方按钮或继续向下找「阅读排版」）。
+        // 元素已存在时根据当前 frame 与视口中线的相对位置温和拖拽，避免快滑过头后永远滑不回来。
+        let viewport = app.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let x = viewport.midX - app.frame.minX
+        let upper = origin.withOffset(CGVector(dx: x, dy: viewport.height * 0.30))
+        let lower = origin.withOffset(CGVector(dx: x, dy: viewport.height * 0.72))
+        var missingSteps = 0
+        for _ in 0..<24 {
+            if element.exists && element.isHittable { return }
+            if element.exists && !element.frame.isEmpty {
+                let above = element.frame.midY < viewport.midY
+                let start = above ? upper : lower
+                let end = above ? lower : upper
+                start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.12)
+            } else {
+                missingSteps += 1
+                if missingSteps <= 8 {
+                    app.swipeUp()
+                } else {
+                    app.swipeDown()
+                }
+            }
         }
         waitForReadingCondition({ element.exists && element.isHittable }, "滚动后应能看到并点按目标",
                                 timeout: 20, file: file, line: line)
@@ -1164,7 +1176,7 @@ final class DesignFlowTests: XCTestCase {
         reveal(reading, in: app)
         reading.tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
-        reveal(app.buttons["系统字体"], in: app)
+        revealTypographyControl(app.buttons["系统字体"], in: app)
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "外观切换不能改变正文的独立字体偏好")
         screenshot(app, "听页-夜间阅读排版")
         let paper = app.buttons["reader.paper.moss"]
@@ -1182,7 +1194,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
         revealTypographyControl(app.buttons["reader.paper.moss"], in: app)
         XCTAssertTrue(app.buttons["reader.paper.moss"].isSelected, "全局外观切换不能重置独立选择的纸色")
-        reveal(app.buttons["系统字体"], in: app)
+        revealTypographyControl(app.buttons["系统字体"], in: app)
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "日夜切换不能改变正文字体")
     }
 
