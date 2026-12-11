@@ -174,6 +174,7 @@ struct ComicReaderView: View {
             .allowsHitTesting(chrome)
             .accessibilityHidden(!chrome)
         }
+        .overlay { ReadingEyeComfortOverlay() }
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!chrome)
         .persistentSystemOverlays(hideHomeIndicator ? .hidden : .automatic)

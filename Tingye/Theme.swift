@@ -1215,8 +1215,18 @@ private struct PressFeedback: ViewModifier {
 
 /// 触感反馈集中入口
 enum Haptics {
-    static func light() { if GeneralSettings.hapticsEnabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
-    static func selection() { if GeneralSettings.hapticsEnabled { UISelectionFeedbackGenerator().selectionChanged() } }
+    static func soft() {
+        guard GeneralSettings.hapticsEnabled else { return }
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.62)
+    }
+    static func light() {
+        guard GeneralSettings.hapticsEnabled else { return }
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.78)
+    }
+    static func selection() {
+        guard GeneralSettings.hapticsEnabled else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
 }
 
 // MARK: - 卡片、线与区块标题
@@ -2148,5 +2158,42 @@ extension View {
         self.listStyle(.insetGrouped).listSectionSpacing(22)
             .scrollContentBackground(.hidden).background(Theme.bg).tint(Theme.accent)
             .environment(\.defaultMinListRowHeight, 52)
+    }
+}
+
+/// 全局护眼滤镜：通过安全透明度叠加柔和暖光与暗度降低夜间刺眼感，
+/// 不使用 multiply 混合模式以兼容 WKWebView / PDFView 等原生图层。
+struct ReadingEyeComfortOverlay: View {
+    @AppStorage(GeneralSettings.extraDimKey) private var extraDim = 0.0
+    @AppStorage(GeneralSettings.warmthKey) private var warmth = 0.0
+
+    var body: some View {
+        ZStack {
+            if warmth > 0.001 {
+                Color(red: 1.0, green: 0.68, blue: 0.28)
+                    .opacity(min(0.5, max(0, warmth)) * 0.22)
+            }
+            if extraDim > 0.001 {
+                Color.black
+                    .opacity(min(0.6, max(0, extraDim)))
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+enum ReaderComfortEstimator {
+    /// 按中文舒适阅读速率（约 360 字/分钟）估算本章剩余阅读时长；无内容时返回 nil。
+    static func remainingText(characters: Int, charsPerMinute: Int = 360) -> String? {
+        guard characters > 0 else { return nil }
+        let minutes = Int(ceil(Double(characters) / Double(max(60, charsPerMinute))))
+        if minutes <= 1 { return L("即将读完") }
+        if minutes >= 60 {
+            let h = minutes / 60, m = minutes % 60
+            return m == 0 ? String(format: L("约剩 %d 小时"), h) : String(format: L("约剩 %d 小时 %d 分"), h, m)
+        }
+        return String(format: L("约剩 %d 分钟"), minutes)
     }
 }

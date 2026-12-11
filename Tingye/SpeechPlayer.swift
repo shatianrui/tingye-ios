@@ -326,6 +326,10 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     @Published private(set) var sleepUntil: Date?
     @Published private(set) var sleepMinutes: Int?
+    @Published private(set) var sleepAtChapterEnd = false
+    var hasActiveSleep: Bool {
+        sleepAtChapterEnd || (sleepUntil.map { $0 > Date() } ?? false)
+    }
     var onProgress: ((String, Int, Int) -> Void)?
     private var synth: AVSpeechSynthesizer?
     private var audio: AVAudioPlayer?
@@ -457,7 +461,10 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     private func prepare(book: Book, chapter: Int, position: Int) -> Bool {
         // 先在阅读页设了定时再开始听，换书重建朗读时保留剩余时间。
         let pendingSleep = sleepUntil
-        stop(); if let pendingSleep { setSleep(until: pendingSleep) }
+        let pendingChapterSleep = sleepAtChapterEnd
+        stop()
+        if let pendingSleep { setSleep(until: pendingSleep) }
+        else if pendingChapterSleep { sleepAtChapterEnd = true }
         self.book = book; options = .load(); chapterList = book.chapters
         guard !chapterList.isEmpty else { self.book = nil; return false }
         self.chapter = min(max(chapter, 0), chapterList.count - 1)
@@ -488,6 +495,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             updateNowPlaying()
         }
         else if let audio, audio.currentTime < audio.duration {
+            audio.volume = 1.0
             if !audio.play() { pause(); error = "音频未能恢复，请重新选择当前句重试。" }
             else { prefetch(after: position, options: options); prepareNext() }
             updateNowPlaying()
@@ -519,6 +527,17 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         generation = UUID(); task?.cancel(); utterance = nil; synth?.stopSpeaking(at: .immediate); queued = [:]; audio?.delegate = nil; audio?.stop(); audio = nil
         prefetchTask?.cancel(); prefetchTask = nil
         if index >= sentences.count {
+            if sleepAtChapterEnd {
+                sleepAtChapterEnd = false
+                playing = false
+                position = max(0, sentences.count - 1)
+                spokenOffset = 0; wordRange = nil; cloudWords = []; systemSlice = nil; systemPausedAt = nil; stopAt = nil; clockTask?.cancel()
+                buffering = false
+                cloudRequests.retainOnly()
+                onProgress?(book.id, chapter, position)
+                updateNowPlaying()
+                return
+            }
             if chapter + 1 < chapters.count { chapter += 1; sentences = split(chapter); position = 0 }
             else { playing = false; position = max(0, sentences.count - 1); buffering = false; cloudRequests.retainOnly(); updateNowPlaying(); return }
         } else if index < 0, chapter > 0 { chapter -= 1; sentences = Sentence.split(chapters[chapter].text); position = max(0, sentences.count - 1) }
@@ -556,15 +575,42 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         chapter = target; sentences = split(target); seek(position)
     }
     func setSleep(minutes: Int) {
+        sleepAtChapterEnd = false
         sleepMinutes = minutes > 0 ? minutes : nil
         setSleep(until: minutes > 0 ? Date().addingTimeInterval(Double(minutes * 60)) : nil)
+    }
+    func setSleepAtChapterEnd(_ enabled: Bool) {
+        sleepTask?.cancel()
+        sleepUntil = nil
+        sleepMinutes = nil
+        sleepAtChapterEnd = enabled
     }
     private func setSleep(until date: Date?) {
         sleepTask?.cancel(); sleepUntil = date.flatMap { $0 > Date() ? $0 : nil }
         guard let until = sleepUntil else { sleepMinutes = nil; return }
         sleepTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(until.timeIntervalSinceNow)) } catch { return }
-            self?.pause(); self?.sleepUntil = nil; self?.sleepMinutes = nil
+            await self?.fadeOutAndPause()
+        }
+    }
+    private func fadeOutAndPause() async {
+        defer {
+            audio?.volume = 1.0
+            pause()
+            sleepUntil = nil
+            sleepMinutes = nil
+        }
+        guard playing else { return }
+        if let activeAudio = audio, activeAudio.isPlaying {
+            let steps = 12
+            for step in 1...steps {
+                if Task.isCancelled || !playing || audio !== activeAudio { break }
+                activeAudio.volume = Float(max(0.06, 1.0 - Double(step) / Double(steps) * 0.94))
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        } else if let synth, synth.isSpeaking {
+            synth.pauseSpeaking(at: .word)
+            try? await Task.sleep(for: .milliseconds(350))
         }
     }
     /// 会话激活一次即可：逐句调用 setCategory / setActive 是同步跨进程调用，会拖慢切句。

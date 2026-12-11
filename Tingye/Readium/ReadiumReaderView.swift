@@ -243,6 +243,16 @@ struct ReadiumReaderView: View {
         }
         .overlay(alignment: .top) { if chrome || session.error != nil || session.loading { topBar } }
         .overlay(alignment: .bottom) { if chrome && ready && session.error == nil { bottomBar } }
+        .overlay(alignment: .bottom) {
+            if !chrome && ready && session.error == nil {
+                ReaderStatusLine(foreground: Color(hex: palette.secondary))
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.bottom, 6)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("reader.statusLine")
+            }
+        }
+        .overlay { ReadingEyeComfortOverlay() }
         .foregroundStyle(Theme.ink)
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(true)

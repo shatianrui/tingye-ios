@@ -76,6 +76,9 @@ enum UIReview {
             UserDefaults.standard.set(ReaderPaper.followTheme, forKey: ReaderPaper.storageKey)
             UserDefaults.standard.set(false, forKey: ReaderPaper.alwaysLightKey)
             UserDefaults.standard.set("list", forKey: "shelf.layout")
+            UserDefaults.standard.set(0.0, forKey: GeneralSettings.extraDimKey)
+            UserDefaults.standard.set(0.0, forKey: GeneralSettings.warmthKey)
+            UserDefaults.standard.set(false, forKey: GeneralSettings.singleHandNextKey)
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-ui-appearance"), args.indices.contains(i + 1),
                ["system", "light", "dark"].contains(args[i + 1]) {

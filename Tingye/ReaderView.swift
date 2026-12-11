@@ -286,6 +286,25 @@ final class ReaderDocument: ObservableObject {
 
 private struct UncheckedBox<T>: @unchecked Sendable { let value: T }
 
+enum ReaderComfortPreset: String, CaseIterable, Identifiable {
+    case balanced, airy, large
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .balanced: "标准均衡"
+        case .airy: "舒朗长读"
+        case .large: "护眼大字"
+        }
+    }
+    var metrics: (size: Double, lineSpacing: Double, paragraphSpacing: Double, margin: Double) {
+        switch self {
+        case .balanced: (19, 12, 16, 26)
+        case .airy: (20, 16, 22, 30)
+        case .large: (23, 18, 24, 24)
+        }
+    }
+}
+
 /// Only unset typography choices inherit from the edition. A saved choice, including “system”
 /// or an explicit indent, keeps the same meaning when changing the interface or the paper.
 struct ReaderLayoutSettings: DynamicProperty {
@@ -305,6 +324,26 @@ struct ReaderLayoutSettings: DynamicProperty {
     @AppStorage("reader.justified") var justified = true
     @AppStorage("reader.letterSpacing") var letterSpacing = 0.0
     @AppStorage("reader.convert") var convert = "none"
+    @AppStorage(GeneralSettings.extraDimKey) var extraDim = 0.0
+    @AppStorage(GeneralSettings.warmthKey) var warmth = 0.0
+    @AppStorage(GeneralSettings.singleHandNextKey) var singleHandNext = false
+
+    func apply(_ preset: ReaderComfortPreset) {
+        let m = preset.metrics
+        size = m.size
+        lineSpacingOverride = m.lineSpacing
+        paragraphSpacingOverride = m.paragraphSpacing
+        marginOverride = m.margin
+    }
+
+    func matches(_ preset: ReaderComfortPreset, allowsEdition: Bool = true) -> Bool {
+        let v = values(allowsEdition: allowsEdition)
+        let m = preset.metrics
+        return abs(size - m.size) < 0.1
+            && abs(v.lineSpacing - m.lineSpacing) < 0.1
+            && abs(v.paragraphSpacing - m.paragraphSpacing) < 0.1
+            && abs(v.margin - m.margin) < 0.1
+    }
 
     var direction: AppThemeDirection { .init(storedValue: theme) }
     var darkAppearance: Bool {
@@ -373,6 +412,8 @@ struct ReaderLayoutSettings: DynamicProperty {
         justified = true
         letterSpacing = 0
         convert = "none"
+        extraDim = 0
+        warmth = 0
     }
 }
 
@@ -582,6 +623,13 @@ struct ReaderView: View {
         return Double(min(max(0, sentencePosition), total - 1) + 1) / Double(total)
     }
     private var chapterProgressLabel: String { "\(Int(chapterProgress * 100))%" }
+    private var chapterRemainingLabel: String? {
+        guard !document.isPDF else { return nil }
+        let total = (current.text as NSString).length
+        guard total > 0 else { return nil }
+        let remaining = max(1, total - min(total, currentOffset))
+        return ReaderComfortEstimator.remainingText(characters: remaining)
+    }
     private var pageLabel: String {
         if document.isPDF { return "第 \(chapter + 1) / \(chapters.count) 页" }
         if scrolling { return "第 \(chapter + 1) / \(chapters.count) 章" }
@@ -687,6 +735,7 @@ struct ReaderView: View {
                     }
                 }
             }
+            .overlay { ReadingEyeComfortOverlay() }
         }
         .foregroundStyle(prefs.foreground)
         .toolbar(.hidden, for: .navigationBar)
@@ -866,7 +915,7 @@ struct ReaderView: View {
                         .onTapGesture { location in
                             let width = geometry.size.width
                             if selection != nil { selection = nil }
-                            else if location.x < width * 0.28 { turn(-1) } else if location.x > width * 0.72 { turn(1) } else { toggleChrome() }
+                            else if location.x < width * 0.28 { turn(layout.singleHandNext ? 1 : -1) } else if location.x > width * 0.72 { turn(1) } else { toggleChrome() }
                         }
                         .gesture(DragGesture(minimumDistance: 30).onEnded { gesture in if abs(gesture.translation.width) > abs(gesture.translation.height) { turn(gesture.translation.width < 0 ? 1 : -1) } })
                         // 章 + 页共同决定身份；只有 turn() 里的手动翻页带动画，跟读、跳转、重排直接切换。
@@ -883,7 +932,13 @@ struct ReaderView: View {
             .padding(.top, 18)
             .padding(.bottom, 6)
             HStack {
-                Text(document.isPDF ? "第 \(chapter + 1) 页" : "本章 \(chapterProgressLabel)")
+                if document.isPDF {
+                    Text("第 \(chapter + 1) 页")
+                } else if let remain = chapterRemainingLabel {
+                    Text("本章 \(chapterProgressLabel) · \(remain)")
+                } else {
+                    Text("本章 \(chapterProgressLabel)")
+                }
                 Spacer()
                 Text(pageLabel)
             }
@@ -1690,7 +1745,7 @@ final class ReaderScrollTextView: UITextView {
 /// 阅读状态小字：沉浸阅读时系统状态栏隐藏，这里在页面底部常驻当前时间与电量。
 /// 时间由 TimelineView 每 30 秒刷新一帧（不逐秒重绘）；电量走系统变更通知（以 5% 步进），
 /// 另在每次时间刷新时顺带重读一次，双保险且都不是轮询热路径。
-private struct ReaderStatusLine: View {
+struct ReaderStatusLine: View {
     let foreground: Color
     @State private var batteryLevel: Float = UIDevice.current.batteryLevel
     @State private var batteryState: UIDevice.BatteryState = UIDevice.current.batteryState
@@ -2275,6 +2330,20 @@ struct ReadingPreferencesView: View {
                     }
                     ReaderPreferenceSlider(value: layout.$size, in: 14...34, step: 1)
                         .accessibilityLabel("字号").accessibilityValue("\(Int(layout.size))")
+                    let presetLayout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: Theme.space2))
+                        : AnyLayout(HStackLayout(spacing: Theme.space2))
+                    presetLayout {
+                        ForEach(ReaderComfortPreset.allCases) { preset in
+                            Chip(title: preset.title, selected: layout.matches(preset, allowsEdition: allowsEdition)) {
+                                Haptics.selection()
+                                layout.apply(preset)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .accessibilityIdentifier("reader.preset.\(preset.rawValue)")
+                        }
+                    }
+                    .padding(.top, Theme.space1)
                     }
                 }
 
@@ -2514,6 +2583,30 @@ private struct MoreTypographyView: View {
     var body: some View {
         Form {
             EditorialIntro(title: "细调阅读的节奏", detail: "字与字、段与段之间，留出适合自己的距离。")
+            Section("护眼与握持") {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("护眼暗度")
+                        Spacer()
+                        Text("\(Int((layout.extraDim * 100).rounded()))%").font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.ink3)
+                    }
+                    ReaderPreferenceSlider(value: layout.$extraDim, in: 0...0.6, step: 0.05)
+                        .accessibilityLabel("护眼暗度")
+                        .accessibilityIdentifier("reader.extraDim")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("暖光滤镜")
+                        Spacer()
+                        Text("\(Int((layout.warmth * 100).rounded()))%").font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.ink3)
+                    }
+                    ReaderPreferenceSlider(value: layout.$warmth, in: 0...0.5, step: 0.05)
+                        .accessibilityLabel("暖光滤镜")
+                        .accessibilityIdentifier("reader.warmth")
+                }
+                Toggle("单手轻点翻下一页", isOn: layout.$singleHandNext)
+                    .accessibilityIdentifier("reader.singleHandNext")
+            }
             Section("版式") {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {

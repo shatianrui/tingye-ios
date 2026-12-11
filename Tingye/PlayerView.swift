@@ -507,9 +507,10 @@ struct PlayerView: View {
                 .accessibilityLabel("声音设置，当前 \(player.voiceLabel)")
                 .accessibilityIdentifier("player.voice")
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                Button { sleepPanelShown = true } label: { footerItem(Icon.sleepTimer, sleepLabel(at: context.date), highlighted: player.sleepUntil != nil) }
+                let activeSleep = player.sleepAtChapterEnd || (player.sleepUntil.map { $0 > context.date } ?? false)
+                Button { sleepPanelShown = true } label: { footerItem(Icon.sleepTimer, sleepLabel(at: context.date), highlighted: activeSleep) }
                     .accessibilityLabel("定时停止")
-                    .accessibilityValue(player.sleepUntil == nil ? "未开启" : sleepLabel(at: context.date))
+                    .accessibilityValue(activeSleep ? sleepLabel(at: context.date) : "未开启")
                     .accessibilityIdentifier("player.sleep")
                     .sheet(isPresented: $sleepPanelShown) { sleepPanel.presentationDetents([.medium]) }
             }
@@ -527,12 +528,45 @@ struct PlayerView: View {
     /// 语速/定时/更多操作改为带稳定标识的面板，UI 测试不再穿越系统菜单。
     private var ratePanel: some View {
         SheetChrome(title: "语速", onClose: { ratePanelShown = false }) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: Theme.space2) {
-                ForEach([0.5, 0.75, 0.8, 1.0, 1.2, 1.25, 1.5, 1.75, 2.0], id: \.self) { value in
-                    Button { player.changeRate(value); ratePanelShown = false } label: { Text(value.rateText + "×") }
-                        .buttonStyle(ChipPillStyle(selected: player.rate == value))
-                        .accessibilityAddTraits(player.rate == value ? .isSelected : [])
-                        .accessibilityIdentifier("player.rate.\(value.rateText)")
+            VStack(spacing: Theme.space3) {
+                HStack(spacing: Theme.space3) {
+                    Button {
+                        let next = (max(0.5, player.rate - 0.05) * 20).rounded() / 20
+                        Haptics.soft(); player.changeRate(next)
+                    } label: {
+                        Text("−0.05").font(.subheadline.weight(.medium)).monospacedDigit()
+                            .frame(minWidth: 68, minHeight: 44)
+                    }
+                    .buttonStyle(ChipPillStyle(selected: false))
+                    .disabled(player.rate <= 0.501)
+                    .accessibilityLabel("减慢语速")
+                    .accessibilityIdentifier("player.rate.slower")
+
+                    Text(player.rate.rateText + "×")
+                        .font(Theme.display(24, relativeTo: .title3)).monospacedDigit()
+                        .foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity)
+
+                    Button {
+                        let next = (min(2.0, player.rate + 0.05) * 20).rounded() / 20
+                        Haptics.soft(); player.changeRate(next)
+                    } label: {
+                        Text("+0.05").font(.subheadline.weight(.medium)).monospacedDigit()
+                            .frame(minWidth: 68, minHeight: 44)
+                    }
+                    .buttonStyle(ChipPillStyle(selected: false))
+                    .disabled(player.rate >= 1.999)
+                    .accessibilityLabel("加快语速")
+                    .accessibilityIdentifier("player.rate.faster")
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: Theme.space2) {
+                    ForEach([0.5, 0.75, 0.8, 0.9, 1.0, 1.1, 1.2, 1.25, 1.35, 1.5, 1.75, 2.0], id: \.self) { value in
+                        let selected = abs(player.rate - value) < 0.001
+                        Button { Haptics.selection(); player.changeRate(value); ratePanelShown = false } label: { Text(value.rateText + "×") }
+                            .buttonStyle(ChipPillStyle(selected: selected))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .accessibilityIdentifier("player.rate.\(value.rateText)")
+                    }
                 }
             }
         }
@@ -540,15 +574,26 @@ struct PlayerView: View {
 
     private var sleepPanel: some View {
         SheetChrome(title: "定时停止", onClose: { sleepPanelShown = false }) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: Theme.space2) {
-                Button { player.setSleep(minutes: 0); sleepPanelShown = false } label: { Text("关闭定时") }
-                    .buttonStyle(ChipPillStyle(selected: player.sleepUntil == nil))
-                    .accessibilityIdentifier("player.sleep.off")
-                ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                    Button { player.setSleep(minutes: minutes); sleepPanelShown = false } label: { Text("\(minutes) 分钟") }
-                        .buttonStyle(ChipPillStyle(selected: player.sleepUntil != nil && player.sleepMinutes == minutes))
-                        .accessibilityIdentifier("player.sleep.\(minutes)")
+            VStack(alignment: .leading, spacing: Theme.space3) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: Theme.space2) {
+                    Button { Haptics.selection(); player.setSleep(minutes: 0); sleepPanelShown = false } label: { Text("关闭定时") }
+                        .buttonStyle(ChipPillStyle(selected: !player.sleepAtChapterEnd && player.sleepUntil == nil))
+                        .accessibilityAddTraits(!player.sleepAtChapterEnd && player.sleepUntil == nil ? .isSelected : [])
+                        .accessibilityIdentifier("player.sleep.off")
+                    Button { Haptics.selection(); player.setSleepAtChapterEnd(true); sleepPanelShown = false } label: { Text("播完本章") }
+                        .buttonStyle(ChipPillStyle(selected: player.sleepAtChapterEnd))
+                        .accessibilityAddTraits(player.sleepAtChapterEnd ? .isSelected : [])
+                        .accessibilityIdentifier("player.sleep.chapterEnd")
+                    ForEach([15, 30, 45, 60], id: \.self) { minutes in
+                        let selected = !player.sleepAtChapterEnd && player.sleepUntil != nil && player.sleepMinutes == minutes
+                        Button { Haptics.selection(); player.setSleep(minutes: minutes); sleepPanelShown = false } label: { Text("\(minutes) 分钟") }
+                            .buttonStyle(ChipPillStyle(selected: selected))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .accessibilityIdentifier("player.sleep.\(minutes)")
+                    }
                 }
+                Text("定时到点前音量会柔和渐弱，避免突然断音惊扰。")
+                    .font(.caption).foregroundStyle(Theme.ink3)
             }
         }
     }
@@ -607,6 +652,7 @@ struct PlayerView: View {
     }
 
     private func sleepLabel(at date: Date) -> String {
+        if player.sleepAtChapterEnd { return "播完本章" }
         if let until = player.sleepUntil, until > date {
             return "\(Int(ceil(until.timeIntervalSince(date) / 60))) 分后停"
         }

@@ -2903,4 +2903,50 @@ extension NativeCoreTests {
         XCTAssertEqual(SpeechFollowCursor.offset(text: "甲乙", words: gap, time: 0.4), 1, "本页最后一个字一结束，空隙里也要翻过去")
         XCTAssertEqual(SpeechFollowCursor.offset(text: "甲乙", words: gap, time: 0.7), 1)
     }
+
+    @MainActor func testSpeechPlayerSleepAtChapterEndStopsAtBoundaryAndAllowsManualSkip() {
+        let player = SpeechPlayer()
+        defer { player.stop() }
+        let book = Book(id: "chapter-end-sleep", title: "睡前章节", format: "TXT", chapters: [
+            Chapter(title: "第一章", text: "第一句。第二句。"),
+            Chapter(title: "第二章", text: "下一章。")
+        ])
+        player.start(book: book, chapter: 0, position: 0)
+        player.pause()
+
+        player.setSleep(minutes: 15)
+        XCTAssertNotNil(player.sleepUntil)
+        XCTAssertFalse(player.sleepAtChapterEnd)
+        XCTAssertTrue(player.hasActiveSleep)
+
+        player.setSleepAtChapterEnd(true)
+        XCTAssertTrue(player.sleepAtChapterEnd)
+        XCTAssertNil(player.sleepUntil)
+        XCTAssertNil(player.sleepMinutes)
+        XCTAssertTrue(player.hasActiveSleep)
+
+        // 越过第一章末尾时应停在第一章最后一句，不自动跨入第二章。
+        player.skip(2)
+        XCTAssertEqual(player.chapter, 0)
+        XCTAssertEqual(player.position, 1)
+        XCTAssertFalse(player.playing)
+        XCTAssertFalse(player.sleepAtChapterEnd)
+
+        // 用户主动点下一章时不受播完本章停止限制。
+        player.setSleepAtChapterEnd(true)
+        player.skipChapter(1)
+        XCTAssertEqual(player.chapter, 1)
+        XCTAssertEqual(player.position, 0)
+    }
+
+    func testReaderComfortPresetsAndRemainingTimeEstimator() {
+        XCTAssertLessThan(ReaderComfortPreset.balanced.metrics.size, ReaderComfortPreset.airy.metrics.size)
+        XCTAssertLessThan(ReaderComfortPreset.airy.metrics.size, ReaderComfortPreset.large.metrics.size)
+        XCTAssertLessThan(ReaderComfortPreset.balanced.metrics.lineSpacing, ReaderComfortPreset.airy.metrics.lineSpacing)
+        XCTAssertLessThan(ReaderComfortPreset.airy.metrics.lineSpacing, ReaderComfortPreset.large.metrics.lineSpacing)
+
+        XCTAssertNil(ReaderComfortEstimator.remainingText(characters: 0))
+        XCTAssertEqual(ReaderComfortEstimator.remainingText(characters: 120), L("即将读完"))
+        XCTAssertTrue(ReaderComfortEstimator.remainingText(characters: 1440)?.contains("4") == true)
+    }
 }
