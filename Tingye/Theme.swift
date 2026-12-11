@@ -25,18 +25,22 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     }
 
     static let storageKey = "app.uiDirection"
-    static let defaultDirection: Self = .letterpress
+    static let defaultDirection: Self = .terracotta
 
     init(storedValue: String?) {
         switch storedValue {
-        case "warmPaper", "press", "moonWhite", "sakura": self = .letterpress
-        case "teaSmoke", "manga": self = .beeswaxRoom
+        case "warmPaper", "editorial": self = .terracotta
+        case "teaSmoke": self = .moss
+        case "systemClear", "moonWhite": self = .press
+        case "nightInkGold", "pineSoot", "oledCyan": self = .night
+        case "sakura": self = .letterpress
+        case "manga": self = .beeswaxRoom
         case "witch": self = .cyanotype
-        case "systemClear", "film": self = .grapeGallery
-        case "pineSoot", "porcelain": self = .pineWorkshop
-        case "editorial", "terracotta", "orbit": self = .terracottaSteps
-        case "moss", "glass": self = .mintGallery
-        case "nightInkGold", "oledCyan", "night", "pixel": self = .deepSpaceRadio
+        case "film": self = .grapeGallery
+        case "porcelain": self = .pineWorkshop
+        case "orbit": self = .terracottaSteps
+        case "glass": self = .mintGallery
+        case "pixel": self = .deepSpaceRadio
         default: self = storedValue.flatMap(Self.init(rawValue:)) ?? Self.defaultDirection
         }
     }
@@ -45,6 +49,7 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
 
     var forcesDarkAppearance: Bool { self == .night }
 
+    static let essentials: [Self] = [.terracotta, .moss, .press, .night]
     static let collection: [Self] = [.letterpress, .beeswaxRoom, .cyanotype, .grapeGallery, .pineWorkshop, .terracottaSteps, .mintGallery, .deepSpaceRadio]
 
     var collectionIndex: Int? { Self.collection.firstIndex(of: self).map { $0 + 1 } }
@@ -1902,9 +1907,9 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
         case "mist", "sky": self = .moss
         case "eink": self = .press
         case "blue": self = .night
-        case Self.followTheme: self = Self(rawValue: AppThemeDirection.current.rawValue) ?? .letterpress
+        case Self.followTheme: self = Self(rawValue: AppThemeDirection.current.rawValue) ?? .terracotta
         default:
-            self = Self(rawValue: storedValue) ?? Self(rawValue: AppThemeDirection(storedValue: storedValue).rawValue) ?? .letterpress
+            self = Self(rawValue: storedValue) ?? Self(rawValue: AppThemeDirection(storedValue: storedValue).rawValue) ?? .terracotta
         }
     }
 

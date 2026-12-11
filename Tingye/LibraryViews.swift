@@ -673,22 +673,38 @@ struct AppThemePicker: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    @Environment(\.colorScheme) private var currentScheme
+
     var body: some View {
-        themeGrid(AppThemeDirection.collection)
+        VStack(alignment: .leading, spacing: 14) {
+            themeGrid(AppThemeDirection.essentials)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("听页 · 精品主题").font(Theme.headline(23)).accessibilityAddTraits(.isHeader)
+                Text("八种书房，同一座书库。轻点即切换，书籍、笔记和进度不变。")
+                    .font(.footnote).foregroundStyle(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            themeGrid(AppThemeDirection.collection)
+        }
+        .foregroundStyle(Theme.ink)
     }
 
     private func themeOption(_ theme: AppThemeDirection) -> some View {
         let palette = ThemePalette.palette(for: theme)
         let selected = AppThemeDirection(storedValue: direction) == theme
-        let radius = max(8, min(20, ThemeMetrics.metrics(for: theme).radius))
+        let isCollection = theme.collectionIndex != nil
+        let radius = isCollection ? max(8, min(20, ThemeMetrics.metrics(for: theme).radius)) : ThemeMetrics.metrics(for: theme).radius
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let previewScheme: ColorScheme = isCollection ? theme.previewColorScheme : (theme.forcesDarkAppearance ? .dark : currentScheme)
         return Button {
             guard !selected else { return }
             Haptics.selection()
             direction = theme.rawValue
         } label: {
             VStack(alignment: .leading, spacing: 7) {
-                CollectionThemeBanner(theme: theme)
+                if isCollection {
+                    CollectionThemeBanner(theme: theme)
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     if let idx = theme.collectionIndex {
                         Text("NO.\(idx < 10 ? "0" : "")\(idx) · \(theme.collectionTag)".localUppercased)
@@ -698,6 +714,9 @@ struct AppThemePicker: View {
                             .accessibilityHidden(true)
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        if !isCollection {
+                            Circle().fill(palette.accent).frame(width: 10, height: 10).accessibilityHidden(true)
+                        }
                         Text(L(theme.directionTitle))
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
@@ -709,22 +728,24 @@ struct AppThemePicker: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    Text(L(theme.collectionDescription)).font(.caption2)
-                        .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    if isCollection {
+                        Text(L(theme.collectionDescription)).font(.caption2)
+                            .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .padding(.horizontal, 2)
+                .padding(.horizontal, isCollection ? 2 : 0)
             }
             .padding(9)
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize, alignment: .leading)
             .foregroundStyle(palette.ink)
             .background(palette.surface, in: shape)
             .overlay {
-                shape.strokeBorder(selected ? palette.accent : palette.line.opacity(0.65), lineWidth: selected ? 2 : 1)
+                shape.strokeBorder(selected ? palette.accent : (isCollection ? palette.line.opacity(0.65) : palette.line), lineWidth: selected ? 2 : 1)
             }
-            .shadow(color: selected ? palette.accent.opacity(0.18) : Color.black.opacity(theme.previewColorScheme == .dark ? 0.22 : 0.05),
+            .shadow(color: isCollection ? (selected ? palette.accent.opacity(0.18) : Color.black.opacity(previewScheme == .dark ? 0.22 : 0.05)) : .clear,
                     radius: selected ? 10 : 6, x: 0, y: 3)
             .contentShape(shape)
-            .environment(\.colorScheme, theme.previewColorScheme)
+            .environment(\.colorScheme, previewScheme)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")

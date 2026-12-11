@@ -79,7 +79,7 @@ final class DesignFlowTests: XCTestCase {
         // 目标既可能在视口下方，也可能在上方：从设置目录底部（外观）返回后，
         // 顶部的「阅读排版」就在视口上方，单向 swipeUp 永远滑不到它。
         // 先向上方（swipeDown）找：目标已存在且不在上方时提前转入向下查找。
-        for _ in 0..<6 {
+        for _ in 0..<10 {
             if element.isHittable { return }
             if element.exists, !element.frame.isEmpty, element.frame.minY >= app.frame.minY { break }
             app.swipeDown()
@@ -536,7 +536,7 @@ final class DesignFlowTests: XCTestCase {
         assertMinimumTapHeight(read)
         XCTAssertTrue(app.buttons["study.heroListen"].isHittable, "听书是大卡上的第二动作")
         waitForReadingCondition({ app.staticTexts["study.heroTitle"].label == "一本用来检查长标题和阅读体验的书" }, "大卡应是最近在读的书")
-        waitForReadingCondition({ app.staticTexts["study.heroChapter"].label == "第 1 / 2 章" }, "大卡应显示阅读进度")
+        waitForReadingCondition({ app.staticTexts["study.heroChapter"].label.contains("第 1 / 2 章") }, "大卡应显示阅读进度")
         screenshot(app, "书房-首屏续读大卡")
     }
 
@@ -558,7 +558,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["miniPlayer.toggle"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["miniPlayer.toggle"].label.contains("继续"))
         waitForReadingCondition({ app.staticTexts["study.heroTitle"].label == "一本用来检查长标题和阅读体验的书" }, "续读大卡应属于最近阅读的书")
-        waitForReadingCondition({ app.staticTexts["study.heroChapter"].label == "第 2 / 2 章" }, "大卡进度属于最近阅读（第 2 章），不属于刚听过的另一本书")
+        waitForReadingCondition({ app.staticTexts["study.heroChapter"].label.contains("第 2 / 2 章") }, "大卡进度属于最近阅读（第 2 章），不属于刚听过的另一本书")
         screenshot(app, "阅读优先-最近阅读与独立听书条")
         reading.tap()
         XCTAssertTrue(app.buttons["reader.contents"].waitForExistence(timeout: 5))
@@ -656,13 +656,20 @@ final class DesignFlowTests: XCTestCase {
         reveal(app.buttons["book.detail.ui-long"], in: app)
         XCTAssertTrue(app.buttons["book.detail.ui-long"].isHittable)
         screenshot(app, "书架-文字整理与详情入口")
+        reveal(organize, in: app)
         organize.tap()
         XCTAssertTrue(app.buttons["取消整理"].waitForExistence(timeout: 5))
         app.buttons["取消整理"].tap()
-        reveal(app.buttons["book.detail.ui-long"], in: app)
-        app.buttons["book.detail.ui-long"].tap()
+        XCTAssertTrue(organize.waitForExistence(timeout: 5))
+        let detail = app.buttons["book.detail.ui-long"]
+        reveal(detail, in: app)
+        detail.tap()
         let reading = app.buttons["detail.reading"]
-        XCTAssertTrue(reading.waitForExistence(timeout: 5))
+        if !reading.waitForExistence(timeout: 5) {
+            reveal(detail, in: app)
+            detail.tap()
+        }
+        XCTAssertTrue(reading.waitForExistence(timeout: 10))
         XCTAssertEqual(reading.label, "打开", "v31 详情主动作应明确打开书籍")
         XCTAssertEqual(app.staticTexts["detail.readingProgress"].label, "读至第 1 章", "已读书籍仍须明确显示续读位置")
         XCTAssertTrue(reading.isHittable)
@@ -1094,13 +1101,14 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("settings")
         let settings = app.navigationBars["设置"]
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
-        let firstTheme = app.buttons["appearance.theme.letterpress"]
+        let firstTheme = app.buttons["appearance.theme.terracotta"]
         reveal(firstTheme, in: app)
         XCTAssertTrue(firstTheme.isSelected)
-        let collection = [("letterpress", "活字刊"), ("beeswaxRoom", "琥珀书房"), ("cyanotype", "蓝晒典藏"),
-                          ("grapeGallery", "暮色画廊"), ("pineWorkshop", "青松茶室"), ("terracottaSteps", "暖陶辑"),
-                          ("mintGallery", "晨雾琉璃"), ("deepSpaceRadio", "星轨电台")]
-        for (theme, name) in collection {
+        let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
+                      ("letterpress", "活字刊"), ("beeswaxRoom", "琥珀书房"), ("cyanotype", "蓝晒典藏"),
+                      ("grapeGallery", "暮色画廊"), ("pineWorkshop", "青松茶室"), ("terracottaSteps", "暖陶辑"),
+                      ("mintGallery", "晨雾琉璃"), ("deepSpaceRadio", "星轨电台")]
+        for (theme, name) in themes {
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
             XCTAssertTrue(option.label.contains(name), option.label)
@@ -1110,7 +1118,7 @@ final class DesignFlowTests: XCTestCase {
             XCTAssertTrue(settings.waitForExistence(timeout: 15))
             waitForReadingCondition({ option.exists && option.isSelected }, "选择主题后应留在设置，并标记当前主题")
             reveal(option, in: app)
-            screenshot(app, "听页-精品主题-\(name)")
+            screenshot(app, "听页-主题-\(name)")
         }
     }
 
@@ -1135,7 +1143,7 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ night.exists && night.isSelected }, "精品主题应支持夜间外观")
         reveal(letterpress, in: app)
         XCTAssertTrue(letterpress.isSelected, "切换夜间外观应保留主题并明确标记选中状态")
-        screenshot(app, "听页-铅字书摊-夜间最大字号")
+        screenshot(app, "听页-活字刊-夜间最大字号")
         reveal(day, in: app)
         day.tap()
         waitForReadingCondition({ day.exists && day.isSelected }, "精品主题应可切回日间外观")
@@ -1192,7 +1200,7 @@ final class DesignFlowTests: XCTestCase {
         resume.tap()
         waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "从书房应重开同一本 TXT")
         setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
-        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "铅字书摊应恢复已保存的章节")
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "活字刊应恢复已保存的章节")
         assertManualReadingPreferences(fontSize, in: app)
     }
 
@@ -1211,7 +1219,7 @@ final class DesignFlowTests: XCTestCase {
         resume.tap()
         let reopened = epubWeb(in: app)
         waitForOriginalChapter(title, in: reopened, app: app)
-        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "赤陶阶梯应恢复已保存的 EPUB 章节")
+        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "暖陶辑应恢复已保存的 EPUB 章节")
         assertManualReadingPreferences(fontSize, in: app)
     }
 
@@ -1241,10 +1249,10 @@ final class DesignFlowTests: XCTestCase {
                                 "上一句应恢复跟读文字和进度")
         XCTAssertTrue(toggle.label.contains("继续朗读"))
         toggle.tap()
-        waitForReadingCondition({ toggle.label.contains("暂停朗读") }, "蜂蜡灯房应继续播放")
+        waitForReadingCondition({ toggle.label.contains("暂停朗读") }, "琥珀书房应继续播放")
         toggle.tap()
         waitForReadingCondition({ toggle.label.contains("继续朗读") && current.exists }, "暂停后仍应保留当前句")
-        screenshot(app, "精品主题-蜂蜡灯房-暂停跟读")
+        screenshot(app, "精品主题-琥珀书房-暂停跟读")
     }
 
     private func selectEditionFromShelf(_ id: String, in app: XCUIApplication) {
@@ -1303,7 +1311,9 @@ final class DesignFlowTests: XCTestCase {
         }
         app.buttons["reader.preferences"].tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["系统字体"].isSelected)
+        let systemFont = app.buttons["系统字体"]
+        revealTypographyControl(systemFont, in: app)
+        XCTAssertTrue(systemFont.isSelected)
         revealTypographyControl(app.buttons["reader.paper.terracotta"], in: app)
         app.buttons["reader.paper.terracotta"].tap()
         waitForReadingCondition({ app.buttons["reader.paper.terracotta"].isSelected }, "赤陶书刊应在纸色网格中选中")

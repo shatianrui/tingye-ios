@@ -2287,7 +2287,22 @@ struct ReadingPreferencesView: View {
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(spacing: Theme.space2) { fontChoices }
                     } else {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space2), count: 3), spacing: Theme.space2) { fontChoices }
+                        Grid(horizontalSpacing: Theme.space2, verticalSpacing: Theme.space2) {
+                            GridRow {
+                                fontChip("serif", "思源宋体")
+                                fontChip("kai", "霞鹜文楷")
+                                fontChip("hansans", "思源黑体")
+                            }
+                            GridRow {
+                                fontChip("xixihei", "霞鹜新晰黑")
+                                fontChip("system", "系统字体")
+                                if allowsEdition && layout.direction.collectionIndex != nil {
+                                    editionFontChip
+                                } else {
+                                    Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -2396,11 +2411,15 @@ struct ReadingPreferencesView: View {
         fontChip("xixihei", "霞鹜新晰黑")
         fontChip("system", "系统字体")
         if allowsEdition && layout.direction.collectionIndex != nil {
-            Chip(title: "主题字体", selected: layout.fontOverride == nil) {
-                Haptics.selection(); layout.fontOverride = nil
-            }
-            .frame(maxWidth: .infinity)
+            editionFontChip
         }
+    }
+
+    private var editionFontChip: some View {
+        Chip(title: "主题字体", selected: layout.fontOverride == nil) {
+            Haptics.selection(); layout.fontOverride = nil
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func fontChip(_ key: String, _ title: String) -> some View {

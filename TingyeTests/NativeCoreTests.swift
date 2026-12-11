@@ -17,7 +17,7 @@ final class NativeCoreTests: XCTestCase {
 
     @MainActor private func forEachThemeTrait(_ check: (AppThemeDirection, UITraitCollection) -> Void) {
         withDirectionDefaults { defaults, key in
-            for direction in AppThemeDirection.collection {
+            for direction in AppThemeDirection.allCases {
                 defaults.set(direction.rawValue, forKey: key)
                 for style in [UIUserInterfaceStyle.light, .dark] {
                     for contrast in [UIAccessibilityContrast.normal, .high] {
@@ -85,18 +85,20 @@ final class NativeCoreTests: XCTestCase {
         withDirectionDefaults { defaults, key in
             XCTAssertEqual(key, "app.uiDirection")
             defaults.removeObject(forKey: key)
-            XCTAssertEqual(AppThemeDirection.current, .letterpress)
-            let themes = AppThemeDirection.collection
-            XCTAssertEqual(themes, [.letterpress, .beeswaxRoom, .cyanotype, .grapeGallery,
-                                    .pineWorkshop, .terracottaSteps, .mintGallery, .deepSpaceRadio])
-            XCTAssertEqual(themes.compactMap(\.collectionIndex), Array(1...8))
-            XCTAssertEqual(Set(themes.map(\.collectionTag)).count, 8)
-            XCTAssertFalse(themes.contains(where: \.forcesDarkAppearance))
+            XCTAssertEqual(AppThemeDirection.current, .terracotta)
+            XCTAssertEqual(AppThemeDirection.essentials, [.terracotta, .moss, .press, .night])
+            XCTAssertEqual(AppThemeDirection.collection, [.letterpress, .beeswaxRoom, .cyanotype, .grapeGallery,
+                                                          .pineWorkshop, .terracottaSteps, .mintGallery, .deepSpaceRadio])
+            XCTAssertEqual(AppThemeDirection.essentials + AppThemeDirection.collection, AppThemeDirection.allCases)
+            XCTAssertEqual(AppThemeDirection.collection.compactMap(\.collectionIndex), Array(1...8))
+            XCTAssertEqual(Set(AppThemeDirection.collection.map(\.collectionTag)).count, 8)
+            XCTAssertTrue(AppThemeDirection.essentials.allSatisfy { $0.collectionIndex == nil })
+            XCTAssertEqual(AppThemeDirection.allCases.filter(\.forcesDarkAppearance), [.night])
             let legacy: [String: AppThemeDirection] = [
-                "warmPaper": .letterpress, "editorial": .terracottaSteps, "teaSmoke": .beeswaxRoom,
-                "systemClear": .grapeGallery, "moonWhite": .letterpress, "nightInkGold": .deepSpaceRadio,
-                "pineSoot": .pineWorkshop, "oledCyan": .deepSpaceRadio, "unknown": .letterpress,
-                "terracotta": .terracottaSteps, "moss": .mintGallery, "press": .letterpress, "night": .deepSpaceRadio,
+                "warmPaper": .terracotta, "editorial": .terracotta, "teaSmoke": .moss,
+                "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
+                "pineSoot": .night, "oledCyan": .night, "unknown": .terracotta,
+                "terracotta": .terracotta, "moss": .moss, "press": .press, "night": .night,
                 "sakura": .letterpress, "manga": .beeswaxRoom, "witch": .cyanotype, "film": .grapeGallery,
                 "porcelain": .pineWorkshop, "orbit": .terracottaSteps, "glass": .mintGallery, "pixel": .deepSpaceRadio
             ]
@@ -104,7 +106,7 @@ final class NativeCoreTests: XCTestCase {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(themes, [CGFloat(4), 20, 6, 22, 16, 14, 24, 20]) {
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 4, 20, 6, 22, 16, 14, 24, 20]) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme)
                 XCTAssertEqual(Theme.radius, radius)
