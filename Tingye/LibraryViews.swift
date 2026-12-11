@@ -680,7 +680,8 @@ struct AppThemePicker: View {
     private func themeOption(_ theme: AppThemeDirection) -> some View {
         let palette = ThemePalette.palette(for: theme)
         let selected = AppThemeDirection(storedValue: direction) == theme
-        let shape = RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius, style: .continuous)
+        let radius = max(8, min(20, ThemeMetrics.metrics(for: theme).radius))
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return Button {
             guard !selected else { return }
             Haptics.selection()
@@ -688,26 +689,40 @@ struct AppThemePicker: View {
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 CollectionThemeBanner(theme: theme)
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(L(theme.directionTitle))
-                        .font(.subheadline.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.caption.weight(.semibold))
+                VStack(alignment: .leading, spacing: 3) {
+                    if let idx = theme.collectionIndex {
+                        Text("NO.\(idx < 10 ? "0" : "")\(idx) · \(theme.collectionTag)".localUppercased)
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(palette.accent)
+                            .lineLimit(1)
                             .accessibilityHidden(true)
                     }
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(L(theme.directionTitle))
+                            .font(.subheadline.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.accent)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    Text(L(theme.collectionDescription)).font(.caption2)
+                        .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(L(theme.collectionDescription)).font(.caption2)
-                    .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 2)
             }
             .padding(9)
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize, alignment: .leading)
             .foregroundStyle(palette.ink)
             .background(palette.surface, in: shape)
-            .overlay { shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1) }
+            .overlay {
+                shape.strokeBorder(selected ? palette.accent : palette.line.opacity(0.65), lineWidth: selected ? 2 : 1)
+            }
+            .shadow(color: selected ? palette.accent.opacity(0.18) : Color.black.opacity(theme.previewColorScheme == .dark ? 0.22 : 0.05),
+                    radius: selected ? 10 : 6, x: 0, y: 3)
             .contentShape(shape)
             .environment(\.colorScheme, theme.previewColorScheme)
         }

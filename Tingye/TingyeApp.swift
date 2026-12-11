@@ -247,35 +247,61 @@ struct StudyRootView: View {
                     // ShelfView 在根目录隐藏系统导航栏，故入口放在页面顶部安全区工具栏：
                     // 图标按钮 push 到「我的」（统计 / 书摘 / 设置目录均在 StatsView 内可达）。
                     .safeAreaInset(edge: .top, spacing: 0) {
-                        HStack(spacing: Theme.space2) {
-                            HStack(spacing: 6) {
-                                Rectangle().fill(Theme.clay).frame(width: 7, height: 7).accessibilityHidden(true)
-                                Text("TINGYE · LIBRARY")
-                                    .font(Theme.masthead).tracking(Theme.mastheadTracking)
-                                    .foregroundStyle(Theme.ink3)
+                        let activeTheme = AppThemeDirection.current
+                        VStack(spacing: 0) {
+                            HStack(spacing: Theme.space2) {
+                                HStack(spacing: 7) {
+                                    ThemeBrandEmblem(theme: activeTheme, size: 11)
+                                    Text(activeTheme.brandEyebrow)
+                                        .font(Theme.masthead).tracking(Theme.mastheadTracking)
+                                        .foregroundStyle(activeTheme == .terracottaSteps ? Theme.accent : Theme.ink2)
+                                        .lineLimit(1)
+                                }
+                                .accessibilityHidden(true)
+                                Spacer(minLength: 4)
+                                NavigationLink(value: StudyRoute.settings) {
+                                    ThemeIcon(symbol: Icon.settings, size: 19)
+                                        .foregroundStyle(activeTheme == .beeswaxRoom || activeTheme == .pineWorkshop ? Theme.accent : Theme.ink)
+                                        .frame(width: 36, height: 36)
+                                        .background {
+                                            if activeTheme == .mintGallery || activeTheme == .deepSpaceRadio {
+                                                Circle().fill(Theme.surface)
+                                                    .overlay { Circle().strokeBorder(Theme.lineField, lineWidth: Theme.hairline) }
+                                            }
+                                        }
+                                        .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(PressButtonStyle(scale: 0.92))
+                                .accessibilityLabel("设置")
+                                .accessibilityIdentifier("study.openSettings")
+                                NavigationLink(value: StudyRoute.me) {
+                                    let pillShape = RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous)
+                                    Label("我的", systemImage: Icon.profile)
+                                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                        .padding(.horizontal, Theme.space3)
+                                        .frame(minHeight: 36)
+                                        .background(Theme.surface, in: pillShape)
+                                        .overlay { pillShape.strokeBorder(Theme.lineField, lineWidth: Theme.rule) }
+                                        .frame(minHeight: Theme.iconButtonSize)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(PressButtonStyle(scale: 0.92))
+                                .accessibilityLabel("我的")
+                                .accessibilityIdentifier("study.openProfile")
                             }
-                            .accessibilityHidden(true)
-                            Spacer()
-                            NavigationLink(value: StudyRoute.settings) {
-                                ThemeIcon(symbol: Icon.settings, size: 19)
-                                    .foregroundStyle(Theme.ink)
-                                    .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
-                                    .contentShape(Rectangle())
+                            .padding(.horizontal, Theme.inset)
+                            .padding(.vertical, 2)
+                            if activeTheme == .letterpress {
+                                VStack(spacing: 2) {
+                                    InkRule(height: Theme.hairline, color: Theme.line)
+                                    InkRule(height: Theme.hairline, color: Theme.line)
+                                }
+                                .padding(.horizontal, Theme.inset)
+                            } else if activeTheme == .cyanotype {
+                                InkRule(height: Theme.hairline, color: Theme.line)
                             }
-                            .buttonStyle(PressButtonStyle(scale: 0.92))
-                            .accessibilityLabel("设置")
-                            .accessibilityIdentifier("study.openSettings")
-                            NavigationLink(value: StudyRoute.me) {
-                                Label("我的", systemImage: Icon.profile)
-                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                    .padding(.horizontal, Theme.space3).frame(minHeight: Theme.iconButtonSize)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(PressButtonStyle(scale: 0.92))
-                            .accessibilityLabel("我的")
-                            .accessibilityIdentifier("study.openProfile")
                         }
-                        .padding(.horizontal, Theme.inset)
                         .background(Theme.bg)
                     }
             }
@@ -560,24 +586,34 @@ struct MiniPlayer: View {
     private var layout: AnyLayout { typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4)) }
     var body: some View {
         if let book = player.book {
+            let activeTheme = AppThemeDirection.current
+            let floating = [.beeswaxRoom, .grapeGallery, .mintGallery, .pineWorkshop, .deepSpaceRadio].contains(activeTheme)
+            let circularPlay = [.beeswaxRoom, .grapeGallery, .mintGallery, .deepSpaceRadio].contains(activeTheme)
+            let dockRadius: CGFloat = floating ? (activeTheme == .pineWorkshop ? 16 : 26) : 0
+            let dockShape = RoundedRectangle(cornerRadius: dockRadius, style: .continuous)
             VStack(spacing: 0) {
                 layout {
                     Button { model.showingPlayer = true } label: {
                         HStack(spacing: 12) {
-                            BookCoverView(title: book.title, color: book.color, image: model.covers[book.id], width: 24)
-                            VStack(alignment: .leading, spacing: 1) {
+                            BookCoverView(title: book.title, color: book.color, image: model.covers[book.id], width: 26)
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(book.title)
-                                    .font(Theme.serif(17))
+                                    .font(Theme.display(16, relativeTo: .subheadline))
                                     .foregroundStyle(Theme.ink)
                                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                                Text(subtitle)
-                                    .font(.caption2)
-                                    .monospacedDigit()
-                                    .foregroundStyle(Theme.ink2)
-                                    .lineLimit(1)
+                                HStack(spacing: 6) {
+                                    if activeTheme == .deepSpaceRadio {
+                                        ThemeSpectrumGlyph(active: player.playing && !player.buffering, color: Theme.accent, secondary: Theme.ink2)
+                                    }
+                                    Text(subtitle)
+                                        .font(activeTheme == .cyanotype || activeTheme == .deepSpaceRadio ? .caption2.monospacedDigit() : .caption2)
+                                        .monospacedDigit()
+                                        .foregroundStyle(Theme.ink2)
+                                        .lineLimit(1)
+                                }
                             }
                             Spacer(minLength: 0)
-                            ThemeIcon(symbol: Icon.expandUp, size: 18).foregroundStyle(Theme.ink3)
+                            ThemeIcon(symbol: Icon.expandUp, size: 16).foregroundStyle(Theme.ink3)
                                 .accessibilityHidden(true)
                         }
                         .frame(minHeight: 44).contentShape(Rectangle())
@@ -588,12 +624,13 @@ struct MiniPlayer: View {
                     .accessibilityIdentifier("miniPlayer.open")
 
                     if let entry = model.entries.first(where: { $0.id == book.id }) {
+                        let returnRadius: CGFloat = circularPlay ? 17 : min(10, Theme.buttonRadius)
                         Button { Haptics.light(); model.open(entry, chapter: player.chapter, position: player.position) } label: {
-                            ThemeIcon(symbol: Icon.listening, size: 16)
+                            ThemeIcon(symbol: Icon.read, size: 15)
                                 .foregroundStyle(Theme.ink)
                                 .frame(width: 34, height: 34)
-                                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
-                                .overlay { RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: Theme.hairline) }
+                                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: returnRadius, style: .continuous))
+                                .overlay { RoundedRectangle(cornerRadius: returnRadius, style: .continuous).strokeBorder(Theme.lineField, lineWidth: Theme.hairline) }
                                 .contentShape(Rectangle())
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(Rectangle())
@@ -603,17 +640,18 @@ struct MiniPlayer: View {
                         .accessibilityIdentifier("miniPlayer.returnToSpeech")
                     }
 
+                    let playRadius: CGFloat = circularPlay ? 18 : min(10, Theme.buttonRadius)
                     Button { Haptics.light(); player.toggle() } label: {
                         Group {
                             if player.buffering {
                                 ProgressView().controlSize(.small).tint(Theme.onClay)
                             } else {
-                                ThemeIcon(symbol: Icon.playback(player.playing), size: 15)
+                                ThemeIcon(symbol: Icon.playback(player.playing), size: 15, weight: .semibold)
                             }
                         }
                         .foregroundStyle(Theme.onClay)
-                        .frame(width: 34, height: 34)
-                        .background(Theme.clay, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+                        .frame(width: 36, height: 36)
+                        .background(Theme.clay, in: RoundedRectangle(cornerRadius: playRadius, style: .continuous))
                         .contentShape(Rectangle())
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
@@ -622,24 +660,57 @@ struct MiniPlayer: View {
                     .accessibilityLabel(player.playing ? "暂停朗读" : "继续朗读")
                     .accessibilityIdentifier("miniPlayer.toggle")
                 }
-                .padding(.leading, Theme.inset - 4)
-                .padding(.trailing, Theme.inset - 8)
+                .padding(.leading, floating ? 14 : Theme.inset - 4)
+                .padding(.trailing, floating ? 8 : Theme.inset - 8)
                 .padding(.vertical, 4)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .padding(.vertical, Theme.space2)
-            .background(Theme.surface)
+            .padding(.vertical, floating ? 6 : Theme.space2)
+            .background {
+                if floating {
+                    ZStack {
+                        dockShape.fill(Theme.surface)
+                        if activeTheme == .mintGallery {
+                            dockShape.fill(LinearGradient(colors: [Color.white.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom))
+                        }
+                    }
+                } else {
+                    Theme.surface
+                }
+            }
+            .overlay {
+                if floating {
+                    dockShape.strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                activeTheme == .mintGallery ? Color.white.opacity(0.85) : Theme.accent.opacity(0.28),
+                                Theme.lineField
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .overlay(alignment: .top) {
-                Rectangle().fill(Theme.line)
-                    .frame(height: Theme.hairline)
-                    .accessibilityHidden(true)
+                if !floating {
+                    Rectangle().fill(Theme.line)
+                        .frame(height: Theme.hairline)
+                        .accessibilityHidden(true)
+                }
             }
             .overlay(alignment: .bottom) {
                 ProgressBar(value: player.progress, track: Theme.surface2, tint: Theme.accent, height: 2.5)
-                    .padding(.horizontal, Theme.space4)
+                    .padding(.horizontal, floating ? 22 : Theme.space4)
+                    .padding(.bottom, floating ? 2 : 0)
                     .accessibilityHidden(true)
             }
+            .shadow(color: floating ? Color.black.opacity(activeTheme == .beeswaxRoom || activeTheme == .deepSpaceRadio ? 0.34 : 0.10) : .clear, radius: 14, x: 0, y: 6)
+            .padding(.horizontal, floating ? Theme.insetCompact : 0)
+            .padding(.bottom, floating ? 6 : 0)
+            .padding(.top, floating ? 4 : 0)
         }
     }
     private var subtitle: String {

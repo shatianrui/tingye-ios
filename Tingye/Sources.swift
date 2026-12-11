@@ -1124,15 +1124,19 @@ private final class TransferConnection: @unchecked Sendable {
     }
 
     @MainActor static var page: String {
-        let headFont = "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
-        let headWeight = 400
-        let barRadius = 0
+        let activeTheme = AppThemeDirection.current
+        let headFont = activeTheme == .mintGallery
+            ? "-apple-system,BlinkMacSystemFont,\"SF Pro Rounded\",\"PingFang SC\",sans-serif"
+            : "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
+        let headWeight = activeTheme == .mintGallery ? 600 : 400
+        let barRadius = [.letterpress, .cyanotype].contains(activeTheme) ? 0 : 99
         let colors: [(String, Color)] = [
-            ("button", Theme.ink), ("on-button", Theme.onInk),
+            ("button", Theme.primaryFill), ("on-button", Theme.primaryForeground),
             ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
-            ("accent", Theme.accent), ("on-accent", Theme.onAccent), ("marker", Theme.marker),
+            ("accent", Theme.accent), ("on-accent", Theme.onClay), ("marker", Theme.marker),
             ("soft", Theme.accentSoft), ("danger", Theme.danger), ("line", Theme.line),
-            ("hero", Theme.hero), ("hero-ink", Theme.heroInk)
+            ("hero", activeTheme == .cyanotype ? Theme.accent : Theme.hero),
+            ("hero-ink", activeTheme == .cyanotype ? Theme.onClay : Theme.heroInk)
         ]
         func variables(_ style: UIUserInterfaceStyle) -> String {
             let traits = UITraitCollection(userInterfaceStyle: style)
@@ -1145,14 +1149,36 @@ private final class TransferConnection: @unchecked Sendable {
         case "dark": schemeCSS = ":root{color-scheme:dark;\(variables(.dark))}"
         default: schemeCSS = ":root{color-scheme:light dark;\(variables(.light))}@media(prefers-color-scheme:dark){:root{\(variables(.dark))}}"
         }
-        let layoutCSS = """
-        body{padding:56px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 28px;border-bottom:\(Theme.hairline)px solid var(--line)}
-        header::after{content:'';display:block;background:var(--accent);width:44px;height:\(Theme.hairline)px;margin-top:20px}
-        .eyebrow{font-family:\(headFont);font-weight:400;letter-spacing:.16em}.eyebrow::before{width:6px;height:6px}
-        #drop{background:transparent;border:0;border-top:\(Theme.hairline)px solid var(--line);border-bottom:\(Theme.hairline)px solid var(--line);border-radius:0;padding:44px 0}
-        #list li{background:transparent;border:0;border-bottom:\(Theme.hairline)px solid var(--line);border-radius:0;padding:18px 0;margin-bottom:0}
-        .queue-title{border-bottom:\(Theme.hairline)px solid var(--line)}
-        """
+        let layoutCSS: String = switch activeTheme {
+        case .letterpress:
+            """
+            body{padding:52px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 24px;border-bottom:3px double var(--line)}
+            .eyebrow{font-family:\(headFont);letter-spacing:.16em}.eyebrow::before{width:7px;height:7px;border-radius:0}
+            #drop,#list li{background:var(--card);border:1px solid var(--line)}
+            """
+        case .cyanotype:
+            """
+            header{border:1px solid var(--line);box-shadow:inset 0 0 0 5px var(--hero),inset 0 0 0 6px rgba(255,255,255,.28)}
+            header .eyebrow,header .intro{color:var(--hero-ink)}
+            .eyebrow{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.eyebrow::before{width:8px;height:8px;background:var(--hero-ink)}
+            #drop,#list li{border:1px solid var(--line)}
+            """
+        case .mintGallery, .grapeGallery:
+            """
+            header,#drop,#list li{border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.06)}
+            .eyebrow::before{width:8px;height:8px;border-radius:99px}
+            """
+        case .beeswaxRoom, .deepSpaceRadio, .pineWorkshop:
+            """
+            header,#drop,#list li{border:1px solid var(--line);box-shadow:0 14px 36px rgba(0,0,0,.22)}
+            .eyebrow::before{width:7px;height:7px;border-radius:99px}
+            """
+        default:
+            """
+            header,#drop,#list li{border:1px solid var(--line)}
+            .eyebrow::before{width:7px;height:7px;border-radius:2px}
+            """
+        }
         return """
     <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>听页 · WiFi 传书</title>
@@ -1160,8 +1186,8 @@ private final class TransferConnection: @unchecked Sendable {
     \(schemeCSS)
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px "Noto Sans SC",-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;padding:48px}
     main{max-width:1000px;margin:0 auto}
-    header{background:var(--hero);color:var(--hero-ink);border-radius:\(Theme.heroRadius)px;padding:24px;margin-bottom:24px}header .eyebrow,header .intro{color:inherit}
-    .eyebrow{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.14em;margin:0 0 16px;display:flex;align-items:center;gap:8px}
+    header{background:var(--hero);color:var(--hero-ink);border-radius:\(Theme.heroRadius)px;padding:28px;margin-bottom:24px}header .eyebrow,header .intro{color:inherit}
+    .eyebrow{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.14em;margin:0 0 14px;display:flex;align-items:center;gap:8px}
     .eyebrow::before{content:"";width:8px;height:8px;background:var(--marker);display:inline-block}
     h1{font:\(headWeight) clamp(30px,4vw,46px)/1.35 \(headFont);margin:0 0 14px}
     p{color:var(--ink3);margin:0;line-height:1.7}.intro{margin-bottom:4px}
@@ -1186,7 +1212,7 @@ private final class TransferConnection: @unchecked Sendable {
     @media(prefers-reduced-transparency:reduce){header,#drop,#list li{background:var(--card);backdrop-filter:none}}
     @media(max-width:600px){body{padding:28px 20px}h1{font-size:28px}#drop{padding:28px 16px}#choose{min-width:0;width:100%}#list li{gap:12px;padding:16px 12px}li>div:first-of-type{display:block}.bar{margin-top:10px}.result{flex-basis:30%;max-width:45%}.steps li{padding-right:8px}}
     </style></head><body><main>
-    <header><div class="eyebrow">TINGYE · 无线传书</div><h1>把想读的书，带到身边。</h1><p class="intro">从电脑选书，回到手机开始阅读。</p></header>
+    <header><div class="eyebrow">\(activeTheme.brandEyebrow) · 无线传书</div><h1>把想读的书，带到身边。</h1><p class="intro">从电脑选书，回到手机开始阅读。</p></header>
     <ol class="steps" aria-label="传书步骤"><li>手机与电脑连接同一 WiFi</li><li>选择文件，或拖入下方区域</li><li>等待“已加入书架”，再离开手机传书页</li></ol>
     <div id="drop"><h2>拖动书籍到这里</h2><p class="formats">EPUB · TXT · PDF · MOBI · AZW3 · CBZ · CBT · ZIP</p><button type="button" id="choose">选择文件并发送</button><input id="pick" type="file" multiple hidden></div>
     <h3 class="queue-title">传输队列</h3><ul id="list" aria-live="polite" aria-label="传书进度"></ul><button type="button" id="clear" class="secondary" hidden>清除已完成记录</button><p class="footnote">失败文件可单独重试 · 清除记录只移除已完成项<br>也支持 DOCX、Markdown、HTML 和听页备份。文件大小不限。</p></main>

@@ -319,19 +319,19 @@ struct ReaderLayoutSettings: DynamicProperty {
         if allowsEdition {
             switch direction {
             case .letterpress:
-                prefs.font = "serif"; prefs.margin = 26
-            case .beeswaxRoom:
-                prefs.font = "serif"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 20; prefs.indent = false
-            case .cyanotype:
-                prefs.font = "serif"; prefs.margin = 22
-            case .terracottaSteps:
-                prefs.font = "hansans"; prefs.lineSpacing = 9; prefs.paragraphSpacing = 12; prefs.margin = 22
-            case .mintGallery:
                 prefs.font = "serif"; prefs.lineSpacing = 12; prefs.margin = 26
+            case .beeswaxRoom:
+                prefs.font = "serif"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 18; prefs.indent = false; prefs.margin = 26
+            case .cyanotype:
+                prefs.font = "serif"; prefs.lineSpacing = 11; prefs.margin = 24
+            case .terracottaSteps:
+                prefs.font = "serif"; prefs.lineSpacing = 12; prefs.paragraphSpacing = 16; prefs.margin = 26
+            case .mintGallery:
+                prefs.font = "serif"; prefs.lineSpacing = 13; prefs.margin = 26
             case .grapeGallery:
-                prefs.font = "serif"; prefs.lineSpacing = 15; prefs.paragraphSpacing = 22; prefs.indent = false
+                prefs.font = "serif"; prefs.lineSpacing = 14; prefs.paragraphSpacing = 20; prefs.indent = false; prefs.margin = 26
             case .pineWorkshop:
-                prefs.font = "serif"; prefs.lineSpacing = 9; prefs.paragraphSpacing = 13; prefs.margin = 22
+                prefs.font = "serif"; prefs.lineSpacing = 11; prefs.paragraphSpacing = 15; prefs.margin = 24
             case .deepSpaceRadio:
                 prefs.font = "serif"; prefs.lineSpacing = 12; prefs.margin = 26
             default: break
@@ -386,13 +386,11 @@ struct ReaderEditionHeading: View {
     var compact = false
     var titleIdentifier: String? = nil
 
-    private var centered: Bool { !compact && (direction == .beeswaxRoom || direction == .deepSpaceRadio) }
+    private var centered: Bool { !compact && direction == .beeswaxRoom }
     private var font: Font {
         let style: Font.TextStyle = compact ? .headline : .title2
         switch direction {
-        case .terracottaSteps: return .system(style).weight(.black)
-        case .cyanotype, .pineWorkshop: return .system(style).weight(.semibold)
-        case .grapeGallery: return .system(style, design: .rounded).weight(.medium)
+        case .mintGallery: return .system(style, design: .rounded).weight(.semibold)
         default: return Theme.serif(compact ? 17 : 23, relativeTo: style)
         }
     }
@@ -448,7 +446,7 @@ struct ReaderEditionHeading: View {
 
     private var subtitle: some View {
         Text(detail)
-            .font(direction == .cyanotype || direction == .terracottaSteps ? .caption.monospaced() : .caption)
+            .font(direction == .cyanotype || direction == .deepSpaceRadio ? .caption.monospaced() : .caption)
             .foregroundStyle(secondary)
             .lineLimit(1)
     }
@@ -462,20 +460,36 @@ private struct ReaderEditionMark: View {
         Group {
             switch direction {
             case .beeswaxRoom:
-                UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
-                    .fill(color).frame(width: 24, height: 10)
+                HStack(spacing: 6) {
+                    Rectangle().fill(color.opacity(0.45)).frame(width: 18, height: 1)
+                    Rectangle().fill(color).frame(width: 6, height: 6).rotationEffect(.degrees(45))
+                    Rectangle().fill(color.opacity(0.45)).frame(width: 18, height: 1)
+                }
             case .cyanotype:
                 HStack(spacing: 4) {
-                    ForEach(0..<9) { index in
+                    ForEach(0..<9, id: \.self) { index in
                         Rectangle().fill(color).frame(width: 1, height: index.isMultiple(of: 4) ? 7 : 4)
                     }
                 }
             case .terracottaSteps:
-                Rectangle().fill(color).frame(width: 45, height: 6)
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkle").font(.system(size: 10, weight: .semibold)).foregroundStyle(color)
+                    Rectangle().fill(color.opacity(0.5)).frame(width: 28, height: 1.5)
+                }
             case .grapeGallery:
-                Ellipse().fill(color).frame(width: 23, height: 7)
+                HStack(spacing: 6) {
+                    Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(color)
+                    Capsule().fill(color.opacity(0.45)).frame(width: 26, height: 1.5)
+                }
+            case .mintGallery:
+                Capsule().fill(color.opacity(0.6)).frame(width: 34, height: 2.5)
+            case .deepSpaceRadio:
+                HStack(spacing: 5) {
+                    Circle().strokeBorder(color, lineWidth: 1).frame(width: 8, height: 8)
+                    Rectangle().fill(color.opacity(0.5)).frame(width: 34, height: 1)
+                }
             default:
-                Rectangle().fill(color).frame(width: direction == .deepSpaceRadio ? 48 : 52, height: 1)
+                Rectangle().fill(color).frame(width: 44, height: 1.5)
             }
         }
         .accessibilityHidden(true).allowsHitTesting(false)
@@ -2521,27 +2535,55 @@ private struct MoreTypographyView: View {
 }
 
 extension View {
-    /// 实心的工具层压在正文之上，端部形态沿用当前界面主题。
+    /// 实心的工具层压在正文之上，材质与边线沿用当前典藏主题（TXT / EPUB / 漫画共用）。
     func readingControlSurface(illustrated spansWidth: Bool = false) -> some View {
+        let activeTheme = Theme.direction
         let shape = RoundedRectangle(cornerRadius: spansWidth ? 0 : Theme.radius, style: .continuous)
         return self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
-            .background(Theme.surface, in: shape)
+            .background {
+                ZStack {
+                    shape.fill(Theme.surface)
+                    if activeTheme == .mintGallery {
+                        shape.fill(LinearGradient(colors: [Color.white.opacity(0.52), .clear], startPoint: .top, endPoint: .bottom))
+                    } else if activeTheme == .beeswaxRoom || activeTheme == .deepSpaceRadio {
+                        shape.fill(LinearGradient(colors: [Theme.accent.opacity(0.08), .clear], startPoint: .top, endPoint: .bottom))
+                    }
+                }
+            }
             .overlay {
-                if !spansWidth && Theme.direction.collectionIndex != nil {
-                    shape.strokeBorder(Theme.chromeStrokeColor, lineWidth: Theme.chromeStrokeWidth)
-                        .allowsHitTesting(false).accessibilityHidden(true)
+                if !spansWidth && activeTheme.collectionIndex != nil {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                activeTheme == .mintGallery ? Color.white.opacity(0.85) : (activeTheme == .beeswaxRoom || activeTheme == .deepSpaceRadio ? Theme.accent.opacity(0.32) : Theme.chromeStrokeColor),
+                                Theme.chromeStrokeColor
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        ),
+                        lineWidth: Theme.chromeStrokeWidth
+                    )
+                    .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .overlay(alignment: .bottom) {
                 if spansWidth {
-                    Rectangle().fill(Theme.chromeStrokeColor).frame(height: Theme.chromeStrokeWidth)
+                    if activeTheme == .letterpress {
+                        VStack(spacing: 1.5) {
+                            Rectangle().fill(Theme.line).frame(height: Theme.hairline)
+                            Rectangle().fill(Theme.line).frame(height: Theme.hairline)
+                        }
                         .allowsHitTesting(false).accessibilityHidden(true)
+                    } else {
+                        Rectangle().fill(Theme.chromeStrokeColor).frame(height: Theme.chromeStrokeWidth)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
                 }
             }
+            .shadow(color: spansWidth ? .clear : Color.black.opacity(activeTheme == .beeswaxRoom || activeTheme == .deepSpaceRadio ? 0.30 : 0.08), radius: 12, x: 0, y: 4)
     }
 
     func readerToolTile(selected: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: min(14, Theme.buttonRadius), style: .continuous)
         return self.background {
             if Theme.direction.collectionIndex != nil {
                 shape.fill(selected ? Theme.accentSoft : Color.clear)
@@ -2549,7 +2591,7 @@ extension View {
         }
         .overlay {
             if Theme.direction.collectionIndex != nil {
-                shape.strokeBorder(selected ? Theme.accent : Theme.line, lineWidth: selected ? 2 : 1)
+                shape.strokeBorder(selected ? Theme.accent : Theme.lineField, lineWidth: selected ? 1.5 : Theme.hairline)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }

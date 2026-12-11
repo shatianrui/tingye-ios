@@ -48,14 +48,14 @@ final class NativeCoreTests: XCTestCase {
             case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
             case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
             case .night: (0x1E2B38, 0xECC681)
-            case .letterpress: dark ? (0x231B17, 0xF3A077) : (0xF6F0E4, 0x9A3829)
-            case .beeswaxRoom: dark ? (0x261E18, 0xF2BF78) : (0xFBF2E1, 0x81501C)
-            case .cyanotype: dark ? (0x142039, 0xA0C8FF) : (0xEAF2FF, 0x2353A1)
-            case .terracottaSteps: dark ? (0x2B1A19, 0xFFAA8E) : (0xFFF0DB, 0x922C22)
-            case .mintGallery: dark ? (0x1D2A22, 0xBAE6A3) : (0xF5FBF0, 0x385C32)
-            case .grapeGallery: dark ? (0x261A2B, 0xF0AFE0) : (0xFBF2F8, 0x743358)
-            case .pineWorkshop: dark ? (0x162924, 0x9AE3B7) : (0xE9F4EB, 0x286047)
-            case .deepSpaceRadio: dark ? (0x1C162A, 0xE6A8FF) : (0xF4EDF9, 0x673C87)
+            case .letterpress: dark ? (0x1B1613, 0xF49B7A) : (0xF6F1E7, 0xA63120)
+            case .beeswaxRoom: dark ? (0x14100C, 0xE8AE5E) : (0xFBF3E4, 0x804D19)
+            case .cyanotype: dark ? (0x0F1A2E, 0x97C4FF) : (0xF0F5FC, 0x16428A)
+            case .terracottaSteps: dark ? (0x181715, 0xEE9B7D) : (0xFAF9F5, 0xA94528)
+            case .mintGallery: dark ? (0x111F1A, 0x8EE0BE) : (0xEEF8F3, 0x1B6B51)
+            case .grapeGallery: dark ? (0x1D1321, 0xF0A9DC) : (0xFAF4F7, 0x6E264E)
+            case .pineWorkshop: dark ? (0x0F1D18, 0x7AD1A6) : (0xEDF5EF, 0x225D43)
+            case .deepSpaceRadio: dark ? (0x0B0914, 0xC29BFF) : (0xF5EFFA, 0x5E3484)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -104,7 +104,7 @@ final class NativeCoreTests: XCTestCase {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(themes, [CGFloat(2), 19, 4, 20, 9, 0, 23, 18]) {
+            for (theme, radius) in zip(themes, [CGFloat(4), 20, 6, 22, 16, 14, 24, 20]) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme)
                 XCTAssertEqual(Theme.radius, radius)

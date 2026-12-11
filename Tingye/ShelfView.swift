@@ -331,12 +331,20 @@ struct ShelfView: View {
 
     private func editionStage(_ books: [ShelfEntry], index: Int, theme: AppThemeDirection) -> some View {
         let entry = books[index]
-        let centered = (theme == .beeswaxRoom || theme == .deepSpaceRadio) && !typeSize.isAccessibilitySize
-        return VStack(alignment: .leading, spacing: 6) {
+        let centered = theme == .beeswaxRoom && !typeSize.isAccessibilitySize
+        let isCyanotype = theme == .cyanotype
+        let badgeText = entry.format.isEmpty ? "正在读" : "正在读 · \(entry.format.uppercased())"
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("正在阅读 · \(index + 1) / \(books.count)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    if isCyanotype {
+                        Circle().fill(Theme.accent).frame(width: 5, height: 5).accessibilityHidden(true)
+                    }
+                    Text("正在阅读 · \(index + 1) / \(books.count)")
+                        .font(isCyanotype || theme == .deepSpaceRadio ? .caption.monospaced() : .caption.monospacedDigit())
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 4)
                 reelArrow("上一本", "chevron.left", enabled: index > 0) { projectedID = books[index - 1].id }
                 reelArrow("下一本", "chevron.right", enabled: index + 1 < books.count) { projectedID = books[index + 1].id }
@@ -350,25 +358,37 @@ struct ShelfView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .accessibilityHidden(true)
-                .frame(height: typeSize.isAccessibilitySize ? 102 : (centered ? 116 : 138))
-                .frame(maxWidth: centered ? 268 : (typeSize.isAccessibilitySize ? 242 : .infinity))
+                .frame(height: typeSize.isAccessibilitySize ? 104 : (centered ? 132 : 144))
+                .frame(maxWidth: centered ? 220 : (typeSize.isAccessibilitySize ? 242 : 122))
             } details: {
-                VStack(alignment: centered ? .center : .leading, spacing: 5) {
+                VStack(alignment: centered ? .center : .leading, spacing: 6) {
+                    SealBadge(
+                        text: badgeText,
+                        color: isCyanotype ? Theme.onClay : Theme.accent,
+                        background: isCyanotype ? Theme.onClay.opacity(0.16) : Theme.accentSoft
+                    )
                     Text(entry.title)
-                        .font(Theme.display(28, relativeTo: .title))
-                        .tracking(typeSize.isAccessibilitySize || !(theme == .mintGallery || theme == .deepSpaceRadio) ? 0 : 1.1)
+                        .font(Theme.display(26, relativeTo: .title2))
+                        .foregroundStyle(isCyanotype ? Theme.onClay : Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("study.heroTitle")
                     Text(entry.author.isEmpty ? "作者未注明" : entry.author)
-                        .font(.subheadline).foregroundStyle(Theme.ink2)
+                        .font(.subheadline)
+                        .foregroundStyle(isCyanotype ? Theme.onClay.opacity(0.82) : Theme.ink2)
                         .fixedSize(horizontal: false, vertical: true)
-                    if theme == .pineWorkshop && entry.started {
-                        ProgressLine(value: entry.readFraction).frame(maxWidth: 125)
-                            .accessibilityLabel(Text(entry.percentText))
+                    if entry.started {
+                        ProgressLine(
+                            value: entry.readFraction,
+                            track: isCyanotype ? Theme.onClay.opacity(0.24) : Theme.surface2,
+                            tint: isCyanotype ? Theme.onClay : Theme.accent
+                        )
+                        .frame(maxWidth: centered ? 180 : .infinity)
+                        .accessibilityLabel(Text(entry.percentText))
                     }
                     if entry.started && entry.chapterCount > 0 {
-                        Text("第 \(min(max(1, entry.progress.chapter + 1), entry.chapterCount)) / \(entry.chapterCount) \(entry.isComic ? "页" : "章")")
-                            .font(.caption.monospacedDigit()).foregroundStyle(Theme.ink2)
+                        Text("\(entry.percentText) · 第 \(min(max(1, entry.progress.chapter + 1), entry.chapterCount)) / \(entry.chapterCount) \(entry.isComic ? "页" : "章")")
+                            .font(isCyanotype || theme == .deepSpaceRadio ? .caption.monospaced() : .caption.monospacedDigit())
+                            .foregroundStyle(isCyanotype ? Theme.onClay.opacity(0.84) : Theme.ink2)
                             .accessibilityIdentifier("study.heroChapter")
                     }
                 }
@@ -376,8 +396,8 @@ struct ShelfView: View {
                 .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
             }
             let actions = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(spacing: theme == .terracottaSteps ? 0 : 8))
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 10))
             actions {
                 Button { Haptics.light(); model.open(entry) } label: {
                     Label {
@@ -387,7 +407,7 @@ struct ShelfView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(PrimaryButtonStyle(fill: Theme.clay, foreground: Theme.onClay))
+                .buttonStyle(PrimaryButtonStyle(fill: Theme.primaryFill, foreground: Theme.primaryForeground))
                 .accessibilityIdentifier("study.heroContinue")
                 if !entry.isComic {
                     Button { Haptics.light(); model.listen(entry.id) } label: {
@@ -395,7 +415,7 @@ struct ShelfView: View {
                             Text(model.player.book?.id == entry.id && model.player.playing ? "正在听" : "听书")
                                 .font(.subheadline.weight(.medium))
                         } icon: {
-                            ThemeIcon(symbol: Icon.listen, size: 16)
+                            ThemeIcon(symbol: theme == .deepSpaceRadio ? Icon.listening : Icon.listen, size: 16)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -403,7 +423,7 @@ struct ShelfView: View {
                     .accessibilityIdentifier("study.heroListen")
                 }
             }
-            .padding(.top, 3)
+            .padding(.top, 2)
         }
         .foregroundStyle(Theme.ink)
         .padding(.bottom, 6)
@@ -535,21 +555,51 @@ struct ShelfView: View {
         }
     }
 
-    /// 保留最新划线数据源，以刊物扉页引文呈现；不改变每日摘句的轮换规则。
+    /// 保留最新划线数据源，以各主题专属扉页引文卡呈现；不改变每日摘句的轮换规则。
     private func todayQuote(_ highlight: Highlight) -> some View {
-        HStack(alignment: .top, spacing: Theme.space3) {
-            VStack(alignment: .leading, spacing: Theme.space2) {
-                Text(highlight.text).font(Theme.serif(19)).foregroundStyle(Theme.ink)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
-                if let entry = model.visibleEntries.first(where: { ($0.highlights ?? []).contains(where: { $0.id == highlight.id }) }) {
-                    Text("——《\(entry.title)》 · \(entry.author.isEmpty ? "佚名" : entry.author)")
-                        .font(Theme.sans(13)).foregroundStyle(Theme.ink3)
-                }
+        let activeTheme = AppThemeDirection.current
+        let useLeftBar = [.letterpress, .beeswaxRoom, .pineWorkshop, .terracottaSteps, .deepSpaceRadio].contains(activeTheme)
+        return VStack(alignment: .leading, spacing: Theme.space3) {
+            HStack {
+                Text("今日摘句")
+                    .font(Theme.masthead).tracking(Theme.mastheadTracking)
+                    .foregroundStyle(Theme.accent)
+                Spacer()
+                Image(systemName: Icon.quote)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.accent.opacity(0.75))
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("“\(highlight.text)”")
+                .font(Theme.serif(18, relativeTo: .body))
+                .lineSpacing(6)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+            if let entry = model.visibleEntries.first(where: { ($0.highlights ?? []).contains(where: { $0.id == highlight.id }) }) {
+                Text("《\(entry.title)》 · \(entry.author.isEmpty ? "佚名" : entry.author)")
+                    .font(activeTheme == .cyanotype || activeTheme == .deepSpaceRadio ? .caption.monospaced() : Theme.sans(12))
+                    .foregroundStyle(Theme.ink2)
+            }
         }
-        .padding(.leading, Theme.space4)
-        .overlay(alignment: .leading) { Rectangle().fill(Theme.clay).frame(width: Theme.ruleHeavy) }
+        .padding(.leading, useLeftBar ? Theme.space3 : 0)
+        .overlay(alignment: .leading) {
+            if useLeftBar {
+                RoundedRectangle(cornerRadius: 2).fill(Theme.clay).frame(width: 3)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.cardInset)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+            shape.fill(activeTheme == .terracottaSteps || activeTheme == .cyanotype ? Theme.surface2 : Theme.surface)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+                .strokeBorder(Theme.lineField, lineWidth: activeTheme == .cyanotype ? 1 : Theme.rule)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .softCardShadow()
     }
 
     /// v29 导入收敛：唯一的「添书」入口，直接打开 ImportHub（含文件导入、传书方式与最近导入结果）。
@@ -1085,8 +1135,26 @@ struct ShelfView: View {
     }
 
     private func gridTile(_ entry: ShelfEntry, index: Int? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let activeTheme = AppThemeDirection.current
+        let framed = [.cyanotype, .mintGallery, .grapeGallery, .deepSpaceRadio].contains(activeTheme)
+        return VStack(alignment: .leading, spacing: 0) {
+            if activeTheme == .cyanotype, let index {
+                HStack {
+                    Text(String(format: "%02d", index))
+                        .font(.caption2.monospaced().weight(.semibold))
+                        .foregroundStyle(Theme.ink2)
+                    Spacer()
+                    if entry.local && entry.started {
+                        Text(entry.percentText)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
+                .padding(.bottom, 4)
+            }
             FlexibleCover(title: entry.title, color: entry.color, author: entry.author, image: model.covers[entry.id], index: nil)
+                .shadow(color: Color.black.opacity(activeTheme == .beeswaxRoom || activeTheme == .deepSpaceRadio ? 0.30 : (activeTheme == .grapeGallery || activeTheme == .mintGallery ? 0.09 : 0.04)),
+                        radius: activeTheme == .grapeGallery || activeTheme == .mintGallery ? 10 : 5, x: 0, y: 3)
                 .overlay(alignment: .topLeading) {
                     if entry.isHidden {
                         SealBadge(text: "已隐藏", color: Theme.ink2, background: Theme.surface)
@@ -1095,10 +1163,15 @@ struct ShelfView: View {
                     }
                 }
             Text(entry.title)
-                .font(Theme.serif(17))
+                .font(Theme.display(16, relativeTo: .subheadline))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(2)
                 .padding(.top, Theme.space2)
+            if entry.local && entry.started {
+                ProgressLine(value: entry.readFraction, height: 2.5)
+                    .padding(.top, Theme.space1)
+                    .accessibilityHidden(true)
+            }
             gridProgress(entry)
                 .padding(.top, Theme.space1)
             if let lastRead = lastReadLabel(entry) {
@@ -1107,7 +1180,21 @@ struct ShelfView: View {
                     .lineLimit(1).padding(.top, Theme.space1)
             }
         }
+        .padding(framed ? 8 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if framed {
+                RoundedRectangle(cornerRadius: max(6, Theme.radius * 0.65), style: .continuous)
+                    .fill(Theme.surface)
+            }
+        }
+        .overlay {
+            if framed {
+                RoundedRectangle(cornerRadius: max(6, Theme.radius * 0.65), style: .continuous)
+                    .strokeBorder(Theme.lineField, lineWidth: activeTheme == .cyanotype ? 1 : Theme.hairline)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
         .contentShape(Rectangle())
     }
 
@@ -1374,51 +1461,85 @@ struct EditionSpread<Jacket: View, Details: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let stacked = typeSize.isAccessibilitySize || (!compact && (theme == .beeswaxRoom || theme == .deepSpaceRadio))
-        let coverFirst = stacked || [.cyanotype, .terracottaSteps].contains(theme)
+        let stacked = typeSize.isAccessibilitySize || (!compact && theme == .beeswaxRoom)
+        let shape = RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous)
         let layout = stacked
-            ? AnyLayout(VStackLayout(spacing: 8))
-            : AnyLayout(HStackLayout(spacing: theme == .terracottaSteps ? 10 : 14))
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
         layout {
-            if coverFirst {
-                jacket().frame(maxWidth: .infinity)
-                details().frame(maxWidth: .infinity)
+            jacket()
+            details().frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, compact ? 12 : 16)
+        .padding(.vertical, compact ? 10 : 16)
+        .background {
+            if theme == .cyanotype {
+                shape.fill(Theme.accent)
             } else {
-                details().frame(maxWidth: .infinity)
-                jacket().frame(maxWidth: .infinity)
+                ZStack {
+                    shape.fill(Theme.surface)
+                    if theme == .beeswaxRoom {
+                        RadialGradient(
+                            colors: [Theme.accent.opacity(0.20), .clear],
+                            center: .top, startRadius: 10, endRadius: 190
+                        )
+                        .clipShape(shape)
+                    } else if theme == .mintGallery {
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.55), Theme.accentSoft.opacity(0.28), .clear],
+                            startPoint: .topTrailing, endPoint: .bottomLeading
+                        )
+                        .clipShape(shape)
+                    } else if theme == .deepSpaceRadio {
+                        ZStack {
+                            RadialGradient(
+                                colors: [Theme.accent.opacity(0.18), .clear],
+                                center: .topTrailing, startRadius: 8, endRadius: 210
+                            )
+                            Canvas { context, size in
+                                let center = CGPoint(x: size.width * 0.72, y: size.height * 0.45)
+                                let radius = max(size.width, size.height) * 0.46
+                                var ticks = Path()
+                                for step in stride(from: 0.0, to: 360.0, by: 10.0) {
+                                    let angle = step * .pi / 180.0
+                                    let cosA = CGFloat(cos(angle))
+                                    let sinA = CGFloat(sin(angle))
+                                    let inner = radius - (Int(step).isMultiple(of: 30) ? 7.0 : 3.5)
+                                    ticks.move(to: CGPoint(x: center.x + cosA * inner, y: center.y + sinA * inner))
+                                    ticks.addLine(to: CGPoint(x: center.x + cosA * radius, y: center.y + sinA * radius))
+                                }
+                                context.stroke(ticks, with: .color(Theme.accent.opacity(0.14)), lineWidth: 1)
+                            }
+                        }
+                        .clipShape(shape)
+                    }
+                }
             }
         }
-        .padding(.horizontal, theme == .terracottaSteps ? 1 : (theme == .grapeGallery ? 12 : 9))
-        .padding(.vertical, compact ? 4 : 8)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
         .overlay { edge.allowsHitTesting(false).accessibilityHidden(true) }
+        .softCardShadow()
     }
 
     @ViewBuilder private var edge: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous)
         switch theme {
-        case .letterpress, .terracottaSteps, .mintGallery:
-            let ruleWidth: CGFloat = theme == .terracottaSteps ? 3 : 1
-            let color = theme == .terracottaSteps ? Theme.ink : Theme.lineField
-            VStack(spacing: 0) {
-                InkRule(height: ruleWidth, color: color)
-                Spacer(minLength: 0)
-                InkRule(height: ruleWidth, color: color)
-            }
         case .cyanotype:
-            Rectangle().strokeBorder(Theme.lineField, lineWidth: 1)
-        case .pineWorkshop:
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                Canvas { context, size in
-                    for x in stride(from: CGFloat.zero, to: size.width, by: 8) {
-                        let width = min(5, size.width - x)
-                        context.fill(Path(CGRect(x: x, y: 0, width: width, height: size.height)), with: .color(Theme.line))
-                    }
-                }
-                .frame(height: 3)
+            ZStack {
+                shape.strokeBorder(Theme.onClay.opacity(0.28), lineWidth: 1).padding(5)
+                CyanotypeRegistrationMarks(color: Theme.onClay, inset: 7)
             }
+        case .mintGallery:
+            shape.strokeBorder(
+                LinearGradient(colors: [Color.white.opacity(0.88), Theme.lineField], startPoint: .top, endPoint: .bottom),
+                lineWidth: 1
+            )
+        case .beeswaxRoom, .deepSpaceRadio:
+            shape.strokeBorder(
+                LinearGradient(colors: [Theme.accent.opacity(0.36), Theme.line.opacity(0.45)], startPoint: .top, endPoint: .bottom),
+                lineWidth: 1
+            )
         default:
-            EmptyView()
+            shape.strokeBorder(Theme.lineField, lineWidth: theme == .terracottaSteps ? 1 : Theme.rule)
         }
     }
 }
@@ -1428,56 +1549,32 @@ struct EditionJacket: View {
     let title: String
     let image: UIImage?
 
-    private var aperture: AnyShape {
-        switch theme {
-        case .beeswaxRoom:
-            AnyShape(UnevenRoundedRectangle(topLeadingRadius: 72, bottomLeadingRadius: 2,
-                                            bottomTrailingRadius: 2, topTrailingRadius: 72))
-        case .mintGallery:
-            AnyShape(UnevenRoundedRectangle(topLeadingRadius: 46, bottomLeadingRadius: 4))
-        case .grapeGallery:
-            AnyShape(UnevenRoundedRectangle(topLeadingRadius: 48, bottomLeadingRadius: 14,
-                                            bottomTrailingRadius: 36, topTrailingRadius: 10))
-        case .deepSpaceRadio: AnyShape(StageAperture())
-        default: AnyShape(Rectangle())
-        }
-    }
-
     var body: some View {
+        let pedestalShape = RoundedRectangle(cornerRadius: max(4, Theme.radius * 0.6), style: .continuous)
         ZStack {
+            if theme == .cyanotype {
+                RoundedRectangle(cornerRadius: 3).fill(Theme.surface)
+                    .padding(2)
+            } else if theme == .grapeGallery {
+                pedestalShape.fill(Theme.accentSoft.opacity(0.75))
+            } else if theme == .beeswaxRoom {
+                RadialGradient(colors: [Theme.accent.opacity(0.34), .clear], center: .center, startRadius: 4, endRadius: 72)
+            }
             if let image {
-                aperture.fill(Theme.surface2)
                 Image(uiImage: image).resizable().scaledToFit()
-                    .padding(.vertical, 5).padding(.horizontal, 12)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.coverRadius(92), style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.coverRadius(92), style: .continuous)
+                            .strokeBorder(Theme.lineField, lineWidth: 0.5)
+                    }
+                    .shadow(color: Color.black.opacity(theme == .beeswaxRoom || theme == .deepSpaceRadio ? 0.36 : 0.14), radius: 10, x: 0, y: 5)
+                    .padding(theme == .cyanotype ? 8 : 6)
             } else {
-                aperture.fill(Theme.surface2)
-                BookCoverView(title: title, color: "ink", image: nil, width: 73)
-                    .rotationEffect(.degrees(theme == .grapeGallery ? 7 : 0))
-                    .padding(5)
+                BookCoverView(title: title, color: "ink", image: nil, width: 82)
+                    .shadow(color: Color.black.opacity(theme == .beeswaxRoom || theme == .deepSpaceRadio ? 0.34 : 0.12), radius: 9, x: 0, y: 4)
+                    .padding(theme == .cyanotype ? 8 : 6)
             }
         }
-        .overlay(alignment: .leading) {
-            if theme == .letterpress {
-                HStack(spacing: 2) {
-                    Rectangle().fill(Theme.line).frame(width: 1)
-                    Rectangle().fill(Theme.line).frame(width: 1)
-                }
-            } else if theme == .pineWorkshop {
-                Rectangle().fill(Theme.accent).frame(width: 5)
-            }
-        }
-    }
-}
-
-private struct StageAperture: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX - rect.width * 0.07, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.07, y: rect.maxY))
-        path.closeSubpath()
-        return path
     }
 }
 

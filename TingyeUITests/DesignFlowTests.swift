@@ -1097,9 +1097,9 @@ final class DesignFlowTests: XCTestCase {
         let firstTheme = app.buttons["appearance.theme.letterpress"]
         reveal(firstTheme, in: app)
         XCTAssertTrue(firstTheme.isSelected)
-        let collection = [("letterpress", "铅字书摊"), ("beeswaxRoom", "蜂蜡灯房"), ("cyanotype", "蓝晒标本"),
-                          ("grapeGallery", "葡萄画廊"), ("pineWorkshop", "松针工坊"), ("terracottaSteps", "赤陶阶梯"),
-                          ("mintGallery", "薄荷游廊"), ("deepSpaceRadio", "深空电台")]
+        let collection = [("letterpress", "活字刊"), ("beeswaxRoom", "琥珀书房"), ("cyanotype", "蓝晒典藏"),
+                          ("grapeGallery", "暮色画廊"), ("pineWorkshop", "青松茶室"), ("terracottaSteps", "暖陶辑"),
+                          ("mintGallery", "晨雾琉璃"), ("deepSpaceRadio", "星轨电台")]
         for (theme, name) in collection {
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
@@ -1120,12 +1120,12 @@ final class DesignFlowTests: XCTestCase {
         let letterpress = app.buttons["appearance.theme.letterpress"]
         let beeswax = app.buttons["appearance.theme.beeswaxRoom"]
         reveal(letterpress, in: app)
-        XCTAssertTrue(letterpress.label.contains("铅字书摊"))
+        XCTAssertTrue(letterpress.label.contains("活字刊"))
         XCTAssertTrue(beeswax.exists)
         XCTAssertGreaterThan(beeswax.frame.midY, letterpress.frame.midY, "辅助功能字号下应纵向排列主题选项")
         assertMinimumTapHeight(letterpress)
         letterpress.tap()
-        waitForReadingCondition({ letterpress.exists && letterpress.isSelected }, "铅字书摊应读作当前所选主题")
+        waitForReadingCondition({ letterpress.exists && letterpress.isSelected }, "活字刊应读作当前所选主题")
 
         let day = app.buttons["appearance.light"]
         let night = app.buttons["appearance.dark"]

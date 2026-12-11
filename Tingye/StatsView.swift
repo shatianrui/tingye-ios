@@ -164,8 +164,8 @@ struct StatsView: View {
         let streak = AppModel.readingStreak(model.readingSeconds).current
         return Button { showingStats = true } label: {
             VStack(alignment: .leading, spacing: Theme.space4) {
-                HStack(spacing: 6) {
-                    Rectangle().fill(Theme.clay).frame(width: 7, height: 7).accessibilityHidden(true)
+                HStack(spacing: 7) {
+                    ThemeBrandEmblem(theme: AppThemeDirection.current, size: 10)
                     Text("这个月，读听了").font(Theme.masthead).tracking(Theme.mastheadTracking).foregroundStyle(Theme.accent)
                 }
                 Text(Self.preciseDuration(seconds)).font(Theme.display(36, relativeTo: .largeTitle))
