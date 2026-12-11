@@ -105,16 +105,37 @@ final class DesignFlowTests: XCTestCase {
         }, message, file: file, line: line)
     }
 
-    private func revealAboveDone(_ element: XCUIElement, in app: XCUIApplication) {
+    private func revealTypographyControl(_ element: XCUIElement, in app: XCUIApplication,
+                                         file: StaticString = #filePath, line: UInt = #line) {
+        let scroll = app.scrollViews["reader.typographyScroll"]
+        let navigation = app.navigationBars["阅读排版"]
         let done = app.buttons["完成"]
-        // XCUITest can report a control underneath a safe-area inset as hittable.
-        // Scroll the whole target above the fixed footer before tapping it.
-        for _ in 0..<8 {
-            if element.exists && element.isHittable && element.frame.maxY < done.frame.minY { return }
-            app.swipeUp()
+        guard scroll.waitForExistence(timeout: 10), navigation.exists, done.exists else {
+            XCTFail("阅读排版应显示滚动区域和完成按钮", file: file, line: line)
+            return
         }
-        XCTAssertTrue(element.isHittable)
-        XCTAssertLessThan(element.frame.maxY, done.frame.minY)
+        // 用导航栏与底部按钮之间的区域判断可见性，再小幅滚动，避免在小屏上滑过纸色格。
+        let frame = scroll.frame.intersection(app.frame)
+        let top = max(frame.minY, navigation.frame.maxY) + 2
+        let bottom = min(frame.maxY, done.frame.minY) - 2
+        guard bottom - top > 80 else {
+            XCTFail("阅读排版的可点击区域过小", file: file, line: line)
+            return
+        }
+        let viewport = CGRect(x: frame.minX, y: top, width: frame.width, height: bottom - top)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let x = viewport.midX - app.frame.minX
+        let upper = origin.withOffset(CGVector(dx: x, dy: viewport.midY - viewport.height * 0.18 - app.frame.minY))
+        let lower = origin.withOffset(CGVector(dx: x, dy: viewport.midY + viewport.height * 0.18 - app.frame.minY))
+        for _ in 0..<12 {
+            let target = element.exists ? element.frame : .null
+            if !target.isEmpty, viewport.contains(target), element.isHittable { return }
+            let above = !target.isEmpty && target.minY < top
+            let start = above ? upper : lower
+            let end = above ? lower : upper
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTFail("滚动后仍无法完整显示阅读排版控件：\(element.identifier)", file: file, line: line)
     }
 
     /// 系统路由按钮的标签随语言变化。优先认我们打上的标识，再认常见标签。
@@ -1139,7 +1160,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "外观切换不能改变正文的独立字体偏好")
         screenshot(app, "听页-夜间阅读排版")
         let paper = app.buttons["reader.paper.moss"]
-        revealAboveDone(paper, in: app)
+        revealTypographyControl(paper, in: app)
         paper.tap()
         waitForReadingCondition({ paper.isSelected }, "苔庭应保存为当前纸色")
         app.buttons["完成"].tap()
@@ -1151,7 +1172,7 @@ final class DesignFlowTests: XCTestCase {
         reveal(reading, in: app)
         reading.tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
-        revealAboveDone(app.buttons["reader.paper.moss"], in: app)
+        revealTypographyControl(app.buttons["reader.paper.moss"], in: app)
         XCTAssertTrue(app.buttons["reader.paper.moss"].isSelected, "全局外观切换不能重置独立选择的纸色")
         reveal(app.buttons["系统字体"], in: app)
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "日夜切换不能改变正文字体")
@@ -1249,14 +1270,14 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 10))
         let size = app.sliders["字号"]
         let original = size.value as? String
-        revealAboveDone(app.buttons["增大字号"], in: app)
+        revealTypographyControl(app.buttons["增大字号"], in: app)
         if original == "34" { app.buttons["减小字号"].tap() }
         else { app.buttons["增大字号"].tap() }
         XCTAssertTrue(waitForValueChange(of: size, from: original), "先手动更改字号")
         let saved = size.value as? String ?? ""
         XCTAssertFalse(saved.isEmpty)
         let paper = app.buttons["reader.paper.moss"]
-        revealAboveDone(paper, in: app)
+        revealTypographyControl(paper, in: app)
         paper.tap()
         waitForReadingCondition({ paper.isSelected }, "先手选苔庭纸色")
         app.buttons["完成"].tap()
@@ -1268,7 +1289,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.sliders["字号"].value as? String, fontSize)
         let paper = app.buttons["reader.paper.moss"]
-        revealAboveDone(paper, in: app)
+        revealTypographyControl(paper, in: app)
         XCTAssertTrue(paper.isSelected, "切换主题后应保留手选纸色")
         app.buttons["完成"].tap()
     }
@@ -1283,7 +1304,7 @@ final class DesignFlowTests: XCTestCase {
         app.buttons["reader.preferences"].tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["系统字体"].isSelected)
-        revealAboveDone(app.buttons["reader.paper.terracotta"], in: app)
+        revealTypographyControl(app.buttons["reader.paper.terracotta"], in: app)
         app.buttons["reader.paper.terracotta"].tap()
         waitForReadingCondition({ app.buttons["reader.paper.terracotta"].isSelected }, "赤陶书刊应在纸色网格中选中")
         app.buttons["完成"].tap()
@@ -1292,7 +1313,7 @@ final class DesignFlowTests: XCTestCase {
         waitForOriginalChapter("第二章 · 安静的回声", in: web, app: app)
         app.buttons["reader.preferences"].tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
-        revealAboveDone(app.buttons["reader.paper.terracotta"], in: app)
+        revealTypographyControl(app.buttons["reader.paper.terracotta"], in: app)
         XCTAssertTrue(app.buttons["reader.paper.terracotta"].isSelected)
         app.buttons["完成"].tap()
         app.buttons["reader.back"].tap()

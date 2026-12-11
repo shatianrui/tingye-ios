@@ -2203,6 +2203,21 @@ struct ReadingPreferencesView: View {
     private var values: ReaderPreferences { layout.values(allowsEdition: allowsEdition) }
 
     var body: some View {
+        VStack(spacing: 0) {
+            settingsScroll
+            Button("完成") { dismiss() }
+                .buttonStyle(PrimaryButtonStyle(height: 50))
+                .padding(.horizontal, Theme.space5)
+                .padding(.vertical, Theme.space3)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
+        }
+        .background(Theme.bg)
+        .tint(Theme.accent)
+        .navigationTitle("阅读排版").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var settingsScroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space4) {
                 EditorialIntro(title: "让这一页更舒服", detail: "设置即时应用。排版与纸色始终由你的阅读偏好决定。", eyebrow: "阅读排版")
@@ -2283,6 +2298,8 @@ struct ReadingPreferencesView: View {
                                     Text(L(item.name)).font(.caption2).foregroundStyle(Theme.ink3)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
+                                .frame(maxWidth: .infinity)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(L(item.name))
@@ -2351,16 +2368,7 @@ struct ReadingPreferencesView: View {
             .frame(maxWidth: 620).frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
-        .background(Theme.bg)
-        .tint(Theme.accent)
-        .navigationTitle("阅读排版").navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button("完成") { dismiss() }
-                .buttonStyle(PrimaryButtonStyle(height: 50))
-                .padding(.horizontal, Theme.space5).padding(.vertical, Theme.space3)
-                .frame(maxWidth: 620).frame(maxWidth: .infinity)
-                .background(Theme.bg)
-        }
+        .accessibilityIdentifier("reader.typographyScroll")
     }
 
     @ViewBuilder private var fontChoices: some View {
