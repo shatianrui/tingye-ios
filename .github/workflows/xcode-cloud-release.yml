@@ -9,7 +9,7 @@ on:
         required: false
         default: main
       workflow_id:
-        description: Xcode Cloud workflow ID (defaults to Tests: Archive + Test + TestFlight)
+        description: "Xcode Cloud workflow ID (defaults to Tests - Archive + Test + TestFlight)"
         type: string
         required: false
         default: d635bfef-386b-401b-8703-4a54ecfdf680
