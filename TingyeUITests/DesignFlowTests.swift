@@ -946,6 +946,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(options.waitForExistence(timeout: 15))
         reveal(options, in: app)
         XCTAssertEqual(app.buttons.matching(identifier: "import.book").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "shelf.search").count, 1)
         options.tap()
         let pending = app.buttons["shelf.filter.pending"].firstMatch
         XCTAssertTrue(pending.waitForExistence(timeout: 15))
@@ -1012,6 +1013,7 @@ final class DesignFlowTests: XCTestCase {
         for id in ids { XCTAssertTrue(app.buttons[id].isHittable) }
         // 音频输出常驻工具排，不再藏进声音设置深处。
         XCTAssertTrue(app.buttons["voice.audioOutput"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["player.backToReader"].isHittable)
         XCTAssertTrue(app.buttons["player.toggle"].label.contains("继续"))
         app.buttons["player.rate"].tap()
         XCTAssertTrue(app.buttons["player.rate.1.25"].waitForExistence(timeout: 5))
@@ -1318,8 +1320,8 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("reader-original", original: true)
         let web = epubWeb(in: app)
         waitForOriginalChapter("第一章 · 纸上的风景", in: web, app: app)
-        for id in ["reader.back", "reader.bookmark", "reader.contents", "reader.listen", "reader.preferences"] {
-            XCTAssertTrue(app.buttons[id].isHittable)
+        for id in ["reader.back", "reader.bookmark", "reader.search", "reader.dayNight", "reader.contents", "reader.preferences", "reader.notes", "reader.listen"] {
+            XCTAssertTrue(app.buttons[id].isHittable, "EPUB 统一功能键应可见可点：\(id)")
         }
         app.buttons["reader.preferences"].tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))

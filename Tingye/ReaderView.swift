@@ -900,7 +900,7 @@ struct ReaderView: View {
     // MARK: 导航、章节进度与阅读操作
 
     private var topBar: some View {
-        HStack(spacing: Theme.space3) {
+        HStack(spacing: Theme.space1) {
             Button { dismiss() } label: { barIcon(Icon.back) }
                 .accessibilityLabel("返回书架")
                 .accessibilityIdentifier("reader.back")
@@ -974,17 +974,36 @@ struct ReaderView: View {
                     Text(pageLabel).font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3).frame(minHeight: Theme.iconButtonSize)
                 }
                 RowDivider()
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space1), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: Theme.space2) {
-                    readerAction(Icon.contents, "目录", selected: sheet == .contents) { sheet = .contents }
-                        .accessibilityIdentifier("reader.contents")
-                    readerAction(Icon.typography, "排版", selected: sheet == .preferences) { sheet = .preferences }
-                        .accessibilityIdentifier("reader.preferences")
-                    readerAction(Icon.note, "摘记", selected: sheet == .notes) { sheet = .notes }
-                        .accessibilityLabel("查看本书摘记").accessibilityIdentifier("reader.notes")
-                    readerAction(active ? Icon.listening : Icon.listen, active ? "听书中" : "听书", selected: active) {
-                        if active { sheet = .focus } else { startReadingAloud() }
+                if typeSize.isAccessibilitySize {
+                    Grid(horizontalSpacing: Theme.space1, verticalSpacing: Theme.space2) {
+                        GridRow {
+                            readerAction(Icon.contents, "目录", selected: sheet == .contents) { sheet = .contents }
+                                .accessibilityIdentifier("reader.contents")
+                            readerAction(Icon.typography, "排版", selected: sheet == .preferences) { sheet = .preferences }
+                                .accessibilityIdentifier("reader.preferences")
+                        }
+                        GridRow {
+                            readerAction(Icon.note, "摘记", selected: sheet == .notes) { sheet = .notes }
+                                .accessibilityLabel("查看本书摘记").accessibilityIdentifier("reader.notes")
+                            readerAction(active ? Icon.listening : Icon.listen, active ? "听书中" : "听书", selected: active) {
+                                if active { sheet = .focus } else { startReadingAloud() }
+                            }
+                            .accessibilityIdentifier(active ? "reader.openPlayer" : "reader.startListening")
+                        }
                     }
-                    .accessibilityIdentifier(active ? "reader.openPlayer" : "reader.startListening")
+                } else {
+                    HStack(spacing: Theme.space1) {
+                        readerAction(Icon.contents, "目录", selected: sheet == .contents) { sheet = .contents }
+                            .accessibilityIdentifier("reader.contents")
+                        readerAction(Icon.typography, "排版", selected: sheet == .preferences) { sheet = .preferences }
+                            .accessibilityIdentifier("reader.preferences")
+                        readerAction(Icon.note, "摘记", selected: sheet == .notes) { sheet = .notes }
+                            .accessibilityLabel("查看本书摘记").accessibilityIdentifier("reader.notes")
+                        readerAction(active ? Icon.listening : Icon.listen, active ? "听书中" : "听书", selected: active) {
+                            if active { sheet = .focus } else { startReadingAloud() }
+                        }
+                        .accessibilityIdentifier(active ? "reader.openPlayer" : "reader.startListening")
+                    }
                 }
                 if active {
                     listeningControls(showsPlayerLink: true)
@@ -1050,10 +1069,6 @@ struct ReaderView: View {
         if !showsPDFPages && !scrolling {
             moreSectionHeader("阅读方式")
             moreRow(Icon.autoTurn, "自动翻页", trailing: autoTurn == 0 ? "关闭" : "每 \(autoTurn) 秒", closesPanel: false) { moreShowsAutoTurn = true }
-        }
-        if active {
-            moreSectionHeader("辅助听书")
-            moreRow(Icon.listening, "跟随朗读位置", identifier: "reader.followSpeech") { following = true; followSpeech() }
         }
         moreSectionHeader("书籍")
         moreRow(Icon.share, "导出备份", identifier: "reader.export") { shareBook() }

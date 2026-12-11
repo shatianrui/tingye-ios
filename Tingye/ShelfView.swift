@@ -118,8 +118,11 @@ struct ShelfView: View {
                     if searching { shelfSearchBar }
                     else { adaptiveRow { searchEntry; addBooksMenu }.padding(.top, isRoot ? Theme.space4 : 0) }
                 }
-                if isRoot && !editing && !searching { kindSelector.padding(.top, Theme.space4) }
-                shelfControls.padding(.top, editing ? Theme.space4 : Theme.space2)
+                if isRoot && !editing && !searching {
+                    rootShelfToolbar.padding(.top, Theme.space4)
+                } else {
+                    shelfControls.padding(.top, editing ? Theme.space4 : Theme.space2)
+                }
                 if editing || !searchText.isEmpty || hasFilters { scopeNotice.padding(.top, Theme.space2) }
                 if sorted.isEmpty && folders.isEmpty {
                     emptyState
@@ -274,8 +277,7 @@ struct ShelfView: View {
 
     private var shelfHeader: some View {
         Masthead(title: "书房", subtitle: todayReadingText,
-                 kicker: "\(todayDateText) · 书刊", issue: "\(model.visibleEntries.count) VOL.",
-                 actionTitle: "搜索", action: startSearch)
+                 kicker: "\(todayDateText) · 书刊", issue: "\(model.visibleEntries.count) VOL.")
     }
 
     /// 「书房」页眉副行：日期 · 星期 + 今日已读时长。
@@ -636,6 +638,33 @@ struct ShelfView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("搜索所有分组中的\(kind == "comics" ? "漫画" : "书籍")")
         .accessibilityIdentifier("shelf.search")
+    }
+
+    /// 书房根工具条：左侧分类切换（书籍 / 漫画 / 分组），右侧直达视图与整理，消除松散多排堆叠。
+    private var rootShelfToolbar: some View {
+        VStack(alignment: .leading, spacing: Theme.space1) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.space2) {
+                    kindSelector
+                    Spacer(minLength: Theme.space1)
+                    viewOptionsButton
+                    organizeButton
+                }
+                VStack(alignment: .leading, spacing: Theme.space2) {
+                    kindSelector
+                    HStack(spacing: Theme.space2) {
+                        Text("全部 \(sorted.count)").font(.caption).foregroundStyle(Theme.ink2)
+                        Spacer(minLength: Theme.space1)
+                        viewOptionsButton
+                        organizeButton
+                    }
+                }
+            }
+            if hasFilters || !searchText.isEmpty {
+                Text("\(!searchText.isEmpty ? "搜索结果" : "筛选结果") · \(summary)")
+                    .font(.caption).foregroundStyle(Theme.ink3)
+            }
+        }
     }
 
     private var kindSelector: some View {

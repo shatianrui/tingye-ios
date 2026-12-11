@@ -161,9 +161,11 @@ struct ReadiumReaderView: View {
     @AppStorage("reader.doublePage") private var doublePage = true
     private enum Sheet: String, Identifiable { case contents, preferences, player, annotation, note, search; var id: String { rawValue } }
     @State private var contentsMode = 0
+    @State private var dayPaper: String?
     private var entry: ShelfEntry? { model.entries.first { $0.id == book.id } }
     private var fixedLayout: Bool { session.publication?.metadata.layout == .fixed }
     private var palette: ReaderPaper.Palette { layout.palette }
+    private var isDarkPaper: Bool { palette.isDark }
     private var convert: String { layout.convert }
     private var counts: [Int] {
         if let counts = entry?.sentenceCounts, counts.count == book.chapters.count { return counts }
@@ -324,13 +326,14 @@ struct ReadiumReaderView: View {
         }
     }
     private var topBar: some View {
-        HStack(spacing: Theme.space3) {
-            Button { persist(); dismiss() } label: { ThemeIcon(symbol: Icon.back).frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize) }
+        HStack(spacing: Theme.space1) {
+            Button { persist(); dismiss() } label: { ThemeIcon(symbol: Icon.back).frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize).contentShape(Rectangle()) }
                 .accessibilityLabel("返回").accessibilityIdentifier("reader.back")
             ReaderEditionHeading(title: title, detail: book.title, direction: layout.direction,
                                  ink: Theme.ink, secondary: Theme.ink3, accent: Theme.accent,
                                  compact: true, titleIdentifier: "reader.currentTitle")
             Button {
+                Haptics.selection()
                 let text = book.chapters.indices.contains(chapter) ? Sentence.split(book.chapters[chapter].text).dropFirst(position).first?.text ?? "" : ""
                 model.bookmark(book.id, chapter: chapter, position: position, excerpt: text,
                                locator: originalLocation, revision: session.bridge?.revision, generation: sessionEpoch)
@@ -339,6 +342,7 @@ struct ReadiumReaderView: View {
                 ThemeIcon(symbol: Icon.bookmark(marked))
                     .foregroundStyle(marked ? Theme.accent : Theme.ink)
                     .frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
+                    .contentShape(Rectangle())
             }.disabled(!ready || !mappedChapter).accessibilityLabel("书签").accessibilityIdentifier("reader.bookmark")
             Button { openBookSearch() } label: {
                 ThemeIcon(symbol: Icon.search)
@@ -348,6 +352,13 @@ struct ReadiumReaderView: View {
             .disabled(!ready || session.error != nil)
             .accessibilityLabel("书内搜索")
             .accessibilityIdentifier("reader.search")
+            Button { Haptics.selection(); toggleNightMode() } label: {
+                ThemeIcon(symbol: Icon.dayNight(isDark: isDarkPaper))
+                    .frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(isDarkPaper ? "切换日间纸色" : "切换夜间纸色")
+            .accessibilityIdentifier("reader.dayNight")
         }
         .foregroundStyle(Theme.ink)
         .buttonStyle(.plain)
@@ -371,12 +382,27 @@ struct ReadiumReaderView: View {
                                     onCommit: { jumpTo(chapter: $0, position: 0) })
                 }
                 RowDivider()
-                Group {
-                    if typeSize.isAccessibilitySize {
-                        ScrollView {
-                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Theme.space2) { bottomActions }
-                        }.frame(maxHeight: 280)
-                    } else { HStack(spacing: Theme.space2) { bottomActions } }
+                if typeSize.isAccessibilitySize {
+                    Grid(horizontalSpacing: Theme.space1, verticalSpacing: Theme.space2) {
+                        GridRow {
+                            contentsTile
+                            preferencesTile
+                        }
+                        GridRow {
+                            notesTile
+                            listenTile
+                        }
+                    }
+                } else {
+                    HStack(spacing: Theme.space1) {
+                        contentsTile
+                        preferencesTile
+                        notesTile
+                        listenTile
+                    }
+                }
+                if audioActive {
+                    epubListeningControls
                 }
             }
             .frame(maxWidth: 720).frame(maxWidth: .infinity)
@@ -384,18 +410,50 @@ struct ReadiumReaderView: View {
         .background(Theme.surface.ignoresSafeArea(edges: .bottom))
         .foregroundStyle(Theme.ink)
     }
-    @ViewBuilder private var bottomActions: some View {
-        chromeButton("目录", symbol: Icon.contents, selected: sheet == .contents) { sheet = .contents }.accessibilityIdentifier("reader.contents")
-        chromeButton("听书", symbol: Icon.listen, enabled: mappedChapter, selected: audioActive) {
-            startSpeech()
+    private var contentsTile: some View {
+        chromeButton("目录", symbol: Icon.contents, selected: sheet == .contents && contentsMode != 2) {
+            contentsMode = 0; sheet = .contents
+        }.accessibilityIdentifier("reader.contents")
+    }
+    private var preferencesTile: some View {
+        chromeButton("排版", symbol: Icon.typography, selected: sheet == .preferences) {
+            sheet = .preferences
+        }.accessibilityIdentifier("reader.preferences")
+    }
+    private var notesTile: some View {
+        chromeButton("摘记", symbol: Icon.note, selected: sheet == .contents && contentsMode == 2) {
+            contentsMode = 2; sheet = .contents
         }
-        .accessibilityIdentifier("reader.listen")
-        if audioActive {
-            chromeButton(audioPlaying ? "暂停" : "继续", symbol: Icon.playback(audioPlaying)) {
-                if model.player.playing { model.player.pause() } else { model.player.resume() }
-            }.accessibilityIdentifier("reader.toggle")
-            .accessibilityLabel(audioPlaying ? "暂停朗读" : "继续朗读")
-            chromeButton(following ? "停止跟随" : "回到朗读", symbol: Icon.listening, selected: following) {
+        .accessibilityLabel("查看本书摘记")
+        .accessibilityIdentifier("reader.notes")
+    }
+    private var listenTile: some View {
+        chromeButton(audioActive ? "听书中" : "听书", symbol: audioActive ? Icon.listening : Icon.listen, enabled: mappedChapter, selected: audioActive) {
+            if audioActive { sheet = .player } else { startSpeech() }
+        }.accessibilityIdentifier("reader.listen")
+    }
+    /// 与 TXT 阅读器统一的紧凑朗读条：不挤压底栏 4 个主功能槽位，且暂停/继续按钮位置固定不变。
+    private var epubListeningControls: some View {
+        HStack(spacing: 10) {
+            Button { sheet = .player } label: {
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(audioPlaying ? (following ? "跟随朗读" : "辅助听书中") : "朗读已暂停")
+                            .font(.caption.weight(.medium))
+                        Text("第 \(model.player.chapter + 1) 章 · \(model.player.rate.rateText)×")
+                            .font(.caption2).monospacedDigit().foregroundStyle(Theme.ink2)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    ThemeIcon(symbol: Icon.expandUp, size: 16).foregroundStyle(Theme.ink3)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("展开听书页")
+            .accessibilityIdentifier("reader.expandPlayer")
+
+            Button {
                 if following {
                     following = false
                     speechNavigation = false
@@ -405,10 +463,49 @@ struct ReadiumReaderView: View {
                 } else {
                     jumpTo(ReadiumSpeechBridge.sentence(book: book, chapter: model.player.chapter, position: model.player.position))
                 }
-            }.accessibilityIdentifier("reader.returnToSpeech")
+            } label: {
+                Label(following ? "停止跟随" : "回到朗读", systemImage: Icon.listening)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(following ? Theme.accent : Theme.ink)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 36)
+                    .background(following ? Theme.accentSoft : Theme.surface2, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("reader.returnToSpeech")
             .accessibilityValue(speechDecorations.isEmpty ? "无跟读高亮" : "跟读高亮")
+
+            Button {
+                Haptics.light()
+                if model.player.playing { model.player.pause() } else { model.player.resume() }
+            } label: {
+                ZStack {
+                    Circle().fill(Theme.ink.opacity(0.07))
+                    Image(systemName: Icon.playback(audioPlaying))
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                }
+                .frame(width: 44, height: 44)
+            }
+            .buttonStyle(PressButtonStyle(scale: 0.94))
+            .accessibilityIdentifier("reader.toggle")
+            .accessibilityLabel(audioPlaying ? "暂停朗读" : "继续朗读")
         }
-        chromeButton("设置", symbol: Icon.typography, selected: sheet == .preferences) { sheet = .preferences }.accessibilityIdentifier("reader.preferences")
+        .padding(.horizontal, 4)
+        .frame(minHeight: 48)
+    }
+    private func toggleNightMode() {
+        let prefs = layout.rendered(allowsEdition: !fixedLayout)
+        if isDarkPaper {
+            layout.paper = dayPaper ?? (prefs.kind.dark ? ReaderPaper.terracotta.rawValue : layout.paper)
+            dayPaper = nil
+            if isDarkPaper { layout.alwaysLight = true }
+        } else {
+            dayPaper = layout.paper
+            layout.paper = ReaderPaper.night.rawValue
+        }
     }
     private func chromeButton(_ title: LocalizedStringKey, symbol: String, enabled: Bool = true, selected: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {

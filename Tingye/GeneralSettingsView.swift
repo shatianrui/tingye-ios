@@ -31,7 +31,6 @@ enum GeneralSettings {
 
 /// 通用设置：启动续读、达标提示、震动反馈、阅读时隐藏 Home 指示条。
 struct GeneralSettingsView: View {
-    @AppStorage(GeneralSettings.resumeOnLaunchKey) private var resumeOnLaunch = false
     @AppStorage(GeneralSettings.hapticsKey) private var haptics = true
     @AppStorage(GeneralSettings.goalNoticeKey) private var goalNotice = true
     @AppStorage(GeneralSettings.hideHomeIndicatorKey) private var hideHomeIndicator = true
@@ -44,33 +43,26 @@ struct GeneralSettingsView: View {
     }
 
     var body: some View {
-        SettingsPage(title: "按你的习惯阅读", detail: "启动、语言与交互，只影响这台设备的使用习惯。") {
-            SettingsGroup(footer: "支持简体中文、繁體中文、English、日本語。在系统设置的「听页 › 语言」中切换。") {
+        SettingsPage(title: "通用设置", detail: "语言、漫画方向与设备交互，只影响这台设备。") {
+            SettingsGroup(title: "语言与漫画", footer: "支持简体中文、繁體中文、English、日本語；漫画方向用于未单独设置过的漫画。") {
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                } label: { HairlineRow(title: "语言", value: currentLanguage, disclosure: true, showsDivider: false) }
+                } label: { HairlineRow(title: "语言", value: currentLanguage, disclosure: true) }
                 .accessibilityIdentifier("general.language")
-            }
-            SettingsGroup(title: "首页", footer: "打开 App 时直接回到最近阅读的那本书与位置。") {
-                HairlineRow(showsDivider: false) {
-                    Toggle("启动时自动继续上次阅读", isOn: $resumeOnLaunch)
-                        .accessibilityIdentifier("general.resumeOnLaunch")
+                VStack(alignment: .leading, spacing: Theme.space2) {
+                    Text("默认漫画阅读方式").font(Theme.sans(15))
+                    SegmentedBar(options: ComicPreset.modes.map(\.value), selection: comicMode,
+                                 title: { value in ComicPreset.modes.first { $0.value == value }?.label ?? value },
+                                 onSelect: { comicMode = $0 })
+                        .accessibilityIdentifier("general.comicMode")
                 }
+                .padding(.top, Theme.space3)
             }
-            SettingsGroup(title: "阅读目标", footer: "在 App 内显示提示；后台听书时以通知提醒。") {
-                HairlineRow(showsDivider: false) { Toggle("达成每日目标时提示", isOn: $goalNotice) }
-            }
-            SettingsGroup(title: "漫画", footer: "用于还没单独设置过的漫画；在漫画里切换方向只影响那一部。") {
-                Text("默认阅读方式").font(Theme.sans(15)).padding(.bottom, Theme.space2)
-                SegmentedBar(options: ComicPreset.modes.map(\.value), selection: comicMode,
-                             title: { value in ComicPreset.modes.first { $0.value == value }?.label ?? value },
-                             onSelect: { comicMode = $0 })
-                    .accessibilityIdentifier("general.comicMode")
-            }
-            SettingsGroup(title: "交互", footer: "震动反馈只在部分按钮和翻页时出现；屏幕常亮只在阅读与听书页面生效，离开即恢复系统休眠。") {
-                HairlineRow { Toggle("震动反馈", isOn: $haptics) }
-                HairlineRow { Toggle("阅读时自动隐藏 Home 指示条", isOn: $hideHomeIndicator) }
-                HairlineRow(showsDivider: false) { Toggle("阅读与听书时保持屏幕常亮", isOn: $keepAwake) }
+            SettingsGroup(title: "交互与显示", footer: "达标提示在 App 内提示、后台听书发通知；屏幕常亮仅在阅读与听书页生效。") {
+                HairlineRow { Toggle("达成每日目标时提示", isOn: $goalNotice).accessibilityIdentifier("general.goalNotice") }
+                HairlineRow { Toggle("震动反馈", isOn: $haptics).accessibilityIdentifier("general.haptics") }
+                HairlineRow { Toggle("阅读时自动隐藏 Home 指示条", isOn: $hideHomeIndicator).accessibilityIdentifier("general.hideHomeIndicator") }
+                HairlineRow(showsDivider: false) { Toggle("阅读与听书时保持屏幕常亮", isOn: $keepAwake).accessibilityIdentifier("general.keepAwake") }
             }
         }
         .navigationTitle("通用设置").navigationBarTitleDisplayMode(.inline)

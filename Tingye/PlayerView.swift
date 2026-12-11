@@ -48,7 +48,6 @@ struct PlayerView: View {
                                     VStack(spacing: Theme.space3) {
                                         SentenceProgressControl(player: player)
                                         footer
-                                        returnToReader
                                     }
                                     .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space3)
                                     readingContent
@@ -203,19 +202,21 @@ struct PlayerView: View {
 
     private func hero(_ book: Book, coverWidth: CGFloat, compact: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: compact ? Theme.space2 : Theme.space3) {
-            HStack {
+            HStack(spacing: Theme.space1) {
                 Button { dismiss() } label: {
                     HStack(spacing: Theme.space2) {
                         Text("正在听").font(Theme.display(28, relativeTo: .title))
+                            .lineLimit(1).minimumScaleFactor(0.75)
                         ThemeIcon(symbol: Icon.collapse, size: 20)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("收起播放器")
                 .accessibilityIdentifier("player.collapse")
-                Spacer(minLength: 12)
+                Spacer(minLength: 4)
+                returnToReader(book)
                 Button { morePanelShown = true } label: {
-                    ThemeIcon(symbol: Icon.more, size: 24).frame(width: 44, height: 44)
+                    ThemeIcon(symbol: Icon.more, size: 24).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("更多听书操作")
                 .accessibilityIdentifier("player.more")
@@ -402,7 +403,6 @@ struct PlayerView: View {
             SentenceProgressControl(player: player)
             transportRow
             footer
-            returnToReader
         }
         .padding(.top, Theme.space2).padding(.bottom, Theme.space2)
         .frame(maxWidth: 560)
@@ -411,28 +411,48 @@ struct PlayerView: View {
         .background(Theme.bg.ignoresSafeArea(edges: .bottom))
     }
 
-    @ViewBuilder private var returnToReader: some View {
-        if let book = player.book {
-            Button {
-                if book.format.uppercased() != "EPUB" {
-                    if fromReader { dismiss() }
-                    else { dismiss(); model.showingPlayer = false; model.selectedBook = book }
-                    return
+    private func returnToReader(_ book: Book) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous)
+        return Button {
+            Haptics.light()
+            if book.format.uppercased() != "EPUB" {
+                if fromReader { dismiss() }
+                else { dismiss(); model.showingPlayer = false; model.selectedBook = book }
+                return
+            }
+            if let entry = model.entries.first(where: { $0.id == book.id }) {
+                let stored = entry.listeningProgress
+                var target = ReadiumSpeechBridge.sentence(book: book, chapter: player.chapter, position: player.position)
+                if stored?.chapter == player.chapter && stored?.position == player.position {
+                    target.locator = stored?.locator; target.publicationRevision = stored?.publicationRevision
                 }
-                if let entry = model.entries.first(where: { $0.id == book.id }) {
-                    let stored = entry.listeningProgress
-                    var target = ReadiumSpeechBridge.sentence(book: book, chapter: player.chapter, position: player.position)
-                    if stored?.chapter == player.chapter && stored?.position == player.position {
-                        target.locator = stored?.locator; target.publicationRevision = stored?.publicationRevision
+                model.open(entry, target: target)
+            }
+            dismiss(); model.showingPlayer = false
+        } label: {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    ThemeIcon(symbol: Icon.read, size: 17)
+                        .frame(width: 36, height: 36)
+                } else {
+                    Label {
+                        Text("原文").font(.subheadline.weight(.medium))
+                    } icon: {
+                        ThemeIcon(symbol: Icon.read, size: 15)
                     }
-                    model.open(entry, target: target)
+                    .padding(.horizontal, Theme.space3)
+                    .frame(minHeight: 36)
                 }
-                dismiss(); model.showingPlayer = false
-            } label: { Text("回到原文") }
-                .buttonStyle(SecondaryButtonStyle(height: 50))
-                .accessibilityLabel("看原文")
-                .accessibilityIdentifier("player.backToReader")
+            }
+            .foregroundStyle(Theme.ink)
+            .background(Theme.surface, in: shape)
+            .overlay { shape.strokeBorder(Theme.lineField, lineWidth: Theme.rule) }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressButtonStyle(scale: 0.94))
+        .accessibilityLabel("看原文")
+        .accessibilityIdentifier("player.backToReader")
     }
 
     /// v29 阶段三（p3b）：为当前朗读位置加书签，复用阅读页同款的切换式书签 API（同位置再点即移除）。
@@ -536,8 +556,6 @@ struct PlayerView: View {
     private func playerMorePanel(_ book: Book) -> some View {
         SheetChrome(title: "听书操作", onClose: { morePanelShown = false }) {
             VStack(spacing: 0) {
-                playerMoreRow(Icon.emptyBook, "查看封面", id: "player.cover") { showingCover = true; morePanelShown = false }
-                playerMoreRow(Icon.contents, "听书目录", id: "player.chapters") { chaptersSheet = true; morePanelShown = false }
                 HairlineRow { Toggle("显示前后文", isOn: $showingContext).accessibilityIdentifier("player.context") }
                 playerMoreRow(Icon.bookmark(listeningBookmarked(book)), listeningBookmarked(book) ? "移除听到处书签" : "为听到处加书签", id: "player.bookmarkListening") { toggleListeningBookmark(book); morePanelShown = false }
                 playerMoreRow(Icon.stopListening, "结束听书", id: "player.endListening") { endingListening = true; morePanelShown = false }
