@@ -8,8 +8,9 @@ usage() {
   cat >&2 <<'EOF'
 Usage:
   scripts/ci_run_simulator_tests.sh prepare [--udid <UDID>]
+  scripts/ci_run_simulator_tests.sh build --suite <TingyeTests|TingyeUITests> --log <path.log>
   scripts/ci_run_simulator_tests.sh test --udid <UDID> --suite <TingyeTests|TingyeUITests> \
-      --result-bundle <path.xcresult> --log <path.log> [--ui-profile <smoke|full>]
+      --result-bundle <path.xcresult> --log <path.log> [--ui-profile <smoke|full>] [--without-building]
 EOF
   exit 2
 }
@@ -23,6 +24,7 @@ SUITE=""
 UI_PROFILE="full"
 RESULT_BUNDLE=""
 LOG_PATH=""
+WITHOUT_BUILDING=0
 PROJECT="${TINGYE_XCODEPROJ:-Tingye.xcodeproj}"
 SCHEME="${TINGYE_SCHEME:-Tingye}"
 
@@ -33,6 +35,7 @@ while [[ $# -gt 0 ]]; do
     --ui-profile) UI_PROFILE="${2:-}"; shift 2 ;;
     --result-bundle) RESULT_BUNDLE="${2:-}"; shift 2 ;;
     --log) LOG_PATH="${2:-}"; shift 2 ;;
+    --without-building) WITHOUT_BUILDING=1; shift ;;
     -h|--help) usage ;;
     *) log "Unknown argument: $1"; usage ;;
   esac
@@ -136,8 +139,8 @@ boot_simulator() {
     log "Booted simulator $udid"
   fi
   bootstatus_wait "$udid" || return 1
-  # Give DTServiceHub / Instruments a moment after the boot flag flips.
-  sleep 5
+  # Give DTServiceHub / Instruments a brief settle; wait_for_readiness retries immediately.
+  sleep 1
 }
 
 bootstatus_wait() {
@@ -203,7 +206,7 @@ while time.monotonic() < deadline:
             raise SystemExit(0)
         print(f"Readiness probe `{label}` failed (attempt {attempt}): {detail}",
               file=sys.stderr)
-    time.sleep(2)
+    time.sleep(0.5)
 print(f"Simulator {udid} never became ready within {budget:g}s", file=sys.stderr)
 raise SystemExit(1)
 PY
@@ -421,27 +424,71 @@ raise SystemExit(1)
 PY
 }
 
+common_xcode_args() {
+  XCODE_EXTRA_ARGS=()
+  if [[ -n "${DERIVED_DATA_DIR:-}" ]]; then
+    mkdir -p "$DERIVED_DATA_DIR"
+    XCODE_EXTRA_ARGS+=("-derivedDataPath" "$DERIVED_DATA_DIR")
+  fi
+  if [[ -n "${SPM_SOURCE_PACKAGES_DIR:-}" ]]; then
+    mkdir -p "$SPM_SOURCE_PACKAGES_DIR"
+    XCODE_EXTRA_ARGS+=("-clonedSourcePackagesDirPath" "$SPM_SOURCE_PACKAGES_DIR")
+  fi
+}
+
+run_xcodebuild_build() {
+  local log_file="$1"
+  mkdir -p "$(dirname "$log_file")"
+  log "Building $SUITE for iOS Simulator ($(uname -m))"
+  common_xcode_args
+  set +e
+  xcodebuild build-for-testing \
+    -project "$PROJECT" \
+    -scheme "$SCHEME" \
+    -destination "generic/platform=iOS Simulator" \
+    -only-testing:"${SUITE}" \
+    ${XCODE_EXTRA_ARGS[@]+"${XCODE_EXTRA_ARGS[@]}"} \
+    ARCHS="$(uname -m)" \
+    ONLY_ACTIVE_ARCH=YES \
+    COMPILER_INDEX_STORE_ENABLE=NO \
+    SWIFT_EMIT_LOC_STRINGS=NO \
+    ENABLE_PREVIEWS=NO \
+    ENABLE_CODE_COVERAGE=NO \
+    2>&1 | tee "$log_file"
+  local code=${PIPESTATUS[0]}
+  set -e
+  return "$code"
+}
+
 run_xcodebuild() {
   local udid="$1"
   local bundle="$2"
   local log_file="$3"
   mkdir -p "$(dirname "$bundle")" "$(dirname "$log_file")"
   rm -rf "$bundle"
-  log "Running $SUITE ($UI_PROFILE profile) on $udid"
-  local spm_args=()
-  if [[ -n "${SPM_SOURCE_PACKAGES_DIR:-}" ]]; then
-    mkdir -p "$SPM_SOURCE_PACKAGES_DIR"
-    spm_args=("-clonedSourcePackagesDirPath" "$SPM_SOURCE_PACKAGES_DIR")
+  common_xcode_args
+  local action="test"
+  local build_flags=(
+    COMPILER_INDEX_STORE_ENABLE=NO
+    SWIFT_EMIT_LOC_STRINGS=NO
+    ENABLE_PREVIEWS=NO
+    ENABLE_CODE_COVERAGE=NO
+  )
+  if [[ "$WITHOUT_BUILDING" -eq 1 ]]; then
+    action="test-without-building"
+    build_flags=()
   fi
+  log "Running $SUITE ($UI_PROFILE profile, $action) on $udid"
   set +e
-  xcodebuild test \
+  xcodebuild "$action" \
     -project "$PROJECT" \
     -scheme "$SCHEME" \
     -destination "platform=iOS Simulator,id=${udid}" \
     -parallel-testing-enabled NO \
-    "${spm_args[@]}" \
+    ${XCODE_EXTRA_ARGS[@]+"${XCODE_EXTRA_ARGS[@]}"} \
     "${test_selection[@]}" \
     -resultBundlePath "$bundle" \
+    ${build_flags[@]+"${build_flags[@]}"} \
     2>&1 | tee "$log_file"
   local code=${PIPESTATUS[0]}
   set -e
@@ -454,6 +501,10 @@ case "$CMD" in
       UDID="$(pick_iphone_simulator)"
     fi
     prepare_udid "$UDID"
+    ;;
+  build)
+    [[ -n "$SUITE" && -n "$LOG_PATH" ]] || usage
+    run_xcodebuild_build "$LOG_PATH"
     ;;
   test)
     [[ -n "$UDID" && -n "$SUITE" && -n "$RESULT_BUNDLE" && -n "$LOG_PATH" ]] || usage

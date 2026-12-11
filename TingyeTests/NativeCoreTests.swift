@@ -2625,9 +2625,9 @@ extension NativeCoreTests {
         let sentences = Sentence.split(firstText + nextText)
         XCTAssertEqual(sentences.map(\.text), [firstText, nextText])
         let firstRange = try XCTUnwrap(sentences.first?.range)
-        // Leave enough real playback time for a loaded CI simulator to resume the main actor.
-        // The old 2.4 s fixture ended after only 1.2 s at double rate.
-        let clipDuration = 12.0
+        // Leave enough real playback time for a loaded CI simulator to resume the main actor
+        // (4.0 s -> 2.0 s at 2x rate, >4x the 450 ms observation window) without wasting 12 s per test.
+        let clipDuration = 4.0
         let wav = miniMaxTailTestWav(seconds: clipDuration)
         XCTAssertEqual(try AVAudioPlayer(data: wav).duration, clipDuration, accuracy: 0.01)
 
