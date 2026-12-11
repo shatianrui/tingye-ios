@@ -247,7 +247,7 @@ struct PlayerView: View {
     }
 
     private func editionHero(_ book: Book, compact: Bool) -> some View {
-        let centered = !compact && !typeSize.isAccessibilitySize && (theme == .manga || theme == .pixel)
+        let centered = !compact && !typeSize.isAccessibilitySize && (theme == .beeswaxRoom || theme == .deepSpaceRadio)
         return EditionSpread(theme: theme, compact: compact) {
             coverButton(book) {
                 EditionJacket(theme: theme, title: book.title, image: model.covers[book.id])
@@ -286,7 +286,7 @@ struct PlayerView: View {
         VStack(alignment: centered ? .center : .leading, spacing: compact || usesEdition ? Theme.space1 : Theme.space3) {
             Text(book.title)
                 .font(usesEdition ? Theme.display(22, relativeTo: .title2) : Theme.serif(22, relativeTo: .title2))
-                .tracking(usesEdition && !typeSize.isAccessibilitySize && (theme == .glass || theme == .pixel) ? 1.1 : 0)
+                .tracking(usesEdition && !typeSize.isAccessibilitySize && (theme == .mintGallery || theme == .deepSpaceRadio) ? 1.1 : 0)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
                 .font(usesEdition ? .caption.monospacedDigit() : Theme.sans(13))
@@ -322,8 +322,8 @@ struct PlayerView: View {
             }
             if let sentence = player.currentSentence {
                 Text(sentence.text)
-                    .font(theme == .orbit ? .system(.title3).weight(.medium) : Theme.serif(20, relativeTo: .title3))
-                    .lineSpacing(theme == .film ? 9 : 7)
+                    .font(theme == .terracottaSteps ? .system(.title3).weight(.medium) : Theme.serif(20, relativeTo: .title3))
+                    .lineSpacing(theme == .grapeGallery ? 9 : 7)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // 将留白纳入滚动目标，句首/句尾定位后字形仍与裁切边界保持距离。
@@ -379,7 +379,7 @@ struct PlayerView: View {
     private func lyricLine(_ text: String, offset: Int) -> some View {
         Button { Haptics.light(); player.skip(offset) } label: {
             Text(text)
-                .font(theme == .orbit ? .body : Theme.serif(18, relativeTo: .body)).lineSpacing(6)
+                .font(theme == .terracottaSteps ? .body : Theme.serif(18, relativeTo: .body)).lineSpacing(6)
                 .foregroundStyle(Theme.ink2)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -445,7 +445,7 @@ struct PlayerView: View {
         // 播放键绝对居中，左右跳句键再宽也不会把播放键挤离工具表面中心。
         let playSize = Theme.space7 + Theme.space5
         return ZStack {
-            HStack(spacing: theme == .orbit ? 0 : (typeSize.isAccessibilitySize ? 8 : 20)) {
+            HStack(spacing: theme == .terracottaSteps ? 0 : (typeSize.isAccessibilitySize ? 8 : 20)) {
                 TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("player.previousSentence")
@@ -466,7 +466,7 @@ struct PlayerView: View {
             .accessibilityValue(isLandscapeLayout ? "横屏布局" : "竖屏布局")
             #endif
         }
-        .padding(.horizontal, typeSize.isAccessibilitySize || theme == .orbit ? 0 : 12)
+        .padding(.horizontal, typeSize.isAccessibilitySize || theme == .terracottaSteps ? 0 : 12)
         .frame(maxWidth: .infinity, minHeight: 78)
     }
 
@@ -630,7 +630,7 @@ private struct PlayerReadingPanel: ViewModifier {
             content
                 .padding(Theme.cardInset)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                .background(theme == .sakura ? Theme.bg : Theme.surface,
+                .background(theme == .letterpress ? Theme.bg : Theme.surface,
                             in: RoundedRectangle(cornerRadius: Theme.heroRadius))
                 .overlay { panelEdge.allowsHitTesting(false).accessibilityHidden(true) }
         } else if inScroll {
@@ -646,12 +646,12 @@ private struct PlayerReadingPanel: ViewModifier {
 
     @ViewBuilder private var panelEdge: some View {
         switch theme {
-        case .glass, .sakura:
+        case .mintGallery, .letterpress:
             VStack(spacing: 2) {
                 InkRule(color: Theme.lineField)
-                if theme == .glass { InkRule(color: Theme.line) }
+                if theme == .mintGallery { InkRule(color: Theme.line) }
                 Spacer(minLength: 0)
-                if theme == .glass { InkRule(color: Theme.line) }
+                if theme == .mintGallery { InkRule(color: Theme.line) }
                 InkRule(color: Theme.lineField)
             }
         default:
@@ -665,14 +665,14 @@ private struct PlayerCurrentSentence: ViewModifier {
     let theme: AppThemeDirection
 
     @ViewBuilder func body(content: Content) -> some View {
-        if theme.collectionIndex == nil || theme == .glass {
+        if theme.collectionIndex == nil || theme == .mintGallery {
             content
         } else {
-            let backgrounds = ![.sakura, .pixel].contains(theme)
-            let radius: CGFloat = theme == .film ? 16 : (theme == .manga ? 12 : 0)
+            let backgrounds = ![.letterpress, .deepSpaceRadio].contains(theme)
+            let radius: CGFloat = theme == .grapeGallery ? 16 : (theme == .beeswaxRoom ? 12 : 0)
             content
                 .padding(.horizontal, 12)
-                .padding(.top, theme == .orbit ? 3 : 0)
+                .padding(.top, theme == .terracottaSteps ? 3 : 0)
                 .background(backgrounds ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: radius))
                 .overlay {
                     marker.allowsHitTesting(false).accessibilityHidden(true)
@@ -682,17 +682,17 @@ private struct PlayerCurrentSentence: ViewModifier {
 
     @ViewBuilder private var marker: some View {
         switch theme {
-        case .orbit:
+        case .terracottaSteps:
             VStack(spacing: 0) { InkRule(height: 3, color: Theme.accent); Spacer(minLength: 0) }
-        case .sakura, .witch, .porcelain, .pixel:
+        case .letterpress, .cyanotype, .pineWorkshop, .deepSpaceRadio:
             HStack(spacing: 0) {
                 switch theme {
-                case .witch:
+                case .cyanotype:
                     HStack(spacing: 2) {
                         Rectangle().fill(Theme.accent).frame(width: 1)
                         Rectangle().fill(Theme.accent).frame(width: 1)
                     }
-                case .porcelain:
+                case .pineWorkshop:
                     Canvas { context, size in
                         for y in stride(from: CGFloat.zero, to: size.height, by: 7) {
                             let height = min(4, size.height - y)
@@ -701,7 +701,7 @@ private struct PlayerCurrentSentence: ViewModifier {
                     }
                     .frame(width: 4)
                 default:
-                    Rectangle().fill(Theme.accent).frame(width: theme == .sakura ? 3 : 1)
+                    Rectangle().fill(Theme.accent).frame(width: theme == .letterpress ? 3 : 1)
                 }
                 Spacer(minLength: 0)
             }
@@ -719,7 +719,7 @@ private struct TransportButton: View {
     let action: () -> Void
     var body: some View {
         let theme = AppThemeDirection.current
-        let segment = theme == .orbit
+        let segment = theme == .terracottaSteps || theme == .deepSpaceRadio
         return Button { action(); Haptics.light() } label: {
             ThemeIcon(symbol: systemName, size: 28)
                 .foregroundStyle(enabled ? Theme.ink : Theme.ink3)
@@ -757,7 +757,7 @@ private struct SentenceProgressControl: View {
         let theme = AppThemeDirection.current
         let edition = theme.collectionIndex != nil
         let tint = edition ? Theme.accent : Theme.ink2
-        let thumbRadius: CGFloat = [.orbit, .witch, .pixel].contains(theme) ? 2 : 6
+        let thumbRadius: CGFloat = [.terracottaSteps, .cyanotype, .deepSpaceRadio].contains(theme) ? 2 : 6
         return VStack(alignment: .leading, spacing: Theme.space2) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {

@@ -318,21 +318,21 @@ struct ReaderLayoutSettings: DynamicProperty {
         var prefs = ReaderPreferences()
         if allowsEdition {
             switch direction {
-            case .sakura:
+            case .letterpress:
                 prefs.font = "serif"; prefs.margin = 26
-            case .manga:
+            case .beeswaxRoom:
                 prefs.font = "serif"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 20; prefs.indent = false
-            case .witch:
+            case .cyanotype:
                 prefs.font = "serif"; prefs.margin = 22
-            case .orbit:
+            case .terracottaSteps:
                 prefs.font = "hansans"; prefs.lineSpacing = 9; prefs.paragraphSpacing = 12; prefs.margin = 22
-            case .glass:
+            case .mintGallery:
                 prefs.font = "serif"; prefs.lineSpacing = 12; prefs.margin = 26
-            case .film:
+            case .grapeGallery:
                 prefs.font = "serif"; prefs.lineSpacing = 15; prefs.paragraphSpacing = 22; prefs.indent = false
-            case .porcelain:
+            case .pineWorkshop:
                 prefs.font = "serif"; prefs.lineSpacing = 9; prefs.paragraphSpacing = 13; prefs.margin = 22
-            case .pixel:
+            case .deepSpaceRadio:
                 prefs.font = "serif"; prefs.lineSpacing = 12; prefs.margin = 26
             default: break
             }
@@ -386,20 +386,20 @@ struct ReaderEditionHeading: View {
     var compact = false
     var titleIdentifier: String? = nil
 
-    private var centered: Bool { !compact && (direction == .manga || direction == .pixel) }
+    private var centered: Bool { !compact && (direction == .beeswaxRoom || direction == .deepSpaceRadio) }
     private var font: Font {
         let style: Font.TextStyle = compact ? .headline : .title2
         switch direction {
-        case .orbit: return .system(style).weight(.black)
-        case .witch, .porcelain: return .system(style).weight(.semibold)
-        case .film: return .system(style, design: .rounded).weight(.medium)
+        case .terracottaSteps: return .system(style).weight(.black)
+        case .cyanotype, .pineWorkshop: return .system(style).weight(.semibold)
+        case .grapeGallery: return .system(style, design: .rounded).weight(.medium)
         default: return Theme.serif(compact ? 17 : 23, relativeTo: style)
         }
     }
 
     var body: some View {
         VStack(alignment: centered ? .center : .leading, spacing: compact ? Theme.space1 : Theme.space2) {
-            if direction.collectionIndex != nil && !compact && direction != .sakura && direction != .porcelain {
+            if direction.collectionIndex != nil && !compact && direction != .letterpress && direction != .pineWorkshop {
                 ReaderEditionMark(direction: direction, color: accent)
             }
             if !compact { subtitle }
@@ -410,18 +410,18 @@ struct ReaderEditionHeading: View {
             if compact { subtitle }
         }
         .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
-        .padding(.leading, !compact && (direction == .sakura || direction == .porcelain) ? 12 : 0)
-        .padding(.top, !compact && direction == .witch ? 6 : 0)
+        .padding(.leading, !compact && (direction == .letterpress || direction == .pineWorkshop) ? 12 : 0)
+        .padding(.top, !compact && direction == .cyanotype ? 6 : 0)
         .overlay(alignment: .leading) {
-            if !compact && (direction == .sakura || direction == .porcelain) {
+            if !compact && (direction == .letterpress || direction == .pineWorkshop) {
                 Canvas { context, size in
                     var lines = Path()
-                    let offsets: [CGFloat] = direction == .sakura ? [0.5, 3.5] : [1.5]
+                    let offsets: [CGFloat] = direction == .letterpress ? [0.5, 3.5] : [1.5]
                     for x in offsets {
                         lines.move(to: CGPoint(x: x, y: 0))
                         lines.addLine(to: CGPoint(x: x, y: size.height))
                     }
-                    let stroke = direction == .sakura ? StrokeStyle(lineWidth: 1) : StrokeStyle(lineWidth: 2, dash: [3, 3])
+                    let stroke = direction == .letterpress ? StrokeStyle(lineWidth: 1) : StrokeStyle(lineWidth: 2, dash: [3, 3])
                     context.stroke(lines, with: .color(accent), style: stroke)
                 }
                 .frame(width: 4)
@@ -429,7 +429,7 @@ struct ReaderEditionHeading: View {
             }
         }
         .overlay(alignment: .top) {
-            if !compact && direction == .witch {
+            if !compact && direction == .cyanotype {
                 Rectangle().fill(accent).frame(height: 1)
                     .accessibilityHidden(true).allowsHitTesting(false)
             }
@@ -439,7 +439,7 @@ struct ReaderEditionHeading: View {
     private var heading: some View {
         Text(title)
             .font(font)
-            .tracking(!compact && direction == .glass ? 2 : 0)
+            .tracking(!compact && direction == .mintGallery ? 2 : 0)
             .foregroundStyle(ink)
             .multilineTextAlignment(centered ? .center : .leading)
             .lineLimit(2)
@@ -448,7 +448,7 @@ struct ReaderEditionHeading: View {
 
     private var subtitle: some View {
         Text(detail)
-            .font(direction == .witch || direction == .orbit ? .caption.monospaced() : .caption)
+            .font(direction == .cyanotype || direction == .terracottaSteps ? .caption.monospaced() : .caption)
             .foregroundStyle(secondary)
             .lineLimit(1)
     }
@@ -461,21 +461,21 @@ private struct ReaderEditionMark: View {
     @ViewBuilder var body: some View {
         Group {
             switch direction {
-            case .manga:
+            case .beeswaxRoom:
                 UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
                     .fill(color).frame(width: 24, height: 10)
-            case .witch:
+            case .cyanotype:
                 HStack(spacing: 4) {
                     ForEach(0..<9) { index in
                         Rectangle().fill(color).frame(width: 1, height: index.isMultiple(of: 4) ? 7 : 4)
                     }
                 }
-            case .orbit:
+            case .terracottaSteps:
                 Rectangle().fill(color).frame(width: 45, height: 6)
-            case .film:
+            case .grapeGallery:
                 Ellipse().fill(color).frame(width: 23, height: 7)
             default:
-                Rectangle().fill(color).frame(width: direction == .pixel ? 48 : 52, height: 1)
+                Rectangle().fill(color).frame(width: direction == .deepSpaceRadio ? 48 : 52, height: 1)
             }
         }
         .accessibilityHidden(true).allowsHitTesting(false)

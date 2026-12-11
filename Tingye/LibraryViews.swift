@@ -674,17 +674,7 @@ struct AppThemePicker: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            themeGrid(AppThemeDirection.essentials)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("听页 · 精品主题").font(Theme.headline(23)).accessibilityAddTraits(.isHeader)
-                Text("八种书房，同一座书库。轻点即切换，书籍、笔记和进度不变。")
-                    .font(.footnote).foregroundStyle(Theme.ink3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            themeGrid(AppThemeDirection.collection)
-        }
-        .foregroundStyle(Theme.ink)
+        themeGrid(AppThemeDirection.collection)
     }
 
     private func themeOption(_ theme: AppThemeDirection) -> some View {
@@ -697,15 +687,8 @@ struct AppThemePicker: View {
             direction = theme.rawValue
         } label: {
             VStack(alignment: .leading, spacing: 7) {
-                if theme.collectionIndex != nil {
-                    CollectionThemeBanner(theme: theme)
-                        .frame(maxHeight: typeSize.isAccessibilitySize ? 96 : 150)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                CollectionThemeBanner(theme: theme)
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    if theme.collectionIndex == nil {
-                        Circle().fill(palette.accent).frame(width: 10, height: 10).accessibilityHidden(true)
-                    }
                     Text(L(theme.directionTitle))
                         .font(.subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
@@ -717,10 +700,8 @@ struct AppThemePicker: View {
                             .accessibilityHidden(true)
                     }
                 }
-                if theme.collectionIndex != nil {
-                    Text(L(theme.collectionDescription)).font(.caption2)
-                        .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
-                }
+                Text(L(theme.collectionDescription)).font(.caption2)
+                    .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
             }
             .padding(9)
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize, alignment: .leading)
@@ -728,14 +709,13 @@ struct AppThemePicker: View {
             .background(palette.surface, in: shape)
             .overlay { shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1) }
             .contentShape(shape)
-            .environment(\.colorScheme, theme.forcesDarkAppearance ? .dark : currentScheme)
+            .environment(\.colorScheme, theme.previewColorScheme)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    @Environment(\.colorScheme) private var currentScheme
 }
 
 struct AppearanceView: View {

@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 SOURCE = Path(__file__).resolve().parents[1] / "Tingye/Theme.swift"
-COLLECTION = "sakura manga witch orbit glass film porcelain pixel".split()
+COLLECTION = "letterpress beeswaxRoom cyanotype grapeGallery pineWorkshop terracottaSteps mintGallery deepSpaceRadio".split()
 TEXT_PAIRS = [
     ("ink", "bg"), ("ink2", "bg"), ("ink3", "bg"), ("accent", "bg"),
     ("ink", "surface"), ("ink2", "surface"), ("ink3", "surface"),
@@ -23,7 +23,7 @@ def ratio(a, b):
     return (high + 0.05) / (low + 0.05)
 
 def main():
-    source = SOURCE.read_text()
+    source = SOURCE.read_text(encoding="utf-8")
     text_results = {}
     control_results = {}
     for theme in COLLECTION:

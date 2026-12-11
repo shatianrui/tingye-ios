@@ -4,8 +4,8 @@ import CoreImage
 
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
-    case sakura, manga, witch, orbit
-    case glass, film, porcelain, pixel
+    case letterpress, beeswaxRoom, cyanotype, grapeGallery
+    case pineWorkshop, terracottaSteps, mintGallery, deepSpaceRadio
     var id: String { rawValue }
     var directionTitle: String {
         switch self {
@@ -13,25 +13,30 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .moss: "苔庭"
         case .press: "铅字"
         case .night: "夜航"
-        case .sakura: "渡口"
-        case .manga: "潮汐"
-        case .witch: "蓝晒"
-        case .orbit: "构成"
-        case .glass: "朱漆"
-        case .film: "盐田"
-        case .porcelain: "经纬"
-        case .pixel: "幕间"
+        case .letterpress: "铅字书摊"
+        case .beeswaxRoom: "蜂蜡灯房"
+        case .cyanotype: "蓝晒标本"
+        case .terracottaSteps: "赤陶阶梯"
+        case .mintGallery: "薄荷游廊"
+        case .grapeGallery: "葡萄画廊"
+        case .pineWorkshop: "松针工坊"
+        case .deepSpaceRadio: "深空电台"
         }
     }
 
     static let storageKey = "app.uiDirection"
-    static let defaultDirection: Self = .terracotta
+    static let defaultDirection: Self = .letterpress
 
     init(storedValue: String?) {
         switch storedValue {
-        case "teaSmoke": self = .moss
-        case "systemClear", "moonWhite": self = .press
-        case "nightInkGold", "pineSoot", "oledCyan": self = .night
+        case "warmPaper", "press", "moonWhite", "sakura": self = .letterpress
+        case "teaSmoke", "manga": self = .beeswaxRoom
+        case "witch": self = .cyanotype
+        case "systemClear", "film": self = .grapeGallery
+        case "pineSoot", "porcelain": self = .pineWorkshop
+        case "editorial", "terracotta", "orbit": self = .terracottaSteps
+        case "moss", "glass": self = .mintGallery
+        case "nightInkGold", "oledCyan", "night", "pixel": self = .deepSpaceRadio
         default: self = storedValue.flatMap(Self.init(rawValue:)) ?? Self.defaultDirection
         }
     }
@@ -40,68 +45,73 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
 
     var forcesDarkAppearance: Bool { self == .night }
 
-    static let essentials: [Self] = [.terracotta, .moss, .press, .night]
-    static let collection: [Self] = [.sakura, .manga, .witch, .orbit, .glass, .film, .porcelain, .pixel]
+    static let collection: [Self] = [.letterpress, .beeswaxRoom, .cyanotype, .grapeGallery, .pineWorkshop, .terracottaSteps, .mintGallery, .deepSpaceRadio]
 
     var collectionIndex: Int? { Self.collection.firstIndex(of: self).map { $0 + 1 } }
     var collectionTag: String {
         switch self {
-        case .sakura: "FERRY PRESS"
-        case .manga: "TIDAL HOURS"
-        case .witch: "HERBARIUM"
-        case .orbit: "FORM STUDIES"
-        case .glass: "CARVED LACQUER"
-        case .film: "SALT FIELDS"
-        case .porcelain: "WARP & WEFT"
-        case .pixel: "ENTRACTE"
+        case .letterpress: "Letterpress"
+        case .beeswaxRoom: "Beeswax Room"
+        case .cyanotype: "Cyanotype"
+        case .terracottaSteps: "Terracotta Steps"
+        case .mintGallery: "Mint Gallery"
+        case .grapeGallery: "Grape Gallery"
+        case .pineWorkshop: "Pine Workshop"
+        case .deepSpaceRadio: "Deep Space Radio"
         default: ""
         }
     }
     var collectionDescription: String {
         switch self {
-        case .sakura: "江南木刻"
-        case .manga: "月下凹版"
-        case .witch: "植物接触印相"
-        case .orbit: "建筑色面"
-        case .glass: "髹漆剔纹"
-        case .film: "盐池航拍"
-        case .porcelain: "提花织物"
-        case .pixel: "剧场侧光"
+        case .letterpress: "纸刊排版"
+        case .beeswaxRoom: "暖光与居中封面"
+        case .cyanotype: "蓝印分栏"
+        case .terracottaSteps: "赤陶色阶"
+        case .mintGallery: "薄荷留白"
+        case .grapeGallery: "圆角封面陈列"
+        case .pineWorkshop: "紧凑书目与进度"
+        case .deepSpaceRadio: "紫色听书面板"
         default: ""
         }
     }
 
-    var illustration: String? {
-        collectionIndex == nil ? nil : "ThemeArt-\(rawValue)"
+    var previewColorScheme: ColorScheme {
+        [.beeswaxRoom, .pineWorkshop, .deepSpaceRadio].contains(self) ? .dark : .light
     }
 }
 
-/// Only the appearance picker displays a full collection proof.
 struct CollectionThemeBanner: View {
     let theme: AppThemeDirection
 
     var body: some View {
-        if let asset = theme.illustration {
-            Image(asset)
-                .resizable()
-                .aspectRatio(3.0 / 2.0, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius, style: .continuous))
-                .accessibilityHidden(true)
-                .allowsHitTesting(false)
+        let palette = ThemePalette.palette(for: theme)
+        let radius = ThemeMetrics.metrics(for: theme).heroRadius
+        let book = RoundedRectangle(cornerRadius: 3)
+            .fill(palette.accent)
+            .frame(width: 30, height: 42)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(palette.onClay.opacity(0.70)).frame(width: 1).padding(.vertical, 4)
+            }
+        let type = VStack(alignment: .leading, spacing: 4) {
+            Capsule().fill(palette.ink).frame(width: 32, height: 5)
+            Capsule().fill(palette.ink3).frame(width: 23, height: 3)
+            Capsule().fill(palette.accent).frame(width: 15, height: 3)
         }
-    }
-}
-
-struct ThemeIllustration: View {
-    let asset: String
-
-    var body: some View {
-        GeometryReader { geometry in
-            Image(asset)
-                .resizable()
-                .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
+        return HStack(spacing: 10) {
+            if [.cyanotype, .terracottaSteps, .beeswaxRoom].contains(theme) { book }
+            type
+            if theme != .beeswaxRoom { Spacer(minLength: 0) }
+            if ![.cyanotype, .terracottaSteps, .beeswaxRoom].contains(theme) {
+                book.rotationEffect(.degrees(theme == .grapeGallery ? 8 : 0))
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: theme == .beeswaxRoom ? .center : .leading)
+        .background(palette.surface2, in: RoundedRectangle(cornerRadius: radius))
+        .overlay(alignment: .bottomLeading) {
+            if theme == .deepSpaceRadio {
+                Image(systemName: "waveform").font(.caption).foregroundStyle(palette.accent).padding(4)
+            }
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
@@ -159,61 +169,61 @@ struct ThemePalette {
         line: Color(UIColor(hex: 0x485666)), accent: Color(UIColor(hex: 0xECC681)),
         accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
 
-    private static let sakura = Self(
-        bg: pair(0xF6F1E6, 0x242722), surface: pair(0xFDF9F0, 0x2D3029),
-        surface2: pair(0xF0E6D5, 0x383A30), surfaceSunken: pair(0xF6F1E6, 0x242722),
-        ink: pair(0x282923, 0xEDE8D8), ink2: pair(0x625E50, 0xC0BCA9), ink3: pair(0x625E50, 0xC0BCA9),
-        line: pair(0x888472, 0x989785), accent: pair(0x853B29, 0xEEB69A),
-        accentSoft: pair(0xF0E6D5, 0x383A30), onAccent: pair(0xFFF9F1, 0x30221C))
+    private static let letterpress = Self(
+        bg: pair(0xF6F0E4, 0x231B17), surface: pair(0xF1E7D4, 0x30251C),
+        surface2: pair(0xEADBC4, 0x402E24), surfaceSunken: pair(0xF6F0E4, 0x231B17),
+        ink: pair(0x2C231E, 0xFFF1DE), ink2: pair(0x64564C, 0xDBBF9F), ink3: pair(0x64564C, 0xDBBF9F),
+        line: pair(0x86796A, 0x907A69), accent: pair(0x9A3829, 0xF3A077),
+        accentSoft: pair(0xEADBC4, 0x402E24), onAccent: pair(0xFFF5E5, 0x37170F))
 
-    private static let manga = Self(
-        bg: pair(0xF0F3EF, 0x182A32), surface: pair(0xF9FAF4, 0x21353E),
-        surface2: pair(0xE1ECE8, 0x2A4149), surfaceSunken: pair(0xF0F3EF, 0x182A32),
-        ink: pair(0x1B2C32, 0xE8EEE5), ink2: pair(0x4C6267, 0xB5C7C7), ink3: pair(0x4C6267, 0xB5C7C7),
-        line: pair(0x6E8587, 0x829D9F), accent: pair(0x22586A, 0xACD5D1),
-        accentSoft: pair(0xE1ECE8, 0x2A4149), onAccent: pair(0xF9FBF3, 0x163237))
+    private static let beeswaxRoom = Self(
+        bg: pair(0xFBF2E1, 0x261E18), surface: pair(0xF5E4C8, 0x382920),
+        surface2: pair(0xEFDBBA, 0x493529), surfaceSunken: pair(0xFBF2E1, 0x261E18),
+        ink: pair(0x392A1B, 0xF8E8C8), ink2: pair(0x76512F, 0xD1B690), ink3: pair(0x76512F, 0xD1B690),
+        line: pair(0x8C785C, 0x98836A), accent: pair(0x81501C, 0xF2BF78),
+        accentSoft: pair(0xEFDBBA, 0x493529), onAccent: pair(0xFFF6E5, 0x302116))
 
-    private static let witch = Self(
-        bg: pair(0xECF1F3, 0x152A3A), surface: pair(0xF7FAFA, 0x1B3548),
-        surface2: pair(0xDDEAF0, 0x294454), surfaceSunken: pair(0xECF1F3, 0x152A3A),
-        ink: pair(0x162F49, 0xEAF3F7), ink2: pair(0x445D70, 0xBBCDD6), ink3: pair(0x445D70, 0xBBCDD6),
-        line: pair(0x728895, 0x809CAB), accent: pair(0x124B80, 0xA4CEEF),
-        accentSoft: pair(0xDDEAF0, 0x294454), onAccent: pair(0xF8FAFC, 0x18324A))
+    private static let cyanotype = Self(
+        bg: pair(0xEAF2FF, 0x142039), surface: pair(0xD7E7FF, 0x1C2F51),
+        surface2: pair(0xCDDEF8, 0x243D63), surfaceSunken: pair(0xEAF2FF, 0x142039),
+        ink: pair(0x17376A, 0xE1EEFF), ink2: pair(0x465F86, 0xB6CAE7), ink3: pair(0x465F86, 0xB6CAE7),
+        line: pair(0x5D7CAA, 0x718BB0), accent: pair(0x2353A1, 0xA0C8FF),
+        accentSoft: pair(0xCDDEF8, 0x243D63), onAccent: pair(0xF4F8FF, 0x132747))
 
-    private static let orbit = Self(
-        bg: pair(0xF6F1E8, 0x26252A), surface: pair(0xFFFAF0, 0x323036),
-        surface2: pair(0xE9E6D8, 0x403E46), surfaceSunken: pair(0xF6F1E8, 0x26252A),
-        ink: pair(0x242321, 0xF4EDE1), ink2: pair(0x584F49, 0xC9C0B1), ink3: pair(0x584F49, 0xC9C0B1),
-        line: pair(0x80796D, 0x938D88), accent: pair(0x203DB4, 0xB7C2FF),
-        accentSoft: pair(0xE9E6D8, 0x403E46), onAccent: pair(0xFFFAF1, 0x262B49))
+    private static let terracottaSteps = Self(
+        bg: pair(0xFFF0DB, 0x2B1A19), surface: pair(0xFFE4C9, 0x3D2520),
+        surface2: pair(0xF5CCB2, 0x4D302A), surfaceSunken: pair(0xFFF0DB, 0x2B1A19),
+        ink: pair(0x542B24, 0xFDE8D4), ink2: pair(0x795048, 0xE5BCAF), ink3: pair(0x795048, 0xE5BCAF),
+        line: pair(0x986A57, 0x9F7B6F), accent: pair(0x922C22, 0xFFAA8E),
+        accentSoft: pair(0xF5CCB2, 0x4D302A), onAccent: pair(0xFFF1DA, 0x3D1713))
 
-    private static let glass = Self(
-        bg: pair(0xF4ECE6, 0x221D1E), surface: pair(0xFCF5EF, 0x302728),
-        surface2: pair(0xEEDFD9, 0x3C2E2F), surfaceSunken: pair(0xF4ECE6, 0x221D1E),
-        ink: pair(0x332623, 0xEEE4DA), ink2: pair(0x67534C, 0xC7B6AF), ink3: pair(0x67534C, 0xC7B6AF),
-        line: pair(0x8D7B73, 0x9B8985), accent: pair(0x873F37, 0xF1A799),
-        accentSoft: pair(0xEEDFD9, 0x3C2E2F), onAccent: pair(0xFFF6F0, 0x36201F))
+    private static let mintGallery = Self(
+        bg: pair(0xF5FBF0, 0x1D2A22), surface: pair(0xEAF4DF, 0x293B2C),
+        surface2: pair(0xE4F2D9, 0x334934), surfaceSunken: pair(0xF5FBF0, 0x1D2A22),
+        ink: pair(0x233B2B, 0xE9F5E2), ink2: pair(0x4E6554, 0xB9D0B5), ink3: pair(0x4E6554, 0xB9D0B5),
+        line: pair(0x778C74, 0x81977F), accent: pair(0x385C32, 0xBAE6A3),
+        accentSoft: pair(0xE4F2D9, 0x334934), onAccent: pair(0xF7FFEF, 0x1A3019))
 
-    private static let film = Self(
-        bg: pair(0xF4ECE7, 0x2C2528), surface: pair(0xFBF5EF, 0x382D31),
-        surface2: pair(0xEEDFD8, 0x48383D), surfaceSunken: pair(0xF4ECE7, 0x2C2528),
-        ink: pair(0x352B2A, 0xF2E7DF), ink2: pair(0x685750, 0xCCC0B8), ink3: pair(0x685750, 0xCCC0B8),
-        line: pair(0x8D7A74, 0x9D8986), accent: pair(0x77423F, 0xEBBEB1),
-        accentSoft: pair(0xEEDFD8, 0x48383D), onAccent: pair(0xFFF8F2, 0x3D2627))
+    private static let grapeGallery = Self(
+        bg: pair(0xFBF2F8, 0x261A2B), surface: pair(0xECDAEA, 0x3A283E),
+        surface2: pair(0xE8CEE2, 0x4A3451), surfaceSunken: pair(0xFBF2F8, 0x261A2B),
+        ink: pair(0x402235, 0xF7E5F5), ink2: pair(0x6B4B62, 0xD4B5D2), ink3: pair(0x6B4B62, 0xD4B5D2),
+        line: pair(0x896C80, 0x99819A), accent: pair(0x743358, 0xF0AFE0),
+        accentSoft: pair(0xE8CEE2, 0x4A3451), onAccent: pair(0xFFF2F8, 0x361B32))
 
-    private static let porcelain = Self(
-        bg: pair(0xEDEEE2, 0x222C26), surface: pair(0xF6F6EB, 0x2E3931),
-        surface2: pair(0xE2E7D3, 0x3C493B), surfaceSunken: pair(0xEDEEE2, 0x222C26),
-        ink: pair(0x283128, 0xEDF0E0), ink2: pair(0x525D4D, 0xC3CCB7), ink3: pair(0x525D4D, 0xC3CCB7),
-        line: pair(0x7B8471, 0x919E88), accent: pair(0x3F5927, 0xCCD7A2),
-        accentSoft: pair(0xE2E7D3, 0x3C493B), onAccent: pair(0xF8FAEF, 0x29351D))
+    private static let pineWorkshop = Self(
+        bg: pair(0xE9F4EB, 0x162924), surface: pair(0xDDEDE0, 0x213B33),
+        surface2: pair(0xCEE5D5, 0x284B40), surfaceSunken: pair(0xE9F4EB, 0x162924),
+        ink: pair(0x1E372D, 0xE1F2E8), ink2: pair(0x456257, 0xB1C9BB), ink3: pair(0x456257, 0xB1C9BB),
+        line: pair(0x678377, 0x7D998E), accent: pair(0x286047, 0x9AE3B7),
+        accentSoft: pair(0xCEE5D5, 0x284B40), onAccent: pair(0xF6FFF8, 0x0F2E23))
 
-    private static let pixel = Self(
-        bg: pair(0xF4EDF2, 0x29202D), surface: pair(0xFBF5F7, 0x342938),
-        surface2: pair(0xEFE3ED, 0x413447), surfaceSunken: pair(0xF4EDF2, 0x29202D),
-        ink: pair(0x372B3C, 0xF1E7EB), ink2: pair(0x655766, 0xCBBBC9), ink3: pair(0x655766, 0xCBBBC9),
-        line: pair(0x8C7D8E, 0x9C8B99), accent: pair(0x70426E, 0xE2C391),
-        accentSoft: pair(0xEFE3ED, 0x413447), onAccent: pair(0xFFF7FA, 0x352A20))
+    private static let deepSpaceRadio = Self(
+        bg: pair(0xF4EDF9, 0x1C162A), surface: pair(0xE9DBF2, 0x2E2242),
+        surface2: pair(0xDFCEEC, 0x3A2A50), surfaceSunken: pair(0xF4EDF9, 0x1C162A),
+        ink: pair(0x3B244E, 0xF1E8FF), ink2: pair(0x6A517E, 0xC4B0DC), ink3: pair(0x6A517E, 0xC4B0DC),
+        line: pair(0x836B96, 0x87759C), accent: pair(0x673C87, 0xE6A8FF),
+        accentSoft: pair(0xDFCEEC, 0x3A2A50), onAccent: pair(0xFFF4FF, 0x2D1540))
 
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
@@ -221,14 +231,14 @@ struct ThemePalette {
         case .moss: moss
         case .press: press
         case .night: night
-        case .sakura: sakura
-        case .manga: manga
-        case .witch: witch
-        case .orbit: orbit
-        case .glass: glass
-        case .film: film
-        case .porcelain: porcelain
-        case .pixel: pixel
+        case .letterpress: letterpress
+        case .beeswaxRoom: beeswaxRoom
+        case .cyanotype: cyanotype
+        case .terracottaSteps: terracottaSteps
+        case .mintGallery: mintGallery
+        case .grapeGallery: grapeGallery
+        case .pineWorkshop: pineWorkshop
+        case .deepSpaceRadio: deepSpaceRadio
         }
     }
 }
@@ -249,22 +259,22 @@ struct ThemeMetrics {
         case .moss: 21
         case .press: 2
         case .night: 16
-        case .sakura: 3
-        case .manga: 18
-        case .witch: 0
-        case .orbit: 0
-        case .glass: 4
-        case .film: 25
-        case .porcelain: 5
-        case .pixel: 3
+        case .letterpress: 2
+        case .beeswaxRoom: 19
+        case .cyanotype: 4
+        case .terracottaSteps: 0
+        case .mintGallery: 23
+        case .grapeGallery: 20
+        case .pineWorkshop: 9
+        case .deepSpaceRadio: 18
         }
-        let pill = direction == .manga || direction == .glass || direction == .film
+        let pill = [.beeswaxRoom, .mintGallery, .grapeGallery, .deepSpaceRadio].contains(direction)
         let buttonRadius: CGFloat = pill ? 28 : radius * 0.65
         let inset: CGFloat = switch direction {
-        case .sakura, .glass: 22
-        case .manga, .pixel: 24
-        case .witch, .orbit, .porcelain: 18
-        case .film: 20
+        case .letterpress, .mintGallery: 22
+        case .beeswaxRoom, .deepSpaceRadio: 24
+        case .cyanotype, .terracottaSteps, .pineWorkshop: 18
+        case .grapeGallery: 20
         default: 26
         }
         return Self(
@@ -274,8 +284,8 @@ struct ThemeMetrics {
             coverMin: min(2, radius), coverMax: direction.collectionIndex == nil ? 4 : min(4, radius), coverWidthMultiplier: 0.03,
             inset: inset, insetCompact: min(inset, 20),
             cardInset: direction.collectionIndex == nil ? 22 : 16, sectionSpacing: 36, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
-            ruleHeavy: direction == .press || direction == .orbit ? 3 : 2.5,
-            progressHeight: direction == .orbit ? 3 : 2,
+            ruleHeavy: direction == .press || direction == .terracottaSteps ? 3 : 2.5,
+            progressHeight: direction == .terracottaSteps ? 3 : 2,
             mastheadTracking: direction.collectionIndex == nil ? 1.6 : 1.2)
     }
 }
@@ -400,9 +410,10 @@ enum Theme {
     }
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
         switch direction {
-        case .orbit: .system(style, design: .default).weight(.black)
-        case .witch, .porcelain: .system(style, design: .default).weight(.semibold)
-        case .film: .system(style, design: .rounded).weight(.medium)
+        case .terracottaSteps: .system(style, design: .default).weight(.black)
+        case .cyanotype: .system(style, design: .monospaced).weight(.semibold)
+        case .pineWorkshop, .deepSpaceRadio: .system(style).weight(.bold)
+        case .mintGallery: .system(style, design: .rounded).weight(.medium)
         default: serif(size, relativeTo: style)
         }
     }
@@ -419,14 +430,14 @@ enum Theme {
         case .moss: (0xD8B8A3, 0xDCD1AD, 0xB9C89B)
         case .press: (0xD8C8BF, 0xDCCCA5, 0xE6E1D2)
         case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
-        case .sakura: (0xF0E6D5, 0xFDF9F0, 0xF6F1E6)
-        case .manga: (0xE1ECE8, 0xF9FAF4, 0xF0F3EF)
-        case .witch: (0xDDEAF0, 0xF7FAFA, 0xECF1F3)
-        case .orbit: (0xE9E6D8, 0xFFFAF0, 0xF6F1E8)
-        case .glass: (0xEEDFD9, 0xFCF5EF, 0xF4ECE6)
-        case .film: (0xEEDFD8, 0xFBF5EF, 0xF4ECE7)
-        case .porcelain: (0xE2E7D3, 0xF6F6EB, 0xEDEEE2)
-        case .pixel: (0xEFE3ED, 0xFBF5F7, 0xF4EDF2)
+        case .letterpress: (0xEADBC4, 0xF1E7D4, 0xF6F0E4)
+        case .beeswaxRoom: (0xEFDBBA, 0xF5E4C8, 0xFBF2E1)
+        case .cyanotype: (0xCDDEF8, 0xD7E7FF, 0xEAF2FF)
+        case .terracottaSteps: (0xF5CCB2, 0xFFE4C9, 0xFFF0DB)
+        case .mintGallery: (0xE4F2D9, 0xEAF4DF, 0xF5FBF0)
+        case .grapeGallery: (0xE8CEE2, 0xECDAEA, 0xFBF2F8)
+        case .pineWorkshop: (0xCEE5D5, 0xDDEDE0, 0xE9F4EB)
+        case .deepSpaceRadio: (0xDFCEEC, 0xE9DBF2, 0xF4EDF9)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -451,8 +462,8 @@ enum Theme {
 
     static var pageBackground: Color { bg }
 
-    static var chromeStrokeColor: Color { direction == .orbit ? ink : line }
-    static var chromeStrokeWidth: CGFloat { direction == .orbit ? 1.5 : hairline }
+    static var chromeStrokeColor: Color { direction == .terracottaSteps ? ink : line }
+    static var chromeStrokeWidth: CGFloat { direction == .terracottaSteps ? 1.5 : hairline }
 
 }
 
@@ -619,9 +630,9 @@ extension UIImage {
         let extent = CIVector(x: input.extent.minX, y: input.extent.minY, z: input.extent.width, w: input.extent.height)
         guard let filter = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: input, kCIInputExtentKey: extent]),
               let output = filter.outputImage else { return nil }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        CIContext(options: [.workingColorSpace: kCFNull as Any]).render(output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
-        return UIColor(red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255, blue: CGFloat(pixel[2]) / 255, alpha: 1)
+        var deepSpaceRadio = [UInt8](repeating: 0, count: 4)
+        CIContext(options: [.workingColorSpace: kCFNull as Any]).render(output, toBitmap: &deepSpaceRadio, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+        return UIColor(red: CGFloat(deepSpaceRadio[0]) / 255, green: CGFloat(deepSpaceRadio[1]) / 255, blue: CGFloat(deepSpaceRadio[2]) / 255, alpha: 1)
     }
 }
 
@@ -1135,9 +1146,7 @@ struct BookCoverView: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit().background(Theme.surface2)
                     .transition(.opacity)
-            } else if let asset = Theme.direction.illustration {
-                editionCover(asset: asset)
-            } else if width < 52 {
+                        } else if width < 52 {
                 tinyPlaceholder(fg)
             } else {
                 slipPlaceholder(fg)
@@ -1152,29 +1161,7 @@ struct BookCoverView: View {
         .accessibilityElement()
         .accessibilityLabel("《\(title)》封面")
     }
-    /// Real cover images take the branch above. Only generated jackets carry a title band.
-    private func editionCover(asset: String) -> some View {
-        let spineWidth = max(2, width * 0.048)
-        let labelAlignment: Alignment = switch color {
-        case "gold", "cream": .center
-        case "red", "vermilion": .topLeading
-        default: .bottomLeading
-        }
-        return ThemeIllustration(asset: asset)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(Theme.accent).frame(width: spineWidth)
-            }
-            .overlay(alignment: labelAlignment) {
-                Text(title)
-                    .font(Theme.display(max(9, min(21, width * 0.15)), relativeTo: .caption))
-                    .lineLimit(width < 52 ? 1 : 2)
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, max(3, width * 0.05))
-                    .padding(.vertical, max(2, width * 0.035))
-                    .background(Theme.surface)
-                    .padding(max(3, width * 0.08))
-            }
-    }
+
     private func tinyPlaceholder(_ fg: Color) -> some View {
         ZStack(alignment: .leading) {
             Theme.coverColor(color)
@@ -1363,20 +1350,20 @@ struct ClayButton: View {
     }
     private var playShape: AnyShape {
         switch Theme.direction {
-        case .sakura, .orbit: AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius))
-        case .witch: AnyShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3,
+        case .letterpress, .terracottaSteps: AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius))
+        case .cyanotype: AnyShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3,
                                                     bottomTrailingRadius: 16, topTrailingRadius: 3))
-        case .glass: AnyShape(Capsule())
-        case .porcelain: AnyShape(UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 4,
+        case .mintGallery: AnyShape(Capsule())
+        case .pineWorkshop: AnyShape(UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 4,
                                                         bottomTrailingRadius: 24, topTrailingRadius: 4))
-        case .pixel: AnyShape(TicketButtonShape())
+        case .deepSpaceRadio: AnyShape(TicketButtonShape())
         default: AnyShape(Circle())
         }
     }
     private var playSize: CGSize {
         switch Theme.direction {
-        case .glass, .porcelain, .pixel: CGSize(width: 72, height: 48)
-        case .witch, .orbit, .sakura: CGSize(width: 64, height: 50)
+        case .mintGallery, .pineWorkshop, .deepSpaceRadio: CGSize(width: 72, height: 48)
+        case .cyanotype, .terracottaSteps, .letterpress: CGSize(width: 64, height: 50)
         default: CGSize(width: 72, height: 72)
         }
     }
@@ -1576,8 +1563,8 @@ struct StatBlock: View {
 
 enum ReaderPaper: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
-    case sakura, manga, witch, orbit
-    case glass, film, porcelain, pixel
+    case letterpress, beeswaxRoom, cyanotype, grapeGallery
+    case pineWorkshop, terracottaSteps, mintGallery, deepSpaceRadio
 
     static let storageKey = "reader.paper"
     static let alwaysLightKey = "study.paperAlwaysLight"
@@ -1589,13 +1576,15 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
         case "mist", "sky": self = .moss
         case "eink": self = .press
         case "blue": self = .night
-        default: self = Self(rawValue: storedValue) ?? Self(rawValue: AppThemeDirection.current.rawValue) ?? .terracotta
+        case Self.followTheme: self = Self(rawValue: AppThemeDirection.current.rawValue) ?? .letterpress
+        default:
+            self = Self(rawValue: storedValue) ?? Self(rawValue: AppThemeDirection(storedValue: storedValue).rawValue) ?? .letterpress
         }
     }
 
     var id: String { rawValue }
 
-    var name: String { AppThemeDirection(storedValue: rawValue).directionTitle }
+    var name: String { AppThemeDirection(rawValue: rawValue)?.directionTitle ?? rawValue }
 
     struct Palette: Equatable {
         let background: UInt32
@@ -1620,22 +1609,22 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.press, false): (0xFFFEF8, 0x20201F, 0x56544E, 0xEAE8DE, 0x2B2925)
             case (.press, true): (0x262521, 0xF1EEE6, 0xBBB8AD, 0x454236, 0xE7DDC2)
             case (.night, _): (0x1C2936, 0xF4E9D6, 0xC0C5C9, 0x3A4450, 0xECC681)
-            case (.sakura, false): (0xF6F1E6, 0x282923, 0x625E50, 0xF0E6D5, 0x853B29)
-            case (.sakura, true): (0x242722, 0xEDE8D8, 0xC0BCA9, 0x383A30, 0xEEB69A)
-            case (.manga, false): (0xF0F3EF, 0x1B2C32, 0x4C6267, 0xE1ECE8, 0x22586A)
-            case (.manga, true): (0x182A32, 0xE8EEE5, 0xB5C7C7, 0x2A4149, 0xACD5D1)
-            case (.witch, false): (0xECF1F3, 0x162F49, 0x445D70, 0xDDEAF0, 0x124B80)
-            case (.witch, true): (0x152A3A, 0xEAF3F7, 0xBBCDD6, 0x294454, 0xA4CEEF)
-            case (.orbit, false): (0xF6F1E8, 0x242321, 0x584F49, 0xE9E6D8, 0x203DB4)
-            case (.orbit, true): (0x26252A, 0xF4EDE1, 0xC9C0B1, 0x403E46, 0xB7C2FF)
-            case (.glass, false): (0xF4ECE6, 0x332623, 0x67534C, 0xEEDFD9, 0x873F37)
-            case (.glass, true): (0x221D1E, 0xEEE4DA, 0xC7B6AF, 0x3C2E2F, 0xF1A799)
-            case (.film, false): (0xF4ECE7, 0x352B2A, 0x685750, 0xEEDFD8, 0x77423F)
-            case (.film, true): (0x2C2528, 0xF2E7DF, 0xCCC0B8, 0x48383D, 0xEBBEB1)
-            case (.porcelain, false): (0xEDEEE2, 0x283128, 0x525D4D, 0xE2E7D3, 0x3F5927)
-            case (.porcelain, true): (0x222C26, 0xEDF0E0, 0xC3CCB7, 0x3C493B, 0xCCD7A2)
-            case (.pixel, false): (0xF4EDF2, 0x372B3C, 0x655766, 0xEFE3ED, 0x70426E)
-            case (.pixel, true): (0x29202D, 0xF1E7EB, 0xCBBBC9, 0x413447, 0xE2C391)
+            case (.letterpress, false): (0xF6F0E4, 0x2C231E, 0x64564C, 0xEADBC4, 0x9A3829)
+            case (.letterpress, true): (0x231B17, 0xFFF1DE, 0xDBBF9F, 0x402E24, 0xF3A077)
+            case (.beeswaxRoom, false): (0xFBF2E1, 0x392A1B, 0x76512F, 0xEFDBBA, 0x81501C)
+            case (.beeswaxRoom, true): (0x261E18, 0xF8E8C8, 0xD1B690, 0x493529, 0xF2BF78)
+            case (.cyanotype, false): (0xEAF2FF, 0x17376A, 0x465F86, 0xCDDEF8, 0x2353A1)
+            case (.cyanotype, true): (0x142039, 0xE1EEFF, 0xB6CAE7, 0x243D63, 0xA0C8FF)
+            case (.terracottaSteps, false): (0xFFF0DB, 0x542B24, 0x795048, 0xF5CCB2, 0x922C22)
+            case (.terracottaSteps, true): (0x2B1A19, 0xFDE8D4, 0xE5BCAF, 0x4D302A, 0xFFAA8E)
+            case (.mintGallery, false): (0xF5FBF0, 0x233B2B, 0x4E6554, 0xE4F2D9, 0x385C32)
+            case (.mintGallery, true): (0x1D2A22, 0xE9F5E2, 0xB9D0B5, 0x334934, 0xBAE6A3)
+            case (.grapeGallery, false): (0xFBF2F8, 0x402235, 0x6B4B62, 0xE8CEE2, 0x743358)
+            case (.grapeGallery, true): (0x261A2B, 0xF7E5F5, 0xD4B5D2, 0x4A3451, 0xF0AFE0)
+            case (.pineWorkshop, false): (0xE9F4EB, 0x1E372D, 0x456257, 0xCEE5D5, 0x286047)
+            case (.pineWorkshop, true): (0x162924, 0xE1F2E8, 0xB1C9BB, 0x284B40, 0x9AE3B7)
+            case (.deepSpaceRadio, false): (0xF4EDF9, 0x3B244E, 0x6A517E, 0xDFCEEC, 0x673C87)
+            case (.deepSpaceRadio, true): (0x1C162A, 0xF1E8FF, 0xC4B0DC, 0x3A2A50, 0xE6A8FF)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)
