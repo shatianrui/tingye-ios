@@ -1,7 +1,7 @@
 import SwiftUI
 import AVFoundation
 
-/// 正在听：深靛封面区与独立跟读卡；句序号与定位始终真实。
+/// 正在听：书封、跟读卡与播放控制；句序号与定位始终真实。
 /// 矮屏并排显示书封与标题。大字号或更矮窗口可整页滚动，播放控制固定。
 struct PlayerView: View {
     @EnvironmentObject var model: AppModel
@@ -29,8 +29,8 @@ struct PlayerView: View {
     #endif
 
     private var content: Color { Theme.ink }
-    private var secondary: Color { Theme.ink2 }
-    private var tertiary: Color { Theme.ink3 }
+    private var theme: AppThemeDirection { AppThemeDirection.current }
+    private var usesEdition: Bool { theme.collectionIndex != nil }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -44,7 +44,7 @@ struct PlayerView: View {
                         VStack(spacing: 0) {
                             ScrollView {
                                 VStack(spacing: 0) {
-                                    hero(book, coverWidth: coverWidth)
+                                    hero(book, coverWidth: coverWidth, compact: usesEdition)
                                     VStack(spacing: Theme.space3) {
                                         SentenceProgressControl(player: player)
                                         footer
@@ -62,7 +62,9 @@ struct PlayerView: View {
                             .accessibilityValue(typeSize.isAccessibilitySize ? "辅助功能字号" : "紧凑高度")
                             // 只固定最重要的播放 / 跳句，其他控件随内容滚动，不挤压正文。
                             transportRow
+                                .frame(maxWidth: usesEdition ? 560 : .infinity)
                                 .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space2)
+                                .frame(maxWidth: .infinity)
                                 .background(Theme.bg)
                                 .overlay(alignment: .top) { InkRule(height: 1.5) }
                                 .accessibilityElement(children: .contain)
@@ -103,13 +105,15 @@ struct PlayerView: View {
                 NavigationStack {
                     ScrollView {
                         VStack(spacing: Theme.cardInset) {
-                            let theme = AppThemeDirection.current
-                            if let asset = theme.illustration, model.covers[book.id] == nil {
-                                themedCover(asset: asset, theme: theme, width: 220)
+                            if usesEdition, model.covers[book.id] == nil {
+                                EditionJacket(theme: theme, title: book.title, image: nil)
+                                    .frame(width: 220, height: 220)
                             } else {
                                 BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: 220)
                             }
-                            Text(book.title).font(Theme.serif(22)).multilineTextAlignment(.center)
+                            Text(book.title)
+                                .font(usesEdition ? Theme.display(22, relativeTo: .title2) : Theme.serif(22))
+                                .multilineTextAlignment(.center)
                             Text(book.author).font(.body)
                         }.padding(Theme.space5).frame(maxWidth: .infinity)
                     }
@@ -154,14 +158,14 @@ struct PlayerView: View {
                 sentenceStream
             }
             .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
-            .paperPanel()
+            .modifier(PlayerReadingPanel(theme: theme, inScroll: true))
             if let error = player.error { errorNotice(error).id("player.error") }
         }
         .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space2)
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
     }
 
-    /// 只滚动正文，换句不会把卡片顶部的状态一起滚走。容器随四套阅读 chrome 风格。
+    /// 只滚动正文，换句时把状态留在卡片顶部。
     private var followingReadingContent: some View {
         VStack(alignment: .leading, spacing: Theme.space1) {
             readingStatus
@@ -190,10 +194,7 @@ struct PlayerView: View {
                 }
             }
         }
-        .padding(Theme.cardInset)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Theme.surface)
-        .overlay { VStack { Spacer(); InkRule() } }
+        .modifier(PlayerReadingPanel(theme: theme, inScroll: false))
         .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space2)
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
     }
@@ -201,13 +202,11 @@ struct PlayerView: View {
     // MARK: 紧凑书名栏
 
     private func hero(_ book: Book, coverWidth: CGFloat, compact: Bool = false) -> some View {
-        let theme = AppThemeDirection.current
-        let coverLayout = compact ? AnyLayout(HStackLayout(spacing: Theme.space3)) : AnyLayout(VStackLayout(spacing: Theme.space3))
-        return VStack(alignment: .leading, spacing: compact ? Theme.space2 : Theme.space3) {
+        VStack(alignment: .leading, spacing: compact ? Theme.space2 : Theme.space3) {
             HStack {
                 Button { dismiss() } label: {
                     HStack(spacing: Theme.space2) {
-                        Text("正在听").font(Theme.serif(28, relativeTo: .title))
+                        Text("正在听").font(Theme.display(28, relativeTo: .title))
                         ThemeIcon(symbol: Icon.collapse, size: 20)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
@@ -226,73 +225,77 @@ struct PlayerView: View {
                 }
             }
             .buttonStyle(.plain)
-            HStack {
+            let voiceLayout = usesEdition && typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space1))
+                : AnyLayout(HStackLayout())
+            voiceLayout {
                 Label(player.voiceLabel, systemImage: Icon.voice)
-                Spacer(minLength: 8)
+                if !usesEdition || !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                 Text("辅助朗读").font(.caption)
-            }.font(.subheadline).foregroundStyle(Theme.ink2)
-            RowDivider().padding(.vertical, Theme.space1)
-            coverLayout {
-                Button { showingCover = true } label: {
-                    if let asset = theme.illustration, model.covers[book.id] == nil {
-                        themedCover(asset: asset, theme: theme, width: coverWidth)
-                    } else {
-                        BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("查看《\(book.title)》封面")
-                .accessibilityIdentifier("player.cover")
-                VStack(alignment: .leading, spacing: compact ? Theme.space1 : Theme.space3) {
-                    Text(book.title)
-                        .font(Theme.serif(22, relativeTo: .title2))
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        .multilineTextAlignment(.leading)
-                    Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
-                        .font(Theme.sans(13)).foregroundStyle(Theme.ink3)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                        .accessibilityLabel("第 \(player.chapter + 1) / \(max(1, player.chapterCount)) 章")
-                        .accessibilityIdentifier("player.currentChapter")
-                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Theme.space2)
-            .background {
-                if let asset = theme.illustration, model.covers[book.id] != nil {
-                    ThemeIllustration(asset: asset)
-                        .overlay(Theme.surface.opacity(0.93))
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
-                } else {
-                    VStack { Spacer(); InkRule() }
-                }
+            .font(.subheadline).foregroundStyle(Theme.ink2)
+            if usesEdition {
+                editionHero(book, compact: compact)
+            } else {
+                RowDivider().padding(.vertical, Theme.space1)
+                standardHero(book, coverWidth: coverWidth, compact: compact)
             }
-            .overlay(alignment: .top) { if theme == .film { FilmSprocketRail() } }
-            .overlay(alignment: .bottom) { if theme == .film { FilmSprocketRail() } }
-            .foregroundStyle(Theme.ink)
-
         }
         .foregroundStyle(content)
         .padding(.horizontal, Theme.inset).padding(.top, Theme.space2).padding(.bottom, Theme.space2)
         .frame(maxWidth: 600, alignment: .leading).frame(maxWidth: .infinity)
     }
 
-    private func themedCover(asset: String, theme: AppThemeDirection, width: CGFloat) -> some View {
-        let shape: AnyShape = switch theme {
-        case .sakura: AnyShape(Circle())
-        case .witch: AnyShape(UnevenRoundedRectangle(topLeadingRadius: width * 0.42, bottomLeadingRadius: 8,
-                                                    bottomTrailingRadius: 8, topTrailingRadius: width * 0.42))
-        default: AnyShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
-        }
-        return ThemeIllustration(asset: asset)
-            .frame(width: width, height: width)
-            .clipShape(shape)
-            .background(Theme.surface, in: shape)
-            .contentShape(Rectangle())
-            .overlay {
-                shape.stroke(theme == .manga ? Theme.ink : Theme.accent, lineWidth: theme == .manga ? 2 : 1)
-                    .allowsHitTesting(false)
+    private func editionHero(_ book: Book, compact: Bool) -> some View {
+        let centered = !compact && !typeSize.isAccessibilitySize && (theme == .beeswaxRoom || theme == .deepSpaceRadio)
+        return EditionSpread(theme: theme, compact: compact) {
+            coverButton(book) {
+                EditionJacket(theme: theme, title: book.title, image: model.covers[book.id])
+                    .frame(height: compact ? 60 : (centered ? 92 : 110))
+                    .frame(maxWidth: centered ? 244 : (typeSize.isAccessibilitySize ? 210 : .infinity))
             }
+        } details: {
+            bookHeading(book, compact: compact, centered: centered)
+                .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+        }
+    }
+
+    private func standardHero(_ book: Book, coverWidth: CGFloat, compact: Bool) -> some View {
+        let layout = compact ? AnyLayout(HStackLayout(spacing: Theme.space3)) : AnyLayout(VStackLayout(spacing: Theme.space3))
+        return layout {
+            coverButton(book) {
+                BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
+            }
+            bookHeading(book, compact: compact, centered: false)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.space2)
+        .background { VStack { Spacer(); InkRule() } }
+        .foregroundStyle(Theme.ink)
+    }
+
+    private func coverButton<Cover: View>(_ book: Book, @ViewBuilder cover: () -> Cover) -> some View {
+        Button { showingCover = true } label: { cover().contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("查看《\(book.title)》封面")
+            .accessibilityIdentifier("player.cover")
+    }
+
+    private func bookHeading(_ book: Book, compact: Bool, centered: Bool) -> some View {
+        VStack(alignment: centered ? .center : .leading, spacing: compact || usesEdition ? Theme.space1 : Theme.space3) {
+            Text(book.title)
+                .font(usesEdition ? Theme.display(22, relativeTo: .title2) : Theme.serif(22, relativeTo: .title2))
+                .tracking(usesEdition && !typeSize.isAccessibilitySize && (theme == .mintGallery || theme == .deepSpaceRadio) ? 1.1 : 0)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
+                .font(usesEdition ? .caption.monospacedDigit() : Theme.sans(13))
+                .foregroundStyle(Theme.ink3)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .accessibilityLabel("第 \(player.chapter + 1) / \(max(1, player.chapterCount)) 章")
+                .accessibilityIdentifier("player.currentChapter")
+        }
+        .multilineTextAlignment(centered ? .center : .leading)
     }
 
     // MARK: 句子流：状态固定，正文跟随朗读；上下文可读，轻点定位
@@ -319,14 +322,17 @@ struct PlayerView: View {
             }
             if let sentence = player.currentSentence {
                 Text(sentence.text)
-                    .font(Theme.serif(20, relativeTo: .title3)).lineSpacing(7)
+                    .font(theme == .terracottaSteps ? .system(.title3).weight(.medium) : Theme.serif(20, relativeTo: .title3))
+                    .lineSpacing(theme == .grapeGallery ? 9 : 7)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // 将留白纳入滚动目标，句首/句尾定位后字形仍与裁切边界保持距离。
                     .padding(.vertical, Theme.space2)
+                    .modifier(PlayerCurrentSentence(theme: theme))
                     .id(player.position)
                     .transition(.opacity)
                     .accessibilityLabel("当前句：\(sentence.text)")
+                    .accessibilityIdentifier(Self.currentSentenceID)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { currentHeight = $0 }
                     .id(Self.currentSentenceID)
             } else {
@@ -342,7 +348,7 @@ struct PlayerView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(.easeOut(duration: 0.25), value: player.position)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: player.position)
     }
 
     private static let currentSentenceID = "player.currentSentence"
@@ -373,7 +379,7 @@ struct PlayerView: View {
     private func lyricLine(_ text: String, offset: Int) -> some View {
         Button { Haptics.light(); player.skip(offset) } label: {
             Text(text)
-                .font(Theme.serif(18, relativeTo: .body)).lineSpacing(6)
+                .font(theme == .terracottaSteps ? .body : Theme.serif(18, relativeTo: .body)).lineSpacing(6)
                 .foregroundStyle(Theme.ink2)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -439,7 +445,7 @@ struct PlayerView: View {
         // 播放键绝对居中，左右跳句键再宽也不会把播放键挤离工具表面中心。
         let playSize = Theme.space7 + Theme.space5
         return ZStack {
-            HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
+            HStack(spacing: theme == .terracottaSteps ? 0 : (typeSize.isAccessibilitySize ? 8 : 20)) {
                 TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("player.previousSentence")
@@ -460,7 +466,7 @@ struct PlayerView: View {
             .accessibilityValue(isLandscapeLayout ? "横屏布局" : "竖屏布局")
             #endif
         }
-        .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 12)
+        .padding(.horizontal, typeSize.isAccessibilitySize || theme == .terracottaSteps ? 0 : 12)
         .frame(maxWidth: .infinity, minHeight: 78)
     }
 
@@ -547,7 +553,8 @@ struct PlayerView: View {
         let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
         return Label { Text(L(title)).fixedSize(horizontal: false, vertical: true) }
               icon: { ThemeIcon(symbol: symbol, size: 16) }
-            .font(Theme.sans(13, weight: highlighted ? .semibold : .regular))
+            .font(usesEdition ? .caption.weight(highlighted ? .semibold : .regular)
+                 : Theme.sans(13, weight: highlighted ? .semibold : .regular))
             .foregroundStyle(highlighted ? Theme.accent : Theme.ink2)
             .padding(.horizontal, Theme.space2)
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize)
@@ -613,6 +620,97 @@ private struct PlayerLandscapePageSizing: ViewModifier {
     }
 }
 
+/// 封套以外的装帧线只落在跟读区边缘，正文、状态和错误提示仍使用独立语义。
+private struct PlayerReadingPanel: ViewModifier {
+    let theme: AppThemeDirection
+    let inScroll: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if theme.collectionIndex != nil {
+            content
+                .padding(Theme.cardInset)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .background(theme == .letterpress ? Theme.bg : Theme.surface,
+                            in: RoundedRectangle(cornerRadius: Theme.heroRadius))
+                .overlay { panelEdge.allowsHitTesting(false).accessibilityHidden(true) }
+        } else if inScroll {
+            content.paperPanel()
+        } else {
+            content
+                .padding(Theme.cardInset)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .background(Theme.surface)
+                .overlay { VStack { Spacer(); InkRule() } }
+        }
+    }
+
+    @ViewBuilder private var panelEdge: some View {
+        switch theme {
+        case .mintGallery, .letterpress:
+            VStack(spacing: 2) {
+                InkRule(color: Theme.lineField)
+                if theme == .mintGallery { InkRule(color: Theme.line) }
+                Spacer(minLength: 0)
+                if theme == .mintGallery { InkRule(color: Theme.line) }
+                InkRule(color: Theme.lineField)
+            }
+        default:
+            RoundedRectangle(cornerRadius: Theme.heroRadius)
+                .strokeBorder(Theme.lineField, lineWidth: 1)
+        }
+    }
+}
+
+private struct PlayerCurrentSentence: ViewModifier {
+    let theme: AppThemeDirection
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if theme.collectionIndex == nil || theme == .mintGallery {
+            content
+        } else {
+            let backgrounds = ![.letterpress, .deepSpaceRadio].contains(theme)
+            let radius: CGFloat = theme == .grapeGallery ? 16 : (theme == .beeswaxRoom ? 12 : 0)
+            content
+                .padding(.horizontal, 12)
+                .padding(.top, theme == .terracottaSteps ? 3 : 0)
+                .background(backgrounds ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: radius))
+                .overlay {
+                    marker.allowsHitTesting(false).accessibilityHidden(true)
+                }
+        }
+    }
+
+    @ViewBuilder private var marker: some View {
+        switch theme {
+        case .terracottaSteps:
+            VStack(spacing: 0) { InkRule(height: 3, color: Theme.accent); Spacer(minLength: 0) }
+        case .letterpress, .cyanotype, .pineWorkshop, .deepSpaceRadio:
+            HStack(spacing: 0) {
+                switch theme {
+                case .cyanotype:
+                    HStack(spacing: 2) {
+                        Rectangle().fill(Theme.accent).frame(width: 1)
+                        Rectangle().fill(Theme.accent).frame(width: 1)
+                    }
+                case .pineWorkshop:
+                    Canvas { context, size in
+                        for y in stride(from: CGFloat.zero, to: size.height, by: 7) {
+                            let height = min(4, size.height - y)
+                            context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: height)), with: .color(Theme.accent))
+                        }
+                    }
+                    .frame(width: 4)
+                default:
+                    Rectangle().fill(Theme.accent).frame(width: theme == .letterpress ? 3 : 1)
+                }
+                Spacer(minLength: 0)
+            }
+        default:
+            EmptyView()
+        }
+    }
+}
+
 private struct TransportButton: View {
     let systemName: String
     let label: String
@@ -620,11 +718,19 @@ private struct TransportButton: View {
     var enabled = true
     let action: () -> Void
     var body: some View {
-        Button { action(); Haptics.light() } label: {
+        let theme = AppThemeDirection.current
+        let segment = theme == .terracottaSteps || theme == .deepSpaceRadio
+        return Button { action(); Haptics.light() } label: {
             ThemeIcon(symbol: systemName, size: 28)
                 .foregroundStyle(enabled ? Theme.ink : Theme.ink3)
                 .frame(width: size, height: size)
-                .frame(minWidth: 44, minHeight: 44)
+                .frame(minWidth: 44, maxWidth: segment ? .infinity : nil, minHeight: segment ? 50 : 44)
+                .background {
+                    if theme.collectionIndex != nil {
+                        RoundedRectangle(cornerRadius: Theme.buttonRadius)
+                            .strokeBorder(Theme.line, lineWidth: 1)
+                    }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressButtonStyle(scale: 0.94))
@@ -635,7 +741,7 @@ private struct TransportButton: View {
 
 /// 直接拖动本章句子；触摸松手才跳转，VoiceOver / 键盘逐句调整。
 /// 拖动中自然跨章或换书时放弃旧目标，不能误跳新章节。
-/// 蓝色圆角进度轨保留 44pt 触摸区域，拖动手势直接作用在可访问控件上。
+/// 进度轨保留 44pt 触摸区域，拖动手势直接作用在可访问控件上。
 private struct SentenceProgressControl: View {
     @ObservedObject var player: SpeechPlayer
     @State private var dragging = false
@@ -648,19 +754,24 @@ private struct SentenceProgressControl: View {
     private var sentenceLabel: String { player.count == 0 ? "本章暂无可朗读文字" : "本章第 \(shown + 1) / \(player.count) 句" }
     private var scrubbing: Bool { player.count > 1 }
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.space2) {
+        let theme = AppThemeDirection.current
+        let edition = theme.collectionIndex != nil
+        let tint = edition ? Theme.accent : Theme.ink2
+        let thumbRadius: CGFloat = [.terracottaSteps, .cyanotype, .deepSpaceRadio].contains(theme) ? 2 : 6
+        return VStack(alignment: .leading, spacing: Theme.space2) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    ProgressLine(value: progress, tint: Theme.ink2, height: Theme.progressHeight)
+                    ProgressLine(value: progress, track: edition ? Theme.line : Theme.surface2,
+                                 tint: tint, height: Theme.progressHeight)
                         .accessibilityHidden(true)
-                    Circle().fill(Theme.ink2).frame(width: Theme.space3, height: Theme.space3)
+                    RoundedRectangle(cornerRadius: thumbRadius).fill(tint).frame(width: Theme.space3, height: Theme.space3)
                         .position(x: min(max(5, geo.size.width * progress), max(5, geo.size.width - 5)), y: 22)
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        guard scrubbing else { return }
+                        guard scrubbing, geo.size.width > 0 else { return }
                         if !dragging {
                             originBook = player.book?.id; originChapter = player.chapter
                             draft = Double(player.position); dragging = true

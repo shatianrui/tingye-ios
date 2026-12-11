@@ -656,50 +656,66 @@ struct AppThemePicker: View {
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space2),
-                                 count: typeSize.isAccessibilitySize ? 1 : 2), spacing: Theme.space2) {
-            ForEach(AppThemeDirection.allCases) { theme in
-                let palette = ThemePalette.palette(for: theme)
-                let selected = AppThemeDirection(storedValue: direction) == theme
-                Button {
-                    Haptics.selection()
-                    direction = theme.rawValue
-                } label: {
-                    HStack(spacing: Theme.space2) {
-                        if let asset = theme.illustration {
-                            ThemeIllustration(asset: asset)
-                                .frame(width: 22, height: 22)
-                                .clipShape(RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall))
-                        } else {
-                            RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radiusSmall)
-                                .fill(palette.accent)
-                                .frame(width: 18, height: 18)
-                                .accessibilityHidden(true)
-                        }
-                        Text(L(theme.directionTitle))
-                            .font(.subheadline.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if selected {
-                            Image(systemName: "checkmark").font(.caption.weight(.semibold)).accessibilityHidden(true)
-                        }
-                    }
-                    .padding(.horizontal, Theme.space3)
-                    .frame(minHeight: Theme.iconButtonSize)
-                    .foregroundStyle(palette.ink)
-                    .background(palette.surface, in: RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius)
-                            .strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
+    private var columnCount: Int { typeSize >= .xxxLarge ? 1 : 2 }
+
+    // There are only twelve cards. Render them eagerly so the complete selection
+    // remains in the accessibility tree while changing the app's appearance.
+    private func themeGrid(_ themes: [AppThemeDirection]) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+            ForEach(Array(stride(from: 0, to: themes.count, by: columnCount)), id: \.self) { start in
+                GridRow(alignment: .top) {
+                    ForEach(Array(themes[start..<min(start + columnCount, themes.count)])) { theme in
+                        themeOption(theme)
                     }
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    var body: some View {
+        themeGrid(AppThemeDirection.collection)
+    }
+
+    private func themeOption(_ theme: AppThemeDirection) -> some View {
+        let palette = ThemePalette.palette(for: theme)
+        let selected = AppThemeDirection(storedValue: direction) == theme
+        let shape = RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius, style: .continuous)
+        return Button {
+            guard !selected else { return }
+            Haptics.selection()
+            direction = theme.rawValue
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                CollectionThemeBanner(theme: theme)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(L(theme.directionTitle))
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.accent)
+                            .accessibilityHidden(true)
+                    }
+                }
+                Text(L(theme.collectionDescription)).font(.caption2)
+                    .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(9)
+            .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize, alignment: .leading)
+            .foregroundStyle(palette.ink)
+            .background(palette.surface, in: shape)
+            .overlay { shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1) }
+            .contentShape(shape)
+            .environment(\.colorScheme, theme.previewColorScheme)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
 }
 
 struct AppearanceView: View {

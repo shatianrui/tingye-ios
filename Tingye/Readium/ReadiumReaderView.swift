@@ -115,7 +115,6 @@ struct ReadiumReaderView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(GeneralSettings.hideHomeIndicatorKey) private var hideHomeIndicator = true
     @StateObject private var session = ReadiumReaderSession()
@@ -158,32 +157,14 @@ struct ReadiumReaderView: View {
     @State private var speechTurnAttempt: (end: Int, offset: Int)?
     @State private var locationGeneration = UUID()
     @State private var epubPageToken = ""
-    @AppStorage("reader.fontSize") private var fontSize = 19.0
-    @AppStorage("reader.lineSpacing") private var lineSpacing = 11.0
-    @AppStorage("reader.font") private var font = "system"
-    @AppStorage(ReaderPaper.storageKey) private var paper = ReaderPaper.followTheme
-    @AppStorage("reader.scrolling") private var scrolling = false
-    @AppStorage("reader.paragraphSpacing") private var paragraphSpacing = 15.0
-    @AppStorage("reader.margin") private var margin = 24.0
-    @AppStorage("reader.indent") private var indent = true
-    @AppStorage("reader.justified") private var justified = true
+    private var layout = ReaderLayoutSettings()
     @AppStorage("reader.doublePage") private var doublePage = true
-    @AppStorage("reader.letterSpacing") private var letterSpacing = 0.0
-    @AppStorage("reader.convert") private var convert = "none"
-    @AppStorage("study.paperAlwaysLight") private var alwaysLight = false
-    @AppStorage("app.appearance") private var appearance = "system"
     private enum Sheet: String, Identifiable { case contents, preferences, player, annotation, note, search; var id: String { rawValue } }
     @State private var contentsMode = 0
     private var entry: ShelfEntry? { model.entries.first { $0.id == book.id } }
-    private var prefs: ReaderPreferences {
-        .init(fontSize: fontSize, lineSpacing: lineSpacing, font: font, paper: paper, scrolling: scrolling,
-              paragraphSpacing: paragraphSpacing, margin: margin, indent: indent, justified: justified,
-              letterSpacing: letterSpacing, convert: convert)
-    }
-    private var darkAppearance: Bool {
-        AppThemeDirection.current.forcesDarkAppearance || appearance == "dark" || (appearance == "system" && colorScheme == .dark)
-    }
-    private var palette: ReaderPaper.Palette { prefs.kind.resolve(darkAppearance: darkAppearance, alwaysLight: alwaysLight) }
+    private var fixedLayout: Bool { session.publication?.metadata.layout == .fixed }
+    private var palette: ReaderPaper.Palette { layout.palette }
+    private var convert: String { layout.convert }
     private var counts: [Int] {
         if let counts = entry?.sentenceCounts, counts.count == book.chapters.count { return counts }
         return book.chapters.map { Sentence.split($0.text).count }
@@ -197,14 +178,15 @@ struct ReadiumReaderView: View {
             Color(hex: palette.background).ignoresSafeArea()
             GeometryReader { geometry in
                 if let publication = session.publication, let initial = session.initialLocation {
+                    let prefs = layout.rendered(allowsEdition: !fixedLayout)
                     EPUBNavigatorHost(
                         publication: publication, initialLocation: initial,
                         preferences: ReadiumPreferencesBridge.preferences(
-                            prefs, darkAppearance: darkAppearance, alwaysLight: alwaysLight,
+                            prefs, darkAppearance: layout.darkAppearance, alwaysLight: layout.alwaysLight,
                             doublePage: doublePage, viewportWidth: geometry.size.width,
-                            fixedLayout: publication.metadata.layout == .fixed,
-                            fontFamily: ReadiumFontProvider.family(for: font, files: fonts),
-                            fontLineHeight: ReadiumFontProvider.lineHeight(for: font, size: fontSize, files: fonts)),
+                            fixedLayout: fixedLayout,
+                            fontFamily: ReadiumFontProvider.family(for: prefs.font, files: fonts),
+                            fontLineHeight: ReadiumFontProvider.lineHeight(for: prefs.font, size: prefs.fontSize, files: fonts)),
                         palette: palette, fonts: fonts, request: request, decorations: decorations,
                         speechDecorations: speechDecorations, searchDecorations: searchDecorations,
                         onSelection: selection, onDecoration: activateDecoration,
@@ -299,7 +281,7 @@ struct ReadiumReaderView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position) }
         }
-        .onChange(of: font) { _, _ in fonts = ReadiumFontProvider.files() }
+        .onChange(of: layout.fontOverride) { _, _ in fonts = ReadiumFontProvider.files() }
         .onReceive(model.$selectedBook) { selected in
             guard selected?.id == book.id, session.publication != nil, let jump = model.readerJump, jump.id == book.id else { return }
             jumpTo(jump.target, explicit: true)
@@ -314,7 +296,8 @@ struct ReadiumReaderView: View {
                     NavigationStack {
                         // 说明文字交给 ReadingPreferencesView 的滚动内容，避免双层底部 safeAreaInset 在小屏上挡住纸色格与「完成」。
                         ReadingPreferencesView(showsPreview: false,
-                                               footerNote: "EPUB 使用标准翻页。简繁转换仅作用于显示，摘记保存原文位置。")
+                                               footerNote: "EPUB 使用标准翻页。简繁转换仅作用于显示，摘记保存原文位置。",
+                                               allowsEdition: !fixedLayout)
                     }
                 case .contents: NavigationStack { contentsView }
                 case .player: PlayerView(player: model.player, fromReader: true)
@@ -344,11 +327,9 @@ struct ReadiumReaderView: View {
         HStack(spacing: Theme.space3) {
             Button { persist(); dismiss() } label: { ThemeIcon(symbol: Icon.back).frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize) }
                 .accessibilityLabel("返回").accessibilityIdentifier("reader.back")
-            VStack(alignment: .leading, spacing: Theme.space1) {
-                Text(title).accessibilityIdentifier("reader.currentTitle")
-                    .font(Theme.serif(17, relativeTo: .headline)).lineLimit(2)
-                Text(book.title).font(Theme.sans(13)).foregroundStyle(Theme.ink3).lineLimit(1)
-            }.frame(maxWidth: .infinity, alignment: .leading)
+            ReaderEditionHeading(title: title, detail: book.title, direction: layout.direction,
+                                 ink: Theme.ink, secondary: Theme.ink3, accent: Theme.accent,
+                                 compact: true, titleIdentifier: "reader.currentTitle")
             Button {
                 let text = book.chapters.indices.contains(chapter) ? Sentence.split(book.chapters[chapter].text).dropFirst(position).first?.text ?? "" : ""
                 model.bookmark(book.id, chapter: chapter, position: position, excerpt: text,
@@ -432,11 +413,12 @@ struct ReadiumReaderView: View {
         Button(action: action) {
             VStack(spacing: Theme.space2) {
                 ThemeIcon(symbol: symbol, size: 21)
-                Text(title).font(Theme.sans(13)).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.footnote).fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(selected ? Theme.clayDeep : Theme.ink2)
             .frame(maxWidth: .infinity, minHeight: Theme.rowMinHeight)
             .padding(.horizontal, Theme.space1)
+            .readerToolTile(selected: selected)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!enabled)

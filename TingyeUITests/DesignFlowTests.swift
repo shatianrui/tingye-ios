@@ -105,16 +105,37 @@ final class DesignFlowTests: XCTestCase {
         }, message, file: file, line: line)
     }
 
-    private func revealAboveDone(_ element: XCUIElement, in app: XCUIApplication) {
+    private func revealTypographyControl(_ element: XCUIElement, in app: XCUIApplication,
+                                         file: StaticString = #filePath, line: UInt = #line) {
+        let scroll = app.scrollViews["reader.typographyScroll"]
+        let navigation = app.navigationBars["阅读排版"]
         let done = app.buttons["完成"]
-        // XCUITest can report a control underneath a safe-area inset as hittable.
-        // Scroll the whole target above the fixed footer before tapping it.
-        for _ in 0..<8 {
-            if element.exists && element.isHittable && element.frame.maxY < done.frame.minY { return }
-            app.swipeUp()
+        guard scroll.waitForExistence(timeout: 10), navigation.exists, done.exists else {
+            XCTFail("阅读排版应显示滚动区域和完成按钮", file: file, line: line)
+            return
         }
-        XCTAssertTrue(element.isHittable)
-        XCTAssertLessThan(element.frame.maxY, done.frame.minY)
+        // 用导航栏与底部按钮之间的区域判断可见性，再小幅滚动，避免在小屏上滑过纸色格。
+        let frame = scroll.frame.intersection(app.frame)
+        let top = max(frame.minY, navigation.frame.maxY) + 2
+        let bottom = min(frame.maxY, done.frame.minY) - 2
+        guard bottom - top > 80 else {
+            XCTFail("阅读排版的可点击区域过小", file: file, line: line)
+            return
+        }
+        let viewport = CGRect(x: frame.minX, y: top, width: frame.width, height: bottom - top)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let x = viewport.midX - app.frame.minX
+        let upper = origin.withOffset(CGVector(dx: x, dy: viewport.midY - viewport.height * 0.18 - app.frame.minY))
+        let lower = origin.withOffset(CGVector(dx: x, dy: viewport.midY + viewport.height * 0.18 - app.frame.minY))
+        for _ in 0..<12 {
+            let target = element.exists ? element.frame : .null
+            if !target.isEmpty, viewport.contains(target), element.isHittable { return }
+            let above = !target.isEmpty && target.minY < top
+            let start = above ? upper : lower
+            let end = above ? lower : upper
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTFail("滚动后仍无法完整显示阅读排版控件：\(element.identifier)", file: file, line: line)
     }
 
     /// 系统路由按钮的标签随语言变化。优先认我们打上的标识，再认常见标签。
@@ -1073,14 +1094,51 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("settings")
         let settings = app.navigationBars["设置"]
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["appearance.theme.terracotta"].isSelected)
-        for theme in ["moss", "press", "night", "sakura", "manga", "witch", "orbit",
-                      "glass", "film", "porcelain", "pixel", "terracotta"] {
+        let firstTheme = app.buttons["appearance.theme.letterpress"]
+        reveal(firstTheme, in: app)
+        XCTAssertTrue(firstTheme.isSelected)
+        let collection = [("letterpress", "铅字书摊"), ("beeswaxRoom", "蜂蜡灯房"), ("cyanotype", "蓝晒标本"),
+                          ("grapeGallery", "葡萄画廊"), ("pineWorkshop", "松针工坊"), ("terracottaSteps", "赤陶阶梯"),
+                          ("mintGallery", "薄荷游廊"), ("deepSpaceRadio", "深空电台")]
+        for (theme, name) in collection {
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
+            XCTAssertTrue(option.label.contains(name), option.label)
             option.tap()
-            waitForReadingCondition({ settings.exists && option.isSelected }, "选择主题后应留在设置，并标记当前主题")
+            // A theme change may reset the settings viewport. Re-find the real
+            // button after the appearance refresh; never query a missing snapshot.
+            XCTAssertTrue(settings.waitForExistence(timeout: 15))
+            waitForReadingCondition({ option.exists && option.isSelected }, "选择主题后应留在设置，并标记当前主题")
+            reveal(option, in: app)
+            screenshot(app, "听页-精品主题-\(name)")
         }
+    }
+
+    func testCollectionThemeCanSwitchAppearanceAtLargestType() {
+        let app = launch("settings", largeType: true)
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 20))
+        let letterpress = app.buttons["appearance.theme.letterpress"]
+        let beeswax = app.buttons["appearance.theme.beeswaxRoom"]
+        reveal(letterpress, in: app)
+        XCTAssertTrue(letterpress.label.contains("铅字书摊"))
+        XCTAssertTrue(beeswax.exists)
+        XCTAssertGreaterThan(beeswax.frame.midY, letterpress.frame.midY, "辅助功能字号下应纵向排列主题选项")
+        assertMinimumTapHeight(letterpress)
+        letterpress.tap()
+        waitForReadingCondition({ letterpress.exists && letterpress.isSelected }, "铅字书摊应读作当前所选主题")
+
+        let day = app.buttons["appearance.light"]
+        let night = app.buttons["appearance.dark"]
+        reveal(night, in: app)
+        XCTAssertTrue(day.isSelected)
+        night.tap()
+        waitForReadingCondition({ night.exists && night.isSelected }, "精品主题应支持夜间外观")
+        reveal(letterpress, in: app)
+        XCTAssertTrue(letterpress.isSelected, "切换夜间外观应保留主题并明确标记选中状态")
+        screenshot(app, "听页-铅字书摊-夜间最大字号")
+        reveal(day, in: app)
+        day.tap()
+        waitForReadingCondition({ day.exists && day.isSelected }, "精品主题应可切回日间外观")
     }
 
     func testMarginAppearanceKeepsReadingTypographyIndependent() {
@@ -1102,7 +1160,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "外观切换不能改变正文的独立字体偏好")
         screenshot(app, "听页-夜间阅读排版")
         let paper = app.buttons["reader.paper.moss"]
-        revealAboveDone(paper, in: app)
+        revealTypographyControl(paper, in: app)
         paper.tap()
         waitForReadingCondition({ paper.isSelected }, "苔庭应保存为当前纸色")
         app.buttons["完成"].tap()
@@ -1114,10 +1172,126 @@ final class DesignFlowTests: XCTestCase {
         reveal(reading, in: app)
         reading.tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
-        revealAboveDone(app.buttons["reader.paper.moss"], in: app)
+        revealTypographyControl(app.buttons["reader.paper.moss"], in: app)
         XCTAssertTrue(app.buttons["reader.paper.moss"].isSelected, "全局外观切换不能重置独立选择的纸色")
         reveal(app.buttons["系统字体"], in: app)
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "日夜切换不能改变正文字体")
+    }
+
+    func testTXTPremiumThemePreservesManualTypographyAndChapter() {
+        let app = launch("reader")
+        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "纯文本应完成排版")
+        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        app.buttons["reader.nextChapter"].tap()
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "先留下第二章断点")
+        let fontSize = saveManualReadingPreferences(in: app)
+        app.buttons["reader.back"].tap()
+        selectEditionFromShelf("letterpress", in: app)
+        let resume = app.buttons["study.heroContinue"]
+        reveal(resume, in: app)
+        resume.tap()
+        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "从书房应重开同一本 TXT")
+        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "铅字书摊应恢复已保存的章节")
+        assertManualReadingPreferences(fontSize, in: app)
+    }
+
+    func testReflowableEPUBPremiumThemePreservesManualTypographyAndChapter() {
+        let app = launch("reader-original", original: true)
+        let web = epubWeb(in: app)
+        let title = "第二章 · 安静的回声"
+        openEPUBChapter(title, in: app)
+        waitForOriginalChapter(title, in: web, app: app)
+        let fontSize = saveManualReadingPreferences(in: app)
+        waitForOriginalChapter(title, in: web, app: app)
+        app.buttons["reader.back"].tap()
+        selectEditionFromShelf("terracottaSteps", in: app)
+        let resume = app.buttons["study.heroContinue"]
+        reveal(resume, in: app)
+        resume.tap()
+        let reopened = epubWeb(in: app)
+        waitForOriginalChapter(title, in: reopened, app: app)
+        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "赤陶阶梯应恢复已保存的 EPUB 章节")
+        assertManualReadingPreferences(fontSize, in: app)
+    }
+
+    func testBeeswaxRoomPlayerKeepsHighlightAndTransportTogether() {
+        let app = launch("player")
+        let collapse = app.buttons["player.collapse"]
+        XCTAssertTrue(collapse.waitForExistence(timeout: 15))
+        collapse.tap()
+        selectEditionFromShelf("beeswaxRoom", in: app)
+        let miniPlayer = app.buttons["miniPlayer.open"]
+        XCTAssertTrue(miniPlayer.waitForExistence(timeout: 10))
+        miniPlayer.tap()
+
+        let toggle = app.buttons["player.toggle"]
+        let current = app.staticTexts["player.currentSentence"]
+        let scrubber = app.descendants(matching: .any)["player.sentence-progress"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(current.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.label.contains("继续朗读"))
+        let firstSentence = current.label
+        let firstProgress = scrubber.value as? String
+        app.buttons["player.nextSentence"].tap()
+        XCTAssertTrue(waitForValueChange(of: scrubber, from: firstProgress))
+        waitForReadingCondition({ current.exists && current.label != firstSentence }, "下一句应更新跟读当前句")
+        app.buttons["player.previousSentence"].tap()
+        waitForReadingCondition({ current.exists && current.label == firstSentence && scrubber.value as? String == firstProgress },
+                                "上一句应恢复跟读文字和进度")
+        XCTAssertTrue(toggle.label.contains("继续朗读"))
+        toggle.tap()
+        waitForReadingCondition({ toggle.label.contains("暂停朗读") }, "蜂蜡灯房应继续播放")
+        toggle.tap()
+        waitForReadingCondition({ toggle.label.contains("继续朗读") && current.exists }, "暂停后仍应保留当前句")
+        screenshot(app, "精品主题-蜂蜡灯房-暂停跟读")
+    }
+
+    private func selectEditionFromShelf(_ id: String, in app: XCUIApplication) {
+        let settings = app.buttons["study.openSettings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
+        let navigation = app.navigationBars["设置"]
+        XCTAssertTrue(navigation.waitForExistence(timeout: 10))
+        let option = app.buttons["appearance.theme.\(id)"]
+        reveal(option, in: app)
+        option.tap()
+        waitForReadingCondition({ option.exists && option.isSelected }, "主题应保存为当前选择")
+        let back = navigation.buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        back.tap()
+        XCTAssertTrue(navigation.waitForNonExistence(timeout: 10))
+    }
+
+    private func saveManualReadingPreferences(in app: XCUIApplication) -> String {
+        let settings = app.buttons["reader.preferences"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 10))
+        let size = app.sliders["字号"]
+        let original = size.value as? String
+        revealTypographyControl(app.buttons["增大字号"], in: app)
+        if original == "34" { app.buttons["减小字号"].tap() }
+        else { app.buttons["增大字号"].tap() }
+        XCTAssertTrue(waitForValueChange(of: size, from: original), "先手动更改字号")
+        let saved = size.value as? String ?? ""
+        XCTAssertFalse(saved.isEmpty)
+        let paper = app.buttons["reader.paper.moss"]
+        revealTypographyControl(paper, in: app)
+        paper.tap()
+        waitForReadingCondition({ paper.isSelected }, "先手选苔庭纸色")
+        app.buttons["完成"].tap()
+        return saved
+    }
+
+    private func assertManualReadingPreferences(_ fontSize: String, in app: XCUIApplication) {
+        app.buttons["reader.preferences"].tap()
+        XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.sliders["字号"].value as? String, fontSize)
+        let paper = app.buttons["reader.paper.moss"]
+        revealTypographyControl(paper, in: app)
+        XCTAssertTrue(paper.isSelected, "切换主题后应保留手选纸色")
+        app.buttons["完成"].tap()
     }
 
     func testOriginalReaderKeepsTypographyAndContentsReachable() {
@@ -1130,7 +1304,7 @@ final class DesignFlowTests: XCTestCase {
         app.buttons["reader.preferences"].tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["系统字体"].isSelected)
-        revealAboveDone(app.buttons["reader.paper.terracotta"], in: app)
+        revealTypographyControl(app.buttons["reader.paper.terracotta"], in: app)
         app.buttons["reader.paper.terracotta"].tap()
         waitForReadingCondition({ app.buttons["reader.paper.terracotta"].isSelected }, "赤陶书刊应在纸色网格中选中")
         app.buttons["完成"].tap()
@@ -1139,7 +1313,7 @@ final class DesignFlowTests: XCTestCase {
         waitForOriginalChapter("第二章 · 安静的回声", in: web, app: app)
         app.buttons["reader.preferences"].tap()
         XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
-        revealAboveDone(app.buttons["reader.paper.terracotta"], in: app)
+        revealTypographyControl(app.buttons["reader.paper.terracotta"], in: app)
         XCTAssertTrue(app.buttons["reader.paper.terracotta"].isSelected)
         app.buttons["完成"].tap()
         app.buttons["reader.back"].tap()

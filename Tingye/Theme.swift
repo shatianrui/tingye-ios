@@ -4,8 +4,8 @@ import CoreImage
 
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
-    case sakura, manga, witch, orbit
-    case glass, film, porcelain, pixel
+    case letterpress, beeswaxRoom, cyanotype, grapeGallery
+    case pineWorkshop, terracottaSteps, mintGallery, deepSpaceRadio
     var id: String { rawValue }
     var directionTitle: String {
         switch self {
@@ -13,51 +13,105 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .moss: "苔庭"
         case .press: "铅字"
         case .night: "夜航"
-        case .sakura: "樱色来信"
-        case .manga: "分镜书房"
-        case .witch: "魔女档案馆"
-        case .orbit: "星轨电台"
-        case .glass: "琉光玻璃"
-        case .film: "暗房胶卷"
-        case .porcelain: "青花瓷谱"
-        case .pixel: "像素掌机"
+        case .letterpress: "铅字书摊"
+        case .beeswaxRoom: "蜂蜡灯房"
+        case .cyanotype: "蓝晒标本"
+        case .terracottaSteps: "赤陶阶梯"
+        case .mintGallery: "薄荷游廊"
+        case .grapeGallery: "葡萄画廊"
+        case .pineWorkshop: "松针工坊"
+        case .deepSpaceRadio: "深空电台"
         }
     }
 
     static let storageKey = "app.uiDirection"
-    static let defaultDirection: Self = .terracotta
+    static let defaultDirection: Self = .letterpress
 
     init(storedValue: String?) {
         switch storedValue {
-        case "teaSmoke": self = .moss
-        case "systemClear", "moonWhite": self = .press
-        case "nightInkGold", "pineSoot", "oledCyan": self = .night
+        case "warmPaper", "press", "moonWhite", "sakura": self = .letterpress
+        case "teaSmoke", "manga": self = .beeswaxRoom
+        case "witch": self = .cyanotype
+        case "systemClear", "film": self = .grapeGallery
+        case "pineSoot", "porcelain": self = .pineWorkshop
+        case "editorial", "terracotta", "orbit": self = .terracottaSteps
+        case "moss", "glass": self = .mintGallery
+        case "nightInkGold", "oledCyan", "night", "pixel": self = .deepSpaceRadio
         default: self = storedValue.flatMap(Self.init(rawValue:)) ?? Self.defaultDirection
         }
     }
 
     static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
 
-    var forcesDarkAppearance: Bool { self == .night || self == .witch || self == .orbit || self == .film }
+    var forcesDarkAppearance: Bool { self == .night }
 
-    var illustration: String? {
+    static let collection: [Self] = [.letterpress, .beeswaxRoom, .cyanotype, .grapeGallery, .pineWorkshop, .terracottaSteps, .mintGallery, .deepSpaceRadio]
+
+    var collectionIndex: Int? { Self.collection.firstIndex(of: self).map { $0 + 1 } }
+    var collectionTag: String {
         switch self {
-        case .sakura, .manga, .witch, .orbit: "ThemeArt-\(rawValue)"
-        default: nil
+        case .letterpress: "Letterpress"
+        case .beeswaxRoom: "Beeswax Room"
+        case .cyanotype: "Cyanotype"
+        case .terracottaSteps: "Terracotta Steps"
+        case .mintGallery: "Mint Gallery"
+        case .grapeGallery: "Grape Gallery"
+        case .pineWorkshop: "Pine Workshop"
+        case .deepSpaceRadio: "Deep Space Radio"
+        default: ""
         }
+    }
+    var collectionDescription: String {
+        switch self {
+        case .letterpress: "纸刊排版"
+        case .beeswaxRoom: "暖光与居中封面"
+        case .cyanotype: "蓝印分栏"
+        case .terracottaSteps: "赤陶色阶"
+        case .mintGallery: "薄荷留白"
+        case .grapeGallery: "圆角封面陈列"
+        case .pineWorkshop: "紧凑书目与进度"
+        case .deepSpaceRadio: "紫色听书面板"
+        default: ""
+        }
+    }
+
+    var previewColorScheme: ColorScheme {
+        [.beeswaxRoom, .pineWorkshop, .deepSpaceRadio].contains(self) ? .dark : .light
     }
 }
 
-struct ThemeIllustration: View {
-    let asset: String
+struct CollectionThemeBanner: View {
+    let theme: AppThemeDirection
 
     var body: some View {
-        GeometryReader { geometry in
-            Image(asset)
-                .resizable()
-                .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
+        let palette = ThemePalette.palette(for: theme)
+        let radius = ThemeMetrics.metrics(for: theme).heroRadius
+        let book = RoundedRectangle(cornerRadius: 3)
+            .fill(palette.accent)
+            .frame(width: 30, height: 42)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(palette.onClay.opacity(0.70)).frame(width: 1).padding(.vertical, 4)
+            }
+        let type = VStack(alignment: .leading, spacing: 4) {
+            Capsule().fill(palette.ink).frame(width: 32, height: 5)
+            Capsule().fill(palette.ink3).frame(width: 23, height: 3)
+            Capsule().fill(palette.accent).frame(width: 15, height: 3)
+        }
+        return HStack(spacing: 10) {
+            if [.cyanotype, .terracottaSteps, .beeswaxRoom].contains(theme) { book }
+            type
+            if theme != .beeswaxRoom { Spacer(minLength: 0) }
+            if ![.cyanotype, .terracottaSteps, .beeswaxRoom].contains(theme) {
+                book.rotationEffect(.degrees(theme == .grapeGallery ? 8 : 0))
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: theme == .beeswaxRoom ? .center : .leading)
+        .background(palette.surface2, in: RoundedRectangle(cornerRadius: radius))
+        .overlay(alignment: .bottomLeading) {
+            if theme == .deepSpaceRadio {
+                Image(systemName: "waveform").font(.caption).foregroundStyle(palette.accent).padding(4)
+            }
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
@@ -115,61 +169,61 @@ struct ThemePalette {
         line: Color(UIColor(hex: 0x485666)), accent: Color(UIColor(hex: 0xECC681)),
         accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
 
-    private static let sakura = Self(
-        bg: pair(0xFFFBF8, 0x2C2029), surface: pair(0xFFF7F4, 0x382A35),
-        surface2: pair(0xF8E8E8, 0x483341), surfaceSunken: pair(0xEAD4DB, 0x231922),
-        ink: pair(0x412835, 0xFBEAF1), ink2: pair(0x604451, 0xE6CBD8), ink3: pair(0x775664, 0xD9B5C7),
-        line: pair(0xE9CCD3, 0x685063), accent: pair(0xA13A59, 0xF8A7C5),
-        accentSoft: pair(0xF5DCE5, 0x553749), onAccent: pair(0xFFF9F7, 0x351C2B))
+    private static let letterpress = Self(
+        bg: pair(0xF6F0E4, 0x231B17), surface: pair(0xF1E7D4, 0x30251C),
+        surface2: pair(0xEADBC4, 0x402E24), surfaceSunken: pair(0xF6F0E4, 0x231B17),
+        ink: pair(0x2C231E, 0xFFF1DE), ink2: pair(0x64564C, 0xDBBF9F), ink3: pair(0x64564C, 0xDBBF9F),
+        line: pair(0x86796A, 0x907A69), accent: pair(0x9A3829, 0xF3A077),
+        accentSoft: pair(0xEADBC4, 0x402E24), onAccent: pair(0xFFF5E5, 0x37170F))
 
-    private static let manga = Self(
-        bg: pair(0xFAF9F4, 0x201F1E), surface: pair(0xFFFEFA, 0x2A2827),
-        surface2: pair(0xEEEDE5, 0x363332), surfaceSunken: pair(0xD6D4CD, 0x191817),
-        ink: pair(0x171715, 0xFAF4EE), ink2: pair(0x35332E, 0xE5DAD3), ink3: pair(0x58564E, 0xC9BBB5),
-        line: pair(0xA29D91, 0x5C5551), accent: pair(0xA22135, 0xFFADB7),
-        accentSoft: pair(0xF4E2E3, 0x493134), onAccent: pair(0xFFFCF7, 0x361D22))
+    private static let beeswaxRoom = Self(
+        bg: pair(0xFBF2E1, 0x261E18), surface: pair(0xF5E4C8, 0x382920),
+        surface2: pair(0xEFDBBA, 0x493529), surfaceSunken: pair(0xFBF2E1, 0x261E18),
+        ink: pair(0x392A1B, 0xF8E8C8), ink2: pair(0x76512F, 0xD1B690), ink3: pair(0x76512F, 0xD1B690),
+        line: pair(0x8C785C, 0x98836A), accent: pair(0x81501C, 0xF2BF78),
+        accentSoft: pair(0xEFDBBA, 0x493529), onAccent: pair(0xFFF6E5, 0x302116))
 
-    private static let witch = Self(
-        bg: Color(hex: 0x342641), surface: Color(hex: 0x3C2C4A), surface2: Color(hex: 0x483353), surfaceSunken: Color(hex: 0x282038),
-        ink: Color(hex: 0xFBEDD9), ink2: Color(hex: 0xE7D4E1), ink3: Color(hex: 0xD8BFD8), line: Color(hex: 0x705581),
-        accent: Color(hex: 0xEDC781), accentSoft: Color(hex: 0x533E56), onAccent: Color(hex: 0x322139), alwaysDark: true)
+    private static let cyanotype = Self(
+        bg: pair(0xEAF2FF, 0x142039), surface: pair(0xD7E7FF, 0x1C2F51),
+        surface2: pair(0xCDDEF8, 0x243D63), surfaceSunken: pair(0xEAF2FF, 0x142039),
+        ink: pair(0x17376A, 0xE1EEFF), ink2: pair(0x465F86, 0xB6CAE7), ink3: pair(0x465F86, 0xB6CAE7),
+        line: pair(0x5D7CAA, 0x718BB0), accent: pair(0x2353A1, 0xA0C8FF),
+        accentSoft: pair(0xCDDEF8, 0x243D63), onAccent: pair(0xF4F8FF, 0x132747))
 
-    private static let orbit = Self(
-        bg: Color(hex: 0x18273F), surface: Color(hex: 0x1A2E47), surface2: Color(hex: 0x213953), surfaceSunken: Color(hex: 0x101B33),
-        ink: Color(hex: 0xE8FBFF), ink2: Color(hex: 0xD0EBF3), ink3: Color(hex: 0xBAD4E3), line: Color(hex: 0x456480),
-        accent: Color(hex: 0x80EBE7), accentSoft: Color(hex: 0x28495B), onAccent: Color(hex: 0x102A39), alwaysDark: true)
+    private static let terracottaSteps = Self(
+        bg: pair(0xFFF0DB, 0x2B1A19), surface: pair(0xFFE4C9, 0x3D2520),
+        surface2: pair(0xF5CCB2, 0x4D302A), surfaceSunken: pair(0xFFF0DB, 0x2B1A19),
+        ink: pair(0x542B24, 0xFDE8D4), ink2: pair(0x795048, 0xE5BCAF), ink3: pair(0x795048, 0xE5BCAF),
+        line: pair(0x986A57, 0x9F7B6F), accent: pair(0x922C22, 0xFFAA8E),
+        accentSoft: pair(0xF5CCB2, 0x4D302A), onAccent: pair(0xFFF1DA, 0x3D1713))
 
-    /// 琉光玻璃：纸面与卡片都是不透明浅色，玻璃质感由组件里的系统材质与页面渐变承担。
-    private static let glass = Self(
-        bg: pair(0xEEF1F8, 0x15161D), surface: pair(0xFFFFFF, 0x1E2029),
-        surface2: pair(0xE4E8F4, 0x262833), surfaceSunken: pair(0xDADFEF, 0x101116),
-        ink: pair(0x14151B, 0xF3F4FA), ink2: pair(0x3B3E52, 0xC9CCE0), ink3: pair(0x5F637A, 0xA0A4BD),
-        line: pair(0xC9CEE4, 0x3A3D4E), accent: pair(0x4345D9, 0x9EA0FF),
-        accentSoft: pair(0xE2E3FB, 0x2A2C52), onAccent: pair(0xFFFFFF, 0x10111A))
+    private static let mintGallery = Self(
+        bg: pair(0xF5FBF0, 0x1D2A22), surface: pair(0xEAF4DF, 0x293B2C),
+        surface2: pair(0xE4F2D9, 0x334934), surfaceSunken: pair(0xF5FBF0, 0x1D2A22),
+        ink: pair(0x233B2B, 0xE9F5E2), ink2: pair(0x4E6554, 0xB9D0B5), ink3: pair(0x4E6554, 0xB9D0B5),
+        line: pair(0x778C74, 0x81977F), accent: pair(0x385C32, 0xBAE6A3),
+        accentSoft: pair(0xE4F2D9, 0x334934), onAccent: pair(0xF7FFEF, 0x1A3019))
 
-    /// 暗房胶卷：始终深色，唯一光源是红橙安全灯。
-    private static let film = Self(
-        bg: Color(UIColor(hex: 0x100F0D)), surface: Color(UIColor(hex: 0x191614)),
-        surface2: Color(UIColor(hex: 0x211D19)), surfaceSunken: Color(UIColor(hex: 0x0A0908)),
-        ink: Color(UIColor(hex: 0xF2EADC)), ink2: Color(UIColor(hex: 0xD6CCBD)), ink3: Color(UIColor(hex: 0x9A8F82)),
-        line: Color(UIColor(hex: 0x3A332C)), accent: Color(UIColor(hex: 0xFF6A2B)),
-        accentSoft: Color(UIColor(hex: 0x3A1D10)), onAccent: Color(UIColor(hex: 0x180C05)), alwaysDark: true)
+    private static let grapeGallery = Self(
+        bg: pair(0xFBF2F8, 0x261A2B), surface: pair(0xECDAEA, 0x3A283E),
+        surface2: pair(0xE8CEE2, 0x4A3451), surfaceSunken: pair(0xFBF2F8, 0x261A2B),
+        ink: pair(0x402235, 0xF7E5F5), ink2: pair(0x6B4B62, 0xD4B5D2), ink3: pair(0x6B4B62, 0xD4B5D2),
+        line: pair(0x896C80, 0x99819A), accent: pair(0x743358, 0xF0AFE0),
+        accentSoft: pair(0xE8CEE2, 0x4A3451), onAccent: pair(0xFFF2F8, 0x361B32))
 
-    /// 青花瓷谱：白瓷底、钴蓝墨。
-    private static let porcelain = Self(
-        bg: pair(0xFAFCFF, 0x0B1626), surface: pair(0xFFFFFF, 0x111E33),
-        surface2: pair(0xEDF3FB, 0x16263F), surfaceSunken: pair(0xE2EBF7, 0x070E1A),
-        ink: pair(0x0F2445, 0xEAF1FB), ink2: pair(0x2B4472, 0xC3D2EA), ink3: pair(0x4E6A96, 0x93A9CC),
-        line: pair(0xB4C8E6, 0x2C4163), accent: pair(0x1B4FA6, 0x7FB0F5),
-        accentSoft: pair(0xDCE8F9, 0x1B2E4E), onAccent: pair(0xFFFFFF, 0x0A1524))
+    private static let pineWorkshop = Self(
+        bg: pair(0xE9F4EB, 0x162924), surface: pair(0xDDEDE0, 0x213B33),
+        surface2: pair(0xCEE5D5, 0x284B40), surfaceSunken: pair(0xE9F4EB, 0x162924),
+        ink: pair(0x1E372D, 0xE1F2E8), ink2: pair(0x456257, 0xB1C9BB), ink3: pair(0x456257, 0xB1C9BB),
+        line: pair(0x678377, 0x7D998E), accent: pair(0x286047, 0x9AE3B7),
+        accentSoft: pair(0xCEE5D5, 0x284B40), onAccent: pair(0xF6FFF8, 0x0F2E23))
 
-    /// 像素掌机：四阶橄榄绿点阵屏，卡片比页面亮一档。
-    private static let pixel = Self(
-        bg: pair(0x8BAC0F, 0x0F380F), surface: pair(0x9BBC0F, 0x143B14),
-        surface2: pair(0xA2C213, 0x1B4A1B), surfaceSunken: pair(0x7C9A0E, 0x0A2A0A),
-        ink: pair(0x0F380F, 0x9BBC0F), ink2: pair(0x0F380F, 0xA2C213), ink3: pair(0x143B14, 0xA2C213),
-        line: pair(0x306230, 0x306230), accent: pair(0x0F380F, 0x9BBC0F),
-        accentSoft: pair(0x9BBC0F, 0x143B14), onAccent: pair(0x9BBC0F, 0x0F380F))
+    private static let deepSpaceRadio = Self(
+        bg: pair(0xF4EDF9, 0x1C162A), surface: pair(0xE9DBF2, 0x2E2242),
+        surface2: pair(0xDFCEEC, 0x3A2A50), surfaceSunken: pair(0xF4EDF9, 0x1C162A),
+        ink: pair(0x3B244E, 0xF1E8FF), ink2: pair(0x6A517E, 0xC4B0DC), ink3: pair(0x6A517E, 0xC4B0DC),
+        line: pair(0x836B96, 0x87759C), accent: pair(0x673C87, 0xE6A8FF),
+        accentSoft: pair(0xDFCEEC, 0x3A2A50), onAccent: pair(0xFFF4FF, 0x2D1540))
 
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
@@ -177,14 +231,14 @@ struct ThemePalette {
         case .moss: moss
         case .press: press
         case .night: night
-        case .sakura: sakura
-        case .manga: manga
-        case .witch: witch
-        case .orbit: orbit
-        case .glass: glass
-        case .film: film
-        case .porcelain: porcelain
-        case .pixel: pixel
+        case .letterpress: letterpress
+        case .beeswaxRoom: beeswaxRoom
+        case .cyanotype: cyanotype
+        case .terracottaSteps: terracottaSteps
+        case .mintGallery: mintGallery
+        case .grapeGallery: grapeGallery
+        case .pineWorkshop: pineWorkshop
+        case .deepSpaceRadio: deepSpaceRadio
         }
     }
 }
@@ -205,36 +259,34 @@ struct ThemeMetrics {
         case .moss: 21
         case .press: 2
         case .night: 16
-        case .sakura: 19
-        case .manga: 1
-        case .witch: 14
-        case .orbit: 7
-        case .glass: 24
-        case .film: 2
-        case .porcelain: 6
-        case .pixel: 0
+        case .letterpress: 2
+        case .beeswaxRoom: 19
+        case .cyanotype: 4
+        case .terracottaSteps: 0
+        case .mintGallery: 23
+        case .grapeGallery: 20
+        case .pineWorkshop: 9
+        case .deepSpaceRadio: 18
         }
-        // 琉光玻璃的按钮、筛选签与输入框走胶囊：超大圆角由 RoundedRectangle 自动夹到半高。
-        let capsule: CGFloat = direction == .glass ? 999 : 0
-        let coverMax: CGFloat = switch direction {
-        case .glass: 10
-        case .film: 1
-        case .porcelain: 3
-        case .pixel: 0
-        default: 4
+        let pill = [.beeswaxRoom, .mintGallery, .grapeGallery, .deepSpaceRadio].contains(direction)
+        let buttonRadius: CGFloat = pill ? 28 : radius * 0.65
+        let inset: CGFloat = switch direction {
+        case .letterpress, .mintGallery: 22
+        case .beeswaxRoom, .deepSpaceRadio: 24
+        case .cyanotype, .terracottaSteps, .pineWorkshop: 18
+        case .grapeGallery: 20
+        default: 26
         }
         return Self(
             radius: radius, heroRadius: radius,
-            buttonRadius: capsule > 0 ? capsule : radius * 0.65,
-            radiusField: capsule > 0 ? capsule : radius * 0.65,
-            radiusSmall: capsule > 0 ? capsule : radius * 0.5,
-            radiusPill: capsule > 0 ? capsule : radius,
-            buttonRadiusSmall: capsule > 0 ? capsule : radius * 0.5,
-            coverMin: direction == .pixel ? 0 : 2, coverMax: coverMax, coverWidthMultiplier: 0.03,
-            inset: 26, insetCompact: 20,
-            cardInset: 22, sectionSpacing: 36, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
-            ruleHeavy: direction == .press || direction == .manga || direction == .pixel ? 3 : 2.5,
-            progressHeight: direction == .pixel ? 8 : (direction == .orbit ? 3 : 2), mastheadTracking: 1.6)
+            buttonRadius: buttonRadius, radiusField: buttonRadius,
+            radiusSmall: radius * 0.5, radiusPill: pill ? 28 : radius, buttonRadiusSmall: direction.collectionIndex == nil ? radius * 0.5 : buttonRadius,
+            coverMin: min(2, radius), coverMax: direction.collectionIndex == nil ? 4 : min(4, radius), coverWidthMultiplier: 0.03,
+            inset: inset, insetCompact: min(inset, 20),
+            cardInset: direction.collectionIndex == nil ? 22 : 16, sectionSpacing: 36, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
+            ruleHeavy: direction == .press || direction == .terracottaSteps ? 3 : 2.5,
+            progressHeight: direction == .terracottaSteps ? 3 : 2,
+            mastheadTracking: direction.collectionIndex == nil ? 1.6 : 1.2)
     }
 }
 
@@ -349,15 +401,21 @@ enum Theme {
     }
     /// 界面字体：系统字体（真实字重、与 SF Symbols 基线对齐）。固定字号，不再随 relativeTo 缩放。
     static func sans(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        // 暗房胶卷：数字与拉丁字符走等宽，中文仍由系统字体回退。
-        AppThemeDirection.current == .film
-            ? .system(size: size, weight: weight, design: .monospaced)
-            : .system(size: size, weight: weight)
+        .system(size: size, weight: weight)
     }
     /// Font 不承载 tracking；配合 .mastheadStyle() 应用完整眉题样式。
-    static var masthead: Font { serif(12, relativeTo: .caption) }
+    static var masthead: Font {
+        direction.collectionIndex == nil ? serif(12, relativeTo: .caption)
+            : .system(.caption, design: .monospaced).weight(.semibold)
+    }
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
-        serif(size, relativeTo: style)
+        switch direction {
+        case .terracottaSteps: .system(style, design: .default).weight(.black)
+        case .cyanotype: .system(style, design: .monospaced).weight(.semibold)
+        case .pineWorkshop, .deepSpaceRadio: .system(style).weight(.bold)
+        case .mintGallery: .system(style, design: .rounded).weight(.medium)
+        default: serif(size, relativeTo: style)
+        }
     }
     static var kicker: Font { masthead }
     static func headline(_ size: CGFloat) -> Font { display(size, relativeTo: .title) }
@@ -372,14 +430,14 @@ enum Theme {
         case .moss: (0xD8B8A3, 0xDCD1AD, 0xB9C89B)
         case .press: (0xD8C8BF, 0xDCCCA5, 0xE6E1D2)
         case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
-        case .sakura: (0xE9B5CB, 0xF0D7AF, 0xBCD5D2)
-        case .manga: (0xD9B5BB, 0xE8DDBD, 0xD9D6CF)
-        case .witch: (0xD2AABB, 0xEBC782, 0xC0ACD3)
-        case .orbit: (0xE8B5CD, 0xEDD296, 0x9BDDDD)
-        case .glass: (0xF2B8A6, 0xF3DDA9, 0xC6CCEC)
-        case .film: (0xE8B79A, 0xEFC483, 0xB9C3C9)
-        case .porcelain: (0xE8C4C0, 0xEFE3C2, 0xC9D9F0)
-        case .pixel: (0xA6C416, 0xB4D01E, 0x9BBC0F)
+        case .letterpress: (0xEADBC4, 0xF1E7D4, 0xF6F0E4)
+        case .beeswaxRoom: (0xEFDBBA, 0xF5E4C8, 0xFBF2E1)
+        case .cyanotype: (0xCDDEF8, 0xD7E7FF, 0xEAF2FF)
+        case .terracottaSteps: (0xF5CCB2, 0xFFE4C9, 0xFFF0DB)
+        case .mintGallery: (0xE4F2D9, 0xEAF4DF, 0xF5FBF0)
+        case .grapeGallery: (0xE8CEE2, 0xECDAEA, 0xFBF2F8)
+        case .pineWorkshop: (0xCEE5D5, 0xDDEDE0, 0xE9F4EB)
+        case .deepSpaceRadio: (0xDFCEEC, 0xE9DBF2, 0xF4EDF9)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -398,26 +456,14 @@ enum Theme {
         return LinearGradient(colors: [c, c], startPoint: .top, endPoint: .bottom)
     }
 
-    // MARK: - 四套新方向的共享入口
+    // MARK: - 画布和控件边缘
 
     static var direction: AppThemeDirection { AppThemeDirection.current }
 
-    /// 页面底：琉光玻璃是一层彩色雾面渐变，其余方向是纯色纸面。
-    @ViewBuilder static var pageBackground: some View {
-        if direction == .glass { GlassWallpaper() } else { Theme.bg }
-    }
+    static var pageBackground: Color { bg }
 
-    /// 面板描边：像素掌机 2pt 墨线、青花瓷谱 1.5pt 钴蓝线，其余方向发丝线。
-    static var chromeStrokeColor: Color {
-        if direction == .pixel { return ink }
-        if direction == .porcelain { return accent }
-        return line
-    }
-    static var chromeStrokeWidth: CGFloat {
-        if direction == .pixel { return 2 }
-        if direction == .porcelain { return 1.5 }
-        return hairline
-    }
+    static var chromeStrokeColor: Color { direction == .terracottaSteps ? ink : line }
+    static var chromeStrokeWidth: CGFloat { direction == .terracottaSteps ? 1.5 : hairline }
 
 }
 
@@ -438,17 +484,12 @@ extension View {
     }
 
     @ViewBuilder func glassCard(cornerRadius: CGFloat = Theme.radius, interactive: Bool = false) -> some View {
-        if AppThemeDirection.current == .glass {
-            // 琉光玻璃：系统材质做底，描一道镜面高光线。
-            self.glassSurface(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        if Theme.direction.collectionIndex != nil {
+            self.background(Theme.surface, in: RoundedRectangle(cornerRadius: cornerRadius))
                 .overlay {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Theme.line, lineWidth: Theme.rule)
+                    RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(Theme.line, lineWidth: Theme.rule)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
-        } else if AppThemeDirection.current == .porcelain {
-            self.overlay { PorcelainFrame(cornerRadius: cornerRadius) }
-        } else if AppThemeDirection.current == .pixel {
-            self.overlay { PixelFrame(cornerRadius: cornerRadius) }
         } else {
             // 默认纸面：无卡壳，内容直接落在纸面上，只留一道发丝细线。
             self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
@@ -589,9 +630,9 @@ extension UIImage {
         let extent = CIVector(x: input.extent.minX, y: input.extent.minY, z: input.extent.width, w: input.extent.height)
         guard let filter = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: input, kCIInputExtentKey: extent]),
               let output = filter.outputImage else { return nil }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        CIContext(options: [.workingColorSpace: kCFNull as Any]).render(output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
-        return UIColor(red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255, blue: CGFloat(pixel[2]) / 255, alpha: 1)
+        var deepSpaceRadio = [UInt8](repeating: 0, count: 4)
+        CIContext(options: [.workingColorSpace: kCFNull as Any]).render(output, toBitmap: &deepSpaceRadio, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+        return UIColor(red: CGFloat(deepSpaceRadio[0]) / 255, green: CGFloat(deepSpaceRadio[1]) / 255, blue: CGFloat(deepSpaceRadio[2]) / 255, alpha: 1)
     }
 }
 
@@ -768,7 +809,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     var foreground: Color = Theme.onClay
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.sans(15, weight: .semibold))
+            .font(Theme.direction.collectionIndex == nil ? Theme.sans(15, weight: .semibold) : .subheadline.weight(.semibold))
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(.center)
             .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
@@ -787,7 +828,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     var emphasized = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.sans(15, weight: .medium))
+            .font(Theme.direction.collectionIndex == nil ? Theme.sans(15, weight: .medium) : .subheadline.weight(.medium))
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(.center)
             .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
@@ -812,16 +853,9 @@ struct GlassSkin: ViewModifier {
     }
 }
 
-/// 表面填充：琉光玻璃用系统材质，其余方向用不透明纸面。
 private struct ThemeSurface: View {
     let shape: AnyShape
-    @ViewBuilder var body: some View {
-        if AppThemeDirection.current == .glass {
-            shape.fill(Material.ultraThinMaterial)
-        } else {
-            shape.fill(Theme.surface)
-        }
-    }
+    var body: some View { shape.fill(Theme.surface) }
 }
 
 /// 筛选签：选中态 clay 实底 + onClay 字，勾号提供形状状态通道。
@@ -834,7 +868,8 @@ struct ChipPillStyle: ButtonStyle {
             if selected { Image(systemName: Icon.checkmark).font(.system(size: 12, weight: .bold)).accessibilityHidden(true) }
             configuration.label
         }
-        .font(Theme.sans(14, weight: selected ? .semibold : .regular))
+        .font(Theme.direction.collectionIndex == nil ? Theme.sans(14, weight: selected ? .semibold : .regular)
+              : .subheadline.weight(selected ? .semibold : .regular))
         .foregroundStyle(selected ? Theme.onClay : Theme.ink)
         .padding(.horizontal, Theme.space3)
         .frame(minHeight: Theme.iconButtonSize)
@@ -966,20 +1001,13 @@ struct RowDivider: View {
     }
 }
 
-/// 历史线条组件现在只绘制中性分隔线；青花瓷谱改为外粗内细的双线。
 struct InkRule: View {
     var height: CGFloat = Theme.rule
     var color: Color = Theme.line
     var body: some View {
-        if AppThemeDirection.current == .porcelain {
-            VStack(spacing: 2) {
-                Rectangle().fill(Theme.accent).frame(height: 1.5)
-                Rectangle().fill(Theme.accent.opacity(0.4)).frame(height: 1)
-            }
+        Rectangle().fill(color).frame(height: height)
             .accessibilityHidden(true)
-        } else {
-            Rectangle().fill(color).frame(height: height).accessibilityHidden(true)
-        }
+            .allowsHitTesting(false)
     }
 }
 
@@ -1020,24 +1048,8 @@ struct ThemeSignature<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
             content
-            if rule { ThemeDividerRule() }
+            if rule { InkRule(height: Theme.hairline) }
         }.padding(.vertical, Theme.space2)
-    }
-}
-
-/// 栏目标题下的分隔：青花瓷谱用「线 ◆ 线」，其余方向是发丝线。
-private struct ThemeDividerRule: View {
-    var body: some View {
-        if AppThemeDirection.current == .porcelain {
-            HStack(spacing: 6) {
-                Rectangle().fill(Theme.accent.opacity(0.45)).frame(height: 1)
-                Text("◆").font(.system(size: 8)).foregroundStyle(Theme.accent)
-                Rectangle().fill(Theme.accent.opacity(0.45)).frame(height: 1)
-            }
-            .accessibilityHidden(true)
-        } else {
-            InkRule(height: Theme.hairline)
-        }
     }
 }
 
@@ -1097,40 +1109,19 @@ struct ProgressBar: View {
     var height: CGFloat = Theme.progressHeight
     var body: some View {
         GeometryReader { geo in
-            let filled = max(0, min(1, value)) * geo.size.width
+            let clamped = value.isFinite ? max(0, min(1, value)) : 0
+            let filled = clamped * geo.size.width
             ZStack(alignment: .leading) {
-                if AppThemeDirection.current == .pixel {
-                    pixelSegments(count: max(1, Int(geo.size.width / 8)), color: track)
-                } else {
-                    Rectangle().fill(track)
-                }
-                if AppThemeDirection.current == .pixel {
-                    pixelSegments(count: Int(filled / 8), color: tint)
-                } else {
-                    Rectangle().fill(tint).frame(width: filled)
-                }
-                if AppThemeDirection.current == .porcelain {
-                    Rectangle().fill(tint)
-                        .frame(width: 8, height: 8)
-                        .rotationEffect(.degrees(45))
-                        .offset(x: filled - 4)
-                }
+                Rectangle().fill(track)
+                Rectangle().fill(tint).frame(width: filled)
             }
         }
         .frame(height: height)
         .accessibilityElement()
         .accessibilityLabel("进度")
-        .accessibilityValue("\(Int((value * 100).rounded()))%")
+        .accessibilityValue("\(Int(((value.isFinite ? max(0, min(1, value)) : 0) * 100).rounded()))%")
     }
 
-    /// 像素掌机：进度条是一格一格的方块。
-    private func pixelSegments(count: Int, color: Color) -> some View {
-        HStack(spacing: 2) {
-            ForEach(0..<count, id: \.self) { _ in
-                Rectangle().fill(color).frame(width: 6, height: height)
-            }
-        }
-    }
 }
 
 // MARK: - 书籍封面
@@ -1155,10 +1146,10 @@ struct BookCoverView: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit().background(Theme.surface2)
                     .transition(.opacity)
-            } else if width < 52 {
+                        } else if width < 52 {
                 tinyPlaceholder(fg)
             } else {
-                slipPlaceholder(fg).overlay { ThemeCoverArt() }
+                slipPlaceholder(fg)
             }
         }
         .animation(Theme.pressAnimation, value: image != nil)
@@ -1170,6 +1161,7 @@ struct BookCoverView: View {
         .accessibilityElement()
         .accessibilityLabel("《\(title)》封面")
     }
+
     private func tinyPlaceholder(_ fg: Color) -> some View {
         ZStack(alignment: .leading) {
             Theme.coverColor(color)
@@ -1356,12 +1348,24 @@ struct ClayButton: View {
     init(systemName: String, label: String, loading: Bool = false, action: @escaping () -> Void) {
         title = label; self.action = action; symbol = systemName; self.loading = loading
     }
-    /// 播放键：像素掌机与暗房胶卷用直角方块，其余方向是圆键。
     private var playShape: AnyShape {
-        let direction = AppThemeDirection.current
-        return direction == .pixel || direction == .film
-            ? AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
-            : AnyShape(Circle())
+        switch Theme.direction {
+        case .letterpress, .terracottaSteps: AnyShape(RoundedRectangle(cornerRadius: Theme.buttonRadius))
+        case .cyanotype: AnyShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3,
+                                                    bottomTrailingRadius: 16, topTrailingRadius: 3))
+        case .mintGallery: AnyShape(Capsule())
+        case .pineWorkshop: AnyShape(UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 4,
+                                                        bottomTrailingRadius: 24, topTrailingRadius: 4))
+        case .deepSpaceRadio: AnyShape(TicketButtonShape())
+        default: AnyShape(Circle())
+        }
+    }
+    private var playSize: CGSize {
+        switch Theme.direction {
+        case .mintGallery, .pineWorkshop, .deepSpaceRadio: CGSize(width: 72, height: 48)
+        case .cyanotype, .terracottaSteps, .letterpress: CGSize(width: 64, height: 50)
+        default: CGSize(width: 72, height: 72)
+        }
     }
     var body: some View {
         if let symbol {
@@ -1371,8 +1375,8 @@ struct ClayButton: View {
                     if loading { ProgressView().tint(Theme.onClay) }
                     else { ThemeIcon(symbol: symbol, size: 28).foregroundStyle(Theme.onClay) }
                 }
-                .frame(width: Theme.space7 + Theme.space5, height: Theme.space7 + Theme.space5)
-                .contentShape(playShape)
+                .frame(width: playSize.width, height: playSize.height)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressButtonStyle()).accessibilityLabel(L(title))
         } else {
@@ -1559,8 +1563,8 @@ struct StatBlock: View {
 
 enum ReaderPaper: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
-    case sakura, manga, witch, orbit
-    case glass, film, porcelain, pixel
+    case letterpress, beeswaxRoom, cyanotype, grapeGallery
+    case pineWorkshop, terracottaSteps, mintGallery, deepSpaceRadio
 
     static let storageKey = "reader.paper"
     static let alwaysLightKey = "study.paperAlwaysLight"
@@ -1572,13 +1576,15 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
         case "mist", "sky": self = .moss
         case "eink": self = .press
         case "blue": self = .night
-        default: self = Self(rawValue: storedValue) ?? Self(rawValue: AppThemeDirection.current.rawValue) ?? .terracotta
+        case Self.followTheme: self = Self(rawValue: AppThemeDirection.current.rawValue) ?? .letterpress
+        default:
+            self = Self(rawValue: storedValue) ?? Self(rawValue: AppThemeDirection(storedValue: storedValue).rawValue) ?? .letterpress
         }
     }
 
     var id: String { rawValue }
 
-    var name: String { AppThemeDirection(storedValue: rawValue).directionTitle }
+    var name: String { AppThemeDirection(rawValue: rawValue)?.directionTitle ?? rawValue }
 
     struct Palette: Equatable {
         let background: UInt32
@@ -1603,19 +1609,22 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.press, false): (0xFFFEF8, 0x20201F, 0x56544E, 0xEAE8DE, 0x2B2925)
             case (.press, true): (0x262521, 0xF1EEE6, 0xBBB8AD, 0x454236, 0xE7DDC2)
             case (.night, _): (0x1C2936, 0xF4E9D6, 0xC0C5C9, 0x3A4450, 0xECC681)
-            case (.sakura, false): (0xFFFBF8, 0x412835, 0x775664, 0xF5DCE5, 0xA13A59)
-            case (.sakura, true): (0x2C2029, 0xFBEAF1, 0xD9B5C7, 0x553749, 0xF8A7C5)
-            case (.manga, false): (0xFAF9F4, 0x171715, 0x58564E, 0xF4E2E3, 0xA22135)
-            case (.manga, true): (0x201F1E, 0xFAF4EE, 0xC9BBB5, 0x493134, 0xFFADB7)
-            case (.witch, _): (0x342641, 0xFBEDD9, 0xD8BFD8, 0x533E56, 0xEDC781)
-            case (.orbit, _): (0x18273F, 0xE8FBFF, 0xBAD4E3, 0x28495B, 0x80EBE7)
-            case (.glass, false): (0xFBFBFE, 0x14151B, 0x5F637A, 0xE2E3FB, 0x4345D9)
-            case (.glass, true): (0x15161D, 0xF3F4FA, 0xA0A4BD, 0x2A2C52, 0x9EA0FF)
-            case (.film, _): (0x131110, 0xF2EADC, 0x9A8F82, 0x3A1D10, 0xFF6A2B)
-            case (.porcelain, false): (0xFAFCFF, 0x0F2445, 0x4E6A96, 0xDCE8F9, 0x1B4FA6)
-            case (.porcelain, true): (0x0B1626, 0xEAF1FB, 0x93A9CC, 0x1B2E4E, 0x7FB0F5)
-            case (.pixel, false): (0x9BBC0F, 0x0F380F, 0x143B14, 0x8BAC0F, 0x0F380F)
-            case (.pixel, true): (0x0F380F, 0x9BBC0F, 0xA2C213, 0x143B14, 0x9BBC0F)
+            case (.letterpress, false): (0xF6F0E4, 0x2C231E, 0x64564C, 0xEADBC4, 0x9A3829)
+            case (.letterpress, true): (0x231B17, 0xFFF1DE, 0xDBBF9F, 0x402E24, 0xF3A077)
+            case (.beeswaxRoom, false): (0xFBF2E1, 0x392A1B, 0x76512F, 0xEFDBBA, 0x81501C)
+            case (.beeswaxRoom, true): (0x261E18, 0xF8E8C8, 0xD1B690, 0x493529, 0xF2BF78)
+            case (.cyanotype, false): (0xEAF2FF, 0x17376A, 0x465F86, 0xCDDEF8, 0x2353A1)
+            case (.cyanotype, true): (0x142039, 0xE1EEFF, 0xB6CAE7, 0x243D63, 0xA0C8FF)
+            case (.terracottaSteps, false): (0xFFF0DB, 0x542B24, 0x795048, 0xF5CCB2, 0x922C22)
+            case (.terracottaSteps, true): (0x2B1A19, 0xFDE8D4, 0xE5BCAF, 0x4D302A, 0xFFAA8E)
+            case (.mintGallery, false): (0xF5FBF0, 0x233B2B, 0x4E6554, 0xE4F2D9, 0x385C32)
+            case (.mintGallery, true): (0x1D2A22, 0xE9F5E2, 0xB9D0B5, 0x334934, 0xBAE6A3)
+            case (.grapeGallery, false): (0xFBF2F8, 0x402235, 0x6B4B62, 0xE8CEE2, 0x743358)
+            case (.grapeGallery, true): (0x261A2B, 0xF7E5F5, 0xD4B5D2, 0x4A3451, 0xF0AFE0)
+            case (.pineWorkshop, false): (0xE9F4EB, 0x1E372D, 0x456257, 0xCEE5D5, 0x286047)
+            case (.pineWorkshop, true): (0x162924, 0xE1F2E8, 0xB1C9BB, 0x284B40, 0x9AE3B7)
+            case (.deepSpaceRadio, false): (0xF4EDF9, 0x3B244E, 0x6A517E, 0xDFCEEC, 0x673C87)
+            case (.deepSpaceRadio, true): (0x1C162A, 0xF1E8FF, 0xC4B0DC, 0x3A2A50, 0xE6A8FF)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)
@@ -1811,155 +1820,16 @@ extension View {
     }
 }
 
-// MARK: - 四套新方向的纹样与底纹
-
-/// 琉光玻璃的页面底：四色雾面渐变；文字仍落在不透明纸面色的对比度范围内。
-private struct GlassWallpaper: View {
-    var body: some View {
-        ZStack {
-            Theme.bg
-            LinearGradient(colors: [Color(hex: 0xFFCBB6), Color(hex: 0xCDC6FF), Color(hex: 0xA6DFFF), Color(hex: 0xFFE7A6)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .opacity(0.8)
-        }
-    }
-}
-
-/// 青花瓷谱：外粗内细的双线框。
-private struct PorcelainFrame: View {
-    var cornerRadius: CGFloat
-    var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .strokeBorder(Theme.accent, lineWidth: 1.5)
-            .overlay {
-                RoundedRectangle(cornerRadius: max(0, cornerRadius - 4), style: .continuous)
-                    .strokeBorder(Theme.accent.opacity(0.4), lineWidth: 1)
-                    .padding(4)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-/// 像素掌机：2pt 墨线加内侧亮边，读起来像液晶屏上的窗口。
-private struct PixelFrame: View {
-    var cornerRadius: CGFloat
-    var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .strokeBorder(Theme.ink, lineWidth: 2)
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Theme.surface2, lineWidth: 2)
-                    .padding(2)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-/// 占位封面的方向纹样：胶卷漏光、青花线描、像素抖动。真实书封不叠加。
-private struct ThemeCoverArt: View {
-    var body: some View {
-        switch AppThemeDirection.current {
-        case .film: FilmCoverArt()
-        case .porcelain: PorcelainCoverArt()
-        case .pixel: PixelCoverArt()
-        default: EmptyView()
-        }
-    }
-}
-
-private struct FilmCoverArt: View {
-    var body: some View {
-        LinearGradient(colors: [Color(hex: 0xFF6A2B).opacity(0.5), .clear],
-                       startPoint: .bottomLeading, endPoint: .center)
-            .overlay(alignment: .topTrailing) {
-                RadialGradient(colors: [Color.white.opacity(0.2), .clear],
-                               center: .topTrailing, startRadius: 0, endRadius: 70)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-private struct PorcelainCoverArt: View {
-    var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let height = geo.size.height
-            Circle()
-                .strokeBorder(Theme.accent, lineWidth: 1.5)
-                .frame(width: width * 0.4, height: width * 0.4)
-                .position(x: width / 2, y: height * 0.6)
-            ForEach(0..<3, id: \.self) { index in
-                let step = CGFloat(index)
-                Circle()
-                    .stroke(Theme.accent.opacity(0.55), lineWidth: 1)
-                    .frame(width: width * (1.0 - step * 0.24), height: width * (0.62 - step * 0.16))
-                    .position(x: width / 2, y: height * 1.04)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct PixelCoverArt: View {
-    var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let height = geo.size.height
-            let cell = max(3, width / 11)
-            let rows = max(1, Int(height * 0.4 / cell))
-            let columns = max(1, Int(width / cell) + 1)
-            ForEach(0..<(rows * columns), id: \.self) { index in
-                let row = index / columns
-                let column = index % columns
-                if (row + column).isMultiple(of: 2) {
-                    Rectangle()
-                        .fill(Theme.line)
-                        .frame(width: cell, height: cell)
-                        .position(x: CGFloat(column) * cell + cell / 2,
-                                  y: height - CGFloat(rows - row) * cell + cell / 2)
-                }
-            }
-            let block = max(3, width / 16)
-            let centerX = width / 2
-            let baseY = height * 0.66
-            ForEach(0..<5, id: \.self) { index in
-                Rectangle()
-                    .fill(Theme.ink)
-                    .frame(width: block, height: block)
-                    .position(x: centerX + CGFloat(index - 2) * block, y: baseY)
-            }
-            ForEach(0..<3, id: \.self) { index in
-                Rectangle()
-                    .fill(Theme.ink)
-                    .frame(width: block, height: block)
-                    .position(x: centerX + CGFloat(index - 1) * block, y: baseY - block)
-            }
-            Rectangle()
-                .fill(Theme.ink)
-                .frame(width: block, height: block)
-                .position(x: centerX, y: baseY - block * 2)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// 暗房胶卷：卡片上下缘的齿孔。
-struct FilmSprocketRail: View {
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<24, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(Theme.ink.opacity(0.28))
-                    .frame(width: 7, height: 5)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 9)
-        .accessibilityHidden(true)
+/// The clipped corners echo the theatre edition’s ticket jacket.
+private struct TicketButtonShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let d = min(7, min(rect.width, rect.height) / 4)
+        var path = Path()
+        path.addLines([CGPoint(x: rect.minX + d, y: rect.minY), CGPoint(x: rect.maxX - d, y: rect.minY),
+                       CGPoint(x: rect.maxX, y: rect.minY + d), CGPoint(x: rect.maxX, y: rect.maxY - d),
+                       CGPoint(x: rect.maxX - d, y: rect.maxY), CGPoint(x: rect.minX + d, y: rect.maxY),
+                       CGPoint(x: rect.minX, y: rect.maxY - d), CGPoint(x: rect.minX, y: rect.minY + d)])
+        path.closeSubpath()
+        return path
     }
 }

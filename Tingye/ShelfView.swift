@@ -317,13 +317,100 @@ struct ShelfView: View {
         model.visibleEntries.flatMap { $0.highlights ?? [] }.max { $0.date < $1.date }
     }
 
+    @ViewBuilder
     private func filmStage(_ books: [ShelfEntry]) -> some View {
         let theme = AppThemeDirection.current
-        // The default theme uses a clothbound, cover-first layout. Keep the
-        // other themes and their saved theme identifiers unchanged.
-        let boundEdition = theme == .terracotta
         let preferred = projectedID ?? model.lastReadingBook?.id
         let index = books.firstIndex { $0.id == preferred } ?? 0
+        if theme.collectionIndex != nil {
+            editionStage(books, index: index, theme: theme)
+        } else {
+            standardStage(books, index: index, theme: theme)
+        }
+    }
+
+    private func editionStage(_ books: [ShelfEntry], index: Int, theme: AppThemeDirection) -> some View {
+        let entry = books[index]
+        let centered = (theme == .beeswaxRoom || theme == .deepSpaceRadio) && !typeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("正在阅读 · \(index + 1) / \(books.count)")
+                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                reelArrow("上一本", "chevron.left", enabled: index > 0) { projectedID = books[index - 1].id }
+                reelArrow("下一本", "chevron.right", enabled: index + 1 < books.count) { projectedID = books[index + 1].id }
+            }
+            EditionSpread(theme: theme) {
+                TabView(selection: Binding(get: { entry.id }, set: { projectedID = $0 })) {
+                    ForEach(books, id: \.id) { book in
+                        EditionJacket(theme: theme, title: book.title, image: model.covers[book.id])
+                            .tag(book.id)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .accessibilityHidden(true)
+                .frame(height: typeSize.isAccessibilitySize ? 102 : (centered ? 116 : 138))
+                .frame(maxWidth: centered ? 268 : (typeSize.isAccessibilitySize ? 242 : .infinity))
+            } details: {
+                VStack(alignment: centered ? .center : .leading, spacing: 5) {
+                    Text(entry.title)
+                        .font(Theme.display(28, relativeTo: .title))
+                        .tracking(typeSize.isAccessibilitySize || !(theme == .mintGallery || theme == .deepSpaceRadio) ? 0 : 1.1)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("study.heroTitle")
+                    Text(entry.author.isEmpty ? "作者未注明" : entry.author)
+                        .font(.subheadline).foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if theme == .pineWorkshop && entry.started {
+                        ProgressLine(value: entry.readFraction).frame(maxWidth: 125)
+                            .accessibilityLabel(Text(entry.percentText))
+                    }
+                    if entry.started && entry.chapterCount > 0 {
+                        Text("第 \(min(max(1, entry.progress.chapter + 1), entry.chapterCount)) / \(entry.chapterCount) \(entry.isComic ? "页" : "章")")
+                            .font(.caption.monospacedDigit()).foregroundStyle(Theme.ink2)
+                            .accessibilityIdentifier("study.heroChapter")
+                    }
+                }
+                .multilineTextAlignment(centered ? .center : .leading)
+                .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+            }
+            let actions = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: theme == .terracottaSteps ? 0 : 8))
+            actions {
+                Button { Haptics.light(); model.open(entry) } label: {
+                    Label {
+                        Text(entry.started ? "继续阅读" : "开始阅读").font(.subheadline.weight(.semibold))
+                    } icon: {
+                        ThemeIcon(symbol: "book", size: 16)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PrimaryButtonStyle(fill: Theme.clay, foreground: Theme.onClay))
+                .accessibilityIdentifier("study.heroContinue")
+                if !entry.isComic {
+                    Button { Haptics.light(); model.listen(entry.id) } label: {
+                        Label {
+                            Text(model.player.book?.id == entry.id && model.player.playing ? "正在听" : "听书")
+                                .font(.subheadline.weight(.medium))
+                        } icon: {
+                            ThemeIcon(symbol: Icon.listen, size: 16)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .accessibilityIdentifier("study.heroListen")
+                }
+            }
+            .padding(.top, 3)
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(.bottom, 6)
+    }
+
+    private func standardStage(_ books: [ShelfEntry], index: Int, theme: AppThemeDirection) -> some View {
+        let boundEdition = theme == .terracotta
         let entry = books[index]
         let countLabel = Text("正在阅读 · \(index + 1) / \(books.count)")
             .font(.caption.monospacedDigit()).foregroundStyle(Theme.accent)
@@ -345,17 +432,12 @@ struct ShelfView: View {
             reelArrow("下一本", "chevron.right", enabled: index + 1 < books.count) { projectedID = books[index + 1].id }
         }
         let cover = ZStack {
-            if theme == .orbit, let asset = theme.illustration {
-                ThemeIllustration(asset: asset)
-                    .opacity(0.55)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
-            }
             carousel
             arrows
         }.frame(height: boundEdition ? 174 : 156)
         let details = VStack(alignment: .leading, spacing: Theme.space2) {
             Text(entry.title)
-                .font(Theme.serif(30, relativeTo: .largeTitle))
+                .font(Theme.display(30, relativeTo: .largeTitle))
                 .lineSpacing(6)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -368,17 +450,6 @@ struct ShelfView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         return VStack(alignment: .leading, spacing: Theme.space4) {
-            if theme == .film { FilmSprocketRail() }
-            if theme != .orbit, let asset = theme.illustration {
-                ThemeIllustration(asset: asset)
-                    .frame(height: theme == .witch ? 120 : 104)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Theme.heroRadius)
-                            .strokeBorder(theme == .manga ? Theme.ink : Theme.line, lineWidth: theme == .manga ? 2 : 1)
-                            .allowsHitTesting(false)
-                    }
-            }
             countLabel
             if boundEdition {
                 adaptiveRow {
@@ -411,7 +482,6 @@ struct ShelfView: View {
                 }
             }
             InkRule()
-            if theme == .film { FilmSprocketRail() }
         }
         .padding(.vertical, Theme.space3)
         .buttonStyle(.plain).foregroundStyle(Theme.heroInk)
@@ -1291,6 +1361,124 @@ struct ShelfView: View {
         }
     }
 
+}
+
+// MARK: - 精品装帧
+
+/// 书库和听书共用同一封套、书名排版与纹样。
+struct EditionSpread<Jacket: View, Details: View>: View {
+    let theme: AppThemeDirection
+    var compact = false
+    @ViewBuilder var jacket: () -> Jacket
+    @ViewBuilder var details: () -> Details
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let stacked = typeSize.isAccessibilitySize || (!compact && (theme == .beeswaxRoom || theme == .deepSpaceRadio))
+        let coverFirst = stacked || [.cyanotype, .terracottaSteps].contains(theme)
+        let layout = stacked
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: theme == .terracottaSteps ? 10 : 14))
+        layout {
+            if coverFirst {
+                jacket().frame(maxWidth: .infinity)
+                details().frame(maxWidth: .infinity)
+            } else {
+                details().frame(maxWidth: .infinity)
+                jacket().frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, theme == .terracottaSteps ? 1 : (theme == .grapeGallery ? 12 : 9))
+        .padding(.vertical, compact ? 4 : 8)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.heroRadius))
+        .overlay { edge.allowsHitTesting(false).accessibilityHidden(true) }
+    }
+
+    @ViewBuilder private var edge: some View {
+        switch theme {
+        case .letterpress, .terracottaSteps, .mintGallery:
+            let ruleWidth: CGFloat = theme == .terracottaSteps ? 3 : 1
+            let color = theme == .terracottaSteps ? Theme.ink : Theme.lineField
+            VStack(spacing: 0) {
+                InkRule(height: ruleWidth, color: color)
+                Spacer(minLength: 0)
+                InkRule(height: ruleWidth, color: color)
+            }
+        case .cyanotype:
+            Rectangle().strokeBorder(Theme.lineField, lineWidth: 1)
+        case .pineWorkshop:
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Canvas { context, size in
+                    for x in stride(from: CGFloat.zero, to: size.width, by: 8) {
+                        let width = min(5, size.width - x)
+                        context.fill(Path(CGRect(x: x, y: 0, width: width, height: size.height)), with: .color(Theme.line))
+                    }
+                }
+                .frame(height: 3)
+            }
+        default:
+            EmptyView()
+        }
+    }
+}
+
+struct EditionJacket: View {
+    let theme: AppThemeDirection
+    let title: String
+    let image: UIImage?
+
+    private var aperture: AnyShape {
+        switch theme {
+        case .beeswaxRoom:
+            AnyShape(UnevenRoundedRectangle(topLeadingRadius: 72, bottomLeadingRadius: 2,
+                                            bottomTrailingRadius: 2, topTrailingRadius: 72))
+        case .mintGallery:
+            AnyShape(UnevenRoundedRectangle(topLeadingRadius: 46, bottomLeadingRadius: 4))
+        case .grapeGallery:
+            AnyShape(UnevenRoundedRectangle(topLeadingRadius: 48, bottomLeadingRadius: 14,
+                                            bottomTrailingRadius: 36, topTrailingRadius: 10))
+        case .deepSpaceRadio: AnyShape(StageAperture())
+        default: AnyShape(Rectangle())
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if let image {
+                aperture.fill(Theme.surface2)
+                Image(uiImage: image).resizable().scaledToFit()
+                    .padding(.vertical, 5).padding(.horizontal, 12)
+            } else {
+                aperture.fill(Theme.surface2)
+                BookCoverView(title: title, color: "ink", image: nil, width: 73)
+                    .rotationEffect(.degrees(theme == .grapeGallery ? 7 : 0))
+                    .padding(5)
+            }
+        }
+        .overlay(alignment: .leading) {
+            if theme == .letterpress {
+                HStack(spacing: 2) {
+                    Rectangle().fill(Theme.line).frame(width: 1)
+                    Rectangle().fill(Theme.line).frame(width: 1)
+                }
+            } else if theme == .pineWorkshop {
+                Rectangle().fill(Theme.accent).frame(width: 5)
+            }
+        }
+    }
+}
+
+private struct StageAperture: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - rect.width * 0.07, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.07, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
 }
 
 // MARK: - 选择分组
