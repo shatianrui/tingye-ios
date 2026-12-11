@@ -89,6 +89,7 @@
 		D5A24B35262CBB9B835A8729 /* ReadiumTextSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE519586B1B4DDC9F7836692 /* ReadiumTextSnapshotTests.swift */; };
 		C3569B488CA380F6274581A7 /* ReadiumBackupSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04239F8D03EA0A09AC8735EF /* ReadiumBackupSourceTests.swift */; };
 		0FB11ED18F54D11464A42C8F /* Pow-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5C3CC94C0E572A1542C0B99F /* Pow-LICENSE.txt */; };
+		5A1C0B2E8F4D6A7B9C3E1D28 /* Pow-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5C3CC94C0E572A1542C0B99F /* Pow-LICENSE.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -454,6 +455,7 @@
 				4F6F92C0AC6DD7A98EEB6A04 /* PrivacyInfo.xcprivacy in Resources */,
 				3A3585E4BA3A02D48C9CF7FB /* ZIPFoundation-LICENSE.txt in Resources */,
 				5A1C0B2E8F4D6A7B9C3E1D24 /* SMBClient-LICENSE.txt in Resources */,
+				5A1C0B2E8F4D6A7B9C3E1D28 /* Pow-LICENSE.txt in Resources */,
 				5A1C0B2E8F4D6A7B9C3E1D26 /* Localizable.xcstrings in Resources */,
 				C55BE1C7BCD4A86B59B1F27D /* samples.json in Resources */,
 			);

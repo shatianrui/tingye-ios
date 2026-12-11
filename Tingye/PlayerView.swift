@@ -522,7 +522,7 @@ struct PlayerView: View {
                     .accessibilityIdentifier("player.sleep.off")
                 ForEach([15, 30, 45, 60], id: \.self) { minutes in
                     Button { player.setSleep(minutes: minutes); sleepPanelShown = false } label: { Text("\(minutes) 分钟") }
-                        .buttonStyle(ChipPillStyle(selected: false))
+                        .buttonStyle(ChipPillStyle(selected: player.sleepUntil != nil && player.sleepMinutes == minutes))
                         .accessibilityIdentifier("player.sleep.\(minutes)")
                 }
             }

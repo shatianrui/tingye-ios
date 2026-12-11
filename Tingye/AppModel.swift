@@ -136,10 +136,11 @@ final class AppModel: ObservableObject {
         } catch { message = error.localizedDescription }
         player.onProgress = { [weak self] id, chapter, position in self?.saveListeningProgress(id, chapter: chapter, position: position) }
         sync.start { [weak self] in self?.pullProgress() }
-        // 朗读暂停或结束后，合并期间被搁置的远端进度（延后一拍，等播放器状态落定）。
+        // 朗读暂停或结束后，合并期间被搁置的远端进度（延后一拍，等播放器状态落定），并补齐一次听书定位器。
         playbackObserver = player.$playing.removeDuplicates().filter { !$0 }.dropFirst()
             .receive(on: DispatchQueue.main).sink { [weak self] _ in
                 self?.flushPendingSaves()
+                if let id = self?.player.book?.id { self?.scheduleLocatorMigration(id) }
                 self?.pullProgress()
             }
         listeningObserver = player.$playing.removeDuplicates().filter { $0 }
@@ -355,10 +356,11 @@ final class AppModel: ObservableObject {
                 let cover = book.coverData.flatMap(UIImage.init(data:))?.preparingThumbnail(of: CGSize(width: 240, height: 343))
                 let coverData = cover?.jpegData(compressionQuality: 0.85)
                 guard !Task.isCancelled else { break }
+                disk.saveIndex(id, category: category, cover: coverData)
+                guard !Task.isCancelled else { break }
                 await MainActor.run { [weak self] in
                     guard let self, !self.restoringLibrary, self.libraryGeneration == generation,
                           self.owner == captured, self.indexed.contains(id) else { return }
-                    disk.saveIndex(id, category: category, cover: coverData)
                     if let i = self.entries.firstIndex(where: { $0.id == id }),
                        self.entries[i].sentenceCounts != counts || (self.entries[i].intro == nil && intro != nil) {
                         var next = self.entries; next[i].sentenceCounts = counts; next[i].chapterCount = counts.count
@@ -484,7 +486,11 @@ final class AppModel: ObservableObject {
                                                   anchor: locatorAnchor(bookID: id, chapter: chapter, position: position))
         entries[index].hasListened = true
         scheduleCatalogSave()
-        scheduleLocatorMigration(id)
+        // 朗读进行中每换一句都会触发此回调；避免每句都重读整本 JSON 与重新打开 EPUB 计算 SHA-256，
+        // 统一推迟到暂停/停止时由 playbackObserver 补齐听书定位器。
+        if !(player.playing && player.book?.id == id) {
+            scheduleLocatorMigration(id)
+        }
     }
     func bookmark(_ id: String, chapter: Int, position: Int, excerpt: String, locator: JSONValue? = nil, revision: String? = nil, generation: UUID? = nil) {
         if locator != nil, publicationGeneration[id] != generation { return }

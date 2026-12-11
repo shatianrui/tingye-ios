@@ -37,6 +37,7 @@ on:
   # 推送到下面两个分支时直接跑测试，合入 main 后这条过滤不会匹配 main。
   push:
     branches:
+      - main
       - cursor/land-readium-redesign-50d7
       - redesign/anthropic-readium-20261117
 
@@ -49,6 +50,7 @@ concurrency:
 
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  SPM_SOURCE_PACKAGES_DIR: .spm-packages
 
 jobs:
   unit-tests:
@@ -58,6 +60,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - &cache_spm
+        name: Cache SwiftPM source packages
+        uses: actions/cache@v4
+        with:
+          path: .spm-packages
+          key: spm-xcode27-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: |
+            spm-xcode27-
 
       - name: Show Xcode / Swift versions
         run: |
@@ -97,6 +108,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - *cache_spm
 
       - name: Show Xcode / Swift versions
         run: |

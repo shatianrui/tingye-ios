@@ -624,6 +624,8 @@ extension UIColor {
 }
 
 extension UIImage {
+    private static let averageColorContext = CIContext(options: [.workingColorSpace: kCFNull as Any])
+
     /// 自带封面图的平均色：让渐变底与真实封面同色系。
     var averageColor: UIColor? {
         guard let input = CIImage(image: self) else { return nil }
@@ -631,7 +633,7 @@ extension UIImage {
         guard let filter = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: input, kCIInputExtentKey: extent]),
               let output = filter.outputImage else { return nil }
         var deepSpaceRadio = [UInt8](repeating: 0, count: 4)
-        CIContext(options: [.workingColorSpace: kCFNull as Any]).render(output, toBitmap: &deepSpaceRadio, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+        Self.averageColorContext.render(output, toBitmap: &deepSpaceRadio, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
         return UIColor(red: CGFloat(deepSpaceRadio[0]) / 255, green: CGFloat(deepSpaceRadio[1]) / 255, blue: CGFloat(deepSpaceRadio[2]) / 255, alpha: 1)
     }
 }

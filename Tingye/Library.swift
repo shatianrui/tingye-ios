@@ -160,8 +160,9 @@ extension AppModel {
     func scheduleSessionsSave() {
         sessionsDirty = true
         sessionsSaveTask?.cancel()
+        // 阅读统计每 5 秒上报一次；将落盘防抖拉长至 30 秒，退后台/暂停/导出时会通过 flushSessionsSave 立即落盘。
         sessionsSaveTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
             self?.flushSessionsSave()
         }
     }
@@ -214,17 +215,19 @@ struct AppLockGate: ViewModifier {
 
     func body(content: Content) -> some View {
         ZStack {
-            content.accessibilityHidden(enabled && locked)
-                if enabled && locked {
+            content.accessibilityHidden(enabled && (locked || phase != .active))
+                if enabled && (locked || phase != .active) {
                     ZStack {
                         Theme.bg.ignoresSafeArea()
                         VStack(spacing: Theme.space4) {
                             ThemeIcon(symbol: Icon.lock(true), size: 40).foregroundStyle(Theme.ink2)
                             EmptyState(title: "听页已上锁", detail: "验证身份，回到你的私人书房。",
                                        state: checking ? .loading : .empty)
-                            PrimaryButton("用\(PrivacyLock.biometryName)解锁") { Task { await unlock() } }
-                                .frame(maxWidth: 300).disabled(checking)
-                            if checking { Text("正在验证…").font(Theme.sans(13)).foregroundStyle(Theme.ink3) }
+                            if locked {
+                                PrimaryButton("用\(PrivacyLock.biometryName)解锁") { Task { await unlock() } }
+                                    .frame(maxWidth: 300).disabled(checking)
+                                if checking { Text("正在验证…").font(Theme.sans(13)).foregroundStyle(Theme.ink3) }
+                            }
                         }.padding(Theme.inset)
                     }
                     .transition(.opacity)

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - 划线与笔记（参照 PureLibro 的划线菜单：颜色 · 样式 · 笔记 / 复制 / 分享 / 删除）
 
@@ -576,7 +577,32 @@ struct QuoteShareCard: View {
     }
 }
 
-/// 分享摘句：有图时分享卡片图片，否则分享纯文字。
+private enum QuoteShareRenderError: Error { case failed }
+
+/// 延迟渲染摘句卡片：仅在用户实际触发分享时才在主线程栅格化 900×1125 分享图，
+/// 避免书摘列表滚动/渲染时对每一行同步执行 ImageRenderer。
+private struct QuoteShareItem: Transferable, Sendable {
+    let text: String
+    let title: String
+    let author: String
+    let chapter: String
+    let isDark: Bool
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { item in
+            guard let data = await MainActor.run(body: {
+                let card = QuoteShareCard(text: item.text, title: item.title, author: item.author, chapter: item.chapter)
+                return card.render(colorScheme: item.isDark ? .dark : .light)?.pngData()
+            }) else {
+                throw QuoteShareRenderError.failed
+            }
+            return data
+        }
+        ProxyRepresentation(exporting: { "“\($0.text)”——《\($0.title)》" })
+    }
+}
+
+/// 分享摘句：按需渲染卡片图片，失败时回退纯文字。
 struct QuoteShareLink<Label: View>: View {
     let text: String
     let title: String
@@ -585,11 +611,9 @@ struct QuoteShareLink<Label: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder var label: Label
     var body: some View {
-        let card = QuoteShareCard(text: text, title: title, author: author, chapter: chapter)
-        if let image = card.render(colorScheme: colorScheme) {
-            ShareLink(item: Image(uiImage: image), preview: SharePreview("《\(title)》摘句", image: Image(uiImage: image))) { label }
-        } else {
-            ShareLink(item: "“\(text)”——《\(title)》") { label }
-        }
+        ShareLink(
+            item: QuoteShareItem(text: text, title: title, author: author, chapter: chapter, isDark: colorScheme == .dark),
+            preview: SharePreview("《\(title)》摘句")
+        ) { label }
     }
 }

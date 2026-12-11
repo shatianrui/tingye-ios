@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import Network
 import Security
 import CryptoKit
 import os
@@ -40,11 +41,22 @@ final class RedirectBlocker: NSObject, URLSessionTaskDelegate, @unchecked Sendab
 /// 本机直连云语音服务商（智谱 GLM / MiniMax），使用用户自己的 API Key，不经过任何听页服务端。
 enum CloudSpeech {
     struct Word: Codable, Sendable { let text: String; let start: Double; let end: Double }
-    struct Result: Codable, Sendable { let audio: Data; let words: [Word] }
+    struct Result: Codable, Sendable {
+        let audio: Data
+        let words: [Word]
+        var spanStart: Double? = nil
+        var spanEnd: Double? = nil
+        var speechSpan: (start: Double, end: Double)? {
+            guard let spanStart, let spanEnd else { return nil }
+            return (spanStart, spanEnd)
+        }
+    }
     struct Voice: Decodable, Sendable { let value: String; let label: String }
     static let glmEndpoint = URL(string: "https://open.bigmodel.cn/api/paas/v4/audio/speech")!
     private static let maxAudio = 16 * 1024 * 1024
     private static let maxDiskCacheBytes = 96 * 1024 * 1024
+    private static let cachePruneLock = NSLock()
+    private static var cacheWritesSincePrune = 0
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 45; config.timeoutIntervalForResource = 120
@@ -73,7 +85,16 @@ enum CloudSpeech {
         let url = folder.appendingPathComponent(key + ".json")
         guard let data = try? JSONEncoder().encode(result) else { return }
         try? data.write(to: url, options: .atomic)
-        pruneDiskCache(in: folder)
+        let shouldPrune: Bool = {
+            cachePruneLock.lock(); defer { cachePruneLock.unlock() }
+            cacheWritesSincePrune += 1
+            if cacheWritesSincePrune >= 16 {
+                cacheWritesSincePrune = 0
+                return true
+            }
+            return false
+        }()
+        if shouldPrune { pruneDiskCache(in: folder) }
     }
 
     static func clearDiskCache() {
@@ -126,9 +147,18 @@ enum CloudSpeech {
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else { return nil }
         if scheme == "https" { return url }
         guard scheme == "http" else { return nil }
-        let local = host == "localhost" || host.hasSuffix(".local") || host == "127.0.0.1" || host == "::1"
-            || host.hasPrefix("192.168.") || host.hasPrefix("10.") || host.range(of: #"^172\.(1[6-9]|2\d|3[01])\."#, options: .regularExpression) != nil
+        let local = host == "localhost" || host.hasSuffix(".local") || host == "::1" || isPrivateIPv4(host)
         return local ? url : nil
+    }
+
+    private static func isPrivateIPv4(_ host: String) -> Bool {
+        guard let addr = IPv4Address(host) else { return false }
+        let b = [UInt8](addr.rawValue)
+        guard b.count == 4 else { return false }
+        if b[0] == 127 || b[0] == 10 { return true }
+        if b[0] == 192 && b[1] == 168 { return true }
+        if b[0] == 172 && (16...31).contains(b[1]) { return true }
+        return false
     }
 
     private static func openAICompatible(_ text: String, model: String, voice: String, key: String, base: String) async throws -> Result {
@@ -626,10 +656,11 @@ struct LibraryDisk: Sendable {
     func write(_ book: Book) throws {
         // Ordinary text-state writes retain a verified, matching source. Replacements without
         // that descriptor must isolate the previous original, including legacy restore callers.
-        let old = try? read(book.id)
+        let target = try file(book.id)
+        let old: Book? = FileManager.default.fileExists(atPath: target.path) ? try read(book.id) : nil
         let retainedSource = book.epubSource == nil ? true : (try sourceURL(for: book)) != nil
         if old?.epubSource == book.epubSource, retainedSource {
-            try Integrity.encoder().encode(book.validated()).write(to: file(book.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try Integrity.encoder().encode(book.validated()).write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } else {
             try commitImport(prepareImport(book, source: nil))
         }

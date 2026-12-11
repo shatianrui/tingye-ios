@@ -246,11 +246,12 @@ enum SpeechFollowCursor {
         }
         return min(NSMaxRange(range), ns.length)
     }
+    private static let pauseSet = CharacterSet(charactersIn: "，,、；;：:。！？.!?…—")
+
     /// 与云端无时间戳时的分字权重一致：汉字 1，英文 0.5，停顿标点 0.6，其余符号不占时间。
     private static func characterWeight(_ value: String) -> Double {
         guard let scalar = value.unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(scalar) else { return 0 }
-        let pauses = CharacterSet(charactersIn: "，,、；;：:。！？.!?…—")
-        if pauses.contains(scalar) { return 0.6 }
+        if pauseSet.contains(scalar) { return 0.6 }
         if CharacterSet.punctuationCharacters.contains(scalar) || CharacterSet.symbols.contains(scalar) { return 0 }
         return scalar.isASCII ? 0.5 : 1
     }
@@ -324,6 +325,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     var rate: Double { Double(options.rate) }
 
     @Published private(set) var sleepUntil: Date?
+    @Published private(set) var sleepMinutes: Int?
     var onProgress: ((String, Int, Int) -> Void)?
     private var synth: AVSpeechSynthesizer?
     private var audio: AVAudioPlayer?
@@ -418,7 +420,24 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             }
         })
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.audioSessionReady = false }
+            Task { @MainActor in
+                guard let self else { return }
+                let wasPlaying = self.playing
+                self.audioSessionReady = false
+                self.clockTask?.cancel(); self.clockTask = nil
+                self.audio?.delegate = nil; self.audio?.stop(); self.audio = nil
+                self.preparedAudio = nil
+                self.synth?.delegate = nil; self.synth?.stopSpeaking(at: .immediate); self.synth = nil
+                if wasPlaying { self.pause() }
+            }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.audioCache.removeAll()
+                self.cacheOrder.removeAll()
+                self.preparedAudio = nil
+            }
         })
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             if (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { Task { @MainActor in self?.pause() } }
@@ -536,13 +555,16 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         guard book != nil, chapterList.indices.contains(target) else { return }
         chapter = target; sentences = split(target); seek(position)
     }
-    func setSleep(minutes: Int) { setSleep(until: minutes > 0 ? Date().addingTimeInterval(Double(minutes * 60)) : nil) }
+    func setSleep(minutes: Int) {
+        sleepMinutes = minutes > 0 ? minutes : nil
+        setSleep(until: minutes > 0 ? Date().addingTimeInterval(Double(minutes * 60)) : nil)
+    }
     private func setSleep(until date: Date?) {
         sleepTask?.cancel(); sleepUntil = date.flatMap { $0 > Date() ? $0 : nil }
-        guard let until = sleepUntil else { return }
+        guard let until = sleepUntil else { sleepMinutes = nil; return }
         sleepTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(until.timeIntervalSinceNow)) } catch { return }
-            self?.pause(); self?.sleepUntil = nil
+            self?.pause(); self?.sleepUntil = nil; self?.sleepMinutes = nil
         }
     }
     /// 会话激活一次即可：逐句调用 setCategory / setActive 是同步跨进程调用，会拖慢切句。
@@ -684,7 +706,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         preparedAudio = (key, player)
     }
     private func clipKey(_ text: String, options config: VoiceOptions) throws -> String {
-        let body: [String: JSONValue] = ["provider": .string(config.provider), "model": .string(config.model), "voice": .string(config.voice), "key": .string(config.key), "groupId": .string(config.groupID), "input": .string(text)]
+        let body: [String: JSONValue] = ["provider": .string(config.provider), "model": .string(config.model), "voice": .string(config.voice), "groupId": .string(config.groupID), "input": .string(text)]
         return Integrity.sha256(try Integrity.encoder().encode(body))
     }
     private func cachedClip(_ text: String, options config: VoiceOptions) -> CloudClip? {
@@ -706,13 +728,13 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             CloudSpeech.cachedResult(forKey: key)
         }.value
         try Task.checkCancellation()
+        let fetchedFresh = result == nil
         if result == nil {
             for attempt in 0...2 {
                 do {
                     let fetched = try await CloudSpeech.synthesize(text, provider: config.provider, model: config.model, voice: config.voice, key: config.key, groupID: config.groupID)
                     try Task.checkCancellation()
                     result = fetched
-                    Task.detached(priority: .utility) { CloudSpeech.storeCachedResult(fetched, forKey: key) }
                     break
                 } catch {
                     try Task.checkCancellation()
@@ -723,9 +745,23 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
                 }
             }
         }
-        guard let result else { throw ReaderError.message("语音请求失败。") }
+        guard var result else { throw ReaderError.message("语音请求失败。") }
         let audioData = result.audio, source = text as NSString
-        let span = await Task.detached(priority: .userInitiated) { CloudSpeech.speechSpan(audio: audioData) }.value
+        let span: (start: Double, end: Double)?
+        if let persisted = result.speechSpan {
+            span = persisted
+        } else {
+            let computed = await Task.detached(priority: .userInitiated) { CloudSpeech.speechSpan(audio: audioData) }.value
+            span = computed
+            if let computed {
+                result.spanStart = computed.start
+                result.spanEnd = computed.end
+            }
+        }
+        if fetchedFresh {
+            let toStore = result
+            Task.detached(priority: .utility) { CloudSpeech.storeCachedResult(toStore, forKey: key) }
+        }
         try Task.checkCancellation()
         var timed = result.words
         if timed.isEmpty, let bounds = span ?? (try? AVAudioPlayer(data: audioData)).map({ (start: 0.0, end: $0.duration) }) {

@@ -83,7 +83,7 @@ enum OriginalSpeechHighlight {
             "target": .number(Double(target ?? -1)), "follow": .bool(follow), "color": .string(color),
             "spoken": .number(Double(spoken ?? 0))
         ]
-        let json = String(data: try! Integrity.encoder().encode(payload), encoding: .utf8)!
+        guard let encoded = try? Integrity.encoder().encode(payload), let json = String(data: encoded, encoding: .utf8) else { return "0" }
         return "(() => { const input = " + json + "; return " + #"""
         (() => {
             const root = document.getElementById('ty-reader-book');
@@ -170,18 +170,21 @@ enum OriginalSpeechHighlight {
             // 并始终对齐整页边界（布局宽度变化后也能自愈错位）。之后读到的字变化只需调用它，不必重建高亮。
             const marks = [...root.querySelectorAll('mark[data-ty-speech]')];
             window.__tyFollow = (k, follow) => {
-                let rect = null, n = Math.max(0, k);
+                let targetNode = null, targetIndex = -1, lastNode = null, lastIndex = -1, n = Math.max(0, k);
                 outer: for (const mark of marks) {
                     const t = mark.firstChild; if (!t || t.nodeType !== 3) continue;
                     for (let i = 0; i < t.data.length; i++) {
                         if (/\s/.test(t.data[i])) continue;
-                        const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1);
-                        const box = r.getBoundingClientRect();
-                        if (box.width || box.height) rect = box;
-                        if (n-- === 0) break outer;
+                        lastNode = t; lastIndex = i;
+                        if (n-- === 0) { targetNode = t; targetIndex = i; break outer; }
                     }
                 }
-                if (!rect) return -1;
+                const node = targetNode || lastNode;
+                const index = targetNode ? targetIndex : lastIndex;
+                if (!node || index < 0) return -1;
+                const r = document.createRange(); r.setStart(node, index); r.setEnd(node, index + 1);
+                const rect = r.getBoundingClientRect();
+                if (!rect || (!rect.width && !rect.height)) return -1;
                 const page = Math.max(0, Math.floor((scrollX + rect.left + 1) / innerWidth));
                 window.__tyPage = page;
                 if (follow && Math.abs(scrollX - page * innerWidth) > 1) window.scrollTo({left: page * innerWidth, behavior: 'instant'});

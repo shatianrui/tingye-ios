@@ -428,11 +428,18 @@ run_xcodebuild() {
   mkdir -p "$(dirname "$bundle")" "$(dirname "$log_file")"
   rm -rf "$bundle"
   log "Running $SUITE ($UI_PROFILE profile) on $udid"
+  local spm_args=()
+  if [[ -n "${SPM_SOURCE_PACKAGES_DIR:-}" ]]; then
+    mkdir -p "$SPM_SOURCE_PACKAGES_DIR"
+    spm_args=("-clonedSourcePackagesDirPath" "$SPM_SOURCE_PACKAGES_DIR")
+  fi
   set +e
   xcodebuild test \
     -project "$PROJECT" \
     -scheme "$SCHEME" \
     -destination "platform=iOS Simulator,id=${udid}" \
+    -parallel-testing-enabled NO \
+    "${spm_args[@]}" \
     "${test_selection[@]}" \
     -resultBundlePath "$bundle" \
     2>&1 | tee "$log_file"

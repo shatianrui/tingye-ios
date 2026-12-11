@@ -364,14 +364,20 @@ final class SafeArchive {
         let reader = reader
         archive = try Self.blocking { try await reader.entries() }
     }
+    private static let maxEntryBytes = 256 * 1024 * 1024
+    private static let maxBatchBytes = 512 * 1024 * 1024
+
     func data(_ path: String) throws -> Data {
         guard let entry = archive.first(where: { $0.path == path }), entry.type == .file else {
             throw ReaderError.message("压缩书籍缺少资源：\(path)")
         }
+        guard entry.uncompressedSize <= UInt64(Self.maxEntryBytes) else {
+            throw ReaderError.message("压缩包内单个文件超过安全体积上限：\(path)")
+        }
         let reader = reader
         return try Self.blocking {
-            let buffer = ArchiveBuffer()
-            _ = try await reader.extract(entry) { chunk in await buffer.append(chunk) }
+            let buffer = ArchiveBuffer(limit: Self.maxEntryBytes)
+            _ = try await reader.extract(entry) { chunk in try await buffer.append(chunk) }
             return await buffer.data
         }
     }
@@ -396,11 +402,20 @@ final class SafeArchive {
         return try Self.blocking {
             var result: [String: Data] = [:]
             result.reserveCapacity(capturedEntries.count)
+            var totalBytes = 0
             for (path, entry) in capturedEntries {
                 try Task.checkCancellation()
-                let buffer = ArchiveBuffer()
-                _ = try await reader.extract(entry) { chunk in await buffer.append(chunk) }
-                result[path] = await buffer.data
+                guard entry.uncompressedSize <= UInt64(Self.maxEntryBytes) else {
+                    throw ReaderError.message("压缩包内单个文件超过安全体积上限：\(path)")
+                }
+                let buffer = ArchiveBuffer(limit: Self.maxEntryBytes)
+                _ = try await reader.extract(entry) { chunk in try await buffer.append(chunk) }
+                let bytes = await buffer.data
+                totalBytes += bytes.count
+                guard totalBytes <= Self.maxBatchBytes else {
+                    throw ReaderError.message("压缩包解压总大小超过安全上限。")
+                }
+                result[path] = bytes
             }
             return result
         }
@@ -419,7 +434,14 @@ final class SafeArchive {
     private final class BlockingResult<T>: @unchecked Sendable { var value: Result<T, Error>? }
     private actor ArchiveBuffer {
         var data = Data()
-        func append(_ chunk: Data) { data.append(chunk) }
+        let limit: Int
+        init(limit: Int) { self.limit = limit }
+        func append(_ chunk: Data) throws {
+            guard data.count + chunk.count <= limit else {
+                throw ReaderError.message("压缩包解压内容超过安全上限。")
+            }
+            data.append(chunk)
+        }
     }
 }
 

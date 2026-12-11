@@ -1696,10 +1696,14 @@ private struct ReaderStatusLine: View {
         }
     }
 
-    private static func timeText(_ date: Date) -> String {
+    private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private static func timeText(_ date: Date) -> String {
+        timeFormatter.string(from: date)
     }
     private static func batterySymbol(level: Float) -> String {
         switch level {

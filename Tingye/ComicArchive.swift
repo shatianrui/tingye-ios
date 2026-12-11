@@ -98,10 +98,15 @@ final class TarArchive {
         return result
     }
 
+    private static let maxEntryBytes: UInt64 = 256 * 1024 * 1024
+
     private static func readExact(_ handle: FileHandle, at offset: UInt64, size: Int) throws -> Data {
+        guard size >= 0, UInt64(size) <= maxEntryBytes else {
+            throw ReaderError.message("CBT 文件已损坏：条目尺寸异常。")
+        }
         try handle.seek(toOffset: offset)
         var data = Data()
-        data.reserveCapacity(size)
+        data.reserveCapacity(min(size, 4 * 1024 * 1024))
         var remaining = size
         while remaining > 0 {
             guard let chunk = try handle.read(upToCount: min(remaining, 1 << 20)), !chunk.isEmpty else {
@@ -206,11 +211,12 @@ final class TarArchive {
             var value: UInt64 = UInt64(header[124] & 0x7F)
             for index in 125..<136 {
                 value = value << 8 | UInt64(header[index])
-                guard value <= 1 << 40 else { throw ReaderError.message("CBT 文件已损坏：条目尺寸异常。") }
+                guard value <= maxEntryBytes else { throw ReaderError.message("CBT 文件已损坏：条目尺寸异常。") }
             }
             return value
         }
         guard let octal = parseOctal(header, 124, 12) else { throw ReaderError.message("CBT 文件已损坏：尺寸字段无效。") }
+        guard octal >= 0, UInt64(octal) <= maxEntryBytes else { throw ReaderError.message("CBT 文件已损坏：条目尺寸异常。") }
         return UInt64(octal)
     }
 
