@@ -1,0 +1,59 @@
+name: Xcode Cloud Build & TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to build in Xcode Cloud
+        type: string
+        required: false
+        default: main
+      workflow_id:
+        description: Xcode Cloud workflow ID (defaults to Tests: Archive + Test + TestFlight)
+        type: string
+        required: false
+        default: d635bfef-386b-401b-8703-4a54ecfdf680
+      build_run_id:
+        description: Optional existing Xcode Cloud ciBuildRun ID to monitor instead of starting a new one
+        type: string
+        required: false
+        default: ''
+      clean:
+        description: Run clean build in Xcode Cloud
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  xcode-cloud:
+    name: Trigger & monitor Xcode Cloud -> TestFlight
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_APP_ID: "6808449893"
+      ASC_GROUP_ID: "3f8178a2-c46e-4086-a3a5-40af2ec7a78e"
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/asc_testflight.py
+            scripts/xcode_cloud.py
+
+      - name: Run Xcode Cloud build and verify TestFlight
+        run: |
+          ARGS=(--branch "${{ inputs.branch || 'main' }}" --workflow-id "${{ inputs.workflow_id || 'd635bfef-386b-401b-8703-4a54ecfdf680' }}")
+          if [ -n "${{ inputs.build_run_id }}" ]; then
+            ARGS+=(--build-run-id "${{ inputs.build_run_id }}")
+          fi
+          if [ "${{ inputs.clean }}" = "true" ]; then
+            ARGS+=(--clean)
+          fi
+          python3 scripts/xcode_cloud.py "${ARGS[@]}"
