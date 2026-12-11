@@ -33,7 +33,7 @@ final class DesignFlowTests: XCTestCase {
             let deadline = Date().addingTimeInterval(8)
             repeat {
                 if app.state == .runningForeground && app.windows.firstMatch.exists { return true }
-                RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.2)))
+                RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.05)))
             } while Date() < deadline
             return false
         }
@@ -705,7 +705,7 @@ final class DesignFlowTests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if (element.value as? String) != old { return true }
-            Thread.sleep(forTimeInterval: 0.2)
+            Thread.sleep(forTimeInterval: 0.05)
         }
         return (element.value as? String) != old
     }

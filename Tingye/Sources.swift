@@ -365,7 +365,10 @@ extension AppModel {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: folder) }
             var fileName = (name as NSString).lastPathComponent
-            if (fileName as NSString).pathExtension.isEmpty, let suggested = response.suggestedFilename { fileName = suggested }
+            if (fileName as NSString).pathExtension.isEmpty, let suggested = response.suggestedFilename {
+                let cleaned = (suggested as NSString).lastPathComponent
+                if !cleaned.isEmpty { fileName = cleaned }
+            }
             let target = folder.appendingPathComponent(fileName)
             try FileManager.default.moveItem(at: temp, to: target)
             try await importWithFeedback([target])
@@ -998,7 +1001,16 @@ private final class TransferConnection: @unchecked Sendable {
         receiveHeader()
     }
 
-    private func finish() { try? file?.close(); connection.cancel() }
+    private static let maxUploadBytes = 512 * 1024 * 1024
+
+    private func finish() {
+        try? file?.close(); file = nil
+        if let url = fileURL {
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+            fileURL = nil
+        }
+        connection.cancel()
+    }
 
     private func receiveHeader() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, complete, error in
@@ -1038,13 +1050,23 @@ private final class TransferConnection: @unchecked Sendable {
             let rawName = headers["x-file-name"].flatMap { $0.removingPercentEncoding } ?? "upload.txt"
             let name = (rawName as NSString).lastPathComponent
             guard length > 0 else { respond(422, type: "text/plain; charset=utf-8", body: Data("文件为空".utf8)); return }
+            guard length <= Self.maxUploadBytes else { respond(413, type: "text/plain; charset=utf-8", body: Data("文件超过 512 MB 上传上限".utf8)); return }
             guard ImportableFile.accepts(name) else { respond(415, type: "text/plain; charset=utf-8", body: Data("不支持的格式：\(name)".utf8)); return }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("wifi-" + UUID().uuidString)
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appendingPathComponent(name)
-            FileManager.default.createFile(atPath: url.path, contents: nil)
-            fileURL = url; file = try? FileHandle(forWritingTo: url); remaining = length
-            write(body)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let url = folder.appendingPathComponent(name)
+                guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
+                    throw ReaderError.message("无法创建临时文件")
+                }
+                file = try FileHandle(forWritingTo: url)
+                fileURL = url
+                remaining = length
+                write(body)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                respond(500, type: "text/plain; charset=utf-8", body: Data("写入临时文件失败".utf8))
+            }
         } else {
             respond(404, type: "text/plain", body: Data("Not Found".utf8))
         }
@@ -1052,10 +1074,25 @@ private final class TransferConnection: @unchecked Sendable {
 
     private func write(_ data: Data) {
         let chunk = data.prefix(remaining)
-        if !chunk.isEmpty { try? file?.write(contentsOf: chunk); remaining -= chunk.count }
+        if !chunk.isEmpty {
+            do {
+                guard let handle = file else { throw ReaderError.message("文件句柄无效") }
+                try handle.write(contentsOf: chunk)
+                remaining -= chunk.count
+            } catch {
+                respond(500, type: "text/plain; charset=utf-8", body: Data("写入上传数据失败".utf8))
+                return
+            }
+        }
         if remaining <= 0 {
-            try? file?.close(); file = nil
+            do {
+                try file?.close(); file = nil
+            } catch {
+                respond(500, type: "text/plain; charset=utf-8", body: Data("关闭上传文件失败".utf8))
+                return
+            }
             guard let url = fileURL else { return }
+            fileURL = nil
             Task { @MainActor in
                 let line = await self.onFile(url)
                 try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
@@ -1073,7 +1110,14 @@ private final class TransferConnection: @unchecked Sendable {
     }
 
     private func respond(_ status: Int, type: String, body: Data) {
-        let reason = [200: "OK", 403: "Forbidden", 404: "Not Found", 413: "Payload Too Large", 415: "Unsupported Media Type", 422: "Unprocessable"][status] ?? "OK"
+        if status >= 400 {
+            try? file?.close(); file = nil
+            if let url = fileURL {
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                fileURL = nil
+            }
+        }
+        let reason = [200: "OK", 403: "Forbidden", 404: "Not Found", 413: "Payload Too Large", 415: "Unsupported Media Type", 422: "Unprocessable", 500: "Internal Server Error"][status] ?? "OK"
         var head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
         if status == 200 && type.hasPrefix("text/html") { head = head.replacingOccurrences(of: "Cache-Control: no-store", with: "Cache-Control: no-cache") }
         connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { [weak self] _ in self?.connection.cancel() })

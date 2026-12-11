@@ -124,6 +124,8 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
         var appliedDecorations: [Decoration]?
         var appliedSpeech: [Decoration]?
         var appliedSearch: [Decoration]?
+        var appliedAppearanceKey: String?
+        var lastAppearanceHref: String?
         init(_ parent: EPUBNavigatorHost) { self.parent = parent }
         func install(in controller: Container, location: ReadiumShared.Locator) {
             if navigationTask != nil { requestID = nil }
@@ -150,6 +152,7 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
                     self?.parent.onDecoration(event.decoration.id)
                 }
                 appliedDecorations = nil; appliedSpeech = nil; appliedSearch = nil
+                appliedAppearanceKey = nil; lastAppearanceHref = nil
                 applyDecorations()
                 fonts = parent.fonts
                 preferences = parent.preferences
@@ -245,15 +248,21 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
         func navigator(_ navigator: Navigator, locationDidChange locator: ReadiumShared.Locator) {
             guard self.navigator === navigator else { return }
             navigatorReady = true
-            applyAppearance()
+            let href = PublicationMap.normalized(locator.href.string)
+            let hrefChanged = href != lastAppearanceHref
+            lastAppearanceHref = href
+            applyAppearance(force: hrefChanged)
             navigateIfNeeded()
             if navigationTask != nil { deferredLocation = locator; return }
             reportLocation(locator)
         }
         /// 只注入颜色，不插入正文节点、不改变文字或排版尺寸。
-        func applyAppearance() {
+        func applyAppearance(force: Bool = false) {
             guard navigatorReady, let navigator, parent.publication.metadata.layout != .fixed else { return }
             let palette = parent.palette
+            let key = "\(palette.accent)-\(palette.highlight)-\(palette.foreground)"
+            guard force || appliedAppearanceKey != key else { return }
+            appliedAppearanceKey = key
             let css = String(format: "a{color:#%06X!important}::selection{background:#%06X!important;color:#%06X!important}",
                              palette.accent, palette.highlight, palette.foreground)
             guard let data = try? JSONEncoder().encode(css), let literal = String(data: data, encoding: .utf8) else { return }

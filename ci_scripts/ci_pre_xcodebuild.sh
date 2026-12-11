@@ -80,8 +80,18 @@ fi
 cd "$REPO_ROOT"
 echo "[ci_pre_xcodebuild] repo root: $(pwd)"
 
-# Pick max(FLOOR, CI_BUILD_NUMBER) so later cloud builds keep increasing.
+# Pick max(FLOOR, committed pbxproj version, CI_BUILD_NUMBER) so later cloud builds
+# keep increasing and never downgrade a higher CURRENT_PROJECT_VERSION in pbxproj.
+PBXPROJ_HIGHEST="$(python3 -c '
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+nums = [int(m) for m in re.findall(r"CURRENT_PROJECT_VERSION = (\d+);", text)]
+print(max(nums) if nums else 0)
+' Tingye.xcodeproj/project.pbxproj)"
 BUILD_NUMBER="$FLOOR"
+if [[ "${PBXPROJ_HIGHEST}" =~ ^[0-9]+$ ]] && (( PBXPROJ_HIGHEST > BUILD_NUMBER )); then
+  BUILD_NUMBER="$PBXPROJ_HIGHEST"
+fi
 if [[ -n "${CI_BUILD_NUMBER:-}" && "${CI_BUILD_NUMBER}" =~ ^[0-9]+$ ]]; then
   if (( CI_BUILD_NUMBER > BUILD_NUMBER )); then
     BUILD_NUMBER="$CI_BUILD_NUMBER"

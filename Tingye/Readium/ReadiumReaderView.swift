@@ -254,7 +254,10 @@ struct ReadiumReaderView: View {
             visibleEndTask?.cancel(); speechPageTask?.cancel(); locationGeneration = UUID()
             session.close()
         }
-        .onChange(of: scenePhase) { _, phase in if phase != .active { persist() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { persist() }
+            else { refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position) }
+        }
         .onChange(of: sheet) { _, value in
             updateVisibility()
             if value == nil { refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position) }
@@ -277,9 +280,6 @@ struct ReadiumReaderView: View {
         }
         .onReceive(model.player.followPublisher.receive(on: DispatchQueue.main)) { _ in
             turnSpeechPageIfNeeded()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position) }
         }
         .onChange(of: layout.fontOverride) { _, _ in fonts = ReadiumFontProvider.files() }
         .onReceive(model.$selectedBook) { selected in
@@ -398,6 +398,7 @@ struct ReadiumReaderView: View {
             chromeButton(following ? "停止跟随" : "回到朗读", symbol: Icon.listening, selected: following) {
                 if following {
                     following = false
+                    speechNavigation = false
                 } else if model.player.playing {
                     following = true
                     refreshSpeech(playing: true, chapter: model.player.chapter, position: model.player.position)

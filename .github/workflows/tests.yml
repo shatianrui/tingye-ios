@@ -37,6 +37,7 @@ on:
   # 推送到下面两个分支时直接跑测试，合入 main 后这条过滤不会匹配 main。
   push:
     branches:
+      - main
       - cursor/land-readium-redesign-50d7
       - redesign/anthropic-readium-20261117
 
@@ -49,6 +50,8 @@ concurrency:
 
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  SPM_SOURCE_PACKAGES_DIR: .spm-packages
+  DERIVED_DATA_DIR: .derived-data
 
 jobs:
   unit-tests:
@@ -56,8 +59,33 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
-      - name: Checkout
+      - &checkout_code
+        name: Checkout
         uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !Design/
+
+      - &cache_spm
+        name: Cache SwiftPM source packages
+        uses: actions/cache@v4
+        with:
+          path: .spm-packages
+          key: spm-xcode27-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: |
+            spm-xcode27-
+
+      - name: Cache DerivedData (unit-tests)
+        uses: actions/cache@v4
+        with:
+          path: .derived-data
+          key: derived-xcode27-unit-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            derived-xcode27-unit-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
+            derived-xcode27-ui-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
+            derived-xcode27-
 
       - name: Show Xcode / Swift versions
         run: |
@@ -65,22 +93,43 @@ jobs:
           swift --version
           uname -a
 
-      - &prepare_simulator
-        name: Prepare an iPhone simulator
-        id: sim
+      - name: Prepare simulator & build TingyeTests in parallel
+        id: build_and_sim
         run: |
           set -euo pipefail
-          UDID="$(bash scripts/ci_run_simulator_tests.sh prepare)"
+          mkdir -p TestResults
+          bash scripts/ci_run_simulator_tests.sh prepare \
+            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log &
+          SIM_PID=$!
+
+          BUILD_CODE=0
+          bash scripts/ci_run_simulator_tests.sh build \
+            --suite TingyeTests \
+            --log TestResults/unit-build.log || BUILD_CODE=$?
+
+          SIM_CODE=0
+          wait "$SIM_PID" || SIM_CODE=$?
+          cat TestResults/sim-prepare.log >&2
+
+          if [[ "$BUILD_CODE" -ne 0 ]]; then exit "$BUILD_CODE"; fi
+          if [[ "$SIM_CODE" -ne 0 ]]; then exit "$SIM_CODE"; fi
+          UDID="$(cat TestResults/sim-udid.txt)"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           echo "Using simulator UDID: $UDID"
 
       - name: Run TingyeTests
         run: |
           bash scripts/ci_run_simulator_tests.sh test \
-            --udid "${{ steps.sim.outputs.udid }}" \
+            --udid "${{ steps.build_and_sim.outputs.udid }}" \
             --suite TingyeTests \
+            --without-building \
             --result-bundle TestResults/TingyeTests.xcresult \
             --log TestResults/unit-tests.log
+
+      - &prune_derived
+        name: Prune ephemeral DerivedData logs before cache save
+        if: always()
+        run: rm -rf .derived-data/Logs .derived-data/Index.noindex
 
       - name: Upload unit test results
         if: always()
@@ -95,8 +144,19 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - *checkout_code
+
+      - *cache_spm
+
+      - name: Cache DerivedData (ui-tests)
+        uses: actions/cache@v4
+        with:
+          path: .derived-data
+          key: derived-xcode27-ui-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            derived-xcode27-ui-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
+            derived-xcode27-unit-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
+            derived-xcode27-
 
       - name: Show Xcode / Swift versions
         run: |
@@ -104,18 +164,43 @@ jobs:
           swift --version
           uname -a
 
-      - *prepare_simulator
+      - name: Prepare simulator & build TingyeUITests in parallel
+        id: build_and_sim
+        run: |
+          set -euo pipefail
+          mkdir -p TestResults
+          bash scripts/ci_run_simulator_tests.sh prepare \
+            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log &
+          SIM_PID=$!
+
+          BUILD_CODE=0
+          bash scripts/ci_run_simulator_tests.sh build \
+            --suite TingyeUITests \
+            --log TestResults/ui-build.log || BUILD_CODE=$?
+
+          SIM_CODE=0
+          wait "$SIM_PID" || SIM_CODE=$?
+          cat TestResults/sim-prepare.log >&2
+
+          if [[ "$BUILD_CODE" -ne 0 ]]; then exit "$BUILD_CODE"; fi
+          if [[ "$SIM_CODE" -ne 0 ]]; then exit "$SIM_CODE"; fi
+          UDID="$(cat TestResults/sim-udid.txt)"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Using simulator UDID: $UDID"
 
       - name: Run TingyeUITests
         env:
           UI_PROFILE: ${{ inputs.ui_profile || 'smoke' }}
         run: |
           bash scripts/ci_run_simulator_tests.sh test \
-            --udid "${{ steps.sim.outputs.udid }}" \
+            --udid "${{ steps.build_and_sim.outputs.udid }}" \
             --suite TingyeUITests \
             --ui-profile "$UI_PROFILE" \
+            --without-building \
             --result-bundle TestResults/TingyeUITests.xcresult \
             --log TestResults/ui-tests.log
+
+      - *prune_derived
 
       - name: Upload UI test results
         if: always()

@@ -156,13 +156,18 @@ struct MyFontsView: View {
         .paperBackground()
         .fileImporter(isPresented: $importing, allowedContentTypes: [.font, UTType(filenameExtension: "ttf") ?? .data, UTType(filenameExtension: "otf") ?? .data], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
-            var errors: [String] = []
-            for url in urls {
-                do { _ = try FontLibrary.importFont(url) } catch { errors.append(url.lastPathComponent + "：" + error.localizedDescription) }
+            Task {
+                let errors = await Task.detached(priority: .userInitiated) {
+                    var failed: [String] = []
+                    for url in urls {
+                        do { _ = try FontLibrary.importFont(url) } catch { failed.append(url.lastPathComponent + "：" + error.localizedDescription) }
+                    }
+                    return failed
+                }.value
+                fonts = FontLibrary.fonts
+                if let last = fonts.last, errors.isEmpty { font = "custom:" + last.postScript }
+                if !errors.isEmpty { model.message = errors.joined(separator: "\n") }
             }
-            fonts = FontLibrary.fonts
-            if let last = fonts.last, errors.isEmpty { font = "custom:" + last.postScript }
-            if !errors.isEmpty { model.message = errors.joined(separator: "\n") }
         }
     }
 }

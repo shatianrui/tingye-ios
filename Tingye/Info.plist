@@ -27,6 +27,7 @@
 				<string>com.amazon.mobi</string>
 				<string>com.amazon.azw3</string>
 				<string>com.tingye.cbz</string>
+				<string>com.tingye.cbt</string>
 				<string>public.zip-archive</string>
 			</array>
 		</dict>
@@ -59,7 +60,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>用面容 ID 解锁听页，或打开隐藏的书籍。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>WiFi 传书时，同一网络里的电脑或手机需要连接到这台设备来上传书籍。</string>
+	<string>WiFi 传书与局域网 SMB 书源需要访问本地网络，以发现并连接同一网络里的电脑、NAS 或手机。</string>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.com.shatianrui.wereader</key>
@@ -190,6 +191,28 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/vnd.comicbook+zip</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>CBT 漫画</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.tingye.cbt</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cbt</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.comicbook+tar</string>
 				</array>
 			</dict>
 		</dict>

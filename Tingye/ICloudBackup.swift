@@ -419,11 +419,17 @@ extension AppModel {
             step(id, .readingLocal, completed: 0, total: rows.count, detail: "读取书籍内容、资源、进度与书签。")
             var items: [ICloudArchive.Item] = []
             for (index, row) in rows.enumerated() {
-                let book: Book
-                do { book = try await Task.detached(priority: .utility) { try disk.read(row.id) }.value }
+                let (book, attachment): (Book, EPUBBackupAttachment?)
+                do {
+                    (book, attachment) = try await Task.detached(priority: .utility) {
+                        let book = try disk.read(row.id)
+                        let attachment = try disk.backupAttachment(for: book)
+                        return (book, attachment)
+                    }.value
+                }
                 catch { throw ReaderError.message("读取《\(row.title)》失败，未写入备份：\(error.localizedDescription)") }
                 try Task.checkCancellation()
-                items.append(ICloudArchive.Item(packet: BackupPacket(book: book, progress: row.progress), bookmarks: row.bookmarks, group: row.group, hidden: row.hidden, highlights: row.highlights, listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt, epubAttachment: try disk.backupAttachment(for: book)))
+                items.append(ICloudArchive.Item(packet: BackupPacket(book: book, progress: row.progress), bookmarks: row.bookmarks, group: row.group, hidden: row.hidden, highlights: row.highlights, listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt, epubAttachment: attachment))
                 step(id, .readingLocal, completed: index + 1, total: rows.count)
             }
             step(id, .writing, detail: "正在把 \(items.count) 本书写入一份新快照（单个文件，无法细分进度）。")
@@ -441,10 +447,16 @@ extension AppModel {
         guard !rows.isEmpty else { throw ReaderError.message("没有可导出的本机书籍。") }
         var items: [ICloudArchive.Item] = []
         for row in rows {
-            let book: Book
-            do { book = try await Task.detached(priority: .utility) { try disk.read(row.id) }.value }
+            let (book, attachment): (Book, EPUBBackupAttachment?)
+            do {
+                (book, attachment) = try await Task.detached(priority: .utility) {
+                    let book = try disk.read(row.id)
+                    let attachment = try disk.backupAttachment(for: book)
+                    return (book, attachment)
+                }.value
+            }
             catch { throw ReaderError.message("读取《\(row.title)》失败，未生成导出：\(error.localizedDescription)") }
-            items.append(ICloudArchive.Item(packet: BackupPacket(book: book, progress: row.progress), bookmarks: row.bookmarks, group: row.group, hidden: row.hidden, highlights: row.highlights, listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt, epubAttachment: try disk.backupAttachment(for: book)))
+            items.append(ICloudArchive.Item(packet: BackupPacket(book: book, progress: row.progress), bookmarks: row.bookmarks, group: row.group, hidden: row.hidden, highlights: row.highlights, listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt, epubAttachment: attachment))
         }
         // 全库 JSON 编码与写盘是最重的一步，移出主线程（与 backupToICloud 的 detached 模式一致）；
         // 归档构建、格式与内容不变。owner 先在主线程取值，避免在 detached 中读模型状态。

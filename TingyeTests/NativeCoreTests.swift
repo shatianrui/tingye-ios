@@ -186,6 +186,8 @@ final class NativeCoreTests: XCTestCase {
         XCTAssertNotNil(CloudSpeech.customSpeechEndpoint("http://172.20.0.5/v1"))
         XCTAssertNil(CloudSpeech.customSpeechEndpoint("http://api.example.com/v1"), "公网明文 http 会泄露密钥")
         XCTAssertNil(CloudSpeech.customSpeechEndpoint("http://172.40.0.5/v1"))
+        XCTAssertNil(CloudSpeech.customSpeechEndpoint("http://10.attacker.com/v1"))
+        XCTAssertNil(CloudSpeech.customSpeechEndpoint("http://192.168.evil.com/v1"))
         XCTAssertNil(CloudSpeech.customSpeechEndpoint("ftp://x/v1"))
         XCTAssertNil(CloudSpeech.customSpeechEndpoint("  "))
         let options = VoiceOptions.sanitized(provider: "custom", model: "", voice: "")
@@ -239,9 +241,6 @@ final class NativeCoreTests: XCTestCase {
         // 超长摘句向下延展，不截断。
         let long = try XCTUnwrap(QuoteShareCard(text: String(repeating: "很长的一句话，", count: 40), title: "长").render())
         XCTAssertGreaterThan(long.size.height, image.size.height)
-        if let dir = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"] {
-            try? image.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("Desktop/tingye-ios/build/quote-card-sample.png"))
-        }
     }
 
     @MainActor func testReadingStreakCountsConsecutiveDaysAndKeepsTodayOpen() {
@@ -2626,16 +2625,16 @@ extension NativeCoreTests {
         let sentences = Sentence.split(firstText + nextText)
         XCTAssertEqual(sentences.map(\.text), [firstText, nextText])
         let firstRange = try XCTUnwrap(sentences.first?.range)
-        // Leave enough real playback time for a loaded CI simulator to resume the main actor.
-        // The old 2.4 s fixture ended after only 1.2 s at double rate.
-        let clipDuration = 12.0
+        // Leave enough real playback time for a loaded CI simulator to resume the main actor
+        // (4.0 s -> 2.0 s at 2x rate, >4x the 450 ms observation window) without wasting 12 s per test.
+        let clipDuration = 4.0
         let wav = miniMaxTailTestWav(seconds: clipDuration)
         XCTAssertEqual(try AVAudioPlayer(data: wav).duration, clipDuration, accuracy: 0.01)
 
         func cacheKey(_ text: String) throws -> String {
             let body: [String: JSONValue] = [
                 "provider": .string(config.provider), "model": .string(config.model),
-                "voice": .string(config.voice), "key": .string(config.key),
+                "voice": .string(config.voice),
                 "groupId": .string(config.groupID), "input": .string(text)
             ]
             return Integrity.sha256(try Integrity.encoder().encode(body))

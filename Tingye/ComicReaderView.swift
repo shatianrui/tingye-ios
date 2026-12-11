@@ -278,8 +278,19 @@ private struct ComicPage: View {
     private static let cache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.countLimit = 12
+        c.totalCostLimit = 80 * 1024 * 1024
         return c
     }()
+    private static let thumbnailCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 48
+        c.totalCostLimit = 12 * 1024 * 1024
+        return c
+    }()
+    private static func imageCost(_ image: UIImage) -> Int {
+        if let cg = image.cgImage { return cg.bytesPerRow * cg.height }
+        return Int(image.size.width * image.scale * image.size.height * image.scale * 4)
+    }
     let book: Book
     let index: Int
     let fit: Fit
@@ -314,20 +325,26 @@ private struct ComicPage: View {
             defer { if !Task.isCancelled { attempted = true } }
             guard image == nil else { return }
             let cacheKey = "\(book.id)-\(index)-\(fit)" as NSString
-            if let cached = Self.cache.object(forKey: cacheKey) {
+            let targetCache = fit == .thumbnail ? Self.thumbnailCache : Self.cache
+            if let cached = targetCache.object(forKey: cacheKey) {
                 image = cached
                 return
             }
             let ref = book.chapters.indices.contains(index) ? book.chapters[index].fields["nativeImages"]?.array?.first?.string : nil
             let box = BookBox(book: book)
-            let maxPixel = fit == .thumbnail ? 180 : max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) * UIScreen.main.scale
+            let screen = UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.screen }
+                .first
+            let screenBounds = screen?.bounds ?? CGRect(x: 0, y: 0, width: 430, height: 932)
+            let screenScale = screen?.scale ?? 3
+            let maxPixel = fit == .thumbnail ? 180 : max(screenBounds.width, screenBounds.height) * screenScale
             let decoded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
                 guard let ref, let data = box.book.resourceData(ref), let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
                 let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maxPixel]
                 return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
             }.value
             if let decoded {
-                Self.cache.setObject(decoded, forKey: cacheKey)
+                targetCache.setObject(decoded, forKey: cacheKey, cost: Self.imageCost(decoded))
                 image = decoded
             }
         }

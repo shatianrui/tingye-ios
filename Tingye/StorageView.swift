@@ -115,7 +115,7 @@ struct StorageView: View {
         Task {
             do {
                 if kind == .derived { try await model.publicationStore().clearCache() }
-                else { StorageUsage.clear(kind) }
+                else { await Task.detached(priority: .utility) { StorageUsage.clear(kind) }.value }
                 if kind == .covers { model.clearIndexCache() }
                 model.notify(kind == .derived ? "已清理当前书库的 EPUB 派生缓存。" : "已清理\(kind.title)。")
                 rescan()
@@ -190,8 +190,9 @@ enum StorageUsage {
         let fm = FileManager.default
         if kind == .speech { CloudSpeech.clearDiskCache(); return }
         for url in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
-            // 清「封面与其他缓存」时保留语音缓存，由它自己的按钮处理。
-            if kind == .covers && ["TTSAudio", "TingyeReadium"].contains(url.lastPathComponent) { continue }
+            // 清「封面与其他缓存」时保留语音缓存、Readium 派生缓存以及系统/WebKit 内部缓存目录。
+            let name = url.lastPathComponent
+            if kind == .covers && (["TTSAudio", "TingyeReadium", "Snapshots", "WebKit"].contains(name) || name.hasPrefix("com.apple.")) { continue }
             try? fm.removeItem(at: url)
         }
     }

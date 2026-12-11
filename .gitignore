@@ -1,5 +1,7 @@
 build/
 .build-dd/
+.derived-data/
+.spm-packages/
 DerivedData/
 *.xcuserstate
 xcuserdata/

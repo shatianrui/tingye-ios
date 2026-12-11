@@ -112,19 +112,27 @@ struct TextDOMIndex: Sendable {
         if isXHTML { document = try SwiftSoup.parseXML(xhtml) }
         else { document = try SwiftSoup.parse(xhtml) }
         var nodes: [NodeText] = [], joined = ""
-        func visit(_ element: Element) {
+        func visit(_ element: Element, selector: String) {
             if ["head", "script", "style", "noscript", "nav"].contains(element.tagName().lowercased()) { return }
             var textIndex = 0
+            var tagCounts: [String: Int] = [:]
             for child in element.getChildNodes() {
                 if let text = child as? TextNode {
                     let value = text.getWholeText()
-                    nodes.append(NodeText(selector: Self.selector(element), index: textIndex,
+                    nodes.append(NodeText(selector: selector, index: textIndex,
                                           range: NSRange(location: joined.utf16.count, length: value.utf16.count), text: value))
                     joined += value; textIndex += 1
-                } else if let element = child as? Element { visit(element) }
+                } else if let childElement = child as? Element {
+                    let rawTag = childElement.tagName()
+                    let tag = rawTag.lowercased()
+                    let ordinal = (tagCounts[rawTag] ?? 0) + 1
+                    tagCounts[rawTag] = ordinal
+                    let childSelector = (tag == "html" || tag == "body") ? tag : (selector + " > " + tag + ":nth-of-type(\(ordinal))")
+                    visit(childElement, selector: childSelector)
+                }
             }
         }
-        if let body = document.body() { visit(body) }
+        if let body = document.body() { visit(body, selector: "body") }
         guard native.utf16.count + joined.utf16.count <= 350_000 else { throw ReaderError.message("本资源文本超过 DOM 索引预算。") }
         self.nodes = nodes; domText = joined
         nativeMap = TextOffsetMap(native, omitWhitespace: true)

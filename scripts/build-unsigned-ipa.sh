@@ -131,9 +131,6 @@ if [ "$SLIM_FONTS" -eq 1 ]; then
   echo "==> Slimming fonts (removing LXGW WenKai + LXGW NeoXiHei)…"
   rm -f build/Payload/Tingye.app/LXGWWenKaiLite-Regular.ttf \
         build/Payload/Tingye.app/LXGWNeoXiHei.ttf
-  # Also drop those two entries from the packaged Info.plist UIAppFonts,
-  # and drop NSUbiquitousContainers (its iCloud container has no
-  # entitlements in this unsigned variant).
   python3 - "$PWD/build/Payload/Tingye.app/Info.plist" <<'PYEOF'
 import plistlib, sys
 path = sys.argv[1]
@@ -142,12 +139,22 @@ with open(path, "rb") as f:
 fonts = plist.get("UIAppFonts", [])
 plist["UIAppFonts"] = [f for f in fonts if f not in (
     "LXGWWenKaiLite-Regular.ttf", "LXGWNeoXiHei.ttf")]
-plist.pop("NSUbiquitousContainers", None)
 with open(path, "wb") as f:
     plistlib.dump(plist, f)
 print("UIAppFonts now:", plist.get("UIAppFonts"))
 PYEOF
 fi
+
+# Unsigned IPA has no iCloud entitlements regardless of font mode; always drop NSUbiquitousContainers.
+python3 - "$PWD/build/Payload/Tingye.app/Info.plist" <<'PYEOF'
+import plistlib, sys
+path = sys.argv[1]
+with open(path, "rb") as f:
+    plist = plistlib.load(f)
+if plist.pop("NSUbiquitousContainers", None) is not None:
+    with open(path, "wb") as f:
+        plistlib.dump(plist, f)
+PYEOF
 
 # Stamp and verify the actual packaged app, not the archive's earlier copy.
 python3 - "$SOURCE_SHA" "$MARKETING_VERSION" "$BUILD_NUMBER" <<'PYPROVENANCE'
