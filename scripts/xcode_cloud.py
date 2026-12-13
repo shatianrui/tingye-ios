@@ -136,14 +136,7 @@ def start_build(client: ASCClient, branch: str, workflow_id: str, clean: bool) -
             chosen = wf
             break
     if chosen is None:
-        for wf in workflows.get("data", []):
-            attrs = wf.get("attributes", {})
-            actions = attrs.get("actions") or []
-            if attrs.get("isEnabled") and any(a.get("actionType") == "ARCHIVE" for a in actions):
-                chosen = wf
-                break
-    if chosen is None:
-        raise RuntimeError("No matching enabled Xcode Cloud workflow with ARCHIVE action found")
+        raise RuntimeError("Requested Xcode Cloud workflow not found")
 
     wf_id = chosen["id"]
     wf_attrs = chosen.get("attributes", {})
@@ -168,6 +161,28 @@ def start_build(client: ASCClient, branch: str, workflow_id: str, clean: bool) -
         flush=True,
     )
 
+    actions = wf_attrs.get("actions") or []
+    archives = [a for a in actions if a.get("actionType") == "ARCHIVE"]
+    if not (wf_attrs.get("isEnabled") and len(archives) == 1
+            and archives[0].get("buildDistributionAudience") == "INTERNAL_ONLY"
+            and archives[0].get("isRequiredToPass")
+            and any(a.get("actionType") == "TEST" and a.get("isRequiredToPass") for a in actions)):
+        raise RuntimeError("Expected required tests and one required internal-only archive")
+
+    # Reuse an existing run for this commit, including pending starts whose
+    # sourceCommit is not populated yet. Never submit twice on an uncertain POST.
+    sha = os.environ.get("GITHUB_SHA")
+    recent = client.request(f"/v1/ciWorkflows/{wf_id}/buildRuns", params={"limit": "20"})
+    for item in recent["data"]:
+        attrs = item["attributes"]
+        commit = (attrs.get("sourceCommit") or {}).get("commitSha")
+        if attrs.get("executionProgress") != "COMPLETE" and (not commit or not sha):
+            raise RuntimeError(f"Unresolved active run {item['id']}, check it before starting")
+        if sha and commit == sha and (attrs.get("executionProgress") != "COMPLETE"
+                                      or attrs.get("completionStatus") == "SUCCEEDED"):
+            print(f"Reusing Xcode Cloud run {item['id']} for {sha}", flush=True)
+            return item
+
     repo_rel = chosen.get("relationships", {}).get("repository", {}).get("data")
     if not repo_rel:
         repos = client.request(f"/v1/ciProducts/{product_id}/primaryRepositories").get("data", [])
@@ -188,30 +203,7 @@ def start_build(client: ASCClient, branch: str, workflow_id: str, clean: bool) -
             },
         }
     }
-    try:
-        run = client.request("/v1/ciBuildRuns", method="POST", payload=payload)["data"]
-    except RuntimeError as exc:
-        if "409" not in str(exc):
-            raise
-        print(f"Start rejected, attempting to authorize branch {branch!r} in manualBranchStartCondition...", flush=True)
-        wf_detail = client.request(f"/v1/ciWorkflows/{wf_id}")["data"]["attributes"]
-        cond = wf_detail.get("manualBranchStartCondition") or {"source": {"isAllMatch": False, "patterns": []}}
-        source = cond.setdefault("source", {"isAllMatch": False, "patterns": []})
-        patterns = source.setdefault("patterns", [])
-        if not any(p.get("pattern") == branch and not p.get("isPrefix") for p in patterns):
-            patterns.append({"pattern": branch, "isPrefix": False})
-            client.request(
-                f"/v1/ciWorkflows/{wf_id}",
-                method="PATCH",
-                payload={
-                    "data": {
-                        "type": "ciWorkflows",
-                        "id": wf_id,
-                        "attributes": {"manualBranchStartCondition": cond},
-                    }
-                },
-            )
-        run = client.request("/v1/ciBuildRuns", method="POST", payload=payload)["data"]
+    run = client.request("/v1/ciBuildRuns", method="POST", payload=payload)["data"]
 
     attrs = run.get("attributes", {})
     print(
@@ -274,40 +266,54 @@ def poll_build(client: ASCClient, run_id: str, timeout_seconds: int) -> dict:
         time.sleep(25)
 
 
-def ensure_testflight_group(client: ASCClient, build_number: str) -> None:
-    print(f"Verifying TestFlight build {build_number} processing and internal group {INTERNAL_GROUP_ID}...", flush=True)
-    deadline = time.time() + 1800
-    build_id = None
-    while time.time() < deadline:
-        builds = client.request(
-            "/v1/builds",
-            params={"filter[app]": APP_ID, "filter[version]": build_number, "limit": "5"},
-        ).get("data", [])
-        if builds:
-            b = builds[0]
-            build_id = b["id"]
-            state = b.get("attributes", {}).get("processingState")
-            print(f"  ASC build id={build_id} version={build_number} processingState={state}", flush=True)
+def ensure_testflight_group(client: ASCClient, run: dict) -> None:
+    """Follow only the TestFlight artifact linked to this successful Apple run."""
+    attrs = run["attributes"]
+    sha = (attrs.get("sourceCommit") or {}).get("commitSha")
+    if not sha or attrs.get("completionStatus") != "SUCCEEDED":
+        raise RuntimeError("No verified successful source commit")
+    if os.environ.get("GITHUB_SHA") and sha != os.environ["GITHUB_SHA"]:
+        raise RuntimeError(f"Unexpected source commit {sha}, refusing distribution")
+    group = client.request(f"/v1/betaGroups/{INTERNAL_GROUP_ID}")["data"]["attributes"]
+    if not group.get("isInternalGroup") or group.get("name") != "TRSha":
+        raise RuntimeError("Unexpected internal group")
+    deadline = time.monotonic() + 1800
+    requested = False
+    while time.monotonic() < deadline:
+        linked = client.request(f"/v1/ciBuildRuns/{run['id']}/builds")["data"]
+        if len(linked) > 1:
+            raise RuntimeError("Ambiguous Xcode Cloud artifacts")
+        if linked:
+            build = linked[0]
+            bid = build["id"]
+            info = build["attributes"]
+            state = info.get("processingState")
+            print(f"Apple run={run['id']} commit={sha} build={info['version']} id={bid} state={state}", flush=True)
+            if info.get("expired") or state in ("FAILED", "INVALID"):
+                raise RuntimeError("Invalid or expired build")
             if state == "VALID":
-                break
-            if state in ("FAILED", "INVALID"):
-                raise SystemExit(f"TestFlight build {build_number} failed processing ({state})")
-        else:
-            print(f"  Waiting for build {build_number} to appear in App Store Connect...", flush=True)
+                if client.request(f"/v1/builds/{bid}/app")["data"]["id"] != APP_ID:
+                    raise RuntimeError("Unexpected app")
+                train = client.request(f"/v1/builds/{bid}/preReleaseVersion")["data"]["attributes"]
+                if train["platform"] != "IOS":
+                    raise RuntimeError("Unexpected platform")
+                groups = client.request(f"/v1/builds/{bid}/relationships/betaGroups", params={"limit": "200"})
+                member = any(g["id"] == INTERNAL_GROUP_ID for g in groups["data"])
+                beta = client.request(f"/v1/builds/{bid}/buildBetaDetail")["data"]["attributes"]
+                status = beta.get("internalBuildState")
+                print(f"TestFlight {train['version']} ({info['version']}) TRSha={member} internal={status}", flush=True)
+                if member and status == "IN_BETA_TESTING":
+                    return
+                if not member and not requested and status in ("READY_FOR_BETA_TESTING", "IN_BETA_TESTING"):
+                    try:
+                        client.request(f"/v1/betaGroups/{INTERNAL_GROUP_ID}/relationships/builds",
+                                       method="POST", payload={"data": [{"type": "builds", "id": bid}]})
+                    except RuntimeError as exc:
+                        if "(409)" not in str(exc):
+                            raise
+                    requested = True  # Also read back membership after a conflict.
         time.sleep(20)
-    if not build_id:
-        raise SystemExit(f"Build {build_number} did not appear in App Store Connect within timeout")
-
-    # Assign to internal group TRSha (idempotent if Xcode Cloud already distributed it).
-    try:
-        client.request(
-            f"/v1/betaGroups/{INTERNAL_GROUP_ID}/relationships/builds",
-            method="POST",
-            payload={"data": [{"type": "builds", "id": build_id}]},
-        )
-        print(f"Assigned build {build_number} ({build_id}) to TestFlight group {INTERNAL_GROUP_ID}", flush=True)
-    except RuntimeError as exc:
-        print(f"Note while assigning to group {INTERNAL_GROUP_ID} (may already be assigned): {exc}", flush=True)
+    raise RuntimeError("Timed out verifying this run's TRSha membership and internal testing state")
 
 
 def main() -> int:
@@ -329,16 +335,7 @@ def main() -> int:
             run = start_build(client, args.branch, args.workflow_id, args.clean)
             run_id = run["id"]
         finished = poll_build(client, run_id, args.timeout)
-        build_number = str(finished.get("attributes", {}).get("number", ""))
-        # Also verify actual CFBundleVersion in case ci_pre_xcodebuild raised it above build number
-        builds = client.request(
-            "/v1/builds",
-            params={"filter[app]": APP_ID, "sort": "-uploadedDate", "limit": "3"},
-        ).get("data", [])
-        actual_version = builds[0]["attributes"].get("version", build_number) if builds else build_number
-        print(f"Xcode Cloud build #{build_number} SUCCEEDED! Latest ASC build version: {actual_version}", flush=True)
-        if actual_version:
-            ensure_testflight_group(client, str(actual_version))
+        ensure_testflight_group(client, finished)
         return 0
     finally:
         try:
