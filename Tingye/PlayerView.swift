@@ -248,17 +248,14 @@ struct PlayerView: View {
     }
 
     private func editionHero(_ book: Book, compact: Bool) -> some View {
-        let centered = !compact && !typeSize.isAccessibilitySize && theme == .beeswaxRoom
-        let isCyanotype = theme == .cyanotype
-        return EditionSpread(theme: theme, compact: compact) {
+        EditionSpread(theme: theme, compact: compact) {
             coverButton(book) {
-                EditionJacket(theme: theme, title: book.title, image: model.covers[book.id])
-                    .frame(height: compact ? 64 : (centered ? 104 : 114))
-                    .frame(maxWidth: centered ? 200 : (typeSize.isAccessibilitySize ? 210 : 100))
+                EditionJacket(theme: theme, title: book.title, image: model.covers[book.id], onPlate: true)
+                    .frame(height: compact ? 70 : 124)
+                    .frame(maxWidth: compact ? 98 : 144)
             }
         } details: {
-            bookHeading(book, compact: compact, centered: centered, onPlate: isCyanotype)
-                .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+            bookHeading(book, compact: compact, centered: false, onPlate: theme != .paperEdit)
         }
     }
 
@@ -288,11 +285,11 @@ struct PlayerView: View {
         VStack(alignment: centered ? .center : .leading, spacing: compact || usesEdition ? Theme.space1 : Theme.space3) {
             Text(book.title)
                 .font(usesEdition ? Theme.display(22, relativeTo: .title2) : Theme.serif(22, relativeTo: .title2))
-                .foregroundStyle(onPlate ? Theme.onClay : Theme.ink)
+                .foregroundStyle(onPlate ? Color.white : Theme.ink)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
-                .font(usesEdition && (theme == .cyanotype || theme == .deepSpaceRadio) ? .caption.monospaced() : (usesEdition ? .caption.monospacedDigit() : Theme.sans(13)))
-                .foregroundStyle(onPlate ? Theme.onClay.opacity(0.84) : Theme.ink3)
+                .font(usesEdition && (theme == .swissGrid || theme == .soundField) ? .caption.monospaced() : (usesEdition ? .caption.monospacedDigit() : Theme.sans(13)))
+                .foregroundStyle(onPlate ? Color.white : Theme.ink3)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 .accessibilityLabel("第 \(player.chapter + 1) / \(max(1, player.chapterCount)) 章")
                 .accessibilityIdentifier("player.currentChapter")
@@ -304,14 +301,14 @@ struct PlayerView: View {
 
     private var readingStatus: some View {
         HStack(spacing: 6) {
-            if theme == .deepSpaceRadio {
+            if theme == .soundField {
                 ThemeSpectrumGlyph(active: player.playing && !player.buffering, color: Theme.accent, secondary: Theme.ink2)
             } else if player.playing && !player.buffering {
                 Image(systemName: Icon.listening).symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
             }
             Text(player.buffering ? "正在准备声音" : (player.playing ? "正在朗读" : "朗读已暂停"))
         }
-        .font(theme == .cyanotype || theme == .deepSpaceRadio ? .caption2.monospaced().weight(.medium) : .caption2.weight(.medium))
+        .font(theme == .swissGrid || theme == .soundField ? .caption2.monospaced().weight(.medium) : .caption2.weight(.medium))
         .foregroundStyle(Theme.accent)
         .accessibilityIdentifier("player.readingStatus")
     }
@@ -327,8 +324,9 @@ struct PlayerView: View {
             }
             if let sentence = player.currentSentence {
                 Text(sentence.text)
-                    .font(Theme.serif(20, relativeTo: .title3))
-                    .lineSpacing(theme == .grapeGallery || theme == .terracottaSteps ? 9 : 7)
+                    .font(theme.usesSansHeadings ? .title3.weight(.semibold) : Theme.serif(20, relativeTo: .title3))
+                    .foregroundStyle(theme == .soundField ? Theme.accent : Theme.ink)
+                    .lineSpacing(theme == .distantPeaks || theme == .paperEdit ? 9 : 7)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // 将留白纳入滚动目标，句首/句尾定位后字形仍与裁切边界保持距离。
@@ -716,21 +714,17 @@ private struct PlayerCurrentSentence: ViewModifier {
     let theme: AppThemeDirection
 
     @ViewBuilder func body(content: Content) -> some View {
-        if theme.collectionIndex == nil {
-            content
-        } else {
-            let radius: CGFloat = min(14, max(4, Theme.radius * 0.65))
-            content
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(Theme.accentSoft.opacity(theme == .letterpress ? 0.55 : 0.85),
-                            in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        switch theme {
+        case .paperEdit, .swissGrid:
+            content.padding(.leading, 14)
                 .overlay(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 2).fill(Theme.accent)
-                        .frame(width: theme == .cyanotype ? 2 : 3.5)
-                        .padding(.vertical, 6)
-                        .allowsHitTesting(false).accessibilityHidden(true)
+                    Rectangle().fill(theme == .swissGrid ? Color(hex: 0xE5542B) : Theme.accent)
+                        .frame(width: 3).allowsHitTesting(false).accessibilityHidden(true)
                 }
+        case .distantPeaks:
+            content.padding(.horizontal, 14)
+                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        default: content
         }
     }
 }
@@ -783,7 +777,7 @@ private struct SentenceProgressControl: View {
         let theme = AppThemeDirection.current
         let edition = theme.collectionIndex != nil
         let tint = edition ? Theme.accent : Theme.ink2
-        let thumbRadius: CGFloat = [.letterpress, .cyanotype].contains(theme) ? 2 : 7
+        let thumbRadius: CGFloat = theme == .swissGrid ? 2 : 7
         return VStack(alignment: .leading, spacing: Theme.space2) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -793,7 +787,7 @@ private struct SentenceProgressControl: View {
                     RoundedRectangle(cornerRadius: thumbRadius)
                         .fill(tint)
                         .frame(width: 14, height: 14)
-                        .shadow(color: theme == .deepSpaceRadio || theme == .beeswaxRoom ? tint.opacity(0.55) : .clear, radius: 5)
+                        .shadow(color: theme == .soundField ? tint.opacity(0.55) : .clear, radius: 5)
                         .position(x: min(max(7, geo.size.width * progress), max(7, geo.size.width - 7)), y: 22)
                 }
                 .frame(maxHeight: .infinity)

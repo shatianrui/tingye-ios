@@ -133,13 +133,22 @@ struct StatsView: View {
                     .accessibilityLabel("返回")
                     .accessibilityIdentifier("study.profileBack")
                 }
-                Masthead(title: "我的", subtitle: "在每一天，留下阅读的痕迹。", titleSize: 28)
+                if Theme.direction.collectionIndex != nil {
+                    Text("我的").font(Theme.display(25, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
+                } else {
+                    Masthead(title: "我的", subtitle: "在每一天，留下阅读的痕迹。", titleSize: 28)
+                }
                 Spacer()
                 Button { openSettings() } label: {
                     ThemeIcon(symbol: Icon.settings, size: 22).frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
                 }
                 .accessibilityLabel("设置")
                 .accessibilityIdentifier("profile.settings")
+            }
+            if Theme.direction.collectionIndex != nil {
+                let today = model.readingSeconds[AppModel.dayKey(Date())] ?? 0
+                EditionIntro(title: Self.preciseDuration(today), detail: L("今日阅读") + " · " + L("每日目标") + " \(goalMinutes) " + L("分钟"))
+                ProgressLine(value: min(1, today / Double(max(1, goalMinutes) * 60))).accessibilityHidden(true)
             }
             collectionSummary
             monthlyFootprint
@@ -478,8 +487,8 @@ struct StatsView: View {
             Chart(points, id: \.date) { point in
                 BarMark(x: .value("日期", point.date, unit: unit), y: .value("分钟", point.minutes))
                     .foregroundStyle(calendar.isDate(point.date, inSameDayAs: period == .day ? interval.start : Date())
-                                     ? Theme.ink2
-                                     : Theme.surface2)
+                                     ? Theme.accent
+                                     : (Theme.direction.collectionIndex == nil ? Theme.surface2 : Theme.accent.opacity(0.65)))
                     .cornerRadius(Theme.radiusSmall)
             }
             .chartXScale(domain: displayed.start...displayed.end)

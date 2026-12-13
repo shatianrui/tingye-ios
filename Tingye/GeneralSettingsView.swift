@@ -82,7 +82,11 @@ struct SettingsPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
-                Masthead(title: title, subtitle: detail, titleSize: 28)
+                if Theme.direction.collectionIndex != nil {
+                    EditionIntro(title: title, detail: detail)
+                } else {
+                    Masthead(title: title, subtitle: detail, titleSize: 28)
+                }
                 content
             }
             .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space5)
@@ -94,8 +98,6 @@ struct SettingsPage<Content: View>: View {
     }
 }
 
-/// 设置分组按四套视觉语言排版：白页无卡壳细线留白 / 电台实底面板左侧刻度 /
-/// 红框直角粗框配粗墨眉线 / 雾紫胶囊浮层把眉题收进卡内。
 struct SettingsGroup<Content: View>: View {
     var title: String? = nil
     var footer: String? = nil
@@ -103,9 +105,16 @@ struct SettingsGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             if let title { SectionHeader(title: title) }
-            VStack(alignment: .leading, spacing: 0) { content }
-                .padding(.horizontal, Theme.space1)
-                .padding(.vertical, Theme.space2)
+            if Theme.direction.collectionIndex != nil {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.horizontal, Theme.direction == .paperEdit ? 0 : Theme.space3)
+                    .padding(.vertical, Theme.space2)
+                    .glassCard()
+            } else {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.horizontal, Theme.space1)
+                    .padding(.vertical, Theme.space2)
+            }
             if let footer {
                 Text(L(footer)).font(Theme.sans(13)).foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)

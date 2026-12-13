@@ -48,14 +48,10 @@ final class NativeCoreTests: XCTestCase {
             case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
             case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
             case .night: (0x1E2B38, 0xECC681)
-            case .letterpress: dark ? (0x1B1613, 0xF49B7A) : (0xF6F1E7, 0xA63120)
-            case .beeswaxRoom: dark ? (0x14100C, 0xE8AE5E) : (0xFBF3E4, 0x804D19)
-            case .cyanotype: dark ? (0x0F1A2E, 0x97C4FF) : (0xF0F5FC, 0x16428A)
-            case .terracottaSteps: dark ? (0x181715, 0xEE9B7D) : (0xFAF9F5, 0xA94528)
-            case .mintGallery: dark ? (0x111F1A, 0x8EE0BE) : (0xEEF8F3, 0x1B6B51)
-            case .grapeGallery: dark ? (0x1D1321, 0xF0A9DC) : (0xFAF4F7, 0x6E264E)
-            case .pineWorkshop: dark ? (0x0F1D18, 0x7AD1A6) : (0xEDF5EF, 0x225D43)
-            case .deepSpaceRadio: dark ? (0x0B0914, 0xC29BFF) : (0xF5EFFA, 0x5E3484)
+            case .paperEdit: dark ? (0x252522, 0xFFA889) : (0xFAF9F4, 0xA74629)
+            case .distantPeaks: dark ? (0x10292A, 0x93E2CD) : (0xF3F7F4, 0x11655E)
+            case .soundField: dark ? (0x101111, 0xC5FA59) : (0xF1F3EA, 0x385D06)
+            case .swissGrid: dark ? (0x111828, 0xACC4FF) : (0xF8F8F3, 0x153FDA)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -87,11 +83,10 @@ final class NativeCoreTests: XCTestCase {
             defaults.removeObject(forKey: key)
             XCTAssertEqual(AppThemeDirection.current, .terracotta)
             XCTAssertEqual(AppThemeDirection.essentials, [.terracotta, .moss, .press, .night])
-            XCTAssertEqual(AppThemeDirection.collection, [.letterpress, .beeswaxRoom, .cyanotype, .grapeGallery,
-                                                          .pineWorkshop, .terracottaSteps, .mintGallery, .deepSpaceRadio])
+            XCTAssertEqual(AppThemeDirection.collection, [.paperEdit, .distantPeaks, .soundField, .swissGrid])
             XCTAssertEqual(AppThemeDirection.essentials + AppThemeDirection.collection, AppThemeDirection.allCases)
-            XCTAssertEqual(AppThemeDirection.collection.compactMap(\.collectionIndex), Array(1...8))
-            XCTAssertEqual(Set(AppThemeDirection.collection.map(\.collectionTag)).count, 8)
+            XCTAssertEqual(AppThemeDirection.collection.compactMap(\.collectionIndex), Array(1...4))
+            XCTAssertEqual(Set(AppThemeDirection.collection.map(\.collectionTag)).count, 4)
             XCTAssertTrue(AppThemeDirection.essentials.allSatisfy { $0.collectionIndex == nil })
             XCTAssertEqual(AppThemeDirection.allCases.filter(\.forcesDarkAppearance), [.night])
             let legacy: [String: AppThemeDirection] = [
@@ -99,14 +94,16 @@ final class NativeCoreTests: XCTestCase {
                 "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
                 "pineSoot": .night, "oledCyan": .night, "unknown": .terracotta,
                 "terracotta": .terracotta, "moss": .moss, "press": .press, "night": .night,
-                "sakura": .letterpress, "manga": .beeswaxRoom, "witch": .cyanotype, "film": .grapeGallery,
-                "porcelain": .pineWorkshop, "orbit": .terracottaSteps, "glass": .mintGallery, "pixel": .deepSpaceRadio
+                "letterpress": .paperEdit, "terracottaSteps": .paperEdit, "sakura": .paperEdit, "orbit": .paperEdit,
+                "mintGallery": .distantPeaks, "pineWorkshop": .distantPeaks, "glass": .distantPeaks, "porcelain": .distantPeaks,
+                "deepSpaceRadio": .soundField, "beeswaxRoom": .soundField, "pixel": .soundField, "manga": .soundField,
+                "cyanotype": .swissGrid, "grapeGallery": .swissGrid, "witch": .swissGrid, "film": .swissGrid
             ]
             for (raw, theme) in legacy {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 4, 20, 6, 22, 16, 14, 24, 20]) {
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 13, 26, 20, 0]) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme)
                 XCTAssertEqual(Theme.radius, radius)
@@ -276,6 +273,18 @@ final class NativeCoreTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(UIColor(text).resolvedColor(with: traits).contrastRatio(with: background), 4.5, paper.rawValue)
                 }
             }
+        }
+    }
+
+    @MainActor func testFourEditionsKeepLegacyPapersAndBundleTheirArt() {
+        let current = ReaderPaper.choices(selected: ReaderPaper.followTheme)
+        XCTAssertEqual(current.map(\.rawValue), AppThemeDirection.allCases.map(\.rawValue))
+        for old in ReaderPaper.allCases where !current.contains(old) {
+            XCTAssertEqual(ReaderPaper.choices(selected: old.rawValue), current + [old])
+            XCTAssertEqual(ReaderPreferences(paper: old.rawValue).kind, old)
+        }
+        for theme in AppThemeDirection.collection {
+            XCTAssertNotNil(UIImage(named: theme.artworkName), theme.rawValue)
         }
     }
 

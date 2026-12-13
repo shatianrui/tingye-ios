@@ -4,8 +4,7 @@ import CoreImage
 
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
-    case letterpress, beeswaxRoom, cyanotype, grapeGallery
-    case pineWorkshop, terracottaSteps, mintGallery, deepSpaceRadio
+    case paperEdit, distantPeaks, soundField, swissGrid
     var id: String { rawValue }
     var directionTitle: String {
         switch self {
@@ -13,142 +12,99 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .moss: "苔庭"
         case .press: "铅字"
         case .night: "夜航"
-        case .letterpress: "活字刊"
-        case .beeswaxRoom: "琥珀书房"
-        case .cyanotype: "蓝晒典藏"
-        case .terracottaSteps: "暖陶辑"
-        case .mintGallery: "晨雾琉璃"
-        case .grapeGallery: "暮色画廊"
-        case .pineWorkshop: "青松茶室"
-        case .deepSpaceRadio: "星轨电台"
+        case .paperEdit: "纸上"
+        case .distantPeaks: "远岫"
+        case .soundField: "声场"
+        case .swissGrid: "折线"
         }
     }
 
     static let storageKey = "app.uiDirection"
     static let defaultDirection: Self = .terracotta
 
+    // Read old selections without rewriting defaults or independently chosen reader papers.
     init(storedValue: String?) {
         switch storedValue {
         case "warmPaper", "editorial": self = .terracotta
         case "teaSmoke": self = .moss
         case "systemClear", "moonWhite": self = .press
         case "nightInkGold", "pineSoot", "oledCyan": self = .night
-        case "sakura": self = .letterpress
-        case "manga": self = .beeswaxRoom
-        case "witch": self = .cyanotype
-        case "film": self = .grapeGallery
-        case "porcelain": self = .pineWorkshop
-        case "orbit": self = .terracottaSteps
-        case "glass": self = .mintGallery
-        case "pixel": self = .deepSpaceRadio
+        case "letterpress", "sakura", "terracottaSteps", "orbit": self = .paperEdit
+        case "mintGallery", "glass", "pineWorkshop", "porcelain": self = .distantPeaks
+        case "deepSpaceRadio", "pixel", "beeswaxRoom", "manga": self = .soundField
+        case "cyanotype", "witch", "grapeGallery", "film": self = .swissGrid
         default: self = storedValue.flatMap(Self.init(rawValue:)) ?? Self.defaultDirection
         }
     }
 
     static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
-
     var forcesDarkAppearance: Bool { self == .night }
-
     static let essentials: [Self] = [.terracotta, .moss, .press, .night]
-    static let collection: [Self] = [.letterpress, .beeswaxRoom, .cyanotype, .grapeGallery, .pineWorkshop, .terracottaSteps, .mintGallery, .deepSpaceRadio]
-
+    static let collection: [Self] = [.paperEdit, .distantPeaks, .soundField, .swissGrid]
     var collectionIndex: Int? { Self.collection.firstIndex(of: self).map { $0 + 1 } }
     var collectionTag: String {
         switch self {
-        case .letterpress: "Letterpress Atelier"
-        case .beeswaxRoom: "Amber Study"
-        case .cyanotype: "Cyanotype Herbarium"
-        case .terracottaSteps: "Anthropic Editorial"
-        case .mintGallery: "Frosted Celadon Glass"
-        case .grapeGallery: "Velvet Salon"
-        case .pineWorkshop: "Kyoto Pine Pavilion"
-        case .deepSpaceRadio: "Midnight Observatory"
+        case .paperEdit: "Paper"
+        case .distantPeaks: "Highlands"
+        case .soundField: "Sound Field"
+        case .swissGrid: "Swiss Grid"
         default: ""
         }
     }
     var collectionDescription: String {
         switch self {
-        case .letterpress: "棉纸报头 · 朱砂印章"
-        case .beeswaxRoom: "暖烛柔光 · 拉丝金匣"
-        case .cyanotype: "普鲁士蓝 · 标本索引"
-        case .terracottaSteps: "暖燕麦纸 · 克制陶土"
-        case .mintGallery: "晨雾磨砂 · 液态琉璃"
-        case .grapeGallery: "珠光粉瓷 · 丝绒深紫"
-        case .pineWorkshop: "深松漆面 · 青瓷禅意"
-        case .deepSpaceRadio: "OLED 星轨 · 紫金声学"
+        case .paperEdit: "暖纸陶橙 · 墨线插画"
+        case .distantPeaks: "湖光山影 · 圆角留白"
+        case .soundField: "荧光声纹 · 听读优先"
+        case .swissGrid: "群青朱橙 · 几何分栏"
         default: ""
         }
     }
-    var brandEyebrow: String {
+    var brandEyebrow: String { collectionIndex == nil ? "TINGYE · LIBRARY" : L("听页") }
+    var previewColorScheme: ColorScheme { self == .soundField ? .dark : .light }
+    var artworkName: String { "Edition-" + rawValue }
+    var usesSansHeadings: Bool { self == .soundField || self == .swissGrid }
+    var plateColor: Color {
         switch self {
-        case .letterpress: "TINGYE · 活字刊 NO.01"
-        case .beeswaxRoom: "TINGYE · 琥珀书房"
-        case .cyanotype: "TINGYE · CYANOTYPE 03"
-        case .grapeGallery: "TINGYE · 暮色画廊"
-        case .pineWorkshop: "TINGYE · 青松茶室"
-        case .terracottaSteps: "TINGYE · 暖陶辑"
-        case .mintGallery: "TINGYE · 晨雾琉璃"
-        case .deepSpaceRadio: "TINGYE · FM 08"
-        default: "TINGYE · LIBRARY"
+        case .swissGrid: Color(hex: 0x153FDA)
+        case .soundField: Color(hex: 0x202322)
+        case .distantPeaks: Color(hex: 0x12453F)
+        default: ThemePalette.palette(for: self).bg
         }
     }
-
-    var previewColorScheme: ColorScheme {
-        [.beeswaxRoom, .pineWorkshop, .deepSpaceRadio].contains(self) ? .dark : .light
-    }
+    var plateInk: Color { self == .paperEdit ? Theme.ink : .white }
 }
 
 struct ThemeBrandEmblem: View {
     let theme: AppThemeDirection
     var size: CGFloat = 11
+    var tint: Color? = nil
 
-    @ViewBuilder var body: some View {
-        let palette = ThemePalette.palette(for: theme)
+    var body: some View {
         Group {
             switch theme {
-            case .letterpress:
-                Rectangle().fill(palette.accent).frame(width: size * 0.72, height: size * 0.72)
-            case .beeswaxRoom:
-                Rectangle().fill(palette.accent)
-                    .frame(width: size * 0.68, height: size * 0.68)
-                    .rotationEffect(.degrees(45))
-                    .shadow(color: palette.accent.opacity(0.45), radius: 3)
-            case .cyanotype:
+            case .paperEdit:
                 ZStack {
-                    RoundedRectangle(cornerRadius: 2).fill(palette.accent)
-                    RoundedRectangle(cornerRadius: 1).strokeBorder(palette.onClay, lineWidth: 1).padding(2.5)
-                }
-                .frame(width: size * 1.15, height: size * 1.15)
-            case .grapeGallery:
-                Image(systemName: "diamond.fill")
-                    .font(.system(size: size * 0.9, weight: .semibold))
-                    .foregroundStyle(palette.accent)
-            case .pineWorkshop:
-                Image(systemName: "leaf")
-                    .font(.system(size: size, weight: .medium))
-                    .foregroundStyle(palette.accent)
-            case .terracottaSteps:
-                Image(systemName: "sparkle")
-                    .font(.system(size: size * 1.05, weight: .semibold))
-                    .foregroundStyle(palette.accent)
-            case .mintGallery:
-                ZStack {
-                    Circle().fill(palette.accentSoft)
-                    Image(systemName: "drop.fill")
-                        .font(.system(size: size * 0.62, weight: .semibold))
-                        .foregroundStyle(palette.accent)
-                }
-                .frame(width: size * 1.35, height: size * 1.35)
-            case .deepSpaceRadio:
-                ZStack {
-                    Circle().strokeBorder(palette.accent.opacity(0.55), lineWidth: 1)
-                    Circle().fill(palette.accent).frame(width: size * 0.48, height: size * 0.48)
-                }
-                .frame(width: size * 1.25, height: size * 1.25)
+                    ForEach(0..<13, id: \.self) { n in
+                        Rectangle().frame(width: size * 0.1, height: size * 0.52)
+                            .offset(y: -size * 0.22).rotationEffect(.degrees(Double(n) * 360 / 13))
+                    }
+                }.frame(width: size, height: size)
+            case .distantPeaks:
+                Image(systemName: "mountain.2").font(.system(size: size))
+            case .soundField:
+                Image(systemName: "waveform").font(.system(size: size))
+            case .swissGrid:
+                HStack(spacing: size * 0.09) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        Rectangle().frame(width: size * 0.15, height: size)
+                    }
+                }.rotationEffect(.degrees(16))
             default:
-                Rectangle().fill(palette.accent).frame(width: 7, height: 7)
+                Rectangle().frame(width: 7, height: 7)
             }
         }
+        .foregroundStyle(tint ?? ThemePalette.palette(for: theme).accent)
         .accessibilityHidden(true)
     }
 }
@@ -172,129 +128,41 @@ struct ThemeSpectrumGlyph: View {
     }
 }
 
-struct CyanotypeRegistrationMarks: View {
-    var color: Color = Theme.line
-    var inset: CGFloat = 5
-
+/// Locally bundled illustration plates are never applied to publication content.
+struct EditionArtwork: View {
+    let theme: AppThemeDirection
     var body: some View {
-        Canvas { context, size in
-            let arm: CGFloat = 3.5
-            let points = [
-                CGPoint(x: inset, y: inset),
-                CGPoint(x: size.width - inset, y: inset),
-                CGPoint(x: inset, y: size.height - inset),
-                CGPoint(x: size.width - inset, y: size.height - inset)
-            ]
-            var path = Path()
-            for pt in points {
-                path.move(to: CGPoint(x: pt.x - arm, y: pt.y))
-                path.addLine(to: CGPoint(x: pt.x + arm, y: pt.y))
-                path.move(to: CGPoint(x: pt.x, y: pt.y - arm))
-                path.addLine(to: CGPoint(x: pt.x, y: pt.y + arm))
-            }
-            context.stroke(path, with: .color(color.opacity(0.65)), lineWidth: 0.75)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        Image(theme.artworkName).resizable().scaledToFit()
+            .accessibilityHidden(true).allowsHitTesting(false)
     }
 }
 
 struct CollectionThemeBanner: View {
     let theme: AppThemeDirection
-
     var body: some View {
-        let palette = ThemePalette.palette(for: theme)
-        let metrics = ThemeMetrics.metrics(for: theme)
-        let innerRadius = max(3, min(14, metrics.heroRadius * 0.72))
-        let cover = RoundedRectangle(cornerRadius: min(4, max(2, metrics.radius * 0.25)), style: .continuous)
-            .fill(theme == .cyanotype ? palette.surface : palette.accent)
-            .frame(width: 28, height: 39)
-            .overlay(alignment: .leading) {
-                Rectangle()
-                    .fill((theme == .cyanotype ? palette.accent : palette.onClay).opacity(0.55))
-                    .frame(width: 1.5)
-                    .padding(.vertical, 3)
-            }
-            .overlay {
-                if theme == .cyanotype {
-                    RoundedRectangle(cornerRadius: 2).strokeBorder(palette.accent, lineWidth: 1.5).padding(3)
-                }
-            }
-        let ctaFill: Color = [.letterpress, .terracottaSteps, .deepSpaceRadio].contains(theme) ? palette.ink : palette.accent
-        let lines = VStack(alignment: theme == .beeswaxRoom ? .center : .leading, spacing: 4) {
-            Capsule().fill(theme == .cyanotype ? palette.onClay : palette.ink).frame(width: 36, height: 5)
-            Capsule().fill((theme == .cyanotype ? palette.onClay : palette.ink2).opacity(0.75)).frame(width: 24, height: 3)
-            HStack(spacing: 4) {
-                RoundedRectangle(cornerRadius: metrics.buttonRadius > 16 ? 99 : 2)
-                    .fill(theme == .cyanotype ? palette.onClay : ctaFill)
-                    .frame(width: 24, height: 7)
-                RoundedRectangle(cornerRadius: metrics.buttonRadius > 16 ? 99 : 2)
-                    .fill((theme == .cyanotype ? palette.onClay : palette.accent).opacity(0.28))
-                    .frame(width: 14, height: 7)
-            }
+        let radius = ThemeMetrics.metrics(for: theme).radius
+        EditionArtwork(theme: theme)
+            .frame(maxWidth: .infinity).frame(height: 84)
+            .background(theme.plateColor)
+            .clipShape(RoundedRectangle(cornerRadius: radius * 0.6, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+struct EditionIntro: View {
+    let title: String
+    let detail: String?
+    private var theme: AppThemeDirection { Theme.direction }
+    var body: some View {
+        EditionSpread(theme: theme, compact: true) {
+            EditionJacket(theme: theme, title: title, image: nil, onPlate: true)
+                .frame(maxWidth: 122).frame(height: 104)
+        } details: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L(title)).font(Theme.display(25, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
+                if let detail { Text(L(detail)).font(.footnote).fixedSize(horizontal: false, vertical: true) }
+            }.foregroundStyle(theme.plateInk)
         }
-        return ZStack {
-            RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
-                .fill(theme == .cyanotype ? palette.accent : palette.bg)
-            if theme == .beeswaxRoom {
-                RadialGradient(colors: [palette.accent.opacity(0.32), .clear], center: .center, startRadius: 4, endRadius: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
-            } else if theme == .mintGallery {
-                LinearGradient(colors: [Color.white.opacity(0.65), palette.accentSoft.opacity(0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
-            } else if theme == .deepSpaceRadio {
-                RadialGradient(colors: [palette.accent.opacity(0.26), .clear], center: .topTrailing, startRadius: 2, endRadius: 56)
-                    .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
-            }
-            VStack(spacing: 5) {
-                HStack(spacing: 4) {
-                    ThemeBrandEmblem(theme: theme, size: 7)
-                    Capsule().fill((theme == .cyanotype ? palette.onClay : palette.ink3).opacity(0.45)).frame(width: 26, height: 2.5)
-                    Spacer(minLength: 0)
-                    Circle().fill((theme == .cyanotype ? palette.onClay : palette.accent).opacity(0.75)).frame(width: 5, height: 5)
-                }
-                if theme == .letterpress {
-                    VStack(spacing: 1.5) {
-                        Rectangle().fill(palette.line.opacity(0.7)).frame(height: 0.5)
-                        Rectangle().fill(palette.line.opacity(0.7)).frame(height: 0.5)
-                    }
-                }
-                HStack(spacing: 8) {
-                    if [.letterpress, .cyanotype, .terracottaSteps, .mintGallery, .pineWorkshop].contains(theme) { cover }
-                    lines
-                    if theme != .beeswaxRoom { Spacer(minLength: 0) }
-                    if [.grapeGallery, .deepSpaceRadio].contains(theme) {
-                        cover.rotationEffect(.degrees(theme == .grapeGallery ? 6 : 0))
-                    }
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: theme == .beeswaxRoom ? .center : .leading)
-                .background(
-                    (theme == .cyanotype ? palette.onClay.opacity(0.12) : palette.surface),
-                    in: RoundedRectangle(cornerRadius: max(3, innerRadius - 3), style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: max(3, innerRadius - 3), style: .continuous)
-                        .strokeBorder((theme == .cyanotype ? palette.onClay.opacity(0.32) : palette.line.opacity(0.45)), lineWidth: 0.75)
-                }
-            }
-            .padding(7)
-        }
-        .frame(maxWidth: .infinity, minHeight: 86)
-        .overlay {
-            if theme == .cyanotype {
-                CyanotypeRegistrationMarks(color: palette.onClay, inset: 4)
-            } else if theme == .deepSpaceRadio {
-                HStack {
-                    Spacer()
-                    ThemeSpectrumGlyph(active: true, color: palette.accent, secondary: palette.ink2)
-                }
-                .padding(.horizontal, 10).padding(.bottom, 6)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-            }
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
     }
 }
 
@@ -349,61 +217,33 @@ struct ThemePalette {
         line: Color(UIColor(hex: 0x485666)), accent: Color(UIColor(hex: 0xECC681)),
         accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
 
-    private static let letterpress = Self(
-        bg: pair(0xF6F1E7, 0x1B1613), surface: pair(0xFCF9F2, 0x261F1B),
-        surface2: pair(0xEBE3D3, 0x332A24), surfaceSunken: pair(0xF6F1E7, 0x1B1613),
-        ink: pair(0x1E1916, 0xFAF0E2), ink2: pair(0x584D44, 0xD6C0A8), ink3: pair(0x584D44, 0xD6C0A8),
-        line: pair(0x7E7263, 0x917E6D), accent: pair(0xA63120, 0xF49B7A),
-        accentSoft: pair(0xEBE3D3, 0x332A24), onAccent: pair(0xFFF8F0, 0x29120B))
+    private static let paperEdit = Self(
+        bg: pair(0xFAF9F4, 0x252522), surface: pair(0xF6F4EC, 0x32322F),
+        surface2: pair(0xF4E9DF, 0x45362F), surfaceSunken: pair(0xFAF9F4, 0x252522),
+        ink: pair(0x292822, 0xF5F1E9), ink2: pair(0x645F56, 0xC4BFB0), ink3: pair(0x645F56, 0xC4BFB0),
+        line: pair(0x887F73, 0x93897D), accent: pair(0xA74629, 0xFFA889),
+        accentSoft: pair(0xF4E9DF, 0x45362F), onAccent: pair(0xFFFFFF, 0x2A221E))
 
-    private static let beeswaxRoom = Self(
-        bg: pair(0xFBF3E4, 0x14100C), surface: pair(0xFFF9EE, 0x211A14),
-        surface2: pair(0xF0E1C6, 0x2C231B), surfaceSunken: pair(0xFBF3E4, 0x14100C),
-        ink: pair(0x2F2115, 0xF7EAD3), ink2: pair(0x644729, 0xC9B090), ink3: pair(0x644729, 0xC9B090),
-        line: pair(0x826E54, 0x8F7A60), accent: pair(0x804D19, 0xE8AE5E),
-        accentSoft: pair(0xF0E1C6, 0x2C231B), onAccent: pair(0xFFF8EB, 0x1F140B))
+    private static let distantPeaks = Self(
+        bg: pair(0xF3F7F4, 0x10292A), surface: pair(0xFFFFFF, 0x1C3839),
+        surface2: pair(0xDDECE6, 0x224747), surfaceSunken: pair(0xF3F7F4, 0x10292A),
+        ink: pair(0x153937, 0xF2F7EF), ink2: pair(0x405F5C, 0xB2CBC6), ink3: pair(0x405F5C, 0xB2CBC6),
+        line: pair(0x6A837F, 0x829F9C), accent: pair(0x11655E, 0x93E2CD),
+        accentSoft: pair(0xDDECE6, 0x224747), onAccent: pair(0xFFFFFF, 0x12362D))
 
-    private static let cyanotype = Self(
-        bg: pair(0xF0F5FC, 0x0F1A2E), surface: pair(0xFAFCFF, 0x172744),
-        surface2: pair(0xDDE9FA, 0x21365A), surfaceSunken: pair(0xF0F5FC, 0x0F1A2E),
-        ink: pair(0x112F5E, 0xE8F1FF), ink2: pair(0x3B5680, 0xB6CCE8), ink3: pair(0x3B5680, 0xB6CCE8),
-        line: pair(0x5E7BA6, 0x7894BC), accent: pair(0x16428A, 0x97C4FF),
-        accentSoft: pair(0xDDE9FA, 0x21365A), onAccent: pair(0xFAFCFF, 0x0E2140))
+    private static let soundField = Self(
+        bg: pair(0xF1F3EA, 0x101111), surface: pair(0xFFFFFF, 0x1E2021),
+        surface2: pair(0xE4EDCF, 0x2C3521), surfaceSunken: pair(0xF1F3EA, 0x101111),
+        ink: pair(0x171C15, 0xF8F8F2), ink2: pair(0x49513D, 0xB9BDBB), ink3: pair(0x49513D, 0xB9BDBB),
+        line: pair(0x758065, 0x838A7B), accent: pair(0x385D06, 0xC5FA59),
+        accentSoft: pair(0xE4EDCF, 0x2C3521), onAccent: pair(0xFFFFFF, 0x111310))
 
-    private static let terracottaSteps = Self(
-        bg: pair(0xFAF9F5, 0x181715), surface: pair(0xFFFFFF, 0x23211E),
-        surface2: pair(0xEDE8DC, 0x2F2C27), surfaceSunken: pair(0xFAF9F5, 0x181715),
-        ink: pair(0x141413, 0xF5F2EA), ink2: pair(0x57524A, 0xC8C1B5), ink3: pair(0x57524A, 0xC8C1B5),
-        line: pair(0x7E786E, 0x8E877C), accent: pair(0xA94528, 0xEE9B7D),
-        accentSoft: pair(0xEDE8DC, 0x2F2C27), onAccent: pair(0xFFFDF9, 0x2B140C))
-
-    private static let mintGallery = Self(
-        bg: pair(0xEEF8F3, 0x111F1A), surface: pair(0xFFFFFF, 0x1B2F27),
-        surface2: pair(0xDFF1E8, 0x243D33), surfaceSunken: pair(0xEEF8F3, 0x111F1A),
-        ink: pair(0x163026, 0xE9F7F0), ink2: pair(0x406053, 0xB4D2C3), ink3: pair(0x406053, 0xB4D2C3),
-        line: pair(0x648476, 0x7C9B8D), accent: pair(0x1B6B51, 0x8EE0BE),
-        accentSoft: pair(0xDFF1E8, 0x243D33), onAccent: pair(0xF6FFF9, 0x0E261D))
-
-    private static let grapeGallery = Self(
-        bg: pair(0xFAF4F7, 0x1D1321), surface: pair(0xFFFFFF, 0x2B1C31),
-        surface2: pair(0xF0E1EB, 0x392640), surfaceSunken: pair(0xFAF4F7, 0x1D1321),
-        ink: pair(0x36182A, 0xF8E8F4), ink2: pair(0x66455A, 0xD6B8D0), ink3: pair(0x66455A, 0xD6B8D0),
-        line: pair(0x84677A, 0x987D96), accent: pair(0x6E264E, 0xF0A9DC),
-        accentSoft: pair(0xF0E1EB, 0x392640), onAccent: pair(0xFFF7FB, 0x2D1428))
-
-    private static let pineWorkshop = Self(
-        bg: pair(0xEDF5EF, 0x0F1D18), surface: pair(0xF7FBF8, 0x172B23),
-        surface2: pair(0xDCECE0, 0x20392F), surfaceSunken: pair(0xEDF5EF, 0x0F1D18),
-        ink: pair(0x193328, 0xEBF4EE), ink2: pair(0x3D5B4E, 0xB2CEBF), ink3: pair(0x3D5B4E, 0xB2CEBF),
-        line: pair(0x648173, 0x79988A), accent: pair(0x225D43, 0x7AD1A6),
-        accentSoft: pair(0xDCECE0, 0x20392F), onAccent: pair(0xF5FFF8, 0x0D1C16))
-
-    private static let deepSpaceRadio = Self(
-        bg: pair(0xF5EFFA, 0x0B0914), surface: pair(0xFDFBFF, 0x161224),
-        surface2: pair(0xE6DAFA, 0x211B36), surfaceSunken: pair(0xF5EFFA, 0x0B0914),
-        ink: pair(0x2F1D45, 0xF3EEFF), ink2: pair(0x594370, 0xBEB3D8), ink3: pair(0x594370, 0xBEB3D8),
-        line: pair(0x796492, 0x8478A2), accent: pair(0x5E3484, 0xC29BFF),
-        accentSoft: pair(0xE6DAFA, 0x211B36), onAccent: pair(0xFAF5FF, 0x140C26))
+    private static let swissGrid = Self(
+        bg: pair(0xF8F8F3, 0x111828), surface: pair(0xFFFFFD, 0x19233B),
+        surface2: pair(0xE9EEFA, 0x202C47), surfaceSunken: pair(0xF8F8F3, 0x111828),
+        ink: pair(0x101115, 0xF7F7EF), ink2: pair(0x525363, 0xC2C9DB), ink3: pair(0x525363, 0xC2C9DB),
+        line: pair(0x191919, 0xCED6E3), accent: pair(0x153FDA, 0xACC4FF),
+        accentSoft: pair(0xE9EEFA, 0x202C47), onAccent: pair(0xFFFFFF, 0x0A1D59))
 
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
@@ -411,14 +251,10 @@ struct ThemePalette {
         case .moss: moss
         case .press: press
         case .night: night
-        case .letterpress: letterpress
-        case .beeswaxRoom: beeswaxRoom
-        case .cyanotype: cyanotype
-        case .terracottaSteps: terracottaSteps
-        case .mintGallery: mintGallery
-        case .grapeGallery: grapeGallery
-        case .pineWorkshop: pineWorkshop
-        case .deepSpaceRadio: deepSpaceRadio
+        case .paperEdit: paperEdit
+        case .distantPeaks: distantPeaks
+        case .soundField: soundField
+        case .swissGrid: swissGrid
         }
     }
 }
@@ -439,40 +275,23 @@ struct ThemeMetrics {
         case .moss: 21
         case .press: 2
         case .night: 16
-        case .letterpress: 4
-        case .beeswaxRoom: 20
-        case .cyanotype: 6
-        case .terracottaSteps: 14
-        case .mintGallery: 24
-        case .grapeGallery: 22
-        case .pineWorkshop: 16
-        case .deepSpaceRadio: 20
+        case .paperEdit: 13
+        case .distantPeaks: 26
+        case .soundField: 20
+        case .swissGrid: 0
         }
-        let pill = [.beeswaxRoom, .mintGallery, .grapeGallery, .deepSpaceRadio].contains(direction)
-        let buttonRadius: CGFloat = switch direction {
-        case .letterpress: 4
-        case .cyanotype: 6
-        case .terracottaSteps: 12
-        case .pineWorkshop: 14
-        case .beeswaxRoom, .mintGallery, .grapeGallery, .deepSpaceRadio: 28
-        default: radius * 0.65
-        }
-        let inset: CGFloat = switch direction {
-        case .letterpress, .mintGallery, .terracottaSteps: 22
-        case .beeswaxRoom, .deepSpaceRadio: 24
-        case .cyanotype, .pineWorkshop: 20
-        case .grapeGallery: 22
-        default: 26
-        }
+        let pill = direction == .distantPeaks || direction == .soundField
+        let buttonRadius: CGFloat = pill ? 28 : (direction == .paperEdit ? 11 : radius * 0.65)
+        let inset: CGFloat = direction == .swissGrid ? 19 : (direction.collectionIndex == nil ? 26 : 22)
         return Self(
             radius: radius, heroRadius: radius,
             buttonRadius: buttonRadius, radiusField: buttonRadius,
-            radiusSmall: max(4, radius * 0.45), radiusPill: pill ? 28 : buttonRadius, buttonRadiusSmall: direction.collectionIndex == nil ? radius * 0.5 : buttonRadius,
+            radiusSmall: direction == .swissGrid ? 0 : max(4, radius * 0.45), radiusPill: pill ? 28 : buttonRadius, buttonRadiusSmall: direction.collectionIndex == nil ? radius * 0.5 : buttonRadius,
             coverMin: min(2, radius), coverMax: direction.collectionIndex == nil ? 4 : min(8, radius * 0.5), coverWidthMultiplier: 0.04,
             inset: inset, insetCompact: min(inset, 20),
-            cardInset: direction.collectionIndex == nil ? 22 : 18, sectionSpacing: 32, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
-            ruleHeavy: direction == .press || direction == .letterpress ? 2.5 : 3,
-            progressHeight: [.letterpress, .cyanotype].contains(direction) ? 2.5 : 4,
+            cardInset: direction.collectionIndex == nil ? 22 : 16, sectionSpacing: direction.collectionIndex == nil ? 32 : 22, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
+            ruleHeavy: direction == .press || direction == .swissGrid ? 2.5 : 3,
+            progressHeight: direction == .paperEdit ? 3 : 4,
             mastheadTracking: direction.collectionIndex == nil ? 1.6 : 1.35)
     }
 }
@@ -593,24 +412,19 @@ enum Theme {
     /// Font 不承载 tracking；配合 .mastheadStyle() 应用完整眉题样式。
     static var masthead: Font {
         switch direction {
-        case .cyanotype, .deepSpaceRadio: .system(.caption, design: .monospaced).weight(.semibold)
-        case .terracottaSteps, .letterpress: .system(.caption, design: .default).weight(.semibold)
-        case .mintGallery, .grapeGallery: .system(.caption, design: .rounded).weight(.semibold)
-        default: direction.collectionIndex == nil ? serif(12, relativeTo: .caption) : .system(.caption, design: .default).weight(.semibold)
+        case .soundField, .swissGrid: .system(.caption, design: .monospaced).weight(.semibold)
+        case .paperEdit, .distantPeaks: .system(.caption).weight(.semibold)
+        default: serif(12, relativeTo: .caption)
         }
     }
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
-        switch direction {
-        case .mintGallery: .system(style, design: .rounded).weight(.semibold)
-        default: serif(size, relativeTo: style)
+        if direction.usesSansHeadings {
+            return .system(style, design: .default).weight(direction == .swissGrid ? .heavy : .bold)
         }
+        return serif(size, relativeTo: style)
     }
-    static var primaryFill: Color {
-        [.letterpress, .terracottaSteps, .deepSpaceRadio].contains(direction) ? ink : clay
-    }
-    static var primaryForeground: Color {
-        [.letterpress, .terracottaSteps, .deepSpaceRadio].contains(direction) ? onInk : onClay
-    }
+    static var primaryFill: Color { clay }
+    static var primaryForeground: Color { onClay }
     static var kicker: Font { masthead }
     static func headline(_ size: CGFloat) -> Font { display(size, relativeTo: .title) }
 
@@ -624,14 +438,10 @@ enum Theme {
         case .moss: (0xD8B8A3, 0xDCD1AD, 0xB9C89B)
         case .press: (0xD8C8BF, 0xDCCCA5, 0xE6E1D2)
         case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
-        case .letterpress: (0xE9D7C2, 0xF1E6D2, 0xF6F1E7)
-        case .beeswaxRoom: (0xE8CFA8, 0xF0DFC2, 0xFBF3E4)
-        case .cyanotype: (0xC9DDF8, 0xD8E7FC, 0xF0F5FC)
-        case .terracottaSteps: (0xEBD4C4, 0xF0E6D8, 0xFAF9F5)
-        case .mintGallery: (0xCDE9DC, 0xDFF1E8, 0xEEF8F3)
-        case .grapeGallery: (0xE9D2E2, 0xF0E1EB, 0xFAF4F7)
-        case .pineWorkshop: (0xC9E2D2, 0xDCECE0, 0xEDF5EF)
-        case .deepSpaceRadio: (0xDFD0F5, 0xE6DAFA, 0xF5EFFA)
+        case .paperEdit: (0xF3C6A9, 0xEDDDB3, 0xA0C1C4)
+        case .distantPeaks: (0xF0D6BA, 0xF8E6B0, 0xA4CACC)
+        case .soundField: (0xF4C69B, 0xC5FA59, 0xBCD1C0)
+        case .swissGrid: (0xFFA285, 0xFADE83, 0xBCCBFC)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -658,14 +468,13 @@ enum Theme {
 
     static var chromeStrokeColor: Color {
         switch direction {
-        case .cyanotype: line
-        case .terracottaSteps, .letterpress: lineField
+        case .swissGrid: line
         default: lineField
         }
     }
     static var chromeStrokeWidth: CGFloat {
         switch direction {
-        case .cyanotype, .terracottaSteps: 1
+        case .swissGrid: 1
         default: hairline
         }
     }
@@ -690,52 +499,16 @@ extension View {
 
     @ViewBuilder func glassCard(cornerRadius: CGFloat = Theme.radius, interactive: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        if Theme.direction.collectionIndex != nil {
-            self
-                .background {
-                    ZStack {
-                        shape.fill(Theme.surface)
-                        if Theme.direction == .mintGallery {
-                            shape.fill(
-                                LinearGradient(colors: [Color.white.opacity(0.45), Theme.accentSoft.opacity(0.16), .clear],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                            )
-                        } else if Theme.direction == .beeswaxRoom || Theme.direction == .deepSpaceRadio {
-                            shape.fill(
-                                LinearGradient(colors: [Theme.accent.opacity(0.08), .clear],
-                                               startPoint: .top, endPoint: .center)
-                            )
-                        }
-                    }
-                }
-                .overlay {
-                    let borderColor: Color = switch Theme.direction {
-                    case .mintGallery: Theme.lineField
-                    case .terracottaSteps, .letterpress, .grapeGallery: Theme.lineField
-                    case .beeswaxRoom, .deepSpaceRadio, .pineWorkshop: Theme.line.opacity(0.55)
-                    case .cyanotype: Theme.line.opacity(0.75)
-                    default: Theme.line
-                    }
-                    shape.strokeBorder(borderColor, lineWidth: Theme.direction == .cyanotype || Theme.direction == .terracottaSteps ? 1 : Theme.rule)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-                .overlay(alignment: .top) {
-                    if Theme.direction == .mintGallery {
-                        shape.strokeBorder(
-                            LinearGradient(colors: [Color.white.opacity(0.82), .clear], startPoint: .top, endPoint: .center),
-                            lineWidth: 1
-                        )
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                    } else if Theme.direction == .beeswaxRoom || Theme.direction == .deepSpaceRadio {
-                        shape.strokeBorder(
-                            LinearGradient(colors: [Theme.accent.opacity(0.32), .clear], startPoint: .top, endPoint: .center),
-                            lineWidth: 0.9
-                        )
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                    }
-                }
-        } else {
-            // 默认纸面：无卡壳，内容直接落在纸面上，只留一道发丝细线。
+        switch Theme.direction {
+        case .swissGrid:
+            self.background(Theme.bg)
+                .overlay { shape.strokeBorder(Theme.ink, lineWidth: 1).allowsHitTesting(false) }
+        case .distantPeaks, .soundField:
+            self.background(Theme.surface, in: shape)
+        case .paperEdit:
+            self.overlay(alignment: .top) { InkRule(height: Theme.hairline, color: Theme.lineField) }
+                .overlay(alignment: .bottom) { InkRule(height: Theme.hairline, color: Theme.lineField) }
+        default:
             self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
         }
     }
@@ -876,9 +649,9 @@ extension UIImage {
         let extent = CIVector(x: input.extent.minX, y: input.extent.minY, z: input.extent.width, w: input.extent.height)
         guard let filter = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: input, kCIInputExtentKey: extent]),
               let output = filter.outputImage else { return nil }
-        var deepSpaceRadio = [UInt8](repeating: 0, count: 4)
-        Self.averageColorContext.render(output, toBitmap: &deepSpaceRadio, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
-        return UIColor(red: CGFloat(deepSpaceRadio[0]) / 255, green: CGFloat(deepSpaceRadio[1]) / 255, blue: CGFloat(deepSpaceRadio[2]) / 255, alpha: 1)
+        var rgba = [UInt8](repeating: 0, count: 4)
+        Self.averageColorContext.render(output, toBitmap: &rgba, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+        return UIColor(red: CGFloat(rgba[0]) / 255, green: CGFloat(rgba[1]) / 255, blue: CGFloat(rgba[2]) / 255, alpha: 1)
     }
 }
 
@@ -1020,12 +793,8 @@ enum Icon {
 struct SoftCardShadow: ViewModifier {
     func body(content: Content) -> some View {
         switch Theme.direction {
-        case .grapeGallery, .mintGallery:
-            content.shadow(color: Theme.ink.opacity(0.07), radius: 14, x: 0, y: 6)
-        case .beeswaxRoom, .deepSpaceRadio:
-            content.shadow(color: Color.black.opacity(0.24), radius: 14, x: 0, y: 6)
-        case .terracottaSteps, .pineWorkshop:
-            content.shadow(color: Theme.ink.opacity(0.045), radius: 7, x: 0, y: 2)
+        case .distantPeaks:
+            content.shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: 5)
         default:
             content
         }
@@ -1035,9 +804,9 @@ struct SoftCardShadow: ViewModifier {
 private struct FloatingPanelShadow: ViewModifier {
     func body(content: Content) -> some View {
         switch Theme.direction {
-        case .beeswaxRoom, .deepSpaceRadio, .pineWorkshop:
+        case .soundField:
             content.shadow(color: Color.black.opacity(0.34), radius: 18, x: 0, y: 8)
-        case .grapeGallery, .mintGallery, .terracottaSteps:
+        case .distantPeaks:
             content.shadow(color: Theme.ink.opacity(0.10), radius: 16, x: 0, y: 6)
         default:
             content.shadow(color: Theme.ink.opacity(0.06), radius: 8, x: 0, y: 3)
@@ -1084,7 +853,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .background(fill, in: shape)
             .overlay {
-                if Theme.direction == .mintGallery || Theme.direction == .beeswaxRoom {
+                if Theme.direction == .distantPeaks {
                     shape.strokeBorder(
                         LinearGradient(colors: [Color.white.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom),
                         lineWidth: 0.75
@@ -1104,7 +873,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     var emphasized = false
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-        let baseFill: Color = Theme.direction == .terracottaSteps ? Theme.surface2 : Theme.surface
+        let baseFill: Color = Theme.direction == .paperEdit ? Theme.surface2 : Theme.surface
         configuration.label
             .font(Theme.direction.collectionIndex == nil ? Theme.sans(15, weight: .medium) : .subheadline.weight(.medium))
             .fixedSize(horizontal: false, vertical: true)
@@ -1114,7 +883,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .foregroundStyle(emphasized ? Theme.accent : Theme.ink)
             .background(emphasized ? Theme.accentSoft : baseFill, in: shape)
             .overlay {
-                shape.strokeBorder(emphasized ? Theme.clay : Theme.lineField, lineWidth: Theme.direction == .cyanotype ? 1 : Theme.rule)
+                shape.strokeBorder(emphasized ? Theme.clay : Theme.lineField, lineWidth: Theme.direction == .swissGrid ? 1 : Theme.rule)
             }
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .contentShape(shape)
@@ -1337,25 +1106,15 @@ struct ThemeSignature<Content: View>: View {
             content
             if rule {
                 switch Theme.direction {
-                case .letterpress:
-                    VStack(spacing: 2) {
-                        InkRule(height: Theme.hairline, color: Theme.line)
-                        InkRule(height: Theme.hairline, color: Theme.line)
-                    }
-                case .pineWorkshop:
-                    HStack(spacing: 8) {
+                case .swissGrid:
+                    InkRule(height: 1.5, color: Theme.ink)
+                case .soundField:
+                    HStack {
+                        ThemeSpectrumGlyph()
                         InkRule(height: Theme.hairline, color: Theme.lineField)
-                        Rectangle().fill(Theme.accent).frame(width: 5, height: 5).rotationEffect(.degrees(45))
-                        InkRule(height: Theme.hairline, color: Theme.lineField)
-                    }
-                    .accessibilityHidden(true)
-                case .cyanotype:
-                    HStack(spacing: 0) {
-                        Rectangle().fill(Theme.accent).frame(width: 1, height: 5)
-                        InkRule(height: Theme.hairline, color: Theme.line)
-                        Rectangle().fill(Theme.accent).frame(width: 1, height: 5)
-                    }
-                    .accessibilityHidden(true)
+                    }.accessibilityHidden(true)
+                case .distantPeaks:
+                    Capsule().fill(Theme.accent).frame(width: 28, height: 3).accessibilityHidden(true)
                 default:
                     InkRule(height: Theme.hairline, color: Theme.lineField)
                 }
@@ -1419,7 +1178,7 @@ struct ProgressBar: View {
     var tint: Color = Theme.accent
     var height: CGFloat = Theme.progressHeight
     var body: some View {
-        let rounded = ![.letterpress, .cyanotype].contains(Theme.direction)
+        let rounded = ![.paperEdit, .swissGrid].contains(Theme.direction)
         let corner = rounded ? height / 2 : 0
         GeometryReader { geo in
             let clamped = value.isFinite ? max(0, min(1, value)) : 0
@@ -1676,17 +1435,16 @@ struct ClayButton: View {
     }
     private var playShape: AnyShape {
         switch Theme.direction {
-        case .letterpress: AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        case .cyanotype: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        case .terracottaSteps: AnyShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        case .pineWorkshop: AnyShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        case .swissGrid: AnyShape(Rectangle())
+        case .soundField: AnyShape(Capsule())
         default: AnyShape(Circle())
         }
     }
     private var playSize: CGSize {
         switch Theme.direction {
-        case .letterpress, .cyanotype, .terracottaSteps: CGSize(width: 64, height: 54)
-        case .pineWorkshop: CGSize(width: 68, height: 56)
+        case .swissGrid: CGSize(width: 84, height: 58)
+        case .soundField: CGSize(width: 84, height: 62)
+        case .paperEdit, .distantPeaks: CGSize(width: 66, height: 66)
         default: CGSize(width: 72, height: 72)
         }
     }
@@ -1694,29 +1452,12 @@ struct ClayButton: View {
         if let symbol {
             Button(action: action) {
                 ZStack {
-                    if Theme.direction == .deepSpaceRadio {
-                        Circle().strokeBorder(Theme.clay.opacity(0.35), lineWidth: 1.5)
-                            .frame(width: playSize.width + 10, height: playSize.height + 10)
-                            .accessibilityHidden(true)
-                    } else if Theme.direction == .beeswaxRoom {
-                        Circle().fill(Theme.clay.opacity(0.22)).blur(radius: 8)
-                            .frame(width: playSize.width + 8, height: playSize.height + 8)
-                            .accessibilityHidden(true)
-                    }
                     playShape.fill(Theme.clay)
-                    if Theme.direction == .cyanotype {
-                        playShape.stroke(Theme.onClay.opacity(0.35), lineWidth: 1).padding(3)
-                    } else if Theme.direction == .mintGallery {
-                        playShape.stroke(
-                            LinearGradient(colors: [Color.white.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom),
-                            lineWidth: 1
-                        )
-                    }
                     if loading { ProgressView().tint(Theme.onClay) }
                     else { ThemeIcon(symbol: symbol, size: 26, weight: .semibold).foregroundStyle(Theme.onClay) }
                 }
                 .frame(width: playSize.width, height: playSize.height)
-                .shadow(color: [.beeswaxRoom, .grapeGallery, .mintGallery, .deepSpaceRadio].contains(Theme.direction) ? Theme.clay.opacity(0.28) : .clear, radius: 10, x: 0, y: 4)
+                .shadow(color: Theme.direction == .distantPeaks ? Theme.clay.opacity(0.28) : .clear, radius: 10, x: 0, y: 4)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressButtonStyle()).accessibilityLabel(L(title))
@@ -1907,6 +1648,15 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
     case letterpress, beeswaxRoom, cyanotype, grapeGallery
     case pineWorkshop, terracottaSteps, mintGallery, deepSpaceRadio
 
+    case paperEdit, distantPeaks, soundField, swissGrid
+
+    // An explicitly selected retired paper keeps its exact colors until the user changes it.
+    static func choices(selected: String) -> [Self] {
+        var items = AppThemeDirection.allCases.compactMap { Self(rawValue: $0.rawValue) }
+        if let old = Self(rawValue: selected), !items.contains(old) { items.append(old) }
+        return items
+    }
+
     static let storageKey = "reader.paper"
     static let alwaysLightKey = "study.paperAlwaysLight"
     static let followTheme = "theme"
@@ -1925,7 +1675,7 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var name: String { AppThemeDirection(rawValue: rawValue)?.directionTitle ?? rawValue }
+    var name: String { AppThemeDirection(rawValue: rawValue)?.directionTitle ?? "原选纸色" }
 
     struct Palette: Equatable {
         let background: UInt32
@@ -1966,6 +1716,14 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.pineWorkshop, true): (0x0F1D18, 0xEBF4EE, 0xB2CEBF, 0x20392F, 0x7AD1A6)
             case (.deepSpaceRadio, false): (0xF5EFFA, 0x2F1D45, 0x594370, 0xE6DAFA, 0x5E3484)
             case (.deepSpaceRadio, true): (0x0B0914, 0xF3EEFF, 0xBEB3D8, 0x211B36, 0xC29BFF)
+            case (.paperEdit, false): (0xFAF9F4, 0x292822, 0x645F56, 0xF4E9DF, 0xA74629)
+            case (.paperEdit, true): (0x252522, 0xF5F1E9, 0xC4BFB0, 0x45362F, 0xFFA889)
+            case (.distantPeaks, false): (0xF3F7F4, 0x153937, 0x405F5C, 0xDDECE6, 0x11655E)
+            case (.distantPeaks, true): (0x10292A, 0xF2F7EF, 0xB2CBC6, 0x224747, 0x93E2CD)
+            case (.soundField, false): (0xF1F3EA, 0x171C15, 0x49513D, 0xE4EDCF, 0x385D06)
+            case (.soundField, true): (0x101111, 0xF8F8F2, 0xB9BDBB, 0x2C3521, 0xC5FA59)
+            case (.swissGrid, false): (0xF8F8F3, 0x101115, 0x525363, 0xE9EEFA, 0x153FDA)
+            case (.swissGrid, true): (0x111828, 0xF7F7EF, 0xC2C9DB, 0x202C47, 0xACC4FF)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)
@@ -2059,7 +1817,11 @@ struct EditorialIntro: View {
     var detail: String? = nil
     var eyebrow: String? = nil
     var body: some View {
-        ThemeSignature { heading }
+        Group {
+            if Theme.direction.collectionIndex != nil && eyebrow == nil {
+                EditionIntro(title: title, detail: detail)
+            } else { ThemeSignature { heading } }
+        }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
     }

@@ -1125,18 +1125,18 @@ private final class TransferConnection: @unchecked Sendable {
 
     @MainActor static var page: String {
         let activeTheme = AppThemeDirection.current
-        let headFont = activeTheme == .mintGallery
+        let headFont = activeTheme.usesSansHeadings
             ? "-apple-system,BlinkMacSystemFont,\"SF Pro Rounded\",\"PingFang SC\",sans-serif"
             : "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
-        let headWeight = activeTheme == .mintGallery ? 600 : 400
-        let barRadius = [.letterpress, .cyanotype].contains(activeTheme) ? 0 : 99
+        let headWeight = activeTheme.usesSansHeadings ? 600 : 400
+        let barRadius = [.paperEdit, .swissGrid].contains(activeTheme) ? 0 : 99
         let colors: [(String, Color)] = [
             ("button", Theme.primaryFill), ("on-button", Theme.primaryForeground),
             ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
             ("accent", Theme.accent), ("on-accent", Theme.onClay), ("marker", Theme.marker),
             ("soft", Theme.accentSoft), ("danger", Theme.danger), ("line", Theme.line),
-            ("hero", activeTheme == .cyanotype ? Theme.accent : Theme.hero),
-            ("hero-ink", activeTheme == .cyanotype ? Theme.onClay : Theme.heroInk)
+            ("hero", activeTheme == .swissGrid ? Theme.accent : Theme.hero),
+            ("hero-ink", activeTheme == .swissGrid ? Theme.onClay : Theme.heroInk)
         ]
         func variables(_ style: UIUserInterfaceStyle) -> String {
             let traits = UITraitCollection(userInterfaceStyle: style)
@@ -1150,25 +1150,25 @@ private final class TransferConnection: @unchecked Sendable {
         default: schemeCSS = ":root{color-scheme:light dark;\(variables(.light))}@media(prefers-color-scheme:dark){:root{\(variables(.dark))}}"
         }
         let layoutCSS: String = switch activeTheme {
-        case .letterpress:
+        case .paperEdit:
             """
-            body{padding:52px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 24px;border-bottom:3px double var(--line)}
+            body{padding:52px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 24px;border-bottom:1px solid var(--line)}
             .eyebrow{font-family:\(headFont);letter-spacing:.16em}.eyebrow::before{width:7px;height:7px;border-radius:0}
             #drop,#list li{background:var(--card);border:1px solid var(--line)}
             """
-        case .cyanotype:
+        case .swissGrid:
             """
-            header{border:1px solid var(--line);box-shadow:inset 0 0 0 5px var(--hero),inset 0 0 0 6px rgba(255,255,255,.28)}
+            header{border:1px solid var(--line);border-radius:0}
             header .eyebrow,header .intro{color:var(--hero-ink)}
             .eyebrow{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.eyebrow::before{width:8px;height:8px;background:var(--hero-ink)}
             #drop,#list li{border:1px solid var(--line)}
             """
-        case .mintGallery, .grapeGallery:
+        case .distantPeaks:
             """
             header,#drop,#list li{border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.06)}
             .eyebrow::before{width:8px;height:8px;border-radius:99px}
             """
-        case .beeswaxRoom, .deepSpaceRadio, .pineWorkshop:
+        case .soundField:
             """
             header,#drop,#list li{border:1px solid var(--line);box-shadow:0 14px 36px rgba(0,0,0,.22)}
             .eyebrow::before{width:7px;height:7px;border-radius:99px}

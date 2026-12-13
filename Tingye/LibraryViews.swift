@@ -658,7 +658,7 @@ struct AppThemePicker: View {
 
     private var columnCount: Int { typeSize >= .xxxLarge ? 1 : 2 }
 
-    // There are only twelve cards. Render them eagerly so the complete selection
+    // There are eight cards. Render them eagerly so the complete selection
     // remains in the accessibility tree while changing the app's appearance.
     private func themeGrid(_ themes: [AppThemeDirection]) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
@@ -680,7 +680,7 @@ struct AppThemePicker: View {
             themeGrid(AppThemeDirection.essentials)
             VStack(alignment: .leading, spacing: 6) {
                 Text("听页 · 精品主题").font(Theme.headline(23)).accessibilityAddTraits(.isHeader)
-                Text("八种书房，同一座书库。轻点即切换，书籍、笔记和进度不变。")
+                Text("四种书房，同一座书库。切换外观会保留书籍、笔记和进度。")
                     .font(.footnote).foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -693,7 +693,7 @@ struct AppThemePicker: View {
         let palette = ThemePalette.palette(for: theme)
         let selected = AppThemeDirection(storedValue: direction) == theme
         let isCollection = theme.collectionIndex != nil
-        let radius = isCollection ? max(8, min(20, ThemeMetrics.metrics(for: theme).radius)) : ThemeMetrics.metrics(for: theme).radius
+        let radius = min(20, ThemeMetrics.metrics(for: theme).radius)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let previewScheme: ColorScheme = isCollection ? theme.previewColorScheme : (theme.forcesDarkAppearance ? .dark : currentScheme)
         return Button {

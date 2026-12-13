@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 SOURCE = Path(__file__).resolve().parents[1] / "Tingye/Theme.swift"
-COLLECTION = "letterpress beeswaxRoom cyanotype grapeGallery pineWorkshop terracottaSteps mintGallery deepSpaceRadio".split()
+COLLECTION = "paperEdit distantPeaks soundField swissGrid".split()
 TEXT_PAIRS = [
     ("ink", "bg"), ("ink2", "bg"), ("ink3", "bg"), ("accent", "bg"),
     ("ink", "surface"), ("ink2", "surface"), ("ink3", "surface"),

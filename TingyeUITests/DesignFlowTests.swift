@@ -76,7 +76,7 @@ final class DesignFlowTests: XCTestCase {
     }
     private func reveal(_ element: XCUIElement, in app: XCUIApplication,
                         file: StaticString = #filePath, line: UInt = #line) {
-        // 目标既可能在视口下方，也可能在上方（例如 12 套主题下方切回上方按钮或继续向下找「阅读排版」）。
+        // 目标既可能在视口下方，也可能在上方（例如 8 套主题下方切回上方按钮或继续向下找「阅读排版」）。
         // 元素已存在时根据当前 frame 与视口中线的相对位置温和拖拽，避免快滑过头后永远滑不回来。
         let viewport = app.frame
         let origin = app.coordinate(withNormalizedOffset: .zero)
@@ -1119,9 +1119,7 @@ final class DesignFlowTests: XCTestCase {
         reveal(firstTheme, in: app)
         XCTAssertTrue(firstTheme.isSelected)
         let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
-                      ("letterpress", "活字刊"), ("beeswaxRoom", "琥珀书房"), ("cyanotype", "蓝晒典藏"),
-                      ("grapeGallery", "暮色画廊"), ("pineWorkshop", "青松茶室"), ("terracottaSteps", "暖陶辑"),
-                      ("mintGallery", "晨雾琉璃"), ("deepSpaceRadio", "星轨电台")]
+                      ("paperEdit", "纸上"), ("distantPeaks", "远岫"), ("soundField", "声场"), ("swissGrid", "折线")]
         for (theme, name) in themes {
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
@@ -1139,15 +1137,15 @@ final class DesignFlowTests: XCTestCase {
     func testCollectionThemeCanSwitchAppearanceAtLargestType() {
         let app = launch("settings", largeType: true)
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 20))
-        let letterpress = app.buttons["appearance.theme.letterpress"]
-        let beeswax = app.buttons["appearance.theme.beeswaxRoom"]
-        reveal(letterpress, in: app)
-        XCTAssertTrue(letterpress.label.contains("活字刊"))
-        XCTAssertTrue(beeswax.exists)
-        XCTAssertGreaterThan(beeswax.frame.midY, letterpress.frame.midY, "辅助功能字号下应纵向排列主题选项")
-        assertMinimumTapHeight(letterpress)
-        letterpress.tap()
-        waitForReadingCondition({ letterpress.exists && letterpress.isSelected }, "活字刊应读作当前所选主题")
+        let paperEdit = app.buttons["appearance.theme.paperEdit"]
+        let peaks = app.buttons["appearance.theme.distantPeaks"]
+        reveal(paperEdit, in: app)
+        XCTAssertTrue(paperEdit.label.contains("纸上"))
+        XCTAssertTrue(peaks.exists)
+        XCTAssertGreaterThan(peaks.frame.midY, paperEdit.frame.midY, "辅助功能字号下应纵向排列主题选项")
+        assertMinimumTapHeight(paperEdit)
+        paperEdit.tap()
+        waitForReadingCondition({ paperEdit.exists && paperEdit.isSelected }, "纸上应读作当前所选主题")
 
         let day = app.buttons["appearance.light"]
         let night = app.buttons["appearance.dark"]
@@ -1155,9 +1153,9 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(day.isSelected)
         night.tap()
         waitForReadingCondition({ night.exists && night.isSelected }, "精品主题应支持夜间外观")
-        reveal(letterpress, in: app)
-        XCTAssertTrue(letterpress.isSelected, "切换夜间外观应保留主题并明确标记选中状态")
-        screenshot(app, "听页-活字刊-夜间最大字号")
+        reveal(paperEdit, in: app)
+        XCTAssertTrue(paperEdit.isSelected, "切换夜间外观应保留主题并明确标记选中状态")
+        screenshot(app, "听页-纸上-夜间最大字号")
         reveal(day, in: app)
         day.tap()
         waitForReadingCondition({ day.exists && day.isSelected }, "精品主题应可切回日间外观")
@@ -1208,13 +1206,13 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "先留下第二章断点")
         let fontSize = saveManualReadingPreferences(in: app)
         app.buttons["reader.back"].tap()
-        selectEditionFromShelf("letterpress", in: app)
+        selectEditionFromShelf("paperEdit", in: app)
         let resume = app.buttons["study.heroContinue"]
         reveal(resume, in: app)
         resume.tap()
         waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "从书房应重开同一本 TXT")
         setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
-        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "活字刊应恢复已保存的章节")
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "纸上应恢复已保存的章节")
         assertManualReadingPreferences(fontSize, in: app)
     }
 
@@ -1227,22 +1225,22 @@ final class DesignFlowTests: XCTestCase {
         let fontSize = saveManualReadingPreferences(in: app)
         waitForOriginalChapter(title, in: web, app: app)
         app.buttons["reader.back"].tap()
-        selectEditionFromShelf("terracottaSteps", in: app)
+        selectEditionFromShelf("swissGrid", in: app)
         let resume = app.buttons["study.heroContinue"]
         reveal(resume, in: app)
         resume.tap()
         let reopened = epubWeb(in: app)
         waitForOriginalChapter(title, in: reopened, app: app)
-        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "暖陶辑应恢复已保存的 EPUB 章节")
+        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "折线应恢复已保存的 EPUB 章节")
         assertManualReadingPreferences(fontSize, in: app)
     }
 
-    func testBeeswaxRoomPlayerKeepsHighlightAndTransportTogether() {
+    func testSoundFieldPlayerKeepsHighlightAndTransportTogether() {
         let app = launch("player")
         let collapse = app.buttons["player.collapse"]
         XCTAssertTrue(collapse.waitForExistence(timeout: 15))
         collapse.tap()
-        selectEditionFromShelf("beeswaxRoom", in: app)
+        selectEditionFromShelf("soundField", in: app)
         let miniPlayer = app.buttons["miniPlayer.open"]
         XCTAssertTrue(miniPlayer.waitForExistence(timeout: 10))
         miniPlayer.tap()
@@ -1263,10 +1261,10 @@ final class DesignFlowTests: XCTestCase {
                                 "上一句应恢复跟读文字和进度")
         XCTAssertTrue(toggle.label.contains("继续朗读"))
         toggle.tap()
-        waitForReadingCondition({ toggle.label.contains("暂停朗读") }, "琥珀书房应继续播放")
+        waitForReadingCondition({ toggle.label.contains("暂停朗读") }, "声场应继续播放")
         toggle.tap()
         waitForReadingCondition({ toggle.label.contains("继续朗读") && current.exists }, "暂停后仍应保留当前句")
-        screenshot(app, "精品主题-琥珀书房-暂停跟读")
+        screenshot(app, "精品主题-声场-暂停跟读")
     }
 
     private func selectEditionFromShelf(_ id: String, in app: XCUIApplication) {
