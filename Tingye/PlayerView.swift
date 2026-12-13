@@ -104,11 +104,11 @@ struct PlayerView: View {
                 NavigationStack {
                     ScrollView {
                         VStack(spacing: Theme.cardInset) {
-                            if usesEdition, model.covers[book.id] == nil {
+                            if usesEdition, Theme.jacket(model.covers[book.id], bookID: book.id) == nil {
                                 EditionJacket(theme: theme, title: book.title, image: nil)
                                     .frame(width: 220, height: 220)
                             } else {
-                                BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: 220)
+                                BookCoverView(title: book.title, color: book.color, author: book.author, image: Theme.jacket(model.covers[book.id], bookID: book.id), width: 220)
                             }
                             Text(book.title)
                                 .font(usesEdition ? Theme.display(22, relativeTo: .title2) : Theme.serif(22))
@@ -263,7 +263,7 @@ struct PlayerView: View {
         let layout = compact ? AnyLayout(HStackLayout(spacing: Theme.space3)) : AnyLayout(VStackLayout(spacing: Theme.space3))
         return layout {
             coverButton(book) {
-                BookCoverView(title: book.title, color: book.color, author: book.author, image: model.covers[book.id], width: coverWidth)
+                BookCoverView(title: book.title, color: book.color, author: book.author, image: Theme.jacket(model.covers[book.id], bookID: book.id), width: coverWidth)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
             }
             bookHeading(book, compact: compact, centered: false)
@@ -465,13 +465,13 @@ struct PlayerView: View {
 
     private var transportRow: some View {
         // 播放键绝对居中，左右跳句键再宽也不会把播放键挤离工具表面中心。
-        let playSize = Theme.space7 + Theme.space5
+        let playSize: CGFloat = theme.usesSansHeadings ? 84 : Theme.space7 + Theme.space5
         return ZStack {
             HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
                 TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("player.previousSentence")
-                Color.clear.frame(width: playSize, height: playSize)
+                Color.clear.frame(width: playSize, height: 72)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
                 TransportButton(systemName: Icon.nextSentence, label: "下一句", size: 40) { player.skip(1) }
@@ -481,7 +481,7 @@ struct PlayerView: View {
             ClayButton(systemName: Icon.playback(player.playing),
                        label: player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"),
                        loading: player.buffering) { Haptics.light(); player.toggle() }
-            .frame(width: playSize, height: playSize)
+            .frame(width: playSize, height: 72)
             .accessibilityLabel(player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"))
             .accessibilityIdentifier("player.toggle")
             #if DEBUG

@@ -107,7 +107,7 @@ struct NotesUnifiedView: View {
                     }
                 } header: {
                     HStack(spacing: Theme.space2) {
-                        BookCoverView(title: group.entry.title, color: group.entry.color, image: model.covers[group.entry.id], width: 24)
+                        BookCoverView(title: group.entry.title, color: group.entry.color, image: Theme.jacket(model.covers[group.entry.id], bookID: group.entry.id), width: 24)
                         Text(group.entry.title).font(Theme.display(17, relativeTo: .headline)).foregroundStyle(Theme.ink).textCase(nil)
                         SealBadge(text: "\(group.items.count) 条", color: Theme.ink3, background: Theme.surface2)
                         Spacer()
@@ -157,10 +157,10 @@ struct NotesUnifiedView: View {
                         VStack(alignment: .leading, spacing: Theme.space2) {
                             Label(item.kind.rawValue, systemImage: item.kind == .bookmark ? "bookmark" : (item.kind == .note ? "pencil" : "highlighter"))
                                 .font(.caption.weight(.medium)).foregroundStyle(Theme.ink3)
-                            Text(item.text).font(Theme.serif(17, relativeTo: .body))
+                            Text(item.text).font(Theme.direction.usesSansHeadings ? .body : Theme.serif(17, relativeTo: .body))
                                 .lineSpacing(6).foregroundStyle(Theme.ink).lineLimit(5)
                             if let noteText = item.noteText {
-                                Text(noteText).font(Theme.sans(15)).foregroundStyle(Theme.ink2)
+                                Text(noteText).font(.subheadline).foregroundStyle(Theme.ink2)
                                     .padding(Theme.space2).frame(maxWidth: .infinity, alignment: .leading)
                                     .background(Theme.surfaceSunken, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
                             }

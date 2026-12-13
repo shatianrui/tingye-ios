@@ -595,7 +595,7 @@ struct MiniPlayer: View {
                 layout {
                     Button { model.showingPlayer = true } label: {
                         HStack(spacing: 12) {
-                            BookCoverView(title: book.title, color: book.color, image: model.covers[book.id], width: 26)
+                            BookCoverView(title: book.title, color: book.color, image: Theme.jacket(model.covers[book.id], bookID: book.id), width: 26)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(book.title)
                                     .font(Theme.display(16, relativeTo: .subheadline))

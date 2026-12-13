@@ -286,6 +286,15 @@ final class NativeCoreTests: XCTestCase {
         for theme in AppThemeDirection.collection {
             XCTAssertNotNil(UIImage(named: theme.artworkName), theme.rawValue)
         }
+        withDirectionDefaults { defaults, key in
+            defaults.set(AppThemeDirection.paperEdit.rawValue, forKey: key)
+            let original = UIImage()
+            for id in ["sample-guxiang", "sample-chuntian", "sample-stray"] {
+                XCTAssertNotNil(Theme.jacket(nil, bookID: id))
+                XCTAssertTrue(Theme.jacket(original, bookID: id) === original)
+            }
+            XCTAssertNil(Theme.jacket(nil, bookID: "imported-book"))
+        }
     }
 
     @MainActor func testCollectionPaperMatchesAppTokensAndResolvesIndependently() {

@@ -96,7 +96,7 @@ struct BookDetailView: View {
         (typeSize.isAccessibilitySize
          ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space4))
          : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.space5))) {
-            CoverView(title: entry.title, color: entry.color, author: entry.author, image: model.covers[entry.id], width: 104)
+            CoverView(title: entry.title, color: entry.color, author: entry.author, image: Theme.jacket(model.covers[entry.id], bookID: entry.id), width: 104)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.space3) {
                 Text(entry.title).font(Theme.display(28, relativeTo: .title)).foregroundStyle(Theme.ink)

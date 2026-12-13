@@ -406,7 +406,7 @@ struct ShelfView: View {
             actions {
                 if theme == .soundField && !entry.isComic { listenButton(entry, theme: theme) }
                 Button { Haptics.light(); model.open(entry) } label: {
-                    Label(entry.started ? "继续阅读" : "开始阅读", systemImage: "book")
+                    Label { Text(entry.started ? "继续阅读" : "开始阅读") } icon: { ThemeIcon(symbol: "book", size: 17) }
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryButtonStyle(
@@ -422,9 +422,12 @@ struct ShelfView: View {
         let fill = theme == .swissGrid ? Color(hex: 0xFF6039) : (theme == .soundField ? Theme.accent : Theme.surface2)
         let ink = theme == .swissGrid ? Color.black : (theme == .soundField ? Theme.onClay : Theme.ink)
         return Button { Haptics.light(); model.listen(entry.id) } label: {
-            Label(model.player.book?.id == entry.id && model.player.playing ? "正在听" : "听书",
-                  systemImage: theme == .soundField ? "play.fill" : "headphones")
-                .frame(maxWidth: .infinity)
+            Label {
+                Text(model.player.book?.id == entry.id && model.player.playing ? "正在听" : "听书")
+            } icon: {
+                ThemeIcon(symbol: theme == .soundField ? "play.fill" : Icon.listen, size: 17)
+            }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(PrimaryButtonStyle(fill: fill, foreground: ink))
         .accessibilityIdentifier("study.heroListen")
@@ -1117,7 +1120,7 @@ struct ShelfView: View {
                     let w = (geo.size.width - Theme.space3 * 2 - Theme.space2) / 2
                     LazyVGrid(columns: [GridItem(.fixed(w), spacing: Theme.space2), GridItem(.fixed(w), spacing: Theme.space2)], spacing: Theme.space2) {
                         ForEach(books.prefix(4)) { book in
-                            CoverView(title: book.title, color: book.color, image: model.covers[book.id], width: w)
+                            CoverView(title: book.title, color: book.color, image: Theme.jacket(model.covers[book.id], bookID: book.id), width: w)
                         }
                     }
                     .padding(Theme.space3)
@@ -1180,7 +1183,7 @@ struct ShelfView: View {
                 }
                 .padding(.bottom, 4)
             }
-            FlexibleCover(title: entry.title, color: entry.color, author: entry.author, image: model.covers[entry.id], index: nil)
+            FlexibleCover(title: entry.title, color: entry.color, author: entry.author, image: Theme.jacket(model.covers[entry.id], bookID: entry.id), index: nil)
                 .shadow(color: Color.black.opacity(activeTheme == .soundField ? 0.30 : (activeTheme == .distantPeaks ? 0.09 : 0.04)),
                         radius: activeTheme == .distantPeaks ? 10 : 5, x: 0, y: 3)
                 .overlay(alignment: .topLeading) {
@@ -1314,7 +1317,7 @@ struct ShelfView: View {
                 HairlineRow {
                     bookCell(row) {
                         HStack(spacing: Theme.space4) {
-                            CoverView(title: row.title, color: row.color, author: row.author, image: model.covers[row.id], width: 60)
+                            CoverView(title: row.title, color: row.color, author: row.author, image: Theme.jacket(model.covers[row.id], bookID: row.id), width: 60)
                             VStack(alignment: .leading, spacing: Theme.space1) {
                                 Text(row.title)
                                 .font(Theme.display(17, relativeTo: .headline))
@@ -1347,6 +1350,9 @@ struct ShelfView: View {
             }
         }
         .padding(.vertical, Theme.space1)
+        .padding(.horizontal, Theme.direction == .distantPeaks ? Theme.space3 : 0)
+        .background(Theme.direction == .distantPeaks ? Theme.surface : Color.clear,
+                    in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
     }
 
     @ViewBuilder
@@ -1504,8 +1510,11 @@ struct EditionSpread<Jacket: View, Details: View>: View {
                     Image(theme.artworkName).resizable().scaledToFill()
                         .frame(width: proxy.size.width, height: proxy.size.height).clipped()
                         .overlay {
-                            LinearGradient(colors: [.black.opacity(0.78), .black.opacity(0.57), .clear],
-                                           startPoint: .leading, endPoint: .trailing)
+                            LinearGradient(stops: [
+                                .init(color: .black.opacity(0.72), location: 0),
+                                .init(color: .black.opacity(0.58), location: 0.72),
+                                .init(color: .black.opacity(stacked ? 0.58 : 0.08), location: 1)
+                            ], startPoint: .leading, endPoint: .trailing)
                         }
                 }.accessibilityHidden(true).allowsHitTesting(false)
             }

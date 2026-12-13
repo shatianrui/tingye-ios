@@ -131,8 +131,11 @@ struct ThemeSpectrumGlyph: View {
 /// Locally bundled illustration plates are never applied to publication content.
 struct EditionArtwork: View {
     let theme: AppThemeDirection
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
         Image(theme.artworkName).resizable().scaledToFit()
+            .background(theme == .paperEdit && colorScheme == .dark ? Color(hex: 0xFAF9F4) : .clear,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .accessibilityHidden(true).allowsHitTesting(false)
     }
 }
@@ -142,7 +145,7 @@ struct CollectionThemeBanner: View {
     var body: some View {
         let radius = ThemeMetrics.metrics(for: theme).radius
         EditionArtwork(theme: theme)
-            .frame(maxWidth: .infinity).frame(height: 84)
+            .frame(height: 84).frame(maxWidth: .infinity)
             .background(theme.plateColor)
             .clipShape(RoundedRectangle(cornerRadius: radius * 0.6, style: .continuous))
             .accessibilityHidden(true)
@@ -429,6 +432,16 @@ enum Theme {
     static func headline(_ size: CGFloat) -> Font { display(size, relativeTo: .title) }
 
     // MARK: - 无图书籍的低饱和封面（真实书封始终优先）
+
+    static func jacket(_ original: UIImage?, bookID: String) -> UIImage? {
+        if let original { return original }
+        guard direction.collectionIndex != nil else { return nil }
+        switch bookID {
+        case "sample-guxiang", "sample-chuntian", "sample-stray":
+            return UIImage(named: "Cover-" + bookID)
+        default: return nil
+        }
+    }
 
     static func coverColor(_ color: String) -> Color { Color(uiColor: coverUIColor(color)) }
     /// 无图书封随主题着色，保留同一本书的颜色分组。
@@ -1218,7 +1231,7 @@ struct BookCoverView: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit().background(Theme.surface2)
                     .transition(.opacity)
-                        } else if width < 52 {
+            } else if width < 52 {
                 tinyPlaceholder(fg)
             } else {
                 slipPlaceholder(fg)
@@ -1604,6 +1617,9 @@ struct EmptyState: View {
     var action: (() -> Void)? = nil
     var body: some View {
         VStack(spacing: Theme.space4) {
+            if state == .empty && action != nil && Theme.direction.collectionIndex != nil {
+                CollectionThemeBanner(theme: Theme.direction).frame(maxWidth: 182)
+            }
             if state == .loading { ProgressView().tint(Theme.ink2) }
             if let badge {
                 SealBadge(text: badge, color: state == .error ? Theme.danger : Theme.accent,

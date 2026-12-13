@@ -101,7 +101,11 @@ struct SourcesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space4) {
-                Masthead(title: "把书带到身边", subtitle: "从文件、电脑或远程书库，找到下一本想读的书。", kicker: "添书", titleSize: 28)
+                if Theme.direction.collectionIndex != nil {
+                    EditionIntro(title: "把书带到身边", detail: "从文件、电脑或远程书库，找到下一本想读的书。")
+                } else {
+                    Masthead(title: "把书带到身边", subtitle: "从文件、电脑或远程书库，找到下一本想读的书。", kicker: "添书", titleSize: 28)
+                }
                 PaperCard {
                     VStack(alignment: .leading, spacing: Theme.space3) {
                         SourceActionRow(icon: Icon.folder, title: "从文件导入", subtitle: "本机、iCloud 云盘或已连接的网盘", isCard: false)
@@ -754,7 +758,11 @@ struct WiFiTransferView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space4) {
-                Masthead(title: "从电脑传书", subtitle: "手机与电脑连接同一 WiFi，保持此页开启。", kicker: "无线传输", titleSize: 28)
+                if Theme.direction.collectionIndex != nil {
+                    EditionIntro(title: "从电脑传书", detail: "手机与电脑连接同一 WiFi，保持此页开启。")
+                } else {
+                    Masthead(title: "从电脑传书", subtitle: "手机与电脑连接同一 WiFi，保持此页开启。", kicker: "无线传输", titleSize: 28)
+                }
                 PaperCard {
                     VStack(alignment: .leading, spacing: Theme.space4) {
                         ThemeIcon(symbol: Icon.wifi, size: 40).foregroundStyle(Theme.ink2)

@@ -1134,6 +1134,20 @@ final class DesignFlowTests: XCTestCase {
         }
     }
 
+    func testFourEditionsRetainShelfActionsThroughSettings() {
+        let app = launch("shelf")
+        for id in ["paperEdit", "distantPeaks", "soundField", "swissGrid"] {
+            selectEditionFromShelf(id, in: app)
+            for key in ["shelf.search", "import.book", "study.heroContinue", "study.heroListen"] {
+                let button = app.buttons[key]
+                reveal(button, in: app)
+                XCTAssertTrue(button.isHittable, "\(id) · \(key)")
+                assertMinimumTapHeight(button)
+            }
+            screenshot(app, "书房-\(id)")
+        }
+    }
+
     func testCollectionThemeCanSwitchAppearanceAtLargestType() {
         let app = launch("settings", largeType: true)
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 20))
