@@ -266,13 +266,29 @@ def poll_build(client: ASCClient, run_id: str, timeout_seconds: int) -> dict:
         time.sleep(25)
 
 
-def ensure_testflight_group(client: ASCClient, run: dict) -> None:
+def group_contains_build(client: ASCClient, bid: str) -> bool:
+    # Apple only supports writes on builds/{id}/relationships/betaGroups.
+    # Verify the concrete artifact from the internal group's paginated list.
+    path = f"/v1/betaGroups/{INTERNAL_GROUP_ID}/builds"
+    params = {"limit": "200", "fields[builds]": "version"}
+    while path:
+        page = client.request(path, params=params)
+        if any(item["id"] == bid for item in page["data"]):
+            return True
+        path = page.get("links", {}).get("next")
+        params = None
+        if path and not path.startswith(API_HOST + "/v1/"):
+            raise RuntimeError("Unexpected App Store Connect pagination URL")
+    return False
+
+
+def ensure_testflight_group(client: ASCClient, run: dict, *, monitor_only: bool = False) -> None:
     """Follow only the TestFlight artifact linked to this successful Apple run."""
     attrs = run["attributes"]
     sha = (attrs.get("sourceCommit") or {}).get("commitSha")
     if not sha or attrs.get("completionStatus") != "SUCCEEDED":
         raise RuntimeError("No verified successful source commit")
-    if os.environ.get("GITHUB_SHA") and sha != os.environ["GITHUB_SHA"]:
+    if not monitor_only and os.environ.get("GITHUB_SHA") and sha != os.environ["GITHUB_SHA"]:
         raise RuntimeError(f"Unexpected source commit {sha}, refusing distribution")
     group = client.request(f"/v1/betaGroups/{INTERNAL_GROUP_ID}")["data"]["attributes"]
     if not group.get("isInternalGroup") or group.get("name") != "TRSha":
@@ -297,14 +313,13 @@ def ensure_testflight_group(client: ASCClient, run: dict) -> None:
                 train = client.request(f"/v1/builds/{bid}/preReleaseVersion")["data"]["attributes"]
                 if train["platform"] != "IOS":
                     raise RuntimeError("Unexpected platform")
-                groups = client.request(f"/v1/builds/{bid}/relationships/betaGroups", params={"limit": "200"})
-                member = any(g["id"] == INTERNAL_GROUP_ID for g in groups["data"])
+                member = group_contains_build(client, bid)
                 beta = client.request(f"/v1/builds/{bid}/buildBetaDetail")["data"]["attributes"]
                 status = beta.get("internalBuildState")
                 print(f"TestFlight {train['version']} ({info['version']}) TRSha={member} internal={status}", flush=True)
                 if member and status == "IN_BETA_TESTING":
                     return
-                if not member and not requested and status in ("READY_FOR_BETA_TESTING", "IN_BETA_TESTING"):
+                if not monitor_only and not member and not requested and status in ("READY_FOR_BETA_TESTING", "IN_BETA_TESTING"):
                     try:
                         client.request(f"/v1/betaGroups/{INTERNAL_GROUP_ID}/relationships/builds",
                                        method="POST", payload={"data": [{"type": "builds", "id": bid}]})
@@ -335,7 +350,8 @@ def main() -> int:
             run = start_build(client, args.branch, args.workflow_id, args.clean)
             run_id = run["id"]
         finished = poll_build(client, run_id, args.timeout)
-        ensure_testflight_group(client, finished)
+        # A monitor invocation can inspect an older commit, but never distribute it.
+        ensure_testflight_group(client, finished, monitor_only=bool(args.build_run_id))
         return 0
     finally:
         try:
