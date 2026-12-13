@@ -505,12 +505,17 @@ struct OriginalBookView: UIViewRepresentable {
             Int((view.scrollView.contentOffset.x / max(1, view.scrollView.bounds.width)).rounded())
         }
         /// 手动翻页始终退出跟随；与正文工具中的显式“回到朗读处”区分。
-        private func settled(on page: Int) {
+        private func settled(on page: Int, scrollImmediately: Bool = false) {
             manualRevision += 1; pendingPosition = nil
             follow = false; onManualPage?()
             guard let view else { return }
             let documentKey = key, revision = manualRevision, requestedRevision = positionRevision
-            view.evaluateJavaScript(OriginalReadingPosition.read(page: page), in: nil, in: .defaultClient) { [weak self] result in
+            // WKWebView 在重排后可能仍有旧的滚动事务。无动画翻页与定位使用同一
+            // JS 队列，在读取页首句之前提交滚动，避免旧事务把 UIKit 的偏移复原。
+            let move = scrollImmediately
+                ? "window.scrollTo({left: \(page) * innerWidth, top: 0, behavior: 'instant'}); "
+                : ""
+            view.evaluateJavaScript(move + OriginalReadingPosition.read(page: page), in: nil, in: .defaultClient) { [weak self] result in
                 guard let self, self.key == documentKey, self.manualRevision == revision,
                       self.positionRevision == requestedRevision, !self.follow,
                       case .success(let value) = result, let position = value as? Int, position >= 0 else { return }
@@ -530,11 +535,11 @@ struct OriginalBookView: UIViewRepresentable {
                 onEdgeTurn?(delta); return
             }
             let x = min(max(0, target), last)
-            settled(on: Int((x / width).rounded()))
-            // 尚未挂入窗口的 WebView 没有可靠的滚动动画时钟；直接提交页码。
-            // 实际可见页面继续使用原生动画，并尊重系统「减少动态效果」。
             let animates = view.window != nil && !UIAccessibility.isReduceMotionEnabled
-            scroll.setContentOffset(CGPoint(x: x, y: 0), animated: animates)
+            settled(on: Int((x / width).rounded()), scrollImmediately: !animates)
+            if animates {
+                scroll.setContentOffset(CGPoint(x: x, y: 0), animated: true)
+            }
         }
         func apply(_ view: WKWebView) {
             lastFollow = (spoken, follow)
