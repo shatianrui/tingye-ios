@@ -347,6 +347,16 @@ def main() -> int:
         if args.build_run_id == "inspect":
             workflow = client.request(f"/v1/ciWorkflows/{args.workflow_id}")["data"]
             print("Apple workflow:", workflow["id"], workflow["attributes"].get("name"), flush=True)
+            print("Apple workflow attribute names:", sorted(workflow["attributes"]), flush=True)
+            for key in ("postActions", "branchStartCondition", "manualStartCondition"):
+                if key in workflow["attributes"]:
+                    print(f"Apple workflow {key}: {workflow['attributes'][key]}", flush=True)
+            groups = client.request(f"/v1/apps/{APP_ID}/betaGroups", params={"limit": "200"})
+            for group in groups["data"]:
+                attrs = group["attributes"]
+                print(f"Apple beta group: {group['id']} {attrs.get('name')!r} "
+                      f"internal={attrs.get('isInternalGroup')} "
+                      f"allBuilds={attrs.get('hasAccessToAllBuilds')}", flush=True)
             product = client.request(f"/v1/apps/{APP_ID}/ciProduct")["data"]
             workflows = client.request(f"/v1/ciProducts/{product['id']}/workflows",
                                        params={"include": "repository", "limit": "50"})["data"]
