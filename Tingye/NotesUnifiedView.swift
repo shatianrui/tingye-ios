@@ -157,7 +157,7 @@ struct NotesUnifiedView: View {
                         VStack(alignment: .leading, spacing: Theme.space2) {
                             Label(item.kind.rawValue, systemImage: item.kind == .bookmark ? "bookmark" : (item.kind == .note ? "pencil" : "highlighter"))
                                 .font(.caption.weight(.medium)).foregroundStyle(Theme.ink3)
-                            Text(item.text).font(Theme.direction.usesSansHeadings ? .body : Theme.serif(17, relativeTo: .body))
+                            Text(item.text).font(Theme.serif(17, relativeTo: .body))
                                 .lineSpacing(6).foregroundStyle(Theme.ink).lineLimit(5)
                             if let noteText = item.noteText {
                                 Text(noteText).font(.subheadline).foregroundStyle(Theme.ink2)

@@ -740,7 +740,7 @@ struct AppThemePicker: View {
             .foregroundStyle(palette.ink)
             .background(palette.surface, in: shape)
             .overlay {
-                shape.strokeBorder(selected ? palette.accent : (isCollection ? palette.line.opacity(0.65) : palette.line), lineWidth: selected ? 2 : 1)
+                shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
             }
             .shadow(color: isCollection ? (selected ? palette.accent.opacity(0.18) : Color.black.opacity(previewScheme == .dark ? 0.22 : 0.05)) : .clear,
                     radius: selected ? 10 : 6, x: 0, y: 3)

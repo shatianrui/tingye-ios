@@ -353,6 +353,9 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         let i = index + 1; return sentences.indices.contains(i) ? sentences[i] : nil
     }
     var count: Int { sentences.count }
+    func sentenceLength(at index: Int) -> Int {
+        sentences.indices.contains(index) ? sentences[index].range.length : 0
+    }
     var progress: Double { sentences.isEmpty ? 0 : Double(position) / Double(max(1, sentences.count - 1)) }
     var chapterTitle: String { chapterList.indices.contains(chapter) ? chapterList[chapter].title : "" }
     var chapterCount: Int { chapterList.count }
@@ -977,7 +980,8 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     }
     private func artwork(for book: Book) -> MPMediaItemArtwork {
         if let artwork, artwork.id == book.id { return artwork.value }
-        let image = book.coverData.flatMap(UIImage.init(data:))?.preparingThumbnail(of: CGSize(width: 600, height: 600)) ?? typographicCover(book)
+        let original = book.coverData.flatMap(UIImage.init(data:))?.preparingThumbnail(of: CGSize(width: 600, height: 600))
+        let image = original ?? (artworkTheme.collectionIndex == nil ? nil : UIImage(named: artworkTheme.artworkName)) ?? typographicCover(book)
         let value = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         artwork = (book.id, value); return value
     }

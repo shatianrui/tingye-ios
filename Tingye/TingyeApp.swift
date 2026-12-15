@@ -251,27 +251,21 @@ struct StudyRootView: View {
                     // 图标按钮 push 到「我的」（统计 / 书摘 / 设置目录均在 StatsView 内可达）。
                     .safeAreaInset(edge: .top, spacing: 0) {
                         let activeTheme = AppThemeDirection.current
-                        VStack(spacing: 0) {
+                        if activeTheme.collectionIndex == nil {
                             HStack(spacing: Theme.space2) {
                                 HStack(spacing: 7) {
-                                    ThemeBrandEmblem(theme: activeTheme, size: activeTheme.collectionIndex == nil ? 11 : 20)
+                                    ThemeBrandEmblem(theme: activeTheme)
                                     Text(activeTheme.brandEyebrow)
-                                        .font(activeTheme.collectionIndex == nil ? Theme.masthead : Theme.display(18, relativeTo: .headline)).tracking(Theme.mastheadTracking)
-                                        .foregroundStyle(activeTheme == .paperEdit ? Theme.accent : Theme.ink2)
+                                        .font(Theme.masthead).tracking(Theme.mastheadTracking)
+                                        .foregroundStyle(Theme.ink2)
                                         .lineLimit(1)
                                 }
                                 .accessibilityHidden(true)
                                 Spacer(minLength: 4)
                                 NavigationLink(value: StudyRoute.settings) {
                                     ThemeIcon(symbol: Icon.settings, size: 19)
-                                        .foregroundStyle(activeTheme == .soundField || activeTheme == .distantPeaks ? Theme.accent : Theme.ink)
+                                        .foregroundStyle(Theme.ink)
                                         .frame(width: 36, height: 36)
-                                        .background {
-                                            if activeTheme == .distantPeaks || activeTheme == .soundField {
-                                                Circle().fill(Theme.surface)
-                                                    .overlay { Circle().strokeBorder(Theme.lineField, lineWidth: Theme.hairline) }
-                                            }
-                                        }
                                         .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
                                         .contentShape(Rectangle())
                                 }
@@ -295,11 +289,8 @@ struct StudyRootView: View {
                             }
                             .padding(.horizontal, Theme.inset)
                             .padding(.vertical, 2)
-                            if activeTheme == .swissGrid {
-                                InkRule(height: Theme.ruleMedium, color: Theme.ink).padding(.horizontal, Theme.inset)
-                            }
+                            .background(Theme.bg)
                         }
-                        .background(Theme.bg)
                     }
             }
             .background(Theme.bg)
@@ -584,36 +575,37 @@ struct MiniPlayer: View {
     var body: some View {
         if let book = player.book {
             let activeTheme = AppThemeDirection.current
-            let floating = activeTheme == .distantPeaks
-            let circularPlay = activeTheme.collectionIndex != nil && activeTheme != .swissGrid
+            let floating = activeTheme == .swissGrid
+            let circularPlay = activeTheme.collectionIndex != nil
             let dockRadius: CGFloat = floating ? 26 : 0
-            let grid = activeTheme == .swissGrid
-            let dockInk = grid ? Color.white : Theme.ink
-            let dockAccent = grid ? Color.white : Theme.accent
+            let dockInk = floating ? Theme.onClay : Theme.ink
+            let dockAccent = floating ? Theme.onClay : Theme.accent
             let dockShape = RoundedRectangle(cornerRadius: dockRadius, style: .continuous)
             VStack(spacing: 0) {
                 layout {
                     Button { model.showingPlayer = true } label: {
                         HStack(spacing: 12) {
-                            BookCoverView(title: book.title, color: book.color, image: Theme.jacket(model.covers[book.id], bookID: book.id), width: 26)
+                            if activeTheme.collectionIndex != nil {
+                                ThemeSpectrumGlyph(active: player.playing && !player.buffering, color: dockAccent, secondary: dockInk)
+                                    .scaleEffect(1.35).frame(width: 30)
+                            } else {
+                                BookCoverView(title: book.title, color: book.color, image: model.covers[book.id], width: 26)
+                            }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(book.title)
                                     .font(Theme.display(16, relativeTo: .subheadline))
                                     .foregroundStyle(dockInk)
                                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                                 HStack(spacing: 6) {
-                                    if activeTheme == .soundField {
-                                        ThemeSpectrumGlyph(active: player.playing && !player.buffering, color: Theme.accent, secondary: Theme.ink2)
-                                    }
                                     Text(subtitle)
                                         .font(activeTheme == .swissGrid || activeTheme == .soundField ? .caption2.monospacedDigit() : .caption2)
                                         .monospacedDigit()
-                                        .foregroundStyle(grid ? Color.white : Theme.ink2)
+                                        .foregroundStyle(floating ? Theme.onClay : Theme.ink2)
                                         .lineLimit(1)
                                 }
                             }
                             Spacer(minLength: 0)
-                            ThemeIcon(symbol: Icon.expandUp, size: 16).foregroundStyle(grid ? Color.white : Theme.ink3)
+                            ThemeIcon(symbol: Icon.expandUp, size: 16).foregroundStyle(floating ? Theme.onClay : Theme.ink3)
                                 .accessibilityHidden(true)
                         }
                         .frame(minHeight: 44).contentShape(Rectangle())
@@ -644,12 +636,12 @@ struct MiniPlayer: View {
                     Button { Haptics.light(); player.toggle() } label: {
                         Group {
                             if player.buffering {
-                                ProgressView().controlSize(.small).tint(grid ? activeTheme.plateColor : Theme.onClay)
+                                ProgressView().controlSize(.small).tint(floating ? Theme.accent : Theme.onClay)
                             } else {
                                 ThemeIcon(symbol: Icon.playback(player.playing), size: 15, weight: .semibold)
                             }
                         }
-                        .foregroundStyle(grid ? activeTheme.plateColor : Theme.onClay)
+                        .foregroundStyle(floating ? Theme.accent : Theme.onClay)
                         .frame(width: 36, height: 36)
                         .background(dockAccent, in: RoundedRectangle(cornerRadius: playRadius, style: .continuous))
                         .contentShape(Rectangle())
@@ -669,9 +661,9 @@ struct MiniPlayer: View {
             .padding(.vertical, floating ? 6 : Theme.space2)
             .background {
                 if floating {
-                    dockShape.fill(Theme.surface)
+                    dockShape.fill(Theme.accent)
                 } else {
-                    grid ? activeTheme.plateColor : Theme.surface
+                    Theme.surface
                 }
             }
             .overlay(alignment: .top) {
@@ -682,7 +674,7 @@ struct MiniPlayer: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                ProgressBar(value: player.progress, track: grid ? Color.white.opacity(0.25) : Theme.surface2, tint: dockAccent, height: 2.5)
+                ProgressBar(value: player.progress, track: floating ? dockInk.opacity(0.25) : Theme.surface2, tint: dockAccent, height: 2.5)
                     .padding(.horizontal, floating ? 22 : Theme.space4)
                     .padding(.bottom, floating ? 2 : 0)
                     .accessibilityHidden(true)

@@ -1,226 +1,226 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
-    "纸上": {
+    "纸航": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paper"
+            "value": "Paper Flight"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "紙の上"
+            "value": "紙飛行機"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "纸上"
+            "value": "纸航"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "紙上"
+            "value": "紙航"
           }
         }
       }
     },
-    "远岫": {
+    "听竹": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Highlands"
+            "value": "Bamboo"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "遠い峰"
+            "value": "竹の音"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "远岫"
+            "value": "听竹"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "遠岫"
+            "value": "聽竹"
           }
         }
       }
     },
-    "声场": {
+    "晚灯": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sound Field"
+            "value": "Lamplight"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音場"
+            "value": "夜の灯"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "声场"
+            "value": "晚灯"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "聲場"
+            "value": "晚燈"
           }
         }
       }
     },
-    "折线": {
+    "花信": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Swiss Grid"
+            "value": "In Bloom"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スイスグリッド"
+            "value": "花だより"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "折线"
+            "value": "花信"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "折線"
+            "value": "花信"
           }
         }
       }
     },
-    "暖纸陶橙 · 墨线插画": {
+    "陶橙纸翼 · 手绘目录": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warm paper and ink drawings"
+            "value": "Paper planes and ink sketches"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "温かな紙とインク画"
+            "value": "紙飛行機と手描きの目録"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暖纸陶橙 · 墨线插画"
+            "value": "陶橙纸翼 · 手绘目录"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "暖紙陶橙 · 墨線插畫"
+            "value": "陶橙紙翼 · 手繪目錄"
           }
         }
       }
     },
-    "湖光山影 · 圆角留白": {
+    "水墨竹影 · 竖排书脊": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lakeside views and soft edges"
+            "value": "Ink bamboo and vertical spines"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "山と湖の景色と丸い余白"
+            "value": "墨竹と縦書きの背表紙"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "湖光山影 · 圆角留白"
+            "value": "水墨竹影 · 竖排书脊"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "湖光山影 · 圓角留白"
+            "value": "水墨竹影 · 直排書脊"
           }
         }
       }
     },
-    "荧光声纹 · 听读优先": {
+    "街角书店 · 琥珀灯火": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Luminous waves for listening"
+            "value": "A bookshop in amber light"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "光る波形とリスニング"
+            "value": "街角の書店と琥珀色の灯"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "荧光声纹 · 听读优先"
+            "value": "街角书店 · 琥珀灯火"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "螢光聲紋 · 聽讀優先"
+            "value": "街角書店 · 琥珀燈火"
           }
         }
       }
     },
-    "群青朱橙 · 几何分栏": {
+    "春日花笺 · 彩色书卡": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cobalt, orange and bold grids"
+            "value": "Wildflowers and pastel cards"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "群青と朱色のグリッド"
+            "value": "春の花と彩りのカード"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "群青朱橙 · 几何分栏"
+            "value": "春日花笺 · 彩色书卡"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "群青朱橙 · 幾何分欄"
+            "value": "春日花箋 · 彩色書卡"
           }
         }
       }

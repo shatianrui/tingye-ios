@@ -1133,11 +1133,9 @@ private final class TransferConnection: @unchecked Sendable {
 
     @MainActor static var page: String {
         let activeTheme = AppThemeDirection.current
-        let headFont = activeTheme.usesSansHeadings
-            ? "-apple-system,BlinkMacSystemFont,\"SF Pro Rounded\",\"PingFang SC\",sans-serif"
-            : "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
-        let headWeight = activeTheme.usesSansHeadings ? 600 : 400
-        let barRadius = [.paperEdit, .swissGrid].contains(activeTheme) ? 0 : 99
+        let headFont = "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
+        let headWeight = 400
+        let barRadius = activeTheme == .paperEdit ? 0 : 99
         let colors: [(String, Color)] = [
             ("button", Theme.primaryFill), ("on-button", Theme.primaryForeground),
             ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
@@ -1166,14 +1164,14 @@ private final class TransferConnection: @unchecked Sendable {
             """
         case .swissGrid:
             """
-            header{border:1px solid var(--line);border-radius:0}
+            header{border-radius:28px 28px 12px 12px}
             header .eyebrow,header .intro{color:var(--hero-ink)}
-            .eyebrow{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.eyebrow::before{width:8px;height:8px;background:var(--hero-ink)}
+            .eyebrow::before{width:12px;height:12px;border-radius:50%;background:#ffc0ba}
             #drop,#list li{border:1px solid var(--line)}
             """
         case .distantPeaks:
             """
-            header,#drop,#list li{border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.06)}
+            header,#drop,#list li{border-block:1px solid var(--line);border-radius:3px}
             .eyebrow::before{width:8px;height:8px;border-radius:99px}
             """
         case .soundField:

@@ -48,10 +48,10 @@ final class NativeCoreTests: XCTestCase {
             case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
             case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
             case .night: (0x1E2B38, 0xECC681)
-            case .paperEdit: dark ? (0x252522, 0xFFA889) : (0xFAF9F4, 0xA74629)
-            case .distantPeaks: dark ? (0x10292A, 0x93E2CD) : (0xF3F7F4, 0x11655E)
-            case .soundField: dark ? (0x101111, 0xC5FA59) : (0xF1F3EA, 0x385D06)
-            case .swissGrid: dark ? (0x111828, 0xACC4FF) : (0xF8F8F3, 0x153FDA)
+            case .paperEdit: dark ? (0x25231F, 0xFFA881) : (0xF9F7F1, 0xA84223)
+            case .distantPeaks: dark ? (0x1C2321, 0xFFA18B) : (0xFBFAF8, 0xA62E1D)
+            case .soundField: dark ? (0x111927, 0xFFC577) : (0xF5F3EF, 0x8A450D)
+            case .swissGrid: dark ? (0x13271E, 0xA9E2AC) : (0xFAFBF4, 0x305E41)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -103,7 +103,7 @@ final class NativeCoreTests: XCTestCase {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 13, 26, 20, 0]) {
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 13, 5, 20, 18]) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme)
                 XCTAssertEqual(Theme.radius, radius)
@@ -276,6 +276,28 @@ final class NativeCoreTests: XCTestCase {
         }
     }
 
+    func testCoverlessEditionUsesSavedReadingExcerptAndWholeGraphemes() throws {
+        for format in ["TXT", "EPUB"] {
+            let book = Book(id: "import-1", title: "风 👩🏻‍🚀和一本书", format: format,
+                            chapters: [Chapter(title: "渡口", text: "风吹来。船到了。")])
+            var entry = ShelfEntry(book: book)
+            XCTAssertNil(entry.editionExcerpt)
+            XCTAssertEqual(entry.spineTitle(limit: 4), "风\n👩🏻‍🚀\n和\n…")
+            XCTAssertEqual(entry.spineTitle(limit: 6), "风\n👩🏻‍🚀\n和\n一\n本\n书")
+            XCTAssertTrue((0..<6).contains(entry.editionIndex))
+            entry.intro = " 内容简介 "
+            XCTAssertEqual(entry.editionExcerpt, "内容简介")
+            entry.progress.position = 1
+            entry.progress.anchor = TextAnchor(quote: "船到了。")
+            entry.listeningProgress = ReadingProgress(position: 0, anchor: TextAnchor(quote: "风吹来。"))
+            let restored = try JSONDecoder().decode(ShelfEntry.self, from: JSONEncoder().encode(entry))
+            XCTAssertEqual(restored.editionExcerpt, "船到了。")
+            XCTAssertEqual(restored.editionIndex, entry.editionIndex)
+            XCTAssertEqual(restored.progress, entry.progress)
+            XCTAssertEqual(restored.listeningProgress, entry.listeningProgress)
+        }
+    }
+
     @MainActor func testFourEditionsKeepLegacyPapersAndBundleTheirArt() {
         let current = ReaderPaper.choices(selected: ReaderPaper.followTheme)
         XCTAssertEqual(current.map(\.rawValue), AppThemeDirection.allCases.map(\.rawValue))
@@ -283,6 +305,7 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(ReaderPaper.choices(selected: old.rawValue), current + [old])
             XCTAssertEqual(ReaderPreferences(paper: old.rawValue).kind, old)
         }
+        XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle), ["纸航", "听竹", "晚灯", "花信"])
         for theme in AppThemeDirection.collection {
             XCTAssertNotNil(UIImage(named: theme.artworkName), theme.rawValue)
         }

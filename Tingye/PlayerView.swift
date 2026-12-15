@@ -73,7 +73,7 @@ struct PlayerView: View {
                         .clipped()
                         // 大字号时不自动抢走滚动位置。
                     } else {
-                        let compact = height < 700
+                        let compact = height < 700 || (usesEdition && (height < 760 || typeSize >= .xLarge))
                         VStack(spacing: 0) {
                             hero(book, coverWidth: compact ? 72 : coverWidth, compact: compact)
                             followingReadingContent
@@ -105,7 +105,7 @@ struct PlayerView: View {
                     ScrollView {
                         VStack(spacing: Theme.cardInset) {
                             if usesEdition, Theme.jacket(model.covers[book.id], bookID: book.id) == nil {
-                                EditionJacket(theme: theme, title: book.title, image: nil)
+                                EditionArtwork(theme: theme)
                                     .frame(width: 220, height: 220)
                             } else {
                                 BookCoverView(title: book.title, color: book.color, author: book.author, image: Theme.jacket(model.covers[book.id], bookID: book.id), width: 220)
@@ -248,15 +248,24 @@ struct PlayerView: View {
     }
 
     private func editionHero(_ book: Book, compact: Bool) -> some View {
-        EditionSpread(theme: theme, compact: compact) {
+        let layout = compact && !typeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(VStackLayout(spacing: 6))
+        return layout {
             coverButton(book) {
-                EditionJacket(theme: theme, title: book.title, image: model.covers[book.id], onPlate: true)
-                    .frame(height: compact ? 70 : 124)
-                    .frame(maxWidth: compact ? 98 : 144)
+                EditionArtwork(theme: theme, animated: player.playing && !player.buffering)
+                    .frame(width: compact ? 76 : 166, height: compact ? 76 : 166)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let cover = model.covers[book.id] {
+                            Image(uiImage: cover).resizable().scaledToFit()
+                                .frame(width: compact ? 30 : 50, height: compact ? 38 : 64)
+                                .shadow(color: .black.opacity(0.23), radius: 4, y: 2)
+                        }
+                    }
             }
-        } details: {
-            bookHeading(book, compact: compact, centered: false, onPlate: theme != .paperEdit)
+            bookHeading(book, compact: compact, centered: !compact || typeSize.isAccessibilitySize)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func standardHero(_ book: Book, coverWidth: CGFloat, compact: Bool) -> some View {
@@ -281,15 +290,15 @@ struct PlayerView: View {
             .accessibilityIdentifier("player.cover")
     }
 
-    private func bookHeading(_ book: Book, compact: Bool, centered: Bool, onPlate: Bool = false) -> some View {
+    private func bookHeading(_ book: Book, compact: Bool, centered: Bool) -> some View {
         VStack(alignment: centered ? .center : .leading, spacing: compact || usesEdition ? Theme.space1 : Theme.space3) {
             Text(book.title)
                 .font(usesEdition ? Theme.display(22, relativeTo: .title2) : Theme.serif(22, relativeTo: .title2))
-                .foregroundStyle(onPlate ? Color.white : Theme.ink)
+                .foregroundStyle(Theme.ink)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
-                .font(usesEdition && (theme == .swissGrid || theme == .soundField) ? .caption.monospaced() : (usesEdition ? .caption.monospacedDigit() : Theme.sans(13)))
-                .foregroundStyle(onPlate ? Color.white : Theme.ink3)
+                .font(theme == .soundField ? .caption.monospaced() : (usesEdition ? .caption.monospacedDigit() : Theme.sans(13)))
+                .foregroundStyle(Theme.ink3)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 .accessibilityLabel("第 \(player.chapter + 1) / \(max(1, player.chapterCount)) 章")
                 .accessibilityIdentifier("player.currentChapter")
@@ -308,7 +317,7 @@ struct PlayerView: View {
             }
             Text(player.buffering ? "正在准备声音" : (player.playing ? "正在朗读" : "朗读已暂停"))
         }
-        .font(theme == .swissGrid || theme == .soundField ? .caption2.monospaced().weight(.medium) : .caption2.weight(.medium))
+        .font(theme == .soundField ? .caption2.monospaced().weight(.medium) : .caption2.weight(.medium))
         .foregroundStyle(Theme.accent)
         .accessibilityIdentifier("player.readingStatus")
     }
@@ -324,7 +333,7 @@ struct PlayerView: View {
             }
             if let sentence = player.currentSentence {
                 Text(sentence.text)
-                    .font(theme.usesSansHeadings ? .title3.weight(.semibold) : Theme.serif(20, relativeTo: .title3))
+                    .font(Theme.serif(20, relativeTo: .title3))
                     .foregroundStyle(theme == .soundField ? Theme.accent : Theme.ink)
                     .lineSpacing(theme == .distantPeaks || theme == .paperEdit ? 9 : 7)
                     .fixedSize(horizontal: false, vertical: true)
@@ -465,7 +474,7 @@ struct PlayerView: View {
 
     private var transportRow: some View {
         // 播放键绝对居中，左右跳句键再宽也不会把播放键挤离工具表面中心。
-        let playSize: CGFloat = theme.usesSansHeadings ? 84 : Theme.space7 + Theme.space5
+        let playSize: CGFloat = Theme.space7 + Theme.space5
         return ZStack {
             HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
                 TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
@@ -715,13 +724,13 @@ private struct PlayerCurrentSentence: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         switch theme {
-        case .paperEdit, .swissGrid:
+        case .paperEdit, .distantPeaks:
             content.padding(.leading, 14)
                 .overlay(alignment: .leading) {
-                    Rectangle().fill(theme == .swissGrid ? Color(hex: 0xE5542B) : Theme.accent)
+                    Rectangle().fill(Theme.accent)
                         .frame(width: 3).allowsHitTesting(false).accessibilityHidden(true)
                 }
-        case .distantPeaks:
+        case .swissGrid, .soundField:
             content.padding(.horizontal, 14)
                 .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         default: content
@@ -773,18 +782,38 @@ private struct SentenceProgressControl: View {
     private var progress: Double { player.count <= 1 ? 0 : Double(shown) / maxPosition }
     private var sentenceLabel: String { player.count == 0 ? "本章暂无可朗读文字" : "本章第 \(shown + 1) / \(player.count) 句" }
     private var scrubbing: Bool { player.count > 1 }
+
+    /// Bar heights reflect sampled sentence lengths, not fabricated audio levels.
+    private func sentenceTrack(_ tint: Color) -> some View {
+        let bars = 56
+        return HStack(spacing: 2) {
+            ForEach(0..<bars, id: \.self) { bar in
+                let index = Int((Double(bar * max(0, player.count - 1)) / Double(bars - 1)).rounded())
+                let length = player.sentenceLength(at: index)
+                let height = CGFloat(6 + min(28, length / 2))
+                Capsule().fill(Double(bar) / Double(bars - 1) <= progress ? tint : Theme.line)
+                    .frame(maxWidth: 4).frame(height: height)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .background { Capsule().fill(Theme.line.opacity(0.4)).frame(height: 1) }
+        .accessibilityHidden(true)
+    }
+
     var body: some View {
         let theme = AppThemeDirection.current
         let edition = theme.collectionIndex != nil
         let tint = edition ? Theme.accent : Theme.ink2
-        let thumbRadius: CGFloat = theme == .swissGrid ? 2 : 7
         return VStack(alignment: .leading, spacing: Theme.space2) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    ProgressLine(value: progress, track: edition ? Theme.surface2 : Theme.surface2,
-                                 tint: tint, height: Theme.progressHeight)
-                        .accessibilityHidden(true)
-                    RoundedRectangle(cornerRadius: thumbRadius)
+                    if edition {
+                        sentenceTrack(tint)
+                    } else {
+                        ProgressLine(value: progress, track: Theme.surface2, tint: tint, height: Theme.progressHeight)
+                            .accessibilityHidden(true)
+                    }
+                    Circle()
                         .fill(tint)
                         .frame(width: 14, height: 14)
                         .shadow(color: theme == .soundField ? tint.opacity(0.55) : .clear, radius: 5)

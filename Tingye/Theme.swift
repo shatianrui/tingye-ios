@@ -4,6 +4,7 @@ import CoreImage
 
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
+    // Persisted IDs for 纸航、听竹、晚灯、花信. Keep existing defaults and reader paper IDs valid.
     case paperEdit, distantPeaks, soundField, swissGrid
     var id: String { rawValue }
     var directionTitle: String {
@@ -12,10 +13,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .moss: "苔庭"
         case .press: "铅字"
         case .night: "夜航"
-        case .paperEdit: "纸上"
-        case .distantPeaks: "远岫"
-        case .soundField: "声场"
-        case .swissGrid: "折线"
+        case .paperEdit: "纸航"
+        case .distantPeaks: "听竹"
+        case .soundField: "晚灯"
+        case .swissGrid: "花信"
         }
     }
 
@@ -44,35 +45,33 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     var collectionIndex: Int? { Self.collection.firstIndex(of: self).map { $0 + 1 } }
     var collectionTag: String {
         switch self {
-        case .paperEdit: "Paper"
-        case .distantPeaks: "Highlands"
-        case .soundField: "Sound Field"
-        case .swissGrid: "Swiss Grid"
+        case .paperEdit: "Paper Flight"
+        case .distantPeaks: "Bamboo"
+        case .soundField: "Lamplight"
+        case .swissGrid: "In Bloom"
         default: ""
         }
     }
     var collectionDescription: String {
         switch self {
-        case .paperEdit: "暖纸陶橙 · 墨线插画"
-        case .distantPeaks: "湖光山影 · 圆角留白"
-        case .soundField: "荧光声纹 · 听读优先"
-        case .swissGrid: "群青朱橙 · 几何分栏"
+        case .paperEdit: "陶橙纸翼 · 手绘目录"
+        case .distantPeaks: "水墨竹影 · 竖排书脊"
+        case .soundField: "街角书店 · 琥珀灯火"
+        case .swissGrid: "春日花笺 · 彩色书卡"
         default: ""
         }
     }
     var brandEyebrow: String { collectionIndex == nil ? "TINGYE · LIBRARY" : L("听页") }
     var previewColorScheme: ColorScheme { self == .soundField ? .dark : .light }
     var artworkName: String { "Edition-" + rawValue }
-    var usesSansHeadings: Bool { self == .soundField || self == .swissGrid }
     var plateColor: Color {
         switch self {
-        case .swissGrid: Color(hex: 0x153FDA)
-        case .soundField: Color(hex: 0x202322)
-        case .distantPeaks: Color(hex: 0x12453F)
+        case .soundField: Color(hex: 0x111927)
+        case .swissGrid: ThemePalette.palette(for: self).accentSoft
         default: ThemePalette.palette(for: self).bg
         }
     }
-    var plateInk: Color { self == .paperEdit ? Theme.ink : .white }
+    var plateInk: Color { self == .soundField ? Color(hex: 0xFFF3DC) : ThemePalette.palette(for: self).ink }
 }
 
 struct ThemeBrandEmblem: View {
@@ -84,22 +83,16 @@ struct ThemeBrandEmblem: View {
         Group {
             switch theme {
             case .paperEdit:
-                ZStack {
-                    ForEach(0..<13, id: \.self) { n in
-                        Rectangle().frame(width: size * 0.1, height: size * 0.52)
-                            .offset(y: -size * 0.22).rotationEffect(.degrees(Double(n) * 360 / 13))
-                    }
-                }.frame(width: size, height: size)
+                Image(systemName: "book").font(.system(size: size, weight: .medium))
             case .distantPeaks:
-                Image(systemName: "mountain.2").font(.system(size: size))
+                Text("听\n页").font(.system(size: size * 0.49, weight: .bold, design: .serif))
+                    .fixedSize().padding(2).foregroundStyle(ThemePalette.palette(for: theme).onClay)
+                    .background(ThemePalette.palette(for: theme).accent, in: RoundedRectangle(cornerRadius: 2))
+                    .rotationEffect(.degrees(-4))
             case .soundField:
-                Image(systemName: "waveform").font(.system(size: size))
+                Image(systemName: "moon.stars.fill").font(.system(size: size))
             case .swissGrid:
-                HStack(spacing: size * 0.09) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        Rectangle().frame(width: size * 0.15, height: size)
-                    }
-                }.rotationEffect(.degrees(16))
+                EditionBloom(index: 0).frame(width: size, height: size)
             default:
                 Rectangle().frame(width: 7, height: 7)
             }
@@ -128,15 +121,58 @@ struct ThemeSpectrumGlyph: View {
     }
 }
 
-/// Locally bundled illustration plates are never applied to publication content.
+/// Ink and flowers are interface decorations, never written to the book or its cover.
+struct EditionBloom: View {
+    let index: Int
+    static let colors: [UInt32] = [0xD94A61, 0x516AB8, 0xCA7524, 0x975691, 0xC43743, 0x46765C]
+    var body: some View {
+        ZStack {
+            ForEach(0..<9, id: \.self) { n in
+                Capsule().fill(Color(hex: Self.colors[index % Self.colors.count]).opacity(n.isMultiple(of: 2) ? 1 : 0.78))
+                    .scaleEffect(x: 0.28, y: 0.55, anchor: .top)
+                    .rotationEffect(.degrees(Double(n * 40 + index * 12)))
+            }
+            Circle().fill(Color(hex: 0xFFBD43)).scaleEffect(0.31)
+            Circle().fill(Color(hex: 0x713623)).scaleEffect(0.14)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
+
 struct EditionArtwork: View {
     let theme: AppThemeDirection
-    @Environment(\.colorScheme) private var colorScheme
+    var animated = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+
     var body: some View {
+        Group {
+            if animated && !reduceMotion && phase == .active {
+                illustration.phaseAnimator([false, true]) { content, lifted in
+                    content
+                        .offset(y: lifted && theme == .paperEdit ? -4 : 0)
+                        .rotationEffect(.degrees(lifted && theme == .swissGrid ? 1.6 : 0), anchor: .bottom)
+                        .scaleEffect(lifted && theme == .distantPeaks ? 1.025 : 1)
+                        .brightness(lifted && theme == .soundField ? 0.045 : 0)
+                } animation: { _ in .easeInOut(duration: 3.6) }
+            } else {
+                illustration
+            }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private var illustration: some View {
         Image(theme.artworkName).resizable().scaledToFit()
-            .background(theme == .paperEdit && colorScheme == .dark ? Color(hex: 0xFAF9F4) : .clear,
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .accessibilityHidden(true).allowsHitTesting(false)
+            .clipShape(RoundedRectangle(cornerRadius: theme == .swissGrid ? 30 : 12, style: .continuous))
+            .mask {
+                GeometryReader { geo in
+                    let side = min(geo.size.width, geo.size.height)
+                    RadialGradient(colors: [.black, .clear], center: .center,
+                                   startRadius: side * 0.44, endRadius: side * 0.68)
+                }
+            }
     }
 }
 
@@ -156,16 +192,22 @@ struct EditionIntro: View {
     let title: String
     let detail: String?
     private var theme: AppThemeDirection { Theme.direction }
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        EditionSpread(theme: theme, compact: true) {
-            EditionJacket(theme: theme, title: title, image: nil, onPlate: true)
-                .frame(maxWidth: 122).frame(height: 104)
-        } details: {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L(title)).font(Theme.display(25, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
                 if let detail { Text(L(detail)).font(.footnote).fixedSize(horizontal: false, vertical: true) }
-            }.foregroundStyle(theme.plateInk)
+            }
+            .foregroundStyle(theme.plateInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            EditionArtwork(theme: theme).frame(width: 104, height: 104)
         }
+        .padding(theme == .paperEdit ? 0 : 10)
+        .background(theme.plateColor, in: RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
     }
 }
 
@@ -221,32 +263,32 @@ struct ThemePalette {
         accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
 
     private static let paperEdit = Self(
-        bg: pair(0xFAF9F4, 0x252522), surface: pair(0xF6F4EC, 0x32322F),
-        surface2: pair(0xF4E9DF, 0x45362F), surfaceSunken: pair(0xFAF9F4, 0x252522),
-        ink: pair(0x292822, 0xF5F1E9), ink2: pair(0x645F56, 0xC4BFB0), ink3: pair(0x645F56, 0xC4BFB0),
-        line: pair(0x887F73, 0x93897D), accent: pair(0xA74629, 0xFFA889),
-        accentSoft: pair(0xF4E9DF, 0x45362F), onAccent: pair(0xFFFFFF, 0x2A221E))
+        bg: pair(0xF9F7F1, 0x25231F), surface: pair(0xFFFDF7, 0x312F29),
+        surface2: pair(0xF3E6DA, 0x46352C), surfaceSunken: pair(0xF9F7F1, 0x25231F),
+        ink: pair(0x282723, 0xF7F0E7), ink2: pair(0x615F56, 0xCFC3B4), ink3: pair(0x615F56, 0xCFC3B4),
+        line: pair(0x867A70, 0xA08D7E), accent: pair(0xA84223, 0xFFA881),
+        accentSoft: pair(0xF3E6DA, 0x46352C), onAccent: pair(0xFFFFFF, 0x291F1B))
 
     private static let distantPeaks = Self(
-        bg: pair(0xF3F7F4, 0x10292A), surface: pair(0xFFFFFF, 0x1C3839),
-        surface2: pair(0xDDECE6, 0x224747), surfaceSunken: pair(0xF3F7F4, 0x10292A),
-        ink: pair(0x153937, 0xF2F7EF), ink2: pair(0x405F5C, 0xB2CBC6), ink3: pair(0x405F5C, 0xB2CBC6),
-        line: pair(0x6A837F, 0x829F9C), accent: pair(0x11655E, 0x93E2CD),
-        accentSoft: pair(0xDDECE6, 0x224747), onAccent: pair(0xFFFFFF, 0x12362D))
+        bg: pair(0xFBFAF8, 0x1C2321), surface: pair(0xFFFFFF, 0x262E2B),
+        surface2: pair(0xEDEDE7, 0x323F3A), surfaceSunken: pair(0xFBFAF8, 0x1C2321),
+        ink: pair(0x242421, 0xF3F1E9), ink2: pair(0x595D55, 0xC1C9BE), ink3: pair(0x595D55, 0xC1C9BE),
+        line: pair(0x797D76, 0x93A097), accent: pair(0xA62E1D, 0xFFA18B),
+        accentSoft: pair(0xEDEDE7, 0x323F3A), onAccent: pair(0xFFFFFF, 0x291C18))
 
     private static let soundField = Self(
-        bg: pair(0xF1F3EA, 0x101111), surface: pair(0xFFFFFF, 0x1E2021),
-        surface2: pair(0xE4EDCF, 0x2C3521), surfaceSunken: pair(0xF1F3EA, 0x101111),
-        ink: pair(0x171C15, 0xF8F8F2), ink2: pair(0x49513D, 0xB9BDBB), ink3: pair(0x49513D, 0xB9BDBB),
-        line: pair(0x758065, 0x838A7B), accent: pair(0x385D06, 0xC5FA59),
-        accentSoft: pair(0xE4EDCF, 0x2C3521), onAccent: pair(0xFFFFFF, 0x111310))
+        bg: pair(0xF5F3EF, 0x111927), surface: pair(0xFFFCF6, 0x1A2636),
+        surface2: pair(0xEEE4D5, 0x263043), surfaceSunken: pair(0xF5F3EF, 0x111927),
+        ink: pair(0x162237, 0xFFF3DC), ink2: pair(0x475467, 0xB7C3D4), ink3: pair(0x475467, 0xB7C3D4),
+        line: pair(0x7E7870, 0x8996A5), accent: pair(0x8A450D, 0xFFC577),
+        accentSoft: pair(0xEEE4D5, 0x263043), onAccent: pair(0xFFFFFF, 0x23190E))
 
     private static let swissGrid = Self(
-        bg: pair(0xF8F8F3, 0x111828), surface: pair(0xFFFFFD, 0x19233B),
-        surface2: pair(0xE9EEFA, 0x202C47), surfaceSunken: pair(0xF8F8F3, 0x111828),
-        ink: pair(0x101115, 0xF7F7EF), ink2: pair(0x525363, 0xC2C9DB), ink3: pair(0x525363, 0xC2C9DB),
-        line: pair(0x191919, 0xCED6E3), accent: pair(0x153FDA, 0xACC4FF),
-        accentSoft: pair(0xE9EEFA, 0x202C47), onAccent: pair(0xFFFFFF, 0x0A1D59))
+        bg: pair(0xFAFBF4, 0x13271E), surface: pair(0xFFFFFB, 0x1E3428),
+        surface2: pair(0xE5EFDA, 0x2D4337), surfaceSunken: pair(0xFAFBF4, 0x13271E),
+        ink: pair(0x1C3928, 0xF6F5E8), ink2: pair(0x496150, 0xC3D7C5), ink3: pair(0x496150, 0xC3D7C5),
+        line: pair(0x71806E, 0x8FA893), accent: pair(0x305E41, 0xA9E2AC),
+        accentSoft: pair(0xE5EFDA, 0x2D4337), onAccent: pair(0xFFFFFF, 0x152919))
 
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
@@ -279,17 +321,17 @@ struct ThemeMetrics {
         case .press: 2
         case .night: 16
         case .paperEdit: 13
-        case .distantPeaks: 26
+        case .distantPeaks: 5
         case .soundField: 20
-        case .swissGrid: 0
+        case .swissGrid: 18
         }
-        let pill = direction == .distantPeaks || direction == .soundField
+        let pill = direction == .swissGrid || direction == .soundField
         let buttonRadius: CGFloat = pill ? 28 : (direction == .paperEdit ? 11 : radius * 0.65)
         let inset: CGFloat = direction == .swissGrid ? 19 : (direction.collectionIndex == nil ? 26 : 22)
         return Self(
             radius: radius, heroRadius: radius,
             buttonRadius: buttonRadius, radiusField: buttonRadius,
-            radiusSmall: direction == .swissGrid ? 0 : max(4, radius * 0.45), radiusPill: pill ? 28 : buttonRadius, buttonRadiusSmall: direction.collectionIndex == nil ? radius * 0.5 : buttonRadius,
+            radiusSmall: max(4, radius * 0.45), radiusPill: pill ? 28 : buttonRadius, buttonRadiusSmall: direction.collectionIndex == nil ? radius * 0.5 : buttonRadius,
             coverMin: min(2, radius), coverMax: direction.collectionIndex == nil ? 4 : min(8, radius * 0.5), coverWidthMultiplier: 0.04,
             inset: inset, insetCompact: min(inset, 20),
             cardInset: direction.collectionIndex == nil ? 22 : 16, sectionSpacing: direction.collectionIndex == nil ? 32 : 22, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
@@ -415,15 +457,12 @@ enum Theme {
     /// Font 不承载 tracking；配合 .mastheadStyle() 应用完整眉题样式。
     static var masthead: Font {
         switch direction {
-        case .soundField, .swissGrid: .system(.caption, design: .monospaced).weight(.semibold)
-        case .paperEdit, .distantPeaks: .system(.caption).weight(.semibold)
+        case .soundField: .system(.caption, design: .monospaced).weight(.semibold)
+        case .paperEdit, .distantPeaks, .swissGrid: .system(.caption).weight(.semibold)
         default: serif(12, relativeTo: .caption)
         }
     }
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
-        if direction.usesSansHeadings {
-            return .system(style, design: .default).weight(direction == .swissGrid ? .heavy : .bold)
-        }
         return serif(size, relativeTo: style)
     }
     static var primaryFill: Color { clay }
@@ -453,8 +492,8 @@ enum Theme {
         case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
         case .paperEdit: (0xF3C6A9, 0xEDDDB3, 0xA0C1C4)
         case .distantPeaks: (0xF0D6BA, 0xF8E6B0, 0xA4CACC)
-        case .soundField: (0xF4C69B, 0xC5FA59, 0xBCD1C0)
-        case .swissGrid: (0xFFA285, 0xFADE83, 0xBCCBFC)
+        case .soundField: (0xF4C69B, 0xFFC577, 0xBCD1C0)
+        case .swissGrid: (0xF7DAD0, 0xF4E6BD, 0xD0E4D1)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -514,8 +553,8 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         switch Theme.direction {
         case .swissGrid:
-            self.background(Theme.bg)
-                .overlay { shape.strokeBorder(Theme.ink, lineWidth: 1).allowsHitTesting(false) }
+            self.background(Theme.surface, in: shape)
+                .overlay { shape.strokeBorder(Theme.lineField, lineWidth: Theme.rule).allowsHitTesting(false) }
         case .distantPeaks, .soundField:
             self.background(Theme.surface, in: shape)
         case .paperEdit:
@@ -1120,7 +1159,7 @@ struct ThemeSignature<Content: View>: View {
             if rule {
                 switch Theme.direction {
                 case .swissGrid:
-                    InkRule(height: 1.5, color: Theme.ink)
+                    InkRule(height: 1, color: Theme.lineField)
                 case .soundField:
                     HStack {
                         ThemeSpectrumGlyph()
@@ -1446,20 +1485,10 @@ struct ClayButton: View {
     init(systemName: String, label: String, loading: Bool = false, action: @escaping () -> Void) {
         title = label; self.action = action; symbol = systemName; self.loading = loading
     }
-    private var playShape: AnyShape {
-        switch Theme.direction {
-        case .swissGrid: AnyShape(Rectangle())
-        case .soundField: AnyShape(Capsule())
-        default: AnyShape(Circle())
-        }
-    }
+    private var playShape: AnyShape { AnyShape(Circle()) }
     private var playSize: CGSize {
-        switch Theme.direction {
-        case .swissGrid: CGSize(width: 84, height: 58)
-        case .soundField: CGSize(width: 84, height: 62)
-        case .paperEdit, .distantPeaks: CGSize(width: 66, height: 66)
-        default: CGSize(width: 72, height: 72)
-        }
+        let side: CGFloat = Theme.direction.collectionIndex == nil ? 72 : 66
+        return CGSize(width: side, height: side)
     }
     var body: some View {
         if let symbol {
@@ -1732,14 +1761,14 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.pineWorkshop, true): (0x0F1D18, 0xEBF4EE, 0xB2CEBF, 0x20392F, 0x7AD1A6)
             case (.deepSpaceRadio, false): (0xF5EFFA, 0x2F1D45, 0x594370, 0xE6DAFA, 0x5E3484)
             case (.deepSpaceRadio, true): (0x0B0914, 0xF3EEFF, 0xBEB3D8, 0x211B36, 0xC29BFF)
-            case (.paperEdit, false): (0xFAF9F4, 0x292822, 0x645F56, 0xF4E9DF, 0xA74629)
-            case (.paperEdit, true): (0x252522, 0xF5F1E9, 0xC4BFB0, 0x45362F, 0xFFA889)
-            case (.distantPeaks, false): (0xF3F7F4, 0x153937, 0x405F5C, 0xDDECE6, 0x11655E)
-            case (.distantPeaks, true): (0x10292A, 0xF2F7EF, 0xB2CBC6, 0x224747, 0x93E2CD)
-            case (.soundField, false): (0xF1F3EA, 0x171C15, 0x49513D, 0xE4EDCF, 0x385D06)
-            case (.soundField, true): (0x101111, 0xF8F8F2, 0xB9BDBB, 0x2C3521, 0xC5FA59)
-            case (.swissGrid, false): (0xF8F8F3, 0x101115, 0x525363, 0xE9EEFA, 0x153FDA)
-            case (.swissGrid, true): (0x111828, 0xF7F7EF, 0xC2C9DB, 0x202C47, 0xACC4FF)
+            case (.paperEdit, false): (0xF9F7F1, 0x282723, 0x615F56, 0xF3E6DA, 0xA84223)
+            case (.paperEdit, true): (0x25231F, 0xF7F0E7, 0xCFC3B4, 0x46352C, 0xFFA881)
+            case (.distantPeaks, false): (0xFBFAF8, 0x242421, 0x595D55, 0xEDEDE7, 0xA62E1D)
+            case (.distantPeaks, true): (0x1C2321, 0xF3F1E9, 0xC1C9BE, 0x323F3A, 0xFFA18B)
+            case (.soundField, false): (0xF5F3EF, 0x162237, 0x475467, 0xEEE4D5, 0x8A450D)
+            case (.soundField, true): (0x111927, 0xFFF3DC, 0xB7C3D4, 0x263043, 0xFFC577)
+            case (.swissGrid, false): (0xFAFBF4, 0x1C3928, 0x496150, 0xE5EFDA, 0x305E41)
+            case (.swissGrid, true): (0x13271E, 0xF6F5E8, 0xC3D7C5, 0x2D4337, 0xA9E2AC)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)
