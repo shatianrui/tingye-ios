@@ -347,6 +347,23 @@ def main() -> int:
         if args.build_run_id == "inspect":
             workflow = client.request(f"/v1/ciWorkflows/{args.workflow_id}")["data"]
             print("Apple workflow:", workflow["id"], workflow["attributes"].get("name"), flush=True)
+            product = client.request(f"/v1/apps/{APP_ID}/ciProduct")["data"]
+            workflows = client.request(f"/v1/ciProducts/{product['id']}/workflows",
+                                       params={"include": "repository", "limit": "50"})["data"]
+            for candidate in workflows:
+                attrs = candidate["attributes"]
+                actions = [(action.get("actionType"), action.get("platform"),
+                            action.get("buildDistributionAudience"), action.get("isRequiredToPass"))
+                           for action in attrs.get("actions") or []]
+                print(f"Apple configured workflow: {candidate['id']} {attrs.get('name')!r} "
+                      f"enabled={attrs.get('isEnabled')} actions={actions}", flush=True)
+                if candidate["id"] == args.workflow_id:
+                    repo = candidate.get("relationships", {}).get("repository", {}).get("data")
+                    if repo:
+                        branch = resolve_git_ref(client, repo["id"], args.branch)
+                        attrs = branch["attributes"]
+                        print(f"Apple SCM branch: {branch['id']} {attrs.get('canonicalName')} "
+                              f"deleted={attrs.get('isDeleted')} kind={attrs.get('kind')}", flush=True)
             url = f"/v1/ciWorkflows/{args.workflow_id}/buildRuns"
             params = {"limit": "200"}
             runs = []
