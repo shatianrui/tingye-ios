@@ -344,6 +344,17 @@ def main() -> int:
     try:
         client = ASCClient(key_path, os.environ["ASC_KEY_ID"], os.environ["ASC_ISSUER_ID"])
         print_latest_asc_builds(client)
+        if args.build_run_id == "inspect":
+            workflow = client.request(f"/v1/ciWorkflows/{args.workflow_id}")["data"]
+            print("Apple workflow:", workflow["id"], workflow["attributes"].get("name"), flush=True)
+            runs = client.request(f"/v1/ciWorkflows/{args.workflow_id}/buildRuns", params={"limit": "10"})["data"]
+            for run in runs:
+                attrs = run["attributes"]
+                commit = (attrs.get("sourceCommit") or {}).get("commitSha")
+                print(f"Apple recent: {run['id']} #{attrs.get('number')} created={attrs.get('createdDate')} "
+                      f"started={attrs.get('startedDate')} commit={commit} "
+                      f"progress={attrs.get('executionProgress')} result={attrs.get('completionStatus')}", flush=True)
+            return 0
         if args.build_run_id:
             run_id = args.build_run_id
         else:
