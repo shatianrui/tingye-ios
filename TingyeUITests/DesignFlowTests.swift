@@ -809,11 +809,15 @@ final class DesignFlowTests: XCTestCase {
     func testReaderKeepsActionSlotsAndChapterNavigationDoesNotSeekAudio() throws {
         let app = launch("reader")
         XCTAssertTrue(app.buttons["reader.notes"].waitForExistence(timeout: 15))
-        let ids = ["reader.contents", "reader.preferences", "reader.notes"]
+        let ids = ["reader.contents", "reader.search", "reader.notes", "reader.preferences"]
         let positions = ids.map { app.buttons[$0].frame.midX }
+        XCTAssertEqual(positions, positions.sorted())
         let listen = app.buttons["reader.startListening"]
-        XCTAssertTrue(listen.waitForExistence(timeout: 5), "底栏第四键应是听书直达")
+        XCTAssertTrue(listen.waitForExistence(timeout: 5), "听书应在底栏中间")
         let listenX = listen.frame.midX
+        XCTAssertLessThan(app.buttons["reader.search"].frame.midX, listenX)
+        XCTAssertGreaterThan(app.buttons["reader.notes"].frame.midX, listenX)
+        assertMinimumTapHeight(listen)
         listen.tap()
         XCTAssertTrue(app.buttons["reader.toggle"].waitForExistence(timeout: 5))
         setReadingTools(false, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
@@ -947,6 +951,14 @@ final class DesignFlowTests: XCTestCase {
         reveal(options, in: app)
         XCTAssertEqual(app.buttons.matching(identifier: "import.book").count, 1)
         XCTAssertEqual(app.buttons.matching(identifier: "shelf.search").count, 1)
+        let search = app.buttons["shelf.search"]
+        let add = app.buttons["import.book"]
+        let account = app.buttons["study.openProfile"]
+        XCTAssertTrue(search.isHittable && add.isHittable && account.isHittable)
+        XCTAssertEqual(search.frame.midY, add.frame.midY, accuracy: 2)
+        XCTAssertGreaterThan(search.frame.midY, account.frame.maxY)
+        assertMinimumTapHeight(search)
+        assertMinimumTapHeight(add)
         options.tap()
         let pending = app.buttons["shelf.filter.pending"].firstMatch
         XCTAssertTrue(pending.waitForExistence(timeout: 15))
@@ -1011,9 +1023,14 @@ final class DesignFlowTests: XCTestCase {
         let positions = ids.map { app.buttons[$0].frame.midX }
         XCTAssertEqual(positions, positions.sorted())
         for id in ids { XCTAssertTrue(app.buttons[id].isHittable) }
-        // 音频输出常驻工具排，不再藏进声音设置深处。
-        XCTAssertTrue(app.buttons["voice.audioOutput"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["player.backToReader"].isHittable)
+        let output = app.buttons["voice.audioOutput"]
+        XCTAssertTrue(output.waitForExistence(timeout: 5))
+        let original = app.buttons["player.backToReader"]
+        XCTAssertTrue(output.isHittable && original.isHittable)
+        XCTAssertLessThan(output.frame.midY, original.frame.midY)
+        XCTAssertLessThan(app.buttons["player.rate"].frame.midX, original.frame.midX)
+        XCTAssertLessThan(original.frame.midX, app.buttons["player.voice"].frame.midX)
+        assertMinimumTapHeight(original)
         XCTAssertTrue(app.buttons["player.toggle"].label.contains("继续"))
         app.buttons["player.rate"].tap()
         XCTAssertTrue(app.buttons["player.rate.1.25"].waitForExistence(timeout: 5))
@@ -1105,6 +1122,7 @@ final class DesignFlowTests: XCTestCase {
         let day = app.buttons["按日查看"]
         XCTAssertTrue(day.waitForExistence(timeout: 15))
         XCTAssertTrue(day.isSelected)
+        XCTAssertTrue(app.buttons["stats.export"].isHittable)
         screenshot(app, "听页-阅读足迹")
         back.tap()
         XCTAssertTrue(back.waitForNonExistence(timeout: 15))
@@ -1116,6 +1134,8 @@ final class DesignFlowTests: XCTestCase {
         let settings = app.navigationBars["设置"]
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         let firstTheme = app.buttons["appearance.theme.terracotta"]
+        XCTAssertTrue(app.buttons["profile.reading"].isHittable)
+        XCTAssertTrue(app.buttons["profile.voice"].isHittable)
         reveal(firstTheme, in: app)
         XCTAssertTrue(firstTheme.isSelected)
         let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
@@ -1590,6 +1610,11 @@ extension DesignFlowTests {
         let app = launch("sources-file-import")
         let single = app.buttons["sources.importFile"]
         waitForReadingCondition({ single.exists && single.isHittable }, "应能从添书面板打开单选文件入口", timeout: 25)
+        let batch = app.buttons["sources.importBatch"]
+        XCTAssertTrue(batch.isHittable)
+        XCTAssertEqual(single.frame.midY, batch.frame.midY, accuracy: 2)
+        assertMinimumTapHeight(single)
+        assertMinimumTapHeight(batch)
         single.tap()
         // 单选入口与批量入口共用根选择器；首次呈现偶尔不及时，12s 后重 tap 一次（与批量用例一致）。
         // 仍要求系统选择器真正打开并能取消，不放宽验收。

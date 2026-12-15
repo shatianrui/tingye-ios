@@ -84,6 +84,17 @@ struct StatsView: View {
         .navigationTitle(ji ? "我的" : "阅读足迹")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(ji ? .hidden : .visible, for: .navigationBar)
+        .toolbar {
+            if !ji {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { exportStats() } label: {
+                        ThemeIcon(symbol: Icon.share).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("导出阅读记录")
+                    .accessibilityIdentifier("stats.export")
+                }
+            }
+        }
         .navigationDestination(isPresented: $showingStats) {
             StatsView().environmentObject(model)
                 .navigationBarBackButtonHidden()
@@ -140,7 +151,10 @@ struct StatsView: View {
                 }
                 Spacer()
                 Button { openSettings() } label: {
-                    ThemeIcon(symbol: Icon.settings, size: 22).frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
+                    Label("设置", systemImage: Icon.preferences)
+                        .font(.subheadline)
+                        .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("设置")
                 .accessibilityIdentifier("profile.settings")
@@ -152,11 +166,21 @@ struct StatsView: View {
             }
             collectionSummary
             monthlyFootprint
-            profileEntry("阅读足迹", value: "查看统计") { showingStats = true }
+            let shortcutLayout = typeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(spacing: Theme.space2))
+                : AnyLayout(HStackLayout(spacing: Theme.space2))
+            shortcutLayout {
+                Button { showingStats = true } label: {
+                    Label("阅读足迹", systemImage: Icon.stats)
+                }
+                .buttonStyle(SecondaryButtonStyle())
                 .accessibilityIdentifier("profile.stats")
-            profileEntry("我的书摘", value: "\(model.noteCount) 条") { settingsRoute = .notes }
+                Button { settingsRoute = .notes } label: {
+                    Label("我的书摘 · \(model.noteCount)", systemImage: Icon.excerpt)
+                }
+                .buttonStyle(SecondaryButtonStyle())
                 .accessibilityIdentifier("profile.notes")
-            profileEntry("设置", value: "阅读 · 声音 · 数据") { openSettings() }
+            }
             Text("无需账号，你的书留在你的设备。")
                 .font(.caption).foregroundStyle(Theme.ink2)
         }
@@ -208,17 +232,10 @@ struct StatsView: View {
         }
     }
 
-    private func profileEntry(_ title: String, value: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HairlineRow(title: title, value: value, disclosure: true)
-        }.buttonStyle(.plain)
-    }
-
     private var statisticsContent: some View {
         VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
             Masthead(title: "阅读足迹", subtitle: "每一段读与听，都算数。", titleSize: 28)
             collectionSummary
-            if period != .all { periodNavigation }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Theme.space2) {
                     ForEach(Period.allCases) { item in
@@ -228,13 +245,12 @@ struct StatsView: View {
                 }
             }
             .onChange(of: period) { _, _ in offset = 0 }
+            if period != .all { periodNavigation }
             VStack(alignment: .leading, spacing: Theme.cardInset) { header; chart }
                 .padding(.vertical, Theme.space2)
                 .overlay(alignment: .top) { RowDivider() }
             goalCard
             sessionsCard
-            Button("导出阅读记录") { exportStats() }
-                .buttonStyle(SecondaryButtonStyle(height: Theme.buttonHeight))
             ranking
             overview
         }
@@ -627,6 +643,16 @@ struct SettingsDirectoryView: View {
 
     var body: some View {
         SettingsPage(title: "设置", detail: "外观、阅读、书库与隐私，精简归类、一页直达。") {
+            SettingsGroup(title: "阅读与听书") {
+                settingsEntry(icon: Icon.typography, title: "阅读排版", subtitle: "字号、纸色、字体与翻页方式") { settingsRoute = .reading }
+                    .accessibilityIdentifier("profile.reading")
+                settingsEntry(icon: Icon.voice, title: "声音与朗读", value: model.player.voiceLabel) { settingsRoute = .voice }
+                    .accessibilityIdentifier("profile.voice")
+                HairlineRow(showsDivider: false) {
+                    Toggle("启动时自动继续上次阅读", isOn: $resumeOnLaunch)
+                        .accessibilityIdentifier("general.resumeOnLaunch")
+                }
+            }
             SettingsGroup(title: "外观", footer: "正文纸色可在「阅读排版」中单独选择。") {
                 AppThemePicker()
                 let modeLayout = typeSize.isAccessibilitySize
@@ -643,18 +669,8 @@ struct SettingsDirectoryView: View {
                     Text("此主题始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
                 }
             }
-            SettingsGroup(title: "阅读与听书") {
-                settingsEntry(icon: Icon.typography, title: "阅读排版", subtitle: "字号、纸色、字体与翻页方式") { settingsRoute = .reading }
-                    .accessibilityIdentifier("profile.reading")
-                settingsEntry(icon: Icon.voice, title: "声音与朗读", value: model.player.voiceLabel) { settingsRoute = .voice }
-                    .accessibilityIdentifier("profile.voice")
-                HairlineRow(showsDivider: false) {
-                    Toggle("启动时自动继续上次阅读", isOn: $resumeOnLaunch)
-                        .accessibilityIdentifier("general.resumeOnLaunch")
-                }
-            }
             SettingsGroup(title: "书库与数据") {
-                settingsEntry(icon: Icon.discover, title: "传书与导入", subtitle: "WiFi 传书、WebDAV 与 OPDS") { showingImportHub = true }
+                settingsEntry(icon: Icon.folderAdd, title: "传书与导入", subtitle: "WiFi 传书、WebDAV 与 OPDS") { showingImportHub = true }
                     .accessibilityIdentifier("profile.import")
                 settingsEntry(icon: Icon.cloud, title: "备份与同步", subtitle: "书库备份与阅读进度同步") { settingsRoute = .backup }
                     .accessibilityIdentifier("profile.backup")
@@ -662,7 +678,7 @@ struct SettingsDirectoryView: View {
                     .accessibilityIdentifier("profile.storage")
             }
             SettingsGroup(title: "系统与隐私") {
-                settingsEntry(icon: Icon.settings, title: "通用设置", subtitle: "语言、漫画方向、震动反馈与屏幕常亮") { settingsRoute = .general }
+                settingsEntry(icon: Icon.preferences, title: "通用设置", subtitle: "语言、漫画方向、震动反馈与屏幕常亮") { settingsRoute = .general }
                     .accessibilityIdentifier("profile.general")
                 settingsEntry(icon: Icon.lock(), title: "隐私与关于", subtitle: "应用锁、隐藏书籍、隐私与版本", showsDivider: false) { settingsRoute = .profile }
                     .accessibilityIdentifier("profile.privacy")

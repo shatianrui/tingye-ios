@@ -124,7 +124,7 @@ struct ShelfView: View {
                 }
                 if !editing {
                     if searching { shelfSearchBar }
-                    else if !isRoot || Theme.direction.collectionIndex == nil { adaptiveRow { searchEntry; addBooksMenu }.padding(.top, isRoot ? Theme.space4 : 0) }
+                    else if !isRoot { adaptiveRow { searchEntry; addBooksMenu } }
                 }
                 if isRoot && !editing && !searching {
                     rootShelfToolbar.padding(.top, Theme.space4)
@@ -163,7 +163,10 @@ struct ShelfView: View {
                 shelfHeader.padding(.horizontal, Theme.inset).padding(.vertical, 4).background(Theme.bg)
             }
         }
-        .safeAreaInset(edge: .bottom) { if editing { editBar } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if editing { editBar }
+            else if isRoot && !searching { shelfEntryBar }
+        }
         .toolbar(.hidden, for: .tabBar)
         .preference(key: LibraryNavigationHiddenKey.self, value: editing || searching)
         .animation(Theme.smoothSpring, value: editing)
@@ -299,21 +302,12 @@ struct ShelfView: View {
                     ThemeBrandEmblem(theme: Theme.direction, size: 22)
                     Text("书房").font(Theme.serifBold(24, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 0) {
-                    Button(action: startSearch) {
-                        ThemeIcon(symbol: Icon.search, size: 21).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("搜索所有分组中的\(kind == "comics" ? "漫画" : "书籍")")
-                    .accessibilityIdentifier("shelf.search")
-                    Button { showingSources = true } label: {
-                        ThemeIcon(symbol: Icon.add, size: 21).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("添书").accessibilityIdentifier("import.book")
+                HStack(spacing: Theme.space2) {
                     NavigationLink(value: StudyRoute.settings) {
-                        ThemeIcon(symbol: Icon.settings, size: 20).frame(width: 44, height: 44).contentShape(Rectangle())
+                        headerAction("设置", symbol: Icon.preferences)
                     }.accessibilityLabel("设置").accessibilityIdentifier("study.openSettings")
                     NavigationLink(value: StudyRoute.me) {
-                        ThemeIcon(symbol: Icon.profile, size: 20).frame(width: 44, height: 44).contentShape(Rectangle())
+                        headerAction("我的", symbol: Icon.profile)
                     }.accessibilityLabel("我的").accessibilityIdentifier("study.openProfile")
                 }.buttonStyle(.plain)
             }.foregroundStyle(Theme.ink)
@@ -321,6 +315,15 @@ struct ShelfView: View {
             Masthead(title: "书房", subtitle: todayReadingText,
                      kicker: "\(todayDateText) · 书刊", issue: "\(model.visibleEntries.count) VOL.")
         }
+    }
+
+    private func headerAction(_ title: LocalizedStringKey, symbol: String) -> some View {
+        HStack(spacing: 5) {
+            ThemeIcon(symbol: symbol, size: 18)
+            Text(title).font(.subheadline)
+        }
+        .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
+        .contentShape(Rectangle())
     }
 
     /// 「书房」页眉副行：日期 · 星期 + 今日已读时长。
@@ -379,12 +382,16 @@ struct ShelfView: View {
         let actions = typeSize >= .xxLarge
             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
         return VStack(spacing: 10) {
-            HStack(spacing: 0) {
+            HStack {
+                reelArrow("上一本", Icon.back, enabled: index > 0, showsLabel: !typeSize.isAccessibilitySize) {
+                    projectedID = books[index - 1].id
+                }
                 Text("正在阅读 · \(index + 1) / \(books.count)")
                     .font(.caption.monospacedDigit()).foregroundStyle(Theme.accent)
-                Spacer(minLength: 0)
-                reelArrow("上一本", "chevron.left", enabled: index > 0) { projectedID = books[index - 1].id }
-                reelArrow("下一本", "chevron.right", enabled: index + 1 < books.count) { projectedID = books[index + 1].id }
+                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                reelArrow("下一本", Icon.disclosure, enabled: index + 1 < books.count, showsLabel: !typeSize.isAccessibilitySize) {
+                    projectedID = books[index + 1].id
+                }
             }.buttonStyle(.plain)
             EditionFeature(theme: theme, entry: entry)
                 .contentShape(Rectangle())
@@ -397,9 +404,8 @@ struct ShelfView: View {
             actions {
                 Button { Haptics.light(); model.open(entry) } label: {
                     HStack {
-                        if theme == .distantPeaks { ThemeIcon(symbol: "book", size: 17) }
+                        ThemeIcon(symbol: Icon.read, size: 17)
                         Text(entry.started ? "继续阅读" : "开始阅读")
-                        if theme == .paperEdit || theme == .swissGrid { Image(systemName: "arrow.right") }
                     }.frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryButtonStyle(
@@ -407,16 +413,14 @@ struct ShelfView: View {
                     foreground: theme == .distantPeaks ? Theme.accent : Theme.primaryForeground))
                 .accessibilityIdentifier("study.heroContinue")
                 if !entry.isComic {
-                    let compact = theme == .swissGrid && typeSize < .xxLarge
                     let title = model.player.book?.id == entry.id && model.player.playing ? "正在听" : "听书"
                     Button { Haptics.light(); model.listen(entry.id) } label: {
                         HStack {
                             ThemeIcon(symbol: Icon.listen, size: 17)
-                            if !compact { Text(L(title)) }
+                            Text(L(title))
                         }
                     }
                     .buttonStyle(PrimaryButtonStyle(fill: theme == .distantPeaks ? .clear : Theme.surface, foreground: Theme.ink))
-                    .frame(width: compact ? 52 : nil)
                     .overlay {
                         if theme != .distantPeaks {
                             RoundedRectangle(cornerRadius: Theme.buttonRadius).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false)
@@ -536,8 +540,15 @@ struct ShelfView: View {
         }
     }
 
-    private func reelArrow(_ label: String, _ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).frame(width: 44, height: 44).contentShape(Rectangle()) }
+    private func reelArrow(_ label: String, _ symbol: String, enabled: Bool, showsLabel: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if symbol == Icon.back { ThemeIcon(symbol: symbol, size: 15) }
+                if showsLabel { Text(L(label)).font(.caption) }
+                if symbol != Icon.back { ThemeIcon(symbol: symbol, size: 15) }
+            }
+            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
             .disabled(!enabled).opacity(enabled ? 1 : 0.3).accessibilityLabel(label)
     }
 
@@ -605,12 +616,36 @@ struct ShelfView: View {
     }
 
     /// v29 导入收敛：唯一的「添书」入口，直接打开 ImportHub（含文件导入、传书方式与最近导入结果）。
+    private var shelfEntryBar: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Theme.space1))
+            : AnyLayout(HStackLayout(spacing: Theme.space2))
+        return layout {
+            searchEntry
+            addBooksMenu
+        }
+        .frame(maxWidth: Theme.pageWidth)
+        .padding(.horizontal, Theme.inset)
+        .padding(.vertical, Theme.space2)
+        .frame(maxWidth: .infinity)
+        .background(Theme.bg.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { RowDivider() }
+    }
+
     private var addBooksMenu: some View {
         Button { searching = false; showingSources = true } label: {
-            Label { Text("添书") } icon: { ThemeIcon(symbol: Icon.add) }
-                .font(Theme.sans(15, weight: .medium)).foregroundStyle(Theme.onInk)
-                .padding(.horizontal, Theme.space4).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
-                .background(Theme.ink, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+            Label { Text("添书") } icon: {
+                Image(systemName: Icon.addBook)
+                    .overlay(alignment: .topTrailing) {
+                        Image(systemName: Icon.add).font(.system(size: 9, weight: .bold))
+                            .offset(x: 4, y: -4)
+                    }
+                    .accessibilityHidden(true)
+            }
+                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.onClay)
+                .padding(.horizontal, Theme.space4)
+                .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.rowMinHeight)
+                .background(Theme.primaryFill, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -623,7 +658,7 @@ struct ShelfView: View {
             HStack(spacing: Theme.space2) {
                 ThemeIcon(symbol: Icon.search, size: 19)
                     .foregroundStyle(Theme.ink2)
-                Text(searchText.isEmpty ? "搜索书名、作者或分组" : searchText)
+                Text(searchText.isEmpty ? (isRoot ? "搜索书库" : "搜索书名、作者或分组") : searchText)
                     .font(.subheadline)
                     .foregroundStyle(Theme.ink3)
                     .lineLimit(1)
@@ -645,7 +680,7 @@ struct ShelfView: View {
         VStack(alignment: .leading, spacing: Theme.space1) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Theme.space2) {
-                    kindSelector
+                    kindButtons.fixedSize(horizontal: true, vertical: false)
                     Spacer(minLength: Theme.space1)
                     viewOptionsButton
                     organizeButton
@@ -669,14 +704,29 @@ struct ShelfView: View {
 
     private var kindSelector: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.space2) {
-                kindButton("书籍", value: "books")
-                kindButton("漫画", value: "comics")
-                Button { showingGroups.toggle() } label: {
-                    Text("分组")
-                }.buttonStyle(ChipPillStyle(selected: showingGroups)).accessibilityAddTraits(showingGroups ? .isSelected : [])
-            }
+            kindButtons
         }
+    }
+
+    private var kindButtons: some View {
+        HStack(spacing: Theme.space1) {
+            kindButton("书籍", value: "books")
+            kindButton("漫画", value: "comics")
+            Button { showingGroups.toggle() } label: {
+                shelfTab("分组", selected: showingGroups)
+            }.buttonStyle(.plain).accessibilityAddTraits(showingGroups ? .isSelected : [])
+        }
+    }
+
+    private func shelfTab(_ title: LocalizedStringKey, selected: Bool) -> some View {
+        Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
+            .foregroundStyle(selected ? Theme.accent : Theme.ink2)
+            .padding(.horizontal, Theme.space1)
+            .frame(minWidth: 44, minHeight: 44)
+            .overlay(alignment: .bottom) {
+                if selected { Capsule().fill(Theme.accent).frame(height: 2).allowsHitTesting(false) }
+            }
+            .contentShape(Rectangle())
     }
 
     private func kindButton(_ title: String, value: String) -> some View {
@@ -686,9 +736,9 @@ struct ShelfView: View {
             Haptics.selection()
             withAnimation(Theme.pressSpring) { kind = value; category = nil; showingGroups = false }
         } label: {
-            Text(L(title))
+            shelfTab(LocalizedStringKey(title), selected: selected)
         }
-        .buttonStyle(ChipPillStyle(selected: selected))
+        .buttonStyle(.plain)
         .accessibilityLabel("\(title)，\(count) 本")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -760,7 +810,10 @@ struct ShelfView: View {
     }
 
     private var organizeButton: some View {
-        Button("整理", action: beginEditing).font(.caption).foregroundStyle(Theme.accent)
+        Button(action: beginEditing) {
+            Label("整理", systemImage: Icon.organize)
+                .font(.caption).foregroundStyle(Theme.accent)
+        }.buttonStyle(.plain)
             .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize).disabled(visibleKindEntries.isEmpty)
             .accessibilityLabel("整理书库").accessibilityIdentifier("shelf.organize")
     }
@@ -769,7 +822,7 @@ struct ShelfView: View {
     /// 全部签带稳定标识，UI 测试不再穿越系统菜单。
     private var viewOptionsButton: some View {
         Button { showingViewOptions = true } label: {
-            optionLabel(Icon.filter, hasFilters ? "视图 · 筛选中" : "视图")
+            headerAction(hasFilters ? "筛选中" : "筛选", symbol: Icon.settings)
                 .foregroundStyle(hasFilters ? Theme.accent : Theme.ink2)
         }
         .accessibilityLabel("筛选、排序与显示方式")
@@ -863,18 +916,6 @@ struct ShelfView: View {
         optionChip("作者", selected: model.sortOrder == "author", id: "shelf.sort.author") { model.sortOrder = "author" }
         optionChip("添加时间", selected: model.sortOrder == "added", id: "shelf.sort.added") { model.sortOrder = "added" }
         optionChip("手动排序", selected: model.sortOrder == "manual", id: "shelf.sort.manual") { model.sortOrder = "manual" }
-    }
-
-    private func optionLabel(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: Theme.space1) {
-            ThemeIcon(symbol: icon).accessibilityHidden(true)
-            Text(L(text))
-        }
-        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-        .padding(.horizontal, Theme.space3).frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-        .overlay { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.line, lineWidth: Theme.rule) }
-        .contentShape(Rectangle())
     }
 
     // MARK: 主入口：添加、搜索、整理
@@ -1121,8 +1162,8 @@ struct ShelfView: View {
                         .foregroundStyle(Theme.ink2)
                     Spacer(minLength: 0)
                 }
+                ThemeIcon(symbol: "info.circle", size: 14).foregroundStyle(Theme.accent)
                 Text("详情").font(.caption).foregroundStyle(Theme.accent)
-                ThemeIcon(symbol: Icon.disclosure).font(.caption2).foregroundStyle(Theme.ink3)
             }
             .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
             .contentShape(Rectangle())

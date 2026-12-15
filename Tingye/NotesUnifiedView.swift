@@ -176,13 +176,23 @@ struct NotesUnifiedView: View {
                 HairlineRow(showsDivider: false) {
                     HStack(spacing: Theme.space3) {
                         Button { model.open(entry, target: item.target) } label: {
-                            Label("回到原文", systemImage: Icon.read).frame(minHeight: Theme.iconButtonSize)
-                        }.foregroundStyle(Theme.link)
-                        Spacer(minLength: 0)
-                        Button(role: .destructive) { beginRemoval(item, entry: entry) } label: {
-                            Label(item.kind == .bookmark ? "移除书签" : "删除标注…", systemImage: Icon.delete)
+                            Label("回到原文", systemImage: Icon.read)
+                                .padding(.horizontal, Theme.space3)
                                 .frame(minHeight: Theme.iconButtonSize)
-                        }.foregroundStyle(Theme.danger)
+                                .foregroundStyle(Theme.accent)
+                                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.buttonRadius))
+                        }
+                        Spacer(minLength: 0)
+                        Menu {
+                            Button(role: .destructive) { beginRemoval(item, entry: entry) } label: {
+                                Label(item.kind == .bookmark ? "移除书签" : "删除标注…", systemImage: Icon.delete)
+                            }
+                        } label: {
+                            ThemeIcon(symbol: Icon.more)
+                                .frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("更多摘记操作")
                     }
                     .font(Theme.sans(13)).buttonStyle(.borderless)
                 }

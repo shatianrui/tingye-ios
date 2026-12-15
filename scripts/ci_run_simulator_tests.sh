@@ -521,8 +521,10 @@ case "$CMD" in
           testShelfViewOptionsPanelFiltersSortsAndProtectsDeletion \
           testEPUBDerivedFixtureSmokeAndSearch \
           testOriginalReaderKeepsTypographyAndContentsReachable \
+          testMarginProfileAndReadingStatsRemainAvailable \
           testPDFReaderKeepsReadingToolsAndNotesReachable \
           testPlayerCanScrubSentencesAndKeepPaused \
+          testPlayerToolsAreDirectAndPreservePausedState \
           testLandscapePlayerKeepsPlaybackVisible \
           testLargestTypePlayerControlsRemainReachable \
           testMixedImportUsesResultsInsteadOfSuccessAlert \

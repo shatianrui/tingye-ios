@@ -713,6 +713,15 @@ extension UIImage {
 /// 状态型图标反映「当前状态」（如书签已加、书籍已隐藏、应用锁已开）；
 /// 动作触发型图标反映「点击后执行的动作」（如日夜切换、播放/暂停、试听/停止）。
 enum Icon {
+    // 功能入口与方向性操作在书房、正文和听书中使用相同的图标。
+    static let preferences    = "gearshape"
+    static let addBook        = "book.closed"
+    static let importSingle   = "doc.badge.plus"
+    static let importMultiple = "plus.square.on.square"
+    static let labeledContents = "list.bullet.rectangle"
+    static let excerpt        = "note.text"
+    static let previousLine   = "arrow.left.to.line"
+    static let nextLine       = "arrow.right.to.line"
     // 页签与导航
     static let today          = "sun.max"
     static let now            = "house"

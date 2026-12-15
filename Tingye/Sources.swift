@@ -91,6 +91,7 @@ enum ImportableFile {
 }
 
 struct SourcesView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var sources = SourceStore.load()
@@ -112,13 +113,30 @@ struct SourcesView: View {
                         // 文件选择器不在本 sheet 内呈现：同宿主还叠着编辑 sheet、移除确认框与
                         // 反馈 sheet 时，fileImporter 在 sheet 内的回调会被吞（点「打开」无反应、
                         // 选择器不关闭）。登记请求后关闭面板，onDismiss 释放占用，再由 StudyRootView 消费。
-                        Button("选择文件") { model.requestFileImport(); dismiss() }
-                        .buttonStyle(PrimaryButtonStyle())
+                        let importLayout = typeSize >= .xxLarge
+                            ? AnyLayout(VStackLayout(spacing: Theme.space2))
+                            : AnyLayout(HStackLayout(spacing: Theme.space2))
+                        importLayout {
+                            Button {
+                                model.requestFileImport()
+                                dismiss()
+                            } label: {
+                                Label("单本", systemImage: Icon.importSingle)
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .accessibilityLabel("选择文件")
+                            .accessibilityIdentifier("sources.importFile")
+                            Button {
+                                model.requestFileImport(multiple: true)
+                                dismiss()
+                            } label: {
+                                Label("批量", systemImage: Icon.importMultiple)
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .accessibilityLabel("批量导入文件")
+                            .accessibilityIdentifier("sources.importBatch")
+                        }
                         .disabled(model.busy)
-                        .accessibilityIdentifier("sources.importFile")
-                        Button("批量导入文件") { model.requestFileImport(multiple: true); dismiss() }
-                        .buttonStyle(SecondaryButtonStyle()).disabled(model.busy)
-                        .accessibilityIdentifier("sources.importBatch")
                         Text("普通导入选择一本即开始；多本书请使用批量导入。")
                         .font(.footnote).foregroundStyle(Theme.ink2)
                     }
@@ -161,7 +179,7 @@ struct SourcesView: View {
                     PaperCard {
                         VStack(spacing: Theme.space3) {
                             Button { editing = RemoteSource(kind: .webdav, name: "", url: "https://") } label: {
-                                SourceActionRow(icon: Icon.server, title: "WebDAV", subtitle: "坚果云、群晖、Nextcloud 等文件服务器", isCard: false)
+                                SourceActionRow(icon: Icon.cloud, title: "WebDAV", subtitle: "坚果云、群晖、Nextcloud 等文件服务器", isCard: false)
                             }
                             RowDivider()
                             Button { editing = RemoteSource(kind: .smb, name: "", url: "smb://") } label: {
@@ -170,7 +188,7 @@ struct SourcesView: View {
                             .accessibilityIdentifier("sources.addSMB")
                             RowDivider()
                             Button { editing = RemoteSource(kind: .opds, name: "", url: "https://") } label: {
-                                SourceActionRow(icon: Icon.catalog, title: "OPDS", subtitle: "Calibre-Web、Talebook 等书目服务", isCard: false)
+                                SourceActionRow(icon: Icon.read, title: "OPDS", subtitle: "Calibre-Web、Talebook 等书目服务", isCard: false)
                             }
                         }
                     }

@@ -910,9 +910,6 @@ struct ReaderView: View {
             .accessibilityLabel(marked ? "移除当前位置的书签" : "为当前位置添加书签")
             .accessibilityAddTraits(marked ? .isSelected : [])
             .accessibilityIdentifier("reader.bookmark")
-            Button { sheet = .search } label: { barIcon(Icon.search) }
-                .accessibilityLabel("书内搜索")
-                .accessibilityIdentifier("reader.search")
             Button { toggleNightMode() } label: { barIcon(Icon.dayNight(isDark: isDarkPaper)) }
                 .accessibilityLabel(isDarkPaper ? "切换日间纸色" : "切换夜间纸色")
                 .accessibilityIdentifier("reader.dayNight")
@@ -963,35 +960,19 @@ struct ReaderView: View {
                     Text(pageLabel).font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3).frame(minHeight: Theme.iconButtonSize)
                 }
                 RowDivider()
-                if typeSize.isAccessibilitySize {
+                if typeSize >= .xxLarge {
                     Grid(horizontalSpacing: Theme.space1, verticalSpacing: Theme.space2) {
-                        GridRow {
-                            readerAction(Icon.contents, "目录", selected: sheet == .contents) { sheet = .contents }
-                                .accessibilityIdentifier("reader.contents")
-                            readerAction(Icon.typography, "排版", selected: sheet == .preferences) { sheet = .preferences }
-                                .accessibilityIdentifier("reader.preferences")
-                        }
-                        GridRow {
-                            readerAction(Icon.note, "摘记", selected: sheet == .notes) { sheet = .notes }
-                                .accessibilityLabel("查看本书摘记").accessibilityIdentifier("reader.notes")
-                            readerAction(active ? Icon.listening : Icon.listen, active ? "听书中" : "听书", selected: active) {
-                                if active { sheet = .focus } else { startReadingAloud() }
-                            }
-                            .accessibilityIdentifier(active ? "reader.openPlayer" : "reader.startListening")
-                        }
+                        GridRow { contentsTool; searchTool }
+                        GridRow { notesTool; layoutTool }
+                        listenTool.gridCellColumns(2)
                     }
                 } else {
                     HStack(spacing: Theme.space1) {
-                        readerAction(Icon.contents, "目录", selected: sheet == .contents) { sheet = .contents }
-                            .accessibilityIdentifier("reader.contents")
-                        readerAction(Icon.typography, "排版", selected: sheet == .preferences) { sheet = .preferences }
-                            .accessibilityIdentifier("reader.preferences")
-                        readerAction(Icon.note, "摘记", selected: sheet == .notes) { sheet = .notes }
-                            .accessibilityLabel("查看本书摘记").accessibilityIdentifier("reader.notes")
-                        readerAction(active ? Icon.listening : Icon.listen, active ? "听书中" : "听书", selected: active) {
-                            if active { sheet = .focus } else { startReadingAloud() }
-                        }
-                        .accessibilityIdentifier(active ? "reader.openPlayer" : "reader.startListening")
+                        contentsTool
+                        searchTool
+                        listenTool
+                        notesTool
+                        layoutTool
                     }
                 }
                 if active {
@@ -1116,20 +1097,50 @@ struct ReaderView: View {
         if let identifier { row.accessibilityIdentifier(identifier) } else { row }
     }
 
-    private func readerActionLabel(_ icon: String, _ title: String, selected: Bool = false) -> some View {
+    private var contentsTool: some View {
+        readerAction(Icon.labeledContents, "目录", selected: sheet == .contents) { sheet = .contents }
+            .accessibilityIdentifier("reader.contents")
+    }
+
+    private var searchTool: some View {
+        readerAction(Icon.search, "搜索", selected: sheet == .search) { sheet = .search }
+            .accessibilityLabel("书内搜索")
+            .accessibilityIdentifier("reader.search")
+    }
+
+    private var notesTool: some View {
+        readerAction(Icon.excerpt, "摘记", selected: sheet == .notes) { sheet = .notes }
+            .accessibilityLabel("查看本书摘记")
+            .accessibilityIdentifier("reader.notes")
+    }
+
+    private var layoutTool: some View {
+        readerAction(Icon.typography, "排版", selected: sheet == .preferences) { sheet = .preferences }
+            .accessibilityIdentifier("reader.preferences")
+    }
+
+    private var listenTool: some View {
+        readerAction(active ? Icon.listening : Icon.listen, active ? "听书中" : "听书",
+                     selected: active, prominent: true) {
+            if active { sheet = .focus } else { startReadingAloud() }
+        }
+        .accessibilityIdentifier(active ? "reader.openPlayer" : "reader.startListening")
+    }
+
+    private func readerActionLabel(_ icon: String, _ title: String, selected: Bool, prominent: Bool) -> some View {
         VStack(spacing: Theme.space2) {
             ThemeIcon(symbol: icon, size: 21)
             Text(L(title)).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(selected ? Theme.accent : Theme.ink2)
-        .frame(maxWidth: .infinity, minHeight: Theme.rowMinHeight)
-        .readerToolTile(selected: selected)
+        .foregroundStyle(selected || prominent ? Theme.accent : Theme.ink2)
+        .frame(minWidth: 44, maxWidth: .infinity, minHeight: Theme.rowMinHeight)
+        .readerToolTile(selected: selected, prominent: prominent)
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func readerAction(_ icon: String, _ title: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { readerActionLabel(icon, title, selected: selected) }
+    private func readerAction(_ icon: String, _ title: String, selected: Bool = false, prominent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { readerActionLabel(icon, title, selected: selected, prominent: prominent) }
             .buttonStyle(.plain)
     }
 
@@ -2092,29 +2103,38 @@ struct ChapterScrubber: View {
     private var unit: String { isPDF ? "页" : "章" }
     private var shown: Int { max(0, min(count - 1, Int((dragging ? draft : Double(chapter)).rounded()))) }
     var body: some View {
-        VStack(spacing: 0) {
-            scrubTrack
-            HStack {
-                Text("\(shown + 1)").monospacedDigit()
-                Spacer()
-                Text("\(count)").monospacedDigit()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.space2) {
+                step(-1).fixedSize(horizontal: true, vertical: false)
+                scrubTrack.frame(minWidth: 74)
+                step(1).fixedSize(horizontal: true, vertical: false)
             }
-            .font(Theme.sans(13)).foregroundStyle(Theme.ink3)
-            HStack {
-                Button { onStep(-1) } label: { stepLabel(Icon.back, "上一" + unit) }
-                    .buttonStyle(ChapterStepButtonStyle(normal: tint))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .disabled(chapter == 0).opacity(chapter == 0 ? 0.35 : 1)
-                    .accessibilityIdentifier("reader.previousChapter")
-                Button { onStep(1) } label: { stepLabel(Icon.disclosure, "下一" + unit) }
-                    .buttonStyle(ChapterStepButtonStyle(normal: tint))
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .disabled(chapter + 1 >= count).opacity(chapter + 1 >= count ? 0.35 : 1)
-                    .accessibilityIdentifier("reader.nextChapter")
+            VStack(spacing: 0) {
+                scrubTrack
+                HStack { step(-1); Spacer(minLength: 8); step(1) }
             }
         }
         .buttonStyle(.plain)
         .onChange(of: chapter) { _, _ in if dragging { invalidated = true } }
+    }
+
+    private func step(_ delta: Int) -> some View {
+        let previous = delta < 0
+        let title = (previous ? "上一" : "下一") + unit
+        let symbol = previous ? Icon.back : Icon.disclosure
+        let enabled = (0..<count).contains(chapter + delta)
+        return Button { onStep(delta) } label: {
+            HStack(spacing: 4) {
+                if previous { ThemeIcon(symbol: symbol, size: 13) }
+                Text(L(title)).font(.caption)
+                if !previous { ThemeIcon(symbol: symbol, size: 13) }
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ChapterStepButtonStyle(normal: tint))
+        .disabled(!enabled).opacity(enabled ? 1 : 0.35)
+        .accessibilityIdentifier(previous ? "reader.previousChapter" : "reader.nextChapter")
     }
 
     /// 自绘滑杆：加粗 ProgressLine（底 Theme.line、已读 Theme.clay），滑块为 18pt 墨色圆，
@@ -2164,19 +2184,7 @@ struct ChapterScrubber: View {
         }
     }
 
-    private func stepLabel(_ name: String, _ title: String) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) {
-                ThemeIcon(symbol: name, size: 18)
-                Text(L(title)).font(.caption)
-            }.fixedSize(horizontal: true, vertical: true)
-            VStack(spacing: 4) {
-                ThemeIcon(symbol: name, size: 18)
-                Text(L(title)).font(.caption).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
-    }
+
 }
 
 /// 上一章/下一章按钮：常态用传入的墨色，按下时整体转主题强调色（前景由样式统一施加，
@@ -2617,16 +2625,14 @@ extension View {
             .shadow(color: spansWidth || activeTheme == .swissGrid ? .clear : Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
     }
 
-    func readerToolTile(selected: Bool) -> some View {
+    func readerToolTile(selected: Bool, prominent: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: min(14, Theme.buttonRadius), style: .continuous)
         return self.background {
-            if Theme.direction.collectionIndex != nil {
-                shape.fill(selected ? Theme.accentSoft : Color.clear)
-            }
+            if selected || prominent { shape.fill(Theme.accentSoft) }
         }
         .overlay {
-            if Theme.direction.collectionIndex != nil {
-                shape.strokeBorder(selected ? Theme.accent : Theme.lineField, lineWidth: selected ? 1.5 : Theme.hairline)
+            if selected {
+                shape.strokeBorder(Theme.accent, lineWidth: Theme.ruleMedium)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }

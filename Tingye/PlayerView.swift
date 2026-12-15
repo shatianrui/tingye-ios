@@ -47,7 +47,7 @@ struct PlayerView: View {
                                     hero(book, coverWidth: coverWidth, compact: usesEdition)
                                     VStack(spacing: Theme.space3) {
                                         SentenceProgressControl(player: player)
-                                        footer
+                                        footer(book)
                                     }
                                     .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space3)
                                     readingContent
@@ -77,7 +77,7 @@ struct PlayerView: View {
                         VStack(spacing: 0) {
                             hero(book, coverWidth: compact ? 72 : coverWidth, compact: compact)
                             followingReadingContent
-                            controls
+                            controls(book)
                         }
                     }
                 }
@@ -214,7 +214,15 @@ struct PlayerView: View {
                 .accessibilityLabel("收起播放器")
                 .accessibilityIdentifier("player.collapse")
                 Spacer(minLength: 4)
-                returnToReader(book)
+                HStack(spacing: 0) {
+                    AirPlayButton().frame(width: 44, height: 44)
+                    if !typeSize.isAccessibilitySize {
+                        Text("音频输出").font(.caption)
+                            .foregroundStyle(Theme.ink2)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
                 Button { morePanelShown = true } label: {
                     ThemeIcon(symbol: Icon.more, size: 24).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -404,12 +412,12 @@ struct PlayerView: View {
 
     // MARK: 控制区：句子进度、圆形播放键、四个轻量工具
 
-    private var controls: some View {
+    private func controls(_ book: Book) -> some View {
         VStack(spacing: Theme.space2) {
             InkRule()
             SentenceProgressControl(player: player)
             transportRow
-            footer
+            footer(book)
         }
         .padding(.top, Theme.space2).padding(.bottom, Theme.space2)
         .frame(maxWidth: 560)
@@ -419,8 +427,7 @@ struct PlayerView: View {
     }
 
     private func returnToReader(_ book: Book) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.radiusPill, style: .continuous)
-        return Button {
+        Button {
             Haptics.light()
             if book.format.uppercased() != "EPUB" {
                 if fromReader { dismiss() }
@@ -437,25 +444,7 @@ struct PlayerView: View {
             }
             dismiss(); model.showingPlayer = false
         } label: {
-            Group {
-                if typeSize.isAccessibilitySize {
-                    ThemeIcon(symbol: Icon.read, size: 17)
-                        .frame(width: 36, height: 36)
-                } else {
-                    Label {
-                        Text("原文").font(.subheadline.weight(.medium))
-                    } icon: {
-                        ThemeIcon(symbol: Icon.read, size: 15)
-                    }
-                    .padding(.horizontal, Theme.space3)
-                    .frame(minHeight: 36)
-                }
-            }
-            .foregroundStyle(Theme.ink)
-            .background(Theme.surface, in: shape)
-            .overlay { shape.strokeBorder(Theme.lineField, lineWidth: Theme.rule) }
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
+            footerItem(Icon.read, "原文", primary: true)
         }
         .buttonStyle(PressButtonStyle(scale: 0.94))
         .accessibilityLabel("看原文")
@@ -477,13 +466,13 @@ struct PlayerView: View {
         let playSize: CGFloat = Theme.space7 + Theme.space5
         return ZStack {
             HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
-                TransportButton(systemName: Icon.previousSentence, label: "上一句", size: 40) { player.skip(-1) }
+                TransportButton(systemName: Icon.previousLine, label: "上一句") { player.skip(-1) }
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("player.previousSentence")
                 Color.clear.frame(width: playSize, height: 72)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
-                TransportButton(systemName: Icon.nextSentence, label: "下一句", size: 40) { player.skip(1) }
+                TransportButton(systemName: Icon.nextLine, label: "下一句") { player.skip(1) }
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("player.nextSentence")
             }
@@ -501,16 +490,17 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity, minHeight: 78)
     }
 
-    private var footer: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 5), spacing: Theme.space3) {
-            Button { chaptersSheet = true } label: { footerItem(Icon.contents, "目录") }
+    private func footer(_ book: Book) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: typeSize >= .xxLarge ? 2 : 5), spacing: Theme.space1) {
+            Button { chaptersSheet = true } label: { footerItem(Icon.labeledContents, "目录") }
                 .accessibilityLabel("听书目录，第 \(player.chapter + 1) 章")
                 .accessibilityIdentifier("player.contents")
             Button { ratePanelShown = true } label: { footerItem(Icon.rate, "\(player.rate.rateText)×", highlighted: player.rate != 1.0) }
                 .accessibilityLabel("语速，当前 \(player.rate.rateText) 倍")
                 .accessibilityIdentifier("player.rate")
                 .sheet(isPresented: $ratePanelShown) { ratePanel.presentationDetents([.medium]) }
-            Button { settings = true } label: { footerItem(Icon.speaker, "声音") }
+            returnToReader(book)
+            Button { settings = true } label: { footerItem(Icon.voice, "声音") }
                 .accessibilityLabel("声音设置，当前 \(player.voiceLabel)")
                 .accessibilityIdentifier("player.voice")
             TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -521,13 +511,6 @@ struct PlayerView: View {
                     .accessibilityIdentifier("player.sleep")
                     .sheet(isPresented: $sleepPanelShown) { sleepPanel.presentationDetents([.medium]) }
             }
-            VStack(spacing: 4) {
-                AirPlayButton().frame(width: 44, height: 44)
-                Text("音频输出").font(.caption2).foregroundStyle(Theme.ink2)
-            }
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("音频输出")
         }
         .buttonStyle(.plain)
     }
@@ -623,22 +606,18 @@ struct PlayerView: View {
         .accessibilityIdentifier(id)
     }
 
-    private func footerItem(_ symbol: String, _ title: String, highlighted: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-        return Label { Text(L(title)).fixedSize(horizontal: false, vertical: true) }
-              icon: { ThemeIcon(symbol: symbol, size: 16) }
-            .font(usesEdition ? .caption.weight(highlighted ? .semibold : .regular)
-                 : Theme.sans(13, weight: highlighted ? .semibold : .regular))
-            .foregroundStyle(highlighted ? Theme.accent : Theme.ink2)
-            .padding(.horizontal, Theme.space2)
-            .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize)
-            .background {
-                if highlighted {
-                    VStack { Spacer(); Rectangle().fill(Theme.accent).frame(height: Theme.ruleMedium) }
-                }
-            }
-            .contentShape(shape)
-            .accessibilityAddTraits(highlighted ? .isSelected : [])
+    private func footerItem(_ symbol: String, _ title: String, highlighted: Bool = false, primary: Bool = false) -> some View {
+        VStack(spacing: 4) {
+            ThemeIcon(symbol: symbol, size: 20)
+            Text(L(title)).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.caption.weight(highlighted || primary ? .semibold : .regular))
+        .foregroundStyle(highlighted || primary ? Theme.accent : Theme.ink2)
+        .padding(.vertical, 4)
+        .frame(minWidth: 44, maxWidth: .infinity, minHeight: Theme.rowMinHeight)
+        .readerToolTile(selected: highlighted, prominent: primary)
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(highlighted ? .isSelected : [])
     }
 
     private func errorNotice(_ error: String) -> some View {
@@ -741,30 +720,22 @@ private struct PlayerCurrentSentence: ViewModifier {
 private struct TransportButton: View {
     let systemName: String
     let label: String
-    let size: CGFloat
-    var enabled = true
     let action: () -> Void
+
     var body: some View {
-        let theme = AppThemeDirection.current
-        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-        return Button { action(); Haptics.light() } label: {
-            ThemeIcon(symbol: systemName, size: 24)
-                .foregroundStyle(enabled ? Theme.ink : Theme.ink3)
-                .frame(width: size, height: size)
-                .frame(minWidth: 48, minHeight: 48)
-                .background {
-                    if theme.collectionIndex != nil {
-                        ZStack {
-                            shape.fill(Theme.surface)
-                            shape.strokeBorder(Theme.lineField, lineWidth: Theme.rule)
-                        }
-                    }
-                }
-                .contentShape(Rectangle())
+        Button { action(); Haptics.light() } label: {
+            VStack(spacing: 4) {
+                ThemeIcon(symbol: systemName, size: 24)
+                Text(L(label)).font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.center)
+            .foregroundStyle(Theme.ink)
+            .frame(minWidth: 44, minHeight: 48)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressButtonStyle(scale: 0.94))
-        .disabled(!enabled)
-        .accessibilityLabel(label)
+        .accessibilityLabel(Text(L(label)))
     }
 }
 

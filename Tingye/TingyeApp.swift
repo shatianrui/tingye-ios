@@ -263,9 +263,9 @@ struct StudyRootView: View {
                                 .accessibilityHidden(true)
                                 Spacer(minLength: 4)
                                 NavigationLink(value: StudyRoute.settings) {
-                                    ThemeIcon(symbol: Icon.settings, size: 19)
+                                    Label("设置", systemImage: Icon.preferences)
+                                        .font(.subheadline.weight(.medium))
                                         .foregroundStyle(Theme.ink)
-                                        .frame(width: 36, height: 36)
                                         .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.iconButtonSize)
                                         .contentShape(Rectangle())
                                 }
