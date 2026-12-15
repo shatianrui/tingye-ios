@@ -347,8 +347,21 @@ def main() -> int:
         if args.build_run_id == "inspect":
             workflow = client.request(f"/v1/ciWorkflows/{args.workflow_id}")["data"]
             print("Apple workflow:", workflow["id"], workflow["attributes"].get("name"), flush=True)
-            runs = client.request(f"/v1/ciWorkflows/{args.workflow_id}/buildRuns", params={"limit": "10"})["data"]
-            for run in runs:
+            url = f"/v1/ciWorkflows/{args.workflow_id}/buildRuns"
+            params = {"limit": "200"}
+            runs = []
+            while url:
+                page = client.request(url, params=params)
+                runs.extend(page["data"])
+                url = page.get("links", {}).get("next")
+                params = None
+                if url and not url.startswith(API_HOST + "/v1/"):
+                    raise RuntimeError("Unexpected Apple pagination URL")
+            runs.sort(key=lambda run: run["attributes"].get("createdDate") or "", reverse=True)
+            recent = runs[:10]
+            recent.extend(run for run in runs[10:] if run["attributes"].get("executionProgress") != "COMPLETE")
+            print("Apple workflow runs checked:", len(runs), flush=True)
+            for run in recent:
                 attrs = run["attributes"]
                 commit = (attrs.get("sourceCommit") or {}).get("commitSha")
                 print(f"Apple recent: {run['id']} #{attrs.get('number')} created={attrs.get('createdDate')} "
