@@ -374,26 +374,27 @@ def main() -> int:
                         attrs = branch["attributes"]
                         print(f"Apple SCM branch: {branch['id']} {attrs.get('canonicalName')} "
                               f"deleted={attrs.get('isDeleted')} kind={attrs.get('kind')}", flush=True)
-            url = f"/v1/ciWorkflows/{args.workflow_id}/buildRuns"
-            params = {"limit": "200"}
-            runs = []
-            while url:
-                page = client.request(url, params=params)
-                runs.extend(page["data"])
-                url = page.get("links", {}).get("next")
-                params = None
-                if url and not url.startswith(API_HOST + "/v1/"):
-                    raise RuntimeError("Unexpected Apple pagination URL")
-            runs.sort(key=lambda run: run["attributes"].get("createdDate") or "", reverse=True)
-            recent = runs[:10]
-            recent.extend(run for run in runs[10:] if run["attributes"].get("executionProgress") != "COMPLETE")
-            print("Apple workflow runs checked:", len(runs), flush=True)
-            for run in recent:
-                attrs = run["attributes"]
-                commit = (attrs.get("sourceCommit") or {}).get("commitSha")
-                print(f"Apple recent: {run['id']} #{attrs.get('number')} created={attrs.get('createdDate')} "
-                      f"started={attrs.get('startedDate')} commit={commit} "
-                      f"progress={attrs.get('executionProgress')} result={attrs.get('completionStatus')}", flush=True)
+            for inspect_id in dict.fromkeys((args.workflow_id, DEFAULT_WORKFLOW_ID, "7d5c8e87-3a1a-44f1-a91b-34fa918e62db")):
+                url = f"/v1/ciWorkflows/{inspect_id}/buildRuns"
+                params = {"limit": "200"}
+                runs = []
+                while url:
+                    page = client.request(url, params=params)
+                    runs.extend(page["data"])
+                    url = page.get("links", {}).get("next")
+                    params = None
+                    if url and not url.startswith(API_HOST + "/v1/"):
+                        raise RuntimeError("Unexpected Apple pagination URL")
+                runs.sort(key=lambda run: run["attributes"].get("createdDate") or "", reverse=True)
+                recent = runs[:10]
+                recent.extend(run for run in runs[10:] if run["attributes"].get("executionProgress") != "COMPLETE")
+                print("Apple workflow runs checked:", inspect_id, len(runs), flush=True)
+                for run in recent:
+                    attrs = run["attributes"]
+                    commit = (attrs.get("sourceCommit") or {}).get("commitSha")
+                    print(f"Apple recent: {run['id']} #{attrs.get('number')} created={attrs.get('createdDate')} "
+                          f"started={attrs.get('startedDate')} commit={commit} "
+                          f"progress={attrs.get('executionProgress')} result={attrs.get('completionStatus')}", flush=True)
             return 0
         if args.build_run_id:
             run_id = args.build_run_id
