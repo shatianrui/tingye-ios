@@ -1151,16 +1151,20 @@ private final class TransferConnection: @unchecked Sendable {
 
     @MainActor static var page: String {
         let activeTheme = AppThemeDirection.current
-        let headFont = "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
-        let headWeight = 400
-        let barRadius = activeTheme == .paperEdit ? 0 : 99
+        let headFont: String = switch activeTheme {
+        case .mistGlass, .vinylNight: "-apple-system,BlinkMacSystemFont,\"PingFang SC\",\"Noto Sans SC\",sans-serif"
+        case .kraftNotebook: "\"LXGW WenKai\",\"Kaiti SC\",\"STKaiti\",\"KaiTi\",serif"
+        default: "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
+        }
+        let headWeight = activeTheme == .vinylNight ? 900 : (activeTheme == .mistGlass ? 700 : 400)
+        let barRadius = [.kraftNotebook, .celadonSong].contains(activeTheme) ? 0 : 99
         let colors: [(String, Color)] = [
             ("button", Theme.primaryFill), ("on-button", Theme.primaryForeground),
             ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
             ("accent", Theme.accent), ("on-accent", Theme.onClay), ("marker", Theme.marker),
             ("soft", Theme.accentSoft), ("danger", Theme.danger), ("line", Theme.line),
-            ("hero", activeTheme == .swissGrid ? Theme.accent : Theme.hero),
-            ("hero-ink", activeTheme == .swissGrid ? Theme.onClay : Theme.heroInk)
+            ("hero", activeTheme == .vinylNight ? Theme.accent : Theme.hero),
+            ("hero-ink", activeTheme == .vinylNight ? Theme.onClay : Theme.heroInk), ("accent2", Theme.accent2)
         ]
         func variables(_ style: UIUserInterfaceStyle) -> String {
             let traits = UITraitCollection(userInterfaceStyle: style)
@@ -1174,28 +1178,32 @@ private final class TransferConnection: @unchecked Sendable {
         default: schemeCSS = ":root{color-scheme:light dark;\(variables(.light))}@media(prefers-color-scheme:dark){:root{\(variables(.dark))}}"
         }
         let layoutCSS: String = switch activeTheme {
-        case .paperEdit:
+        case .mistGlass:
             """
-            body{padding:52px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 24px;border-bottom:1px solid var(--line)}
-            .eyebrow{font-family:\(headFont);letter-spacing:.16em}.eyebrow::before{width:7px;height:7px;border-radius:0}
-            #drop,#list li{background:var(--card);border:1px solid var(--line)}
+            body{background:radial-gradient(60% 40% at 0% 0%,color-mix(in srgb,var(--accent) 22%,transparent),transparent),radial-gradient(50% 40% at 100% 20%,color-mix(in srgb,var(--accent2) 22%,transparent),transparent),var(--bg)}
+            header,#drop,#list li{background:color-mix(in srgb,var(--card) 62%,transparent);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid color-mix(in srgb,var(--card) 80%,transparent);box-shadow:0 10px 30px rgba(60,58,120,.10)}
+            button:not(.secondary){background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 60%,#b79cff));border:0}
+            .eyebrow::before{width:8px;height:8px;border-radius:99px;background:var(--accent2)}
             """
-        case .swissGrid:
+        case .kraftNotebook:
             """
-            header{border-radius:28px 28px 12px 12px}
-            header .eyebrow,header .intro{color:var(--hero-ink)}
-            .eyebrow::before{width:12px;height:12px;border-radius:50%;background:#ffc0ba}
-            #drop,#list li{border:1px solid var(--line)}
+            body{background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:18px 18px}
+            header,#drop,#list li{border:1.5px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
+            header{position:relative}header::after{content:"";position:absolute;top:-10px;left:28px;width:72px;height:20px;background:color-mix(in srgb,var(--accent2) 55%,transparent);transform:rotate(-4deg)}
+            button{border:1.5px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
+            .eyebrow::before{width:12px;height:12px;border-radius:50%;background:var(--accent2)}
             """
-        case .distantPeaks:
+        case .celadonSong:
             """
-            header,#drop,#list li{border-block:1px solid var(--line);border-radius:3px}
-            .eyebrow::before{width:8px;height:8px;border-radius:99px}
+            header,#drop,#list li{border:1px solid var(--line);border-radius:4px;box-shadow:none}
+            header{border-top:2px solid var(--accent2)}
+            .eyebrow::before{width:10px;height:14px;border-radius:1px;background:var(--accent)}
             """
-        case .soundField:
+        case .vinylNight:
             """
-            header,#drop,#list li{border:1px solid var(--line);box-shadow:0 14px 36px rgba(0,0,0,.22)}
-            .eyebrow::before{width:7px;height:7px;border-radius:99px}
+            header{background:var(--hero);color:var(--hero-ink)}h1{letter-spacing:-.02em}
+            #drop,#list li{border:1px solid var(--line);box-shadow:0 14px 36px rgba(0,0,0,.22)}
+            .eyebrow::before{width:10px;height:10px;border-radius:99px;background:var(--accent2)}
             """
         default:
             """

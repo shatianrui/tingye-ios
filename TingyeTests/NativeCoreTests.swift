@@ -48,10 +48,10 @@ final class NativeCoreTests: XCTestCase {
             case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
             case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
             case .night: (0x1E2B38, 0xECC681)
-            case .paperEdit: dark ? (0x25231F, 0xFFA881) : (0xF9F7F1, 0xA84223)
-            case .distantPeaks: dark ? (0x1C2321, 0xFFA18B) : (0xFBFAF8, 0xA62E1D)
-            case .soundField: dark ? (0x111927, 0xFFC577) : (0xF5F3EF, 0x8A450D)
-            case .swissGrid: dark ? (0x13271E, 0xA9E2AC) : (0xFAFBF4, 0x305E41)
+            case .mistGlass: dark ? (0x0E0F1C, 0xA9A6FF) : (0xF4F3FA, 0x5048D6)
+            case .celadonSong: dark ? (0x111C1B, 0x95CABF) : (0xE8EEEA, 0x3A6862)
+            case .vinylNight: dark ? (0x130E16, 0xFF7A5C) : (0xF6EFE7, 0xB83A1C)
+            case .kraftNotebook: dark ? (0x24221E, 0x9DB5FF) : (0xEADFC8, 0x2E4C9C)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -83,7 +83,7 @@ final class NativeCoreTests: XCTestCase {
             defaults.removeObject(forKey: key)
             XCTAssertEqual(AppThemeDirection.current, .terracotta)
             XCTAssertEqual(AppThemeDirection.essentials, [.terracotta, .moss, .press, .night])
-            XCTAssertEqual(AppThemeDirection.collection, [.paperEdit, .distantPeaks, .soundField, .swissGrid])
+            XCTAssertEqual(AppThemeDirection.collection, [.mistGlass, .kraftNotebook, .vinylNight, .celadonSong])
             XCTAssertEqual(AppThemeDirection.essentials + AppThemeDirection.collection, AppThemeDirection.allCases)
             XCTAssertEqual(AppThemeDirection.collection.compactMap(\.collectionIndex), Array(1...4))
             XCTAssertEqual(Set(AppThemeDirection.collection.map(\.collectionTag)).count, 4)
@@ -94,10 +94,10 @@ final class NativeCoreTests: XCTestCase {
                 "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
                 "pineSoot": .night, "oledCyan": .night, "unknown": .terracotta,
                 "terracotta": .terracotta, "moss": .moss, "press": .press, "night": .night,
-                "letterpress": .paperEdit, "terracottaSteps": .paperEdit, "sakura": .paperEdit, "orbit": .paperEdit,
-                "mintGallery": .distantPeaks, "pineWorkshop": .distantPeaks, "glass": .distantPeaks, "porcelain": .distantPeaks,
-                "deepSpaceRadio": .soundField, "beeswaxRoom": .soundField, "pixel": .soundField, "manga": .soundField,
-                "cyanotype": .swissGrid, "grapeGallery": .swissGrid, "witch": .swissGrid, "film": .swissGrid
+                "letterpress": .mistGlass, "terracottaSteps": .mistGlass, "sakura": .mistGlass, "orbit": .mistGlass,
+                "mintGallery": .celadonSong, "pineWorkshop": .celadonSong, "glass": .celadonSong, "porcelain": .celadonSong,
+                "deepSpaceRadio": .vinylNight, "beeswaxRoom": .vinylNight, "pixel": .vinylNight, "manga": .vinylNight,
+                "cyanotype": .kraftNotebook, "grapeGallery": .kraftNotebook, "witch": .kraftNotebook, "film": .kraftNotebook
             ]
             for (raw, theme) in legacy {
                 defaults.set(raw, forKey: key)
@@ -305,12 +305,12 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(ReaderPaper.choices(selected: old.rawValue), current + [old])
             XCTAssertEqual(ReaderPreferences(paper: old.rawValue).kind, old)
         }
-        XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle), ["纸航", "听竹", "晚灯", "花信"])
+        XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle), ["云笺", "手帐", "声浪", "青瓷"])
         for theme in AppThemeDirection.collection {
             XCTAssertNotNil(UIImage(named: theme.artworkName), theme.rawValue)
         }
         withDirectionDefaults { defaults, key in
-            defaults.set(AppThemeDirection.paperEdit.rawValue, forKey: key)
+            defaults.set(AppThemeDirection.mistGlass.rawValue, forKey: key)
             let original = UIImage()
             for id in ["sample-guxiang", "sample-chuntian", "sample-stray"] {
                 XCTAssertNotNil(Theme.jacket(nil, bookID: id))

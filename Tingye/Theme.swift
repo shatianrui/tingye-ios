@@ -4,8 +4,12 @@ import CoreImage
 
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
-    // Persisted IDs for 纸航、听竹、晚灯、花信. Keep existing defaults and reader paper IDs valid.
-    case paperEdit, distantPeaks, soundField, swissGrid
+    // Raw values are the persisted IDs of the earlier premium editions; keep them so saved
+    // selections and reader papers resolve to their replacements.
+    case mistGlass = "paperEdit"
+    case kraftNotebook = "swissGrid"
+    case vinylNight = "soundField"
+    case celadonSong = "distantPeaks"
     var id: String { rawValue }
     var directionTitle: String {
         switch self {
@@ -13,10 +17,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .moss: "苔庭"
         case .press: "铅字"
         case .night: "夜航"
-        case .paperEdit: "纸航"
-        case .distantPeaks: "听竹"
-        case .soundField: "晚灯"
-        case .swissGrid: "花信"
+        case .mistGlass: "云笺"
+        case .kraftNotebook: "手帐"
+        case .vinylNight: "声浪"
+        case .celadonSong: "青瓷"
         }
     }
 
@@ -30,10 +34,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case "teaSmoke": self = .moss
         case "systemClear", "moonWhite": self = .press
         case "nightInkGold", "pineSoot", "oledCyan": self = .night
-        case "letterpress", "sakura", "terracottaSteps", "orbit": self = .paperEdit
-        case "mintGallery", "glass", "pineWorkshop", "porcelain": self = .distantPeaks
-        case "deepSpaceRadio", "pixel", "beeswaxRoom", "manga": self = .soundField
-        case "cyanotype", "witch", "grapeGallery", "film": self = .swissGrid
+        case "letterpress", "sakura", "terracottaSteps", "orbit": self = .mistGlass
+        case "mintGallery", "glass", "pineWorkshop", "porcelain": self = .celadonSong
+        case "deepSpaceRadio", "pixel", "beeswaxRoom", "manga": self = .vinylNight
+        case "cyanotype", "witch", "grapeGallery", "film": self = .kraftNotebook
         default: self = storedValue.flatMap(Self.init(rawValue:)) ?? Self.defaultDirection
         }
     }
@@ -41,37 +45,40 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
     var forcesDarkAppearance: Bool { self == .night }
     static let essentials: [Self] = [.terracotta, .moss, .press, .night]
-    static let collection: [Self] = [.paperEdit, .distantPeaks, .soundField, .swissGrid]
+    static let collection: [Self] = [.mistGlass, .kraftNotebook, .vinylNight, .celadonSong]
     var collectionIndex: Int? { Self.collection.firstIndex(of: self).map { $0 + 1 } }
     var collectionTag: String {
         switch self {
-        case .paperEdit: "Paper Flight"
-        case .distantPeaks: "Bamboo"
-        case .soundField: "Lamplight"
-        case .swissGrid: "In Bloom"
+        case .mistGlass: "Mist Glass"
+        case .kraftNotebook: "Kraft Notebook"
+        case .vinylNight: "Vinyl Night"
+        case .celadonSong: "Celadon Song"
         default: ""
         }
     }
     var collectionDescription: String {
         switch self {
-        case .paperEdit: "陶橙纸翼 · 手绘目录"
-        case .distantPeaks: "水墨竹影 · 竖排书脊"
-        case .soundField: "街角书店 · 琥珀灯火"
-        case .swissGrid: "春日花笺 · 彩色书卡"
+        case .mistGlass: "晨雾柔光 · 毛玻璃卡片"
+        case .kraftNotebook: "牛皮纸点阵 · 楷体手帐"
+        case .vinylNight: "深夜电台 · 黑胶声浪"
+        case .celadonSong: "天青月白 · 金线题签"
         default: ""
         }
     }
     var brandEyebrow: String { collectionIndex == nil ? "TINGYE · LIBRARY" : L("听页") }
-    var previewColorScheme: ColorScheme { self == .soundField ? .dark : .light }
+    var previewColorScheme: ColorScheme { self == .vinylNight ? .dark : .light }
     var artworkName: String { "Edition-" + rawValue }
+    /// The illustration plate keeps the edition's signature mood in both appearances.
     var plateColor: Color {
         switch self {
-        case .soundField: Color(hex: 0x111927)
-        case .swissGrid: ThemePalette.palette(for: self).accentSoft
+        case .vinylNight: Color(hex: 0x130E16)
+        case .kraftNotebook: Color.dynamicLight(0xEADFC8, 0x302D27)
+        case .celadonSong: Color.dynamicLight(0xE8EEEA, 0x182725)
+        case .mistGlass: Color.dynamicLight(0xF4F3FA, 0x1B1C2E)
         default: ThemePalette.palette(for: self).bg
         }
     }
-    var plateInk: Color { self == .soundField ? Color(hex: 0xFFF3DC) : ThemePalette.palette(for: self).ink }
+    var plateInk: Color { self == .vinylNight ? Color(hex: 0xFBF1EA) : ThemePalette.palette(for: self).ink }
 }
 
 struct ThemeBrandEmblem: View {
@@ -82,17 +89,16 @@ struct ThemeBrandEmblem: View {
     var body: some View {
         Group {
             switch theme {
-            case .paperEdit:
-                Image(systemName: "book").font(.system(size: size, weight: .medium))
-            case .distantPeaks:
+            case .mistGlass:
+                Image(systemName: "cloud.fill").font(.system(size: size, weight: .medium))
+            case .celadonSong:
                 Text("听\n页").font(.system(size: size * 0.49, weight: .bold, design: .serif))
-                    .fixedSize().padding(2).foregroundStyle(ThemePalette.palette(for: theme).onClay)
-                    .background(ThemePalette.palette(for: theme).accent, in: RoundedRectangle(cornerRadius: 2))
-                    .rotationEffect(.degrees(-4))
-            case .soundField:
-                Image(systemName: "moon.stars.fill").font(.system(size: size))
-            case .swissGrid:
-                EditionBloom(index: 0).frame(width: size, height: size)
+                    .fixedSize().padding(2).foregroundStyle(ThemePalette.palette(for: theme).clay)
+                    .overlay { RoundedRectangle(cornerRadius: 1).strokeBorder(ThemePalette.palette(for: theme).clay, lineWidth: 1) }
+            case .vinylNight:
+                Image(systemName: "record.circle.fill").font(.system(size: size))
+            case .kraftNotebook:
+                EditionSticker(index: 0).frame(width: size, height: size)
             default:
                 Rectangle().frame(width: 7, height: 7)
             }
@@ -121,20 +127,19 @@ struct ThemeSpectrumGlyph: View {
     }
 }
 
-/// Ink and flowers are interface decorations, never written to the book or its cover.
-struct EditionBloom: View {
+/// 手帐贴纸：圆形贴纸与细描边。界面装饰，不写入书籍或封面。
+struct EditionSticker: View {
     let index: Int
-    static let colors: [UInt32] = [0xD94A61, 0x516AB8, 0xCA7524, 0x975691, 0xC43743, 0x46765C]
+    static let colors: [UInt32] = [0xE5553B, 0x2E4C9C, 0xF2C14E, 0x3F7A57, 0x7D5BA6, 0xD9825B]
     var body: some View {
+        let color = Color(hex: Self.colors[index % Self.colors.count])
         ZStack {
-            ForEach(0..<9, id: \.self) { n in
-                Capsule().fill(Color(hex: Self.colors[index % Self.colors.count]).opacity(n.isMultiple(of: 2) ? 1 : 0.78))
-                    .scaleEffect(x: 0.28, y: 0.55, anchor: .top)
-                    .rotationEffect(.degrees(Double(n * 40 + index * 12)))
-            }
-            Circle().fill(Color(hex: 0xFFBD43)).scaleEffect(0.31)
-            Circle().fill(Color(hex: 0x713623)).scaleEffect(0.14)
+            Circle().fill(color)
+            Circle().strokeBorder(Color.white.opacity(0.75), lineWidth: 1.2).padding(2.5)
+            Image(systemName: ["heart.fill", "star.fill", "leaf.fill", "bookmark.fill", "sparkle", "book.fill"][index % 6])
+                .font(.system(size: 9, weight: .bold)).foregroundStyle(.white).scaleEffect(1.1)
         }
+        .rotationEffect(.degrees(Double(index % 3) * 6 - 6))
         .aspectRatio(1, contentMode: .fit)
         .accessibilityHidden(true)
     }
@@ -151,10 +156,10 @@ struct EditionArtwork: View {
             if animated && !reduceMotion && phase == .active {
                 illustration.phaseAnimator([false, true]) { content, lifted in
                     content
-                        .offset(y: lifted && theme == .paperEdit ? -4 : 0)
-                        .rotationEffect(.degrees(lifted && theme == .swissGrid ? 1.6 : 0), anchor: .bottom)
-                        .scaleEffect(lifted && theme == .distantPeaks ? 1.025 : 1)
-                        .brightness(lifted && theme == .soundField ? 0.045 : 0)
+                        .offset(y: lifted && theme == .mistGlass ? -4 : 0)
+                        .rotationEffect(.degrees(lifted && theme == .kraftNotebook ? 1.2 : 0), anchor: .bottom)
+                        .scaleEffect(lifted && theme == .celadonSong ? 1.02 : 1)
+                        .brightness(lifted && theme == .vinylNight ? 0.05 : 0)
                 } animation: { _ in .easeInOut(duration: 3.6) }
             } else {
                 illustration
@@ -165,7 +170,7 @@ struct EditionArtwork: View {
 
     private var illustration: some View {
         Image(theme.artworkName).resizable().scaledToFit()
-            .clipShape(RoundedRectangle(cornerRadius: theme == .swissGrid ? 30 : 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: ThemeMetrics.metrics(for: theme).radius, style: .continuous))
             .mask {
                 GeometryReader { geo in
                     let side = min(geo.size.width, geo.size.height)
@@ -206,7 +211,7 @@ struct EditionIntro: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             EditionArtwork(theme: theme).frame(width: 104, height: 104)
         }
-        .padding(theme == .paperEdit ? 0 : 10)
+        .padding(10)
         .background(theme.plateColor, in: RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
     }
 }
@@ -262,33 +267,37 @@ struct ThemePalette {
         line: Color(UIColor(hex: 0x485666)), accent: Color(UIColor(hex: 0xECC681)),
         accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
 
-    private static let paperEdit = Self(
-        bg: pair(0xF9F7F1, 0x25231F), surface: pair(0xFFFDF7, 0x312F29),
-        surface2: pair(0xF3E6DA, 0x46352C), surfaceSunken: pair(0xF9F7F1, 0x25231F),
-        ink: pair(0x282723, 0xF7F0E7), ink2: pair(0x615F56, 0xCFC3B4), ink3: pair(0x615F56, 0xCFC3B4),
-        line: pair(0x867A70, 0xA08D7E), accent: pair(0xA84223, 0xFFA881),
-        accentSoft: pair(0xF3E6DA, 0x46352C), onAccent: pair(0xFFFFFF, 0x291F1B))
+    // 云笺：雾白底、半透明玻璃面、靛紫强调。
+    private static let mistGlass = Self(
+        bg: pair(0xF4F3FA, 0x0E0F1C), surface: pair(0xFFFFFF, 0x1B1C2E),
+        surface2: pair(0xEAE8F6, 0x26273D), surfaceSunken: pair(0xE6E4F2, 0x0A0B15),
+        ink: pair(0x1D1B2E, 0xF1F0FA), ink2: pair(0x4E4B63, 0xC1BFD8), ink3: pair(0x5F5C74, 0xA9A7C2),
+        line: pair(0x847BB9, 0x6F719D), accent: pair(0x5048D6, 0xA9A6FF),
+        accentSoft: pair(0xE7E5FB, 0x2C2B4D), onAccent: pair(0xFFFFFF, 0x14132A))
 
-    private static let distantPeaks = Self(
-        bg: pair(0xFBFAF8, 0x1C2321), surface: pair(0xFFFFFF, 0x262E2B),
-        surface2: pair(0xEDEDE7, 0x323F3A), surfaceSunken: pair(0xFBFAF8, 0x1C2321),
-        ink: pair(0x242421, 0xF3F1E9), ink2: pair(0x595D55, 0xC1C9BE), ink3: pair(0x595D55, 0xC1C9BE),
-        line: pair(0x797D76, 0x93A097), accent: pair(0xA62E1D, 0xFFA18B),
-        accentSoft: pair(0xEDEDE7, 0x323F3A), onAccent: pair(0xFFFFFF, 0x291C18))
+    // 手帐：牛皮纸底、米白纸卡、钢笔蓝强调。
+    private static let kraftNotebook = Self(
+        bg: pair(0xEADFC8, 0x24221E), surface: pair(0xFBF7EC, 0x302D27),
+        surface2: pair(0xF3ECDC, 0x3A362F), surfaceSunken: pair(0xE1D4B8, 0x1C1A17),
+        ink: pair(0x2B2620, 0xF1EADB), ink2: pair(0x554B3D, 0xD2C8B5), ink3: pair(0x665B4B, 0xB5AB98),
+        line: pair(0x8F7A4B, 0x8D8270), accent: pair(0x2E4C9C, 0x9DB5FF),
+        accentSoft: pair(0xDCE3F4, 0x323A55), onAccent: pair(0xFFFDF6, 0x1B2140))
 
-    private static let soundField = Self(
-        bg: pair(0xF5F3EF, 0x111927), surface: pair(0xFFFCF6, 0x1A2636),
-        surface2: pair(0xEEE4D5, 0x263043), surfaceSunken: pair(0xF5F3EF, 0x111927),
-        ink: pair(0x162237, 0xFFF3DC), ink2: pair(0x475467, 0xB7C3D4), ink3: pair(0x475467, 0xB7C3D4),
-        line: pair(0x7E7870, 0x8996A5), accent: pair(0x8A450D, 0xFFC577),
-        accentSoft: pair(0xEEE4D5, 0x263043), onAccent: pair(0xFFFFFF, 0x23190E))
+    // 声浪：梅子黑、珊瑚橙；浅色为奶油底与梅子墨。
+    private static let vinylNight = Self(
+        bg: pair(0xF6EFE7, 0x130E16), surface: pair(0xFFFFFF, 0x1F1724),
+        surface2: pair(0xEFE5DA, 0x2A2030), surfaceSunken: pair(0xE8DCCF, 0x0C090E),
+        ink: pair(0x24152A, 0xFBF1EA), ink2: pair(0x55445A, 0xCDBDCC), ink3: pair(0x665569, 0xAD9DAD),
+        line: pair(0xA27A52, 0x81678F), accent: pair(0xB83A1C, 0xFF7A5C),
+        accentSoft: pair(0xFFE3D9, 0x3A2026), onAccent: pair(0xFFFFFF, 0x1A0C08))
 
-    private static let swissGrid = Self(
-        bg: pair(0xFAFBF4, 0x13271E), surface: pair(0xFFFFFB, 0x1E3428),
-        surface2: pair(0xE5EFDA, 0x2D4337), surfaceSunken: pair(0xFAFBF4, 0x13271E),
-        ink: pair(0x1C3928, 0xF6F5E8), ink2: pair(0x496150, 0xC3D7C5), ink3: pair(0x496150, 0xC3D7C5),
-        line: pair(0x71806E, 0x8FA893), accent: pair(0x305E41, 0xA9E2AC),
-        accentSoft: pair(0xE5EFDA, 0x2D4337), onAccent: pair(0xFFFFFF, 0x152919))
+    // 青瓷：月白底、釉面卡、天青强调、金线点缀。
+    private static let celadonSong = Self(
+        bg: pair(0xE8EEEA, 0x111C1B), surface: pair(0xF5F8F5, 0x182725),
+        surface2: pair(0xDDE7E2, 0x20322F), surfaceSunken: pair(0xD6E1DB, 0x0C1514),
+        ink: pair(0x1C2928, 0xE4EDE8), ink2: pair(0x435350, 0xB4C4BE), ink3: pair(0x52625F, 0x9AACA6),
+        line: pair(0x688779, 0x58827A), accent: pair(0x3A6862, 0x95CABF),
+        accentSoft: pair(0xD3E2DD, 0x22403B), onAccent: pair(0xF5F8F5, 0x0E1A18))
 
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
@@ -296,10 +305,10 @@ struct ThemePalette {
         case .moss: moss
         case .press: press
         case .night: night
-        case .paperEdit: paperEdit
-        case .distantPeaks: distantPeaks
-        case .soundField: soundField
-        case .swissGrid: swissGrid
+        case .mistGlass: mistGlass
+        case .celadonSong: celadonSong
+        case .vinylNight: vinylNight
+        case .kraftNotebook: kraftNotebook
         }
     }
 }
@@ -320,23 +329,33 @@ struct ThemeMetrics {
         case .moss: 21
         case .press: 2
         case .night: 16
-        case .paperEdit: 13
-        case .distantPeaks: 5
-        case .soundField: 20
-        case .swissGrid: 18
+        case .mistGlass: 26
+        case .kraftNotebook: 6
+        case .vinylNight: 22
+        case .celadonSong: 4
         }
-        let pill = direction == .swissGrid || direction == .soundField
-        let buttonRadius: CGFloat = pill ? 28 : (direction == .paperEdit ? 11 : radius * 0.65)
-        let inset: CGFloat = direction == .swissGrid ? 19 : (direction.collectionIndex == nil ? 26 : 22)
+        let pill = direction == .mistGlass || direction == .vinylNight
+        let buttonRadius: CGFloat = switch direction {
+        case .kraftNotebook: 10
+        case .celadonSong: 3
+        default: pill ? 28 : radius * 0.65
+        }
+        let coverMax: CGFloat = switch direction {
+        case .mistGlass: 10
+        case .vinylNight: 8
+        case .kraftNotebook, .celadonSong: 3
+        default: 4
+        }
+        let inset: CGFloat = direction.collectionIndex == nil ? 26 : 20
         return Self(
             radius: radius, heroRadius: radius,
             buttonRadius: buttonRadius, radiusField: buttonRadius,
-            radiusSmall: max(4, radius * 0.45), radiusPill: pill ? 28 : buttonRadius, buttonRadiusSmall: direction.collectionIndex == nil ? radius * 0.5 : buttonRadius,
-            coverMin: min(2, radius), coverMax: direction.collectionIndex == nil ? 4 : min(8, radius * 0.5), coverWidthMultiplier: 0.04,
+            radiusSmall: direction == .celadonSong ? 2 : max(4, radius * 0.45), radiusPill: pill ? 28 : buttonRadius, buttonRadiusSmall: direction.collectionIndex == nil ? radius * 0.5 : buttonRadius,
+            coverMin: min(2, radius), coverMax: coverMax, coverWidthMultiplier: 0.04,
             inset: inset, insetCompact: min(inset, 20),
             cardInset: direction.collectionIndex == nil ? 22 : 16, sectionSpacing: direction.collectionIndex == nil ? 32 : 22, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
-            ruleHeavy: direction == .press || direction == .swissGrid ? 2.5 : 3,
-            progressHeight: direction == .paperEdit ? 3 : 4,
+            ruleHeavy: direction == .press || direction == .kraftNotebook ? 2.5 : 3,
+            progressHeight: direction == .celadonSong ? 2 : (direction == .mistGlass ? 5 : 4),
             mastheadTracking: direction.collectionIndex == nil ? 1.6 : 1.35)
     }
 }
@@ -457,13 +476,46 @@ enum Theme {
     /// Font 不承载 tracking；配合 .mastheadStyle() 应用完整眉题样式。
     static var masthead: Font {
         switch direction {
-        case .soundField: .system(.caption, design: .monospaced).weight(.semibold)
-        case .paperEdit, .distantPeaks, .swissGrid: .system(.caption).weight(.semibold)
+        case .vinylNight: .system(.caption, design: .monospaced).weight(.bold)
+        case .mistGlass: .system(.caption).weight(.bold)
+        case .kraftNotebook: .custom(kaiName, size: 13, relativeTo: .caption)
+        case .celadonSong: serif(12, relativeTo: .caption)
         default: serif(12, relativeTo: .caption)
         }
     }
+    static let kaiName = "LXGWWenKaiLite-Regular"
+    /// 标题字体随主题：云笺粗无衬线、手帐楷体、声浪特粗无衬线、青瓷宋体；其余主题宋体。
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
-        return serif(size, relativeTo: style)
+        switch direction {
+        case .mistGlass: scaledSystem(size, weight: .bold, relativeTo: style)
+        case .vinylNight: scaledSystem(size, weight: .heavy, relativeTo: style)
+        case .kraftNotebook: .custom(kaiName, size: size, relativeTo: style)
+        default: serif(size, relativeTo: style)
+        }
+    }
+    /// 系统字体按 Dynamic Type 缩放（Font.system(size:) 本身不缩放）。
+    static func scaledSystem(_ size: CGFloat, weight: Font.Weight, relativeTo style: Font.TextStyle) -> Font {
+        let uiStyle: UIFont.TextStyle = switch style {
+        case .largeTitle: .largeTitle
+        case .title: .title1
+        case .title2: .title2
+        case .title3: .title3
+        case .headline: .headline
+        case .subheadline: .subheadline
+        case .callout: .callout
+        case .footnote: .footnote
+        case .caption: .caption1
+        case .caption2: .caption2
+        default: .body
+        }
+        let uiWeight: UIFont.Weight = switch weight {
+        case .heavy: .heavy
+        case .black: .black
+        case .semibold: .semibold
+        case .medium: .medium
+        default: .bold
+        }
+        return Font(UIFontMetrics(forTextStyle: uiStyle).scaledFont(for: .systemFont(ofSize: size, weight: uiWeight)))
     }
     static var primaryFill: Color { clay }
     static var primaryForeground: Color { onClay }
@@ -490,10 +542,10 @@ enum Theme {
         case .moss: (0xD8B8A3, 0xDCD1AD, 0xB9C89B)
         case .press: (0xD8C8BF, 0xDCCCA5, 0xE6E1D2)
         case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
-        case .paperEdit: (0xF3C6A9, 0xEDDDB3, 0xA0C1C4)
-        case .distantPeaks: (0xF0D6BA, 0xF8E6B0, 0xA4CACC)
-        case .soundField: (0xF4C69B, 0xFFC577, 0xBCD1C0)
-        case .swissGrid: (0xF7DAD0, 0xF4E6BD, 0xD0E4D1)
+        case .mistGlass: (0xF6C9C0, 0xF4E2C4, 0xC9C6EE)
+        case .kraftNotebook: (0xEDB9A4, 0xF3DC8E, 0xBFCBE6)
+        case .vinylNight: (0xF2A58F, 0xE4F2A0, 0xC9B4D0)
+        case .celadonSong: (0xE8CFC0, 0xE9DAB4, 0xBCD5CC)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -520,16 +572,30 @@ enum Theme {
 
     static var chromeStrokeColor: Color {
         switch direction {
-        case .swissGrid: line
+        case .kraftNotebook: ink
+        case .mistGlass: Color.dynamicLight(0xFFFFFF, 0x3A3B55).opacity(0.9)
         default: lineField
         }
     }
     static var chromeStrokeWidth: CGFloat {
         switch direction {
-        case .swissGrid: 1
+        case .kraftNotebook: 1.5
+        case .mistGlass: 1
         default: hairline
         }
     }
+    /// 第二强调色：云笺蜜桃、手帐朱红、声浪青柠、青瓷金线。仅用于装饰与图形，不承载正文。
+    static var accent2: Color {
+        switch direction {
+        case .mistGlass: Color.dynamicLight(0xFF8E6E, 0xFFA98F)
+        case .kraftNotebook: Color.dynamicLight(0xE5553B, 0xFF8A6E)
+        case .vinylNight: Color.dynamicLight(0x6E8A00, 0xD6F45A)
+        case .celadonSong: Color.dynamicLight(0xB0915A, 0xCDB27A)
+        default: clay
+        }
+    }
+    /// 手帐的硬投影偏移；其他主题为 0。
+    static var hardShadowOffset: CGFloat { direction == .kraftNotebook ? 3 : 0 }
 
 }
 
@@ -552,14 +618,24 @@ extension View {
     @ViewBuilder func glassCard(cornerRadius: CGFloat = Theme.radius, interactive: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         switch Theme.direction {
-        case .swissGrid:
+        case .kraftNotebook:
             self.background(Theme.surface, in: shape)
-                .overlay { shape.strokeBorder(Theme.lineField, lineWidth: Theme.rule).allowsHitTesting(false) }
-        case .distantPeaks, .soundField:
+                .overlay { shape.strokeBorder(Theme.ink, lineWidth: 1.5).allowsHitTesting(false) }
+                .background { shape.fill(Theme.ink).offset(x: 3, y: 3).accessibilityHidden(true) }
+        case .vinylNight:
             self.background(Theme.surface, in: shape)
-        case .paperEdit:
-            self.overlay(alignment: .top) { InkRule(height: Theme.hairline, color: Theme.lineField) }
-                .overlay(alignment: .bottom) { InkRule(height: Theme.hairline, color: Theme.lineField) }
+                .overlay { shape.strokeBorder(Theme.lineField, lineWidth: Theme.hairline).allowsHitTesting(false) }
+        case .celadonSong:
+            self.background(Theme.surface, in: shape)
+                .overlay { shape.strokeBorder(Theme.lineField, lineWidth: Theme.hairline).allowsHitTesting(false) }
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Theme.accent2).frame(width: 28, height: 1.5).padding(.top, -0.75)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 14).accessibilityHidden(true)
+                }
+        case .mistGlass:
+            self.background(.ultraThinMaterial, in: shape)
+                .background(Theme.surface.opacity(0.55), in: shape)
+                .overlay { shape.strokeBorder(Theme.chromeStrokeColor, lineWidth: 1).allowsHitTesting(false) }
         default:
             self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
         }
@@ -599,7 +675,7 @@ extension View {
     func serifHeavy(_ size: CGFloat) -> some View { self }
 
     func paperBackground() -> some View {
-        self.background { Theme.pageBackground.ignoresSafeArea() }
+        self.background { ThemeCanvas().ignoresSafeArea() }
     }
 
     /// 跟读：淡陶土底与陶土竖条共同标记当前句，不只依赖颜色。
@@ -854,8 +930,10 @@ enum Icon {
 struct SoftCardShadow: ViewModifier {
     func body(content: Content) -> some View {
         switch Theme.direction {
-        case .distantPeaks:
-            content.shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: 5)
+        case .mistGlass:
+            content.shadow(color: Color(hex: 0x3C3A78).opacity(0.10), radius: 16, x: 0, y: 6)
+        case .vinylNight:
+            content.shadow(color: Color.black.opacity(0.22), radius: 14, x: 0, y: 6)
         default:
             content
         }
@@ -865,10 +943,14 @@ struct SoftCardShadow: ViewModifier {
 private struct FloatingPanelShadow: ViewModifier {
     func body(content: Content) -> some View {
         switch Theme.direction {
-        case .soundField:
-            content.shadow(color: Color.black.opacity(0.34), radius: 18, x: 0, y: 8)
-        case .distantPeaks:
-            content.shadow(color: Theme.ink.opacity(0.10), radius: 16, x: 0, y: 6)
+        case .vinylNight:
+            content.shadow(color: Color.black.opacity(0.40), radius: 20, x: 0, y: 10)
+        case .celadonSong:
+            content.shadow(color: Theme.ink.opacity(0.08), radius: 12, x: 0, y: 4)
+        case .mistGlass:
+            content.shadow(color: Color(hex: 0x3C3A78).opacity(0.16), radius: 24, x: 0, y: 10)
+        case .kraftNotebook:
+            content.shadow(color: Theme.ink.opacity(0.9), radius: 0, x: 3, y: 3)
         default:
             content.shadow(color: Theme.ink.opacity(0.06), radius: 8, x: 0, y: 3)
         }
@@ -901,25 +983,41 @@ struct SealBadge: View {
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     var height: CGFloat = Theme.buttonHeight
-    var fill: Color = Theme.primaryFill
+    var fill: Color? = nil
     var foreground: Color = Theme.primaryForeground
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
         configuration.label
-            .font(Theme.direction.collectionIndex == nil ? Theme.sans(15, weight: .semibold) : .subheadline.weight(.semibold))
+            .font(Theme.direction.collectionIndex == nil ? Theme.sans(15, weight: .semibold)
+                  : .subheadline.weight(Theme.direction == .vinylNight ? .bold : .semibold))
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(.center)
             .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
             .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(foreground)
-            .background(fill, in: shape)
+            .background {
+                if Theme.direction == .mistGlass && fill == nil {
+                    shape.fill(LinearGradient(colors: [Theme.accent, Color.dynamicLight(0x7A5CE6, 0xB79CFF)],
+                                              startPoint: .leading, endPoint: .trailing))
+                        .shadow(color: Theme.accent.opacity(0.28), radius: 10, x: 0, y: 5)
+                } else {
+                    shape.fill(fill ?? Theme.primaryFill)
+                }
+            }
             .overlay {
-                if Theme.direction == .distantPeaks {
-                    shape.strokeBorder(
-                        LinearGradient(colors: [Color.white.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom),
-                        lineWidth: 0.75
-                    )
-                    .allowsHitTesting(false).accessibilityHidden(true)
+                switch Theme.direction {
+                case .kraftNotebook:
+                    shape.strokeBorder(Theme.ink, lineWidth: 1.5).allowsHitTesting(false).accessibilityHidden(true)
+                case .celadonSong:
+                    shape.strokeBorder(Theme.accent2.opacity(0.6), lineWidth: 0.75)
+                        .padding(2.5).allowsHitTesting(false).accessibilityHidden(true)
+                default:
+                    EmptyView()
+                }
+            }
+            .background {
+                if Theme.direction == .kraftNotebook {
+                    shape.fill(Theme.ink).offset(x: 3, y: 3).accessibilityHidden(true)
                 }
             }
             .modifier(PressFeedback(pressed: configuration.isPressed))
@@ -934,7 +1032,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     var emphasized = false
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-        let baseFill: Color = Theme.direction == .paperEdit ? Theme.surface2 : Theme.surface
+        let baseFill: Color = Theme.direction == .vinylNight ? Theme.surface2 : Theme.surface
         configuration.label
             .font(Theme.direction.collectionIndex == nil ? Theme.sans(15, weight: .medium) : .subheadline.weight(.medium))
             .fixedSize(horizontal: false, vertical: true)
@@ -944,7 +1042,13 @@ struct SecondaryButtonStyle: ButtonStyle {
             .foregroundStyle(emphasized ? Theme.accent : Theme.ink)
             .background(emphasized ? Theme.accentSoft : baseFill, in: shape)
             .overlay {
-                shape.strokeBorder(emphasized ? Theme.clay : Theme.lineField, lineWidth: Theme.direction == .swissGrid ? 1 : Theme.rule)
+                shape.strokeBorder(emphasized ? Theme.clay : (Theme.direction == .kraftNotebook ? Theme.ink : Theme.lineField),
+                                   lineWidth: Theme.direction == .kraftNotebook ? 1.5 : Theme.rule)
+            }
+            .background {
+                if Theme.direction == .kraftNotebook {
+                    shape.fill(Theme.ink).offset(x: 2, y: 2).accessibilityHidden(true)
+                }
             }
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .contentShape(shape)
@@ -962,7 +1066,70 @@ struct GlassSkin: ViewModifier {
 
 private struct ThemeSurface: View {
     let shape: AnyShape
-    var body: some View { shape.fill(Theme.surface) }
+    var body: some View {
+        if Theme.direction == .mistGlass {
+            shape.fill(.ultraThinMaterial).overlay { shape.fill(Theme.surface.opacity(0.55)) }
+        } else {
+            shape.fill(Theme.surface)
+        }
+    }
+}
+
+/// 页面画布：云笺三色柔光、手帐点阵、声浪顶部暖光、青瓷釉面渐变；其余主题为纯色纸面。
+struct ThemeCanvas: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let dark = scheme == .dark
+        ZStack {
+            Theme.bg
+            switch Theme.direction {
+            case .mistGlass:
+                GeometryReader { geo in
+                    let w = geo.size.width, h = geo.size.height
+                    ZStack {
+                        glow(dark ? 0x5B57E0 : 0xC9C2FF, opacity: dark ? 0.30 : 0.55, radius: w * 0.75)
+                            .position(x: w * 0.05, y: h * 0.06)
+                        glow(dark ? 0xFF8E6E : 0xFFD3C2, opacity: dark ? 0.16 : 0.55, radius: w * 0.7)
+                            .position(x: w * 0.98, y: h * 0.22)
+                        glow(dark ? 0x3FB6A0 : 0xC6F0E0, opacity: dark ? 0.14 : 0.50, radius: w * 0.8)
+                            .position(x: w * 0.3, y: h * 0.92)
+                    }
+                }
+            case .kraftNotebook:
+                Canvas { context, size in
+                    let step: CGFloat = 18
+                    let dot = Color(hex: dark ? 0x4A453C : 0xC9B995)
+                    var y: CGFloat = step / 2
+                    while y < size.height {
+                        var x: CGFloat = step / 2
+                        while x < size.width {
+                            context.fill(Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)), with: .color(dot))
+                            x += step
+                        }
+                        y += step
+                    }
+                }
+            case .vinylNight:
+                GeometryReader { geo in
+                    glow(0xFF6B4A, opacity: dark ? 0.16 : 0.12, radius: geo.size.width * 0.9)
+                        .position(x: geo.size.width * 0.85, y: 0)
+                }
+            case .celadonSong:
+                LinearGradient(colors: [Color.white.opacity(dark ? 0.03 : 0.45), .clear],
+                               startPoint: .top, endPoint: .center)
+            default:
+                EmptyView()
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func glow(_ hex: UInt32, opacity: Double, radius: CGFloat) -> some View {
+        RadialGradient(colors: [Color(hex: hex).opacity(opacity), Color(hex: hex).opacity(0)],
+                       center: .center, startRadius: 0, endRadius: radius)
+            .frame(width: radius * 2, height: radius * 2)
+    }
 }
 
 /// 筛选签：选中态 clay 实底 + onClay 字，勾号提供形状状态通道。
@@ -1167,15 +1334,25 @@ struct ThemeSignature<Content: View>: View {
             content
             if rule {
                 switch Theme.direction {
-                case .swissGrid:
-                    InkRule(height: 1, color: Theme.lineField)
-                case .soundField:
+                case .kraftNotebook:
+                    HStack(spacing: 8) {
+                        Rectangle().fill(Color.dynamicLight(0xFAD746, 0xC9A93A).opacity(0.85))
+                            .frame(width: 40, height: 9).rotationEffect(.degrees(-3))
+                        HorizontalRule().stroke(Theme.ink3, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
+                    }.accessibilityHidden(true)
+                case .vinylNight:
                     HStack {
-                        ThemeSpectrumGlyph()
+                        ThemeSpectrumGlyph(color: Theme.accent, secondary: Theme.accent2)
                         InkRule(height: Theme.hairline, color: Theme.lineField)
                     }.accessibilityHidden(true)
-                case .distantPeaks:
-                    Capsule().fill(Theme.accent).frame(width: 28, height: 3).accessibilityHidden(true)
+                case .celadonSong:
+                    HStack(spacing: 6) {
+                        Rectangle().fill(Theme.accent2).frame(width: 28, height: 1.5)
+                        InkRule(height: Theme.hairline, color: Theme.lineField)
+                    }.accessibilityHidden(true)
+                case .mistGlass:
+                    Capsule().fill(LinearGradient(colors: [Theme.accent, Theme.accent2], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: 36, height: 4).accessibilityHidden(true)
                 default:
                     InkRule(height: Theme.hairline, color: Theme.lineField)
                 }
@@ -1233,13 +1410,20 @@ struct PageMasthead: View {
     }
 }
 
+/// 水平线段，用于虚线等描边装饰。
+struct HorizontalRule: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { $0.move(to: CGPoint(x: 0, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
+    }
+}
+
 struct ProgressBar: View {
     var value: Double
     var track: Color = Theme.surface2
     var tint: Color = Theme.accent
     var height: CGFloat = Theme.progressHeight
     var body: some View {
-        let rounded = ![.paperEdit, .swissGrid].contains(Theme.direction)
+        let rounded = ![.kraftNotebook, .celadonSong].contains(Theme.direction)
         let corner = rounded ? height / 2 : 0
         GeometryReader { geo in
             let clamped = value.isFinite ? max(0, min(1, value)) : 0
@@ -1495,6 +1679,14 @@ struct ClayButton: View {
         title = label; self.action = action; symbol = systemName; self.loading = loading
     }
     private var playShape: AnyShape { AnyShape(Circle()) }
+    private var playShadow: Color {
+        switch Theme.direction {
+        case .mistGlass: Theme.accent.opacity(0.35)
+        case .vinylNight: Theme.accent.opacity(0.45)
+        case .kraftNotebook: Theme.ink
+        default: .clear
+        }
+    }
     private var playSize: CGSize {
         let side: CGFloat = Theme.direction.collectionIndex == nil ? 72 : 66
         return CGSize(width: side, height: side)
@@ -1508,13 +1700,15 @@ struct ClayButton: View {
                     else { ThemeIcon(symbol: symbol, size: 26, weight: .semibold).foregroundStyle(Theme.onClay) }
                 }
                 .frame(width: playSize.width, height: playSize.height)
-                .shadow(color: Theme.direction == .distantPeaks ? Theme.clay.opacity(0.28) : .clear, radius: 10, x: 0, y: 4)
+                .overlay { if Theme.direction == .kraftNotebook { playShape.stroke(Theme.ink, lineWidth: 1.5) } }
+                .shadow(color: playShadow, radius: Theme.direction == .kraftNotebook ? 0 : 12,
+                        x: Theme.direction == .kraftNotebook ? 3 : 0, y: Theme.direction == .kraftNotebook ? 3 : 5)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressButtonStyle()).accessibilityLabel(L(title))
         } else {
             Button(action: action) { Text(L(title)) }
-                .buttonStyle(PrimaryButtonStyle(fill: Theme.clay, foreground: Theme.onClay))
+                .buttonStyle(PrimaryButtonStyle(foreground: Theme.onClay))
         }
     }
 }
@@ -1702,7 +1896,10 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
     case letterpress, beeswaxRoom, cyanotype, grapeGallery
     case pineWorkshop, terracottaSteps, mintGallery, deepSpaceRadio
 
-    case paperEdit, distantPeaks, soundField, swissGrid
+    case mistGlass = "paperEdit"
+    case kraftNotebook = "swissGrid"
+    case vinylNight = "soundField"
+    case celadonSong = "distantPeaks"
 
     // An explicitly selected retired paper keeps its exact colors until the user changes it.
     static func choices(selected: String) -> [Self] {
@@ -1770,14 +1967,14 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.pineWorkshop, true): (0x0F1D18, 0xEBF4EE, 0xB2CEBF, 0x20392F, 0x7AD1A6)
             case (.deepSpaceRadio, false): (0xF5EFFA, 0x2F1D45, 0x594370, 0xE6DAFA, 0x5E3484)
             case (.deepSpaceRadio, true): (0x0B0914, 0xF3EEFF, 0xBEB3D8, 0x211B36, 0xC29BFF)
-            case (.paperEdit, false): (0xF9F7F1, 0x282723, 0x615F56, 0xF3E6DA, 0xA84223)
-            case (.paperEdit, true): (0x25231F, 0xF7F0E7, 0xCFC3B4, 0x46352C, 0xFFA881)
-            case (.distantPeaks, false): (0xFBFAF8, 0x242421, 0x595D55, 0xEDEDE7, 0xA62E1D)
-            case (.distantPeaks, true): (0x1C2321, 0xF3F1E9, 0xC1C9BE, 0x323F3A, 0xFFA18B)
-            case (.soundField, false): (0xF5F3EF, 0x162237, 0x475467, 0xEEE4D5, 0x8A450D)
-            case (.soundField, true): (0x111927, 0xFFF3DC, 0xB7C3D4, 0x263043, 0xFFC577)
-            case (.swissGrid, false): (0xFAFBF4, 0x1C3928, 0x496150, 0xE5EFDA, 0x305E41)
-            case (.swissGrid, true): (0x13271E, 0xF6F5E8, 0xC3D7C5, 0x2D4337, 0xA9E2AC)
+            case (.mistGlass, false): (0xF4F3FA, 0x1D1B2E, 0x4E4B63, 0xE7E5FB, 0x5048D6)
+            case (.mistGlass, true): (0x0E0F1C, 0xF1F0FA, 0xC1BFD8, 0x2C2B4D, 0xA9A6FF)
+            case (.celadonSong, false): (0xE8EEEA, 0x1C2928, 0x435350, 0xD3E2DD, 0x3A6862)
+            case (.celadonSong, true): (0x111C1B, 0xE4EDE8, 0xB4C4BE, 0x22403B, 0x95CABF)
+            case (.vinylNight, false): (0xF6EFE7, 0x24152A, 0x55445A, 0xFFE3D9, 0xB83A1C)
+            case (.vinylNight, true): (0x130E16, 0xFBF1EA, 0xCDBDCC, 0x3A2026, 0xFF7A5C)
+            case (.kraftNotebook, false): (0xEADFC8, 0x2B2620, 0x554B3D, 0xDCE3F4, 0x2E4C9C)
+            case (.kraftNotebook, true): (0x24221E, 0xF1EADB, 0xD2C8B5, 0x323A55, 0x9DB5FF)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)
@@ -1972,7 +2169,7 @@ extension View {
     /// Consistent native list rhythm used by deeper settings and source browsers.
     func editorialList() -> some View {
         self.listStyle(.insetGrouped).listSectionSpacing(22)
-            .scrollContentBackground(.hidden).background(Theme.bg).tint(Theme.accent)
+            .scrollContentBackground(.hidden).background { ThemeCanvas().ignoresSafeArea() }.tint(Theme.accent)
             .environment(\.defaultMinListRowHeight, 52)
     }
 }

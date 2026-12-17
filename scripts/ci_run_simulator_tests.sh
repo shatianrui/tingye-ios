@@ -528,7 +528,11 @@ case "$CMD" in
           testLandscapePlayerKeepsPlaybackVisible \
           testLargestTypePlayerControlsRemainReachable \
           testMixedImportUsesResultsInsteadOfSuccessAlert \
-          testSystemFilePickerPresentsFromSources; do
+          testSystemFilePickerPresentsFromSources \
+          testPremiumThemesMainScreens \
+          testFourEditionsRetainShelfActionsThroughSettings \
+          testCoverlessBooksUseThemeLayoutAfterManualList \
+          testSoundFieldPlayerKeepsHighlightAndTransportTogether; do
           test_selection+=("-only-testing:${SUITE}/DesignFlowTests/${test}")
         done
         ;;

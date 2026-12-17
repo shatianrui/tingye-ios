@@ -261,15 +261,13 @@ struct PlayerView: View {
             : AnyLayout(VStackLayout(spacing: 6))
         return layout {
             coverButton(book) {
-                EditionArtwork(theme: theme, animated: player.playing && !player.buffering)
-                    .frame(width: compact ? 76 : 166, height: compact ? 76 : 166)
-                    .overlay(alignment: .bottomTrailing) {
-                        if let cover = model.covers[book.id] {
-                            Image(uiImage: cover).resizable().scaledToFit()
-                                .frame(width: compact ? 30 : 50, height: compact ? 38 : 64)
-                                .shadow(color: .black.opacity(0.23), radius: 4, y: 2)
-                        }
-                    }
+                if let cover = model.covers[book.id] {
+                    EditionCoverFrame(theme: theme, cover: cover, spinning: player.playing && !player.buffering,
+                                      height: compact ? 76 : 176)
+                } else {
+                    EditionArtwork(theme: theme, animated: player.playing && !player.buffering)
+                        .frame(width: compact ? 76 : 166, height: compact ? 76 : 166)
+                }
             }
             bookHeading(book, compact: compact, centered: !compact || typeSize.isAccessibilitySize)
         }
@@ -305,7 +303,7 @@ struct PlayerView: View {
                 .foregroundStyle(Theme.ink)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
-                .font(theme == .soundField ? .caption.monospaced() : (usesEdition ? .caption.monospacedDigit() : Theme.sans(13)))
+                .font(theme == .vinylNight ? .caption.monospaced() : (usesEdition ? .caption.monospacedDigit() : Theme.sans(13)))
                 .foregroundStyle(Theme.ink3)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 .accessibilityLabel("第 \(player.chapter + 1) / \(max(1, player.chapterCount)) 章")
@@ -318,14 +316,14 @@ struct PlayerView: View {
 
     private var readingStatus: some View {
         HStack(spacing: 6) {
-            if theme == .soundField {
+            if theme == .vinylNight {
                 ThemeSpectrumGlyph(active: player.playing && !player.buffering, color: Theme.accent, secondary: Theme.ink2)
             } else if player.playing && !player.buffering {
                 Image(systemName: Icon.listening).symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
             }
             Text(player.buffering ? "正在准备声音" : (player.playing ? "正在朗读" : "朗读已暂停"))
         }
-        .font(theme == .soundField ? .caption2.monospaced().weight(.medium) : .caption2.weight(.medium))
+        .font(theme == .vinylNight ? .caption2.monospaced().weight(.medium) : .caption2.weight(.medium))
         .foregroundStyle(Theme.accent)
         .accessibilityIdentifier("player.readingStatus")
     }
@@ -342,8 +340,8 @@ struct PlayerView: View {
             if let sentence = player.currentSentence {
                 Text(sentence.text)
                     .font(Theme.serif(20, relativeTo: .title3))
-                    .foregroundStyle(theme == .soundField ? Theme.accent : Theme.ink)
-                    .lineSpacing(theme == .distantPeaks || theme == .paperEdit ? 9 : 7)
+                    .foregroundStyle(theme == .vinylNight ? Theme.accent : Theme.ink)
+                    .lineSpacing(theme == .celadonSong || theme == .mistGlass ? 9 : 7)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // 将留白纳入滚动目标，句首/句尾定位后字形仍与裁切边界保持距离。
@@ -674,6 +672,70 @@ private struct PlayerLandscapePageSizing: ViewModifier {
     }
 }
 
+/// 真实书封始终完整显示，主题只改变外框：云笺玻璃框、手帐胶带、声浪唱片、青瓷金线。
+private struct EditionCoverFrame: View {
+    let theme: AppThemeDirection
+    let cover: UIImage
+    var spinning = false
+    let height: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let aspect = cover.size.height > 0 ? cover.size.width / cover.size.height : 0.72
+        let width = height * min(1.2, max(0.4, aspect))
+        let image = Image(uiImage: cover).resizable().scaledToFit()
+            .frame(width: width, height: height)
+        switch theme {
+        case .vinylNight:
+            ZStack(alignment: .leading) {
+                record(size: height * 0.94)
+                    .offset(x: width * 0.52)
+                image.clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .shadow(color: .black.opacity(0.45), radius: 10, x: 0, y: 6)
+            }
+            .frame(width: width + height * 0.52, height: height, alignment: .leading)
+        case .kraftNotebook:
+            image.clipShape(RoundedRectangle(cornerRadius: 3))
+                .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.ink, lineWidth: 1.5) }
+                .background { RoundedRectangle(cornerRadius: 3).fill(Theme.ink).offset(x: 3, y: 3) }
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color(hex: 0xFAD746).opacity(0.8)).frame(width: width * 0.55, height: height * 0.11)
+                        .rotationEffect(.degrees(-5)).offset(y: -height * 0.05)
+                }
+                .rotationEffect(.degrees(-1.5))
+        case .celadonSong:
+            image
+                .padding(height * 0.04)
+                .overlay { Rectangle().strokeBorder(Theme.accent2, lineWidth: 0.75) }
+                .background(Theme.surface)
+                .overlay(alignment: .bottomTrailing) {
+                    ThemeBrandEmblem(theme: theme, size: max(14, height * 0.16)).offset(x: 6, y: 6)
+                }
+        default:
+            image.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(5)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.chromeStrokeColor, lineWidth: 1) }
+                .shadow(color: Theme.accent.opacity(0.25), radius: 18, x: 0, y: 10)
+        }
+    }
+
+    private func record(size: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(Color(hex: 0x0B080D))
+            ForEach(1..<5) { ring in
+                Circle().strokeBorder(Color.white.opacity(0.06), lineWidth: 1).padding(size * 0.05 * CGFloat(ring))
+            }
+            Circle().fill(Theme.accent).frame(width: size * 0.32, height: size * 0.32)
+            Circle().fill(Color(hex: 0x0B080D)).frame(width: size * 0.04, height: size * 0.04)
+        }
+        .frame(width: size, height: size)
+        .rotationEffect(.degrees(spinning && !reduceMotion ? 360 : 0))
+        .animation(spinning && !reduceMotion ? .linear(duration: 6).repeatForever(autoreverses: false) : .default, value: spinning)
+        .accessibilityHidden(true)
+    }
+}
+
 /// 封套以外的装帧线只落在跟读区边缘，正文、状态和错误提示仍使用独立语义。
 private struct PlayerReadingPanel: ViewModifier {
     let theme: AppThemeDirection
@@ -703,13 +765,23 @@ private struct PlayerCurrentSentence: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         switch theme {
-        case .paperEdit, .distantPeaks:
+        case .celadonSong:
             content.padding(.leading, 14)
                 .overlay(alignment: .leading) {
-                    Rectangle().fill(Theme.accent)
-                        .frame(width: 3).allowsHitTesting(false).accessibilityHidden(true)
+                    Rectangle().fill(Theme.accent2)
+                        .frame(width: 2).allowsHitTesting(false).accessibilityHidden(true)
                 }
-        case .swissGrid, .soundField:
+        case .mistGlass:
+            content.padding(.horizontal, 14).padding(.vertical, 4)
+                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(alignment: .leading) {
+                    Capsule().fill(LinearGradient(colors: [Theme.accent, Theme.accent2], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 3).padding(.vertical, 6).allowsHitTesting(false).accessibilityHidden(true)
+                }
+        case .kraftNotebook:
+            content.padding(.horizontal, 10)
+                .background(Color.dynamicLight(0xFAE89A, 0x4A4230), in: Rectangle())
+        case .vinylNight:
             content.padding(.horizontal, 14)
                 .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         default: content
@@ -787,7 +859,7 @@ private struct SentenceProgressControl: View {
                     Circle()
                         .fill(tint)
                         .frame(width: 14, height: 14)
-                        .shadow(color: theme == .soundField ? tint.opacity(0.55) : .clear, radius: 5)
+                        .shadow(color: theme == .vinylNight ? tint.opacity(0.55) : .clear, radius: 5)
                         .position(x: min(max(7, geo.size.width * progress), max(7, geo.size.width - 7)), y: 22)
                 }
                 .frame(maxHeight: .infinity)

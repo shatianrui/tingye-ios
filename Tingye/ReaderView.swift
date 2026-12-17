@@ -357,14 +357,14 @@ struct ReaderLayoutSettings: DynamicProperty {
         var prefs = ReaderPreferences()
         if allowsEdition {
             switch direction {
-            case .paperEdit:
+            case .mistGlass:
                 prefs.font = "serif"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 19; prefs.margin = 23
-            case .distantPeaks:
+            case .celadonSong:
                 prefs.font = "serif"; prefs.lineSpacing = 14; prefs.paragraphSpacing = 20; prefs.margin = 27
-            case .soundField:
-                prefs.font = "serif"; prefs.lineSpacing = 12; prefs.paragraphSpacing = 17; prefs.margin = 22
-            case .swissGrid:
-                prefs.font = "serif"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 18; prefs.margin = 21
+            case .vinylNight:
+                prefs.font = "hansans"; prefs.lineSpacing = 12; prefs.paragraphSpacing = 17; prefs.margin = 22
+            case .kraftNotebook:
+                prefs.font = "kai"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 18; prefs.margin = 21
             default: break
             }
         }
@@ -420,10 +420,11 @@ struct ReaderEditionHeading: View {
     var titleIdentifier: String? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var centered: Bool { direction == .distantPeaks }
+    private var centered: Bool { direction == .celadonSong }
     private var font: Font {
         let style: Font.TextStyle = compact ? .headline : .title2
-        return Theme.serif(compact ? 17 : (direction.collectionIndex == nil ? 23 : 26), relativeTo: style)
+        let size: CGFloat = compact ? 17 : (direction.collectionIndex == nil ? 23 : 26)
+        return direction.collectionIndex == nil ? Theme.serif(size, relativeTo: style) : Theme.display(size, relativeTo: style)
     }
 
     var body: some View {
@@ -448,7 +449,12 @@ struct ReaderEditionHeading: View {
         .padding(.bottom, !compact && direction.collectionIndex != nil ? 9 : 0)
         .overlay(alignment: .bottom) {
             if !compact && direction.collectionIndex != nil {
-                Rectangle().fill(ink.opacity(0.18)).frame(height: 1).accessibilityHidden(true)
+                HStack(spacing: 6) {
+                    if direction == .celadonSong || direction == .mistGlass {
+                        Rectangle().fill(Theme.accent2).frame(width: 28, height: 1.5)
+                    }
+                    Rectangle().fill(ink.opacity(0.18)).frame(height: 1)
+                }.accessibilityHidden(true)
             }
         }
     }
@@ -456,7 +462,7 @@ struct ReaderEditionHeading: View {
     private var heading: some View {
         Text(title)
             .font(font)
-            .tracking(!compact && direction == .distantPeaks ? 2 : 0)
+            .tracking(!compact && direction == .celadonSong ? 2 : 0)
             .foregroundStyle(ink)
             .multilineTextAlignment(centered ? .center : .leading)
             .lineLimit(2)
@@ -465,7 +471,7 @@ struct ReaderEditionHeading: View {
 
     private var subtitle: some View {
         Text(detail)
-            .font(direction == .soundField ? .caption.monospaced() : .caption)
+            .font(direction == .vinylNight ? .caption.monospaced() : .caption)
             .foregroundStyle(secondary)
             .lineLimit(1)
     }
@@ -2609,7 +2615,13 @@ extension View {
         let activeTheme = Theme.direction
         let shape = RoundedRectangle(cornerRadius: spansWidth ? 0 : Theme.radius, style: .continuous)
         return self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
-            .background(activeTheme == .paperEdit ? Theme.bg : Theme.surface, in: shape)
+            .background {
+                if activeTheme == .mistGlass {
+                    shape.fill(.regularMaterial).overlay { shape.fill(Theme.surface.opacity(0.6)) }
+                } else {
+                    shape.fill(Theme.surface)
+                }
+            }
             .overlay {
                 if !spansWidth && activeTheme.collectionIndex != nil {
                     shape.strokeBorder(Theme.chromeStrokeColor, lineWidth: Theme.chromeStrokeWidth)
@@ -2622,7 +2634,9 @@ extension View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-            .shadow(color: spansWidth || activeTheme == .swissGrid ? .clear : Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
+            .shadow(color: spansWidth ? .clear : (activeTheme == .kraftNotebook ? Theme.ink : Color.black.opacity(0.08)),
+                    radius: activeTheme == .kraftNotebook ? 0 : 12,
+                    x: activeTheme == .kraftNotebook ? 3 : 0, y: activeTheme == .kraftNotebook ? 3 : 4)
     }
 
     func readerToolTile(selected: Bool, prominent: Bool = false) -> some View {

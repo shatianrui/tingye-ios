@@ -493,6 +493,8 @@ struct StatsView: View {
             }
             return values
         }()
+        let idleBar: Color = Theme.direction.collectionIndex == nil ? Theme.surface2
+            : (Theme.direction == .vinylNight ? Theme.accent2.opacity(0.75) : Theme.accent.opacity(0.65))
         return VStack(alignment: .leading, spacing: Theme.space3) {
             HStack(alignment: .lastTextBaseline) {
                 Text("阅读节奏").font(.caption.weight(.medium)).foregroundStyle(Theme.ink2)
@@ -504,7 +506,7 @@ struct StatsView: View {
                 BarMark(x: .value("日期", point.date, unit: unit), y: .value("分钟", point.minutes))
                     .foregroundStyle(calendar.isDate(point.date, inSameDayAs: period == .day ? interval.start : Date())
                                      ? Theme.accent
-                                     : (Theme.direction.collectionIndex == nil ? Theme.surface2 : Theme.accent.opacity(0.65)))
+                                     : idleBar)
                     .cornerRadius(Theme.radiusSmall)
             }
             .chartXScale(domain: displayed.start...displayed.end)

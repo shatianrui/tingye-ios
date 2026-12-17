@@ -200,6 +200,17 @@ jobs:
             --result-bundle TestResults/TingyeUITests.xcresult \
             --log TestResults/ui-tests.log
 
+      # 把截图导出为 PNG，便于不打开 Xcode 直接核对各主题页面。
+      - name: Export UI screenshots
+        if: always()
+        run: |
+          if [[ -d TestResults/TingyeUITests.xcresult ]]; then
+            mkdir -p TestResults/screenshots
+            xcrun xcresulttool export attachments \
+              --path TestResults/TingyeUITests.xcresult \
+              --output-path TestResults/screenshots || echo "attachment export failed" >&2
+          fi
+
       - *prune_derived
 
       - name: Upload UI test results

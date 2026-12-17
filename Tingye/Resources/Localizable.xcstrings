@@ -1,226 +1,226 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
-    "纸航": {
+    "云笺": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paper Flight"
+            "value": "Mist Glass"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "紙飛行機"
+            "value": "雲箋"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "纸航"
+            "value": "云笺"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "紙航"
+            "value": "雲箋"
           }
         }
       }
     },
-    "听竹": {
+    "青瓷": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bamboo"
+            "value": "Celadon Song"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "竹の音"
+            "value": "青磁"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "听竹"
+            "value": "青瓷"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "聽竹"
+            "value": "青瓷"
           }
         }
       }
     },
-    "晚灯": {
+    "声浪": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lamplight"
+            "value": "Vinyl Night"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "夜の灯"
+            "value": "声浪"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "晚灯"
+            "value": "声浪"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "晚燈"
+            "value": "聲浪"
           }
         }
       }
     },
-    "花信": {
+    "手帐": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Bloom"
+            "value": "Kraft Notebook"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "花だより"
+            "value": "手帳"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "花信"
+            "value": "手帐"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "花信"
+            "value": "手帳"
           }
         }
       }
     },
-    "陶橙纸翼 · 手绘目录": {
+    "晨雾柔光 · 毛玻璃卡片": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paper planes and ink sketches"
+            "value": "Morning haze and frosted glass"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "紙飛行機と手描きの目録"
+            "value": "朝霧の光とすりガラス"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "陶橙纸翼 · 手绘目录"
+            "value": "晨雾柔光 · 毛玻璃卡片"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "陶橙紙翼 · 手繪目錄"
+            "value": "晨霧柔光 · 毛玻璃卡片"
           }
         }
       }
     },
-    "水墨竹影 · 竖排书脊": {
+    "天青月白 · 金线题签": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ink bamboo and vertical spines"
+            "value": "Celadon glaze and gold-ruled labels"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "墨竹と縦書きの背表紙"
+            "value": "青磁の釉と金線の題簽"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "水墨竹影 · 竖排书脊"
+            "value": "天青月白 · 金线题签"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "水墨竹影 · 直排書脊"
+            "value": "天青月白 · 金線題簽"
           }
         }
       }
     },
-    "街角书店 · 琥珀灯火": {
+    "深夜电台 · 黑胶声浪": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A bookshop in amber light"
+            "value": "Late-night radio and vinyl waves"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "街角の書店と琥珀色の灯"
+            "value": "深夜ラジオとレコードの波"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "街角书店 · 琥珀灯火"
+            "value": "深夜电台 · 黑胶声浪"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "街角書店 · 琥珀燈火"
+            "value": "深夜電台 · 黑膠聲浪"
           }
         }
       }
     },
-    "春日花笺 · 彩色书卡": {
+    "牛皮纸点阵 · 楷体手帐": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wildflowers and pastel cards"
+            "value": "Kraft dot grid and handwritten notes"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "春の花と彩りのカード"
+            "value": "クラフト紙のドット方眼と手書き帳"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "春日花笺 · 彩色书卡"
+            "value": "牛皮纸点阵 · 楷体手帐"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "春日花箋 · 彩色書卡"
+            "value": "牛皮紙點陣 · 楷體手帳"
           }
         }
       }

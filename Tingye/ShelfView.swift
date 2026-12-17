@@ -41,10 +41,10 @@ struct ShelfView: View {
         layout == nil && Theme.direction.collectionIndex != nil && !typeSize.isAccessibilitySize
     }
     private var useList: Bool {
-        typeSize.isAccessibilitySize || (layout ?? (Theme.direction == .swissGrid ? "grid" : "list")) == "list"
+        typeSize.isAccessibilitySize || (layout ?? (Theme.direction == .kraftNotebook ? "grid" : "list")) == "list"
     }
     private var showSpines: Bool {
-        themeLayout && Theme.direction == .distantPeaks && !searching && !editing && folders.isEmpty
+        themeLayout && Theme.direction == .celadonSong && !searching && !editing && folders.isEmpty
     }
     private var adaptiveRow: AnyLayout { typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space3)) : AnyLayout(HStackLayout(spacing: Theme.space3)) }
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -160,7 +160,8 @@ struct ShelfView: View {
         .toolbar(isRoot && !editing ? .hidden : .visible, for: .navigationBar)
         .safeAreaInset(edge: .top, spacing: 0) {
             if isRoot && !searching && !editing && Theme.direction.collectionIndex != nil {
-                shelfHeader.padding(.horizontal, Theme.inset).padding(.vertical, 4).background(Theme.bg)
+                shelfHeader.padding(.horizontal, Theme.inset).padding(.vertical, 4)
+                    .background { Rectangle().fill(.ultraThinMaterial).overlay(Theme.bg.opacity(0.6)).ignoresSafeArea(edges: .top) }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -300,7 +301,7 @@ struct ShelfView: View {
             headerLayout {
                 HStack(spacing: 8) {
                     ThemeBrandEmblem(theme: Theme.direction, size: 22)
-                    Text("书房").font(Theme.serifBold(24, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
+                    Text("书房").font(Theme.display(24, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: Theme.space2) {
                     NavigationLink(value: StudyRoute.settings) {
@@ -409,8 +410,8 @@ struct ShelfView: View {
                     }.frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryButtonStyle(
-                    fill: theme == .distantPeaks ? Color.clear : Theme.primaryFill,
-                    foreground: theme == .distantPeaks ? Theme.accent : Theme.primaryForeground))
+                    fill: theme == .celadonSong ? Color.clear : Theme.primaryFill,
+                    foreground: theme == .celadonSong ? Theme.accent : Theme.primaryForeground))
                 .accessibilityIdentifier("study.heroContinue")
                 if !entry.isComic {
                     let title = model.player.book?.id == entry.id && model.player.playing ? "正在听" : "听书"
@@ -420,9 +421,9 @@ struct ShelfView: View {
                             Text(L(title))
                         }
                     }
-                    .buttonStyle(PrimaryButtonStyle(fill: theme == .distantPeaks ? .clear : Theme.surface, foreground: Theme.ink))
+                    .buttonStyle(PrimaryButtonStyle(fill: theme == .celadonSong ? .clear : Theme.surface, foreground: Theme.ink))
                     .overlay {
-                        if theme != .distantPeaks {
+                        if theme != .celadonSong && theme != .kraftNotebook {
                             RoundedRectangle(cornerRadius: Theme.buttonRadius).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false)
                         }
                     }
@@ -430,8 +431,8 @@ struct ShelfView: View {
                     .accessibilityIdentifier("study.heroListen")
                 }
             }
-            .overlay(alignment: .top) { if theme == .distantPeaks { RowDivider() } }
-            .overlay(alignment: .bottom) { if theme == .distantPeaks { RowDivider() } }
+            .overlay(alignment: .top) { if theme == .celadonSong { RowDivider() } }
+            .overlay(alignment: .bottom) { if theme == .celadonSong { RowDivider() } }
         }.foregroundStyle(Theme.ink)
     }
 
@@ -571,7 +572,7 @@ struct ShelfView: View {
     /// 保留最新划线数据源，以各主题专属扉页引文卡呈现；不改变每日摘句的轮换规则。
     private func todayQuote(_ highlight: Highlight) -> some View {
         let activeTheme = AppThemeDirection.current
-        let useLeftBar = activeTheme == .paperEdit || activeTheme == .swissGrid
+        let useLeftBar = activeTheme == .mistGlass || activeTheme == .kraftNotebook
         return VStack(alignment: .leading, spacing: Theme.space3) {
             HStack {
                 Text("今日摘句")
@@ -590,14 +591,14 @@ struct ShelfView: View {
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
             if let entry = model.visibleEntries.first(where: { ($0.highlights ?? []).contains(where: { $0.id == highlight.id }) }) {
                 Text("《\(entry.title)》 · \(entry.author.isEmpty ? "佚名" : entry.author)")
-                    .font(activeTheme == .swissGrid || activeTheme == .soundField ? .caption.monospaced() : Theme.sans(12))
+                    .font(activeTheme == .kraftNotebook || activeTheme == .vinylNight ? .caption.monospaced() : Theme.sans(12))
                     .foregroundStyle(Theme.ink2)
             }
         }
         .padding(.leading, useLeftBar ? Theme.space3 : 0)
         .overlay(alignment: .leading) {
             if useLeftBar {
-                RoundedRectangle(cornerRadius: 2).fill(Theme.clay).frame(width: 3)
+                RoundedRectangle(cornerRadius: 2).fill(activeTheme == .kraftNotebook ? Theme.accent2 : Theme.clay).frame(width: 3)
                     .accessibilityHidden(true)
             }
         }
@@ -605,12 +606,23 @@ struct ShelfView: View {
         .padding(Theme.cardInset)
         .background {
             let shape = RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-            shape.fill(activeTheme == .paperEdit || activeTheme == .swissGrid ? Theme.surface2 : Theme.surface)
+            if activeTheme == .mistGlass {
+                shape.fill(.ultraThinMaterial).overlay { shape.fill(Theme.surface.opacity(0.55)) }
+            } else {
+                shape.fill(activeTheme == .kraftNotebook ? Theme.surface : (activeTheme == .vinylNight ? Theme.surface2 : Theme.surface))
+            }
         }
         .overlay {
             RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                .strokeBorder(Theme.lineField, lineWidth: activeTheme == .swissGrid ? 1 : Theme.rule)
+                .strokeBorder(activeTheme == .kraftNotebook ? Theme.ink : (activeTheme == .mistGlass ? Theme.chromeStrokeColor : Theme.lineField),
+                              lineWidth: activeTheme == .kraftNotebook ? 1.5 : Theme.rule)
                 .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .background {
+            if activeTheme == .kraftNotebook {
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.ink).offset(x: 3, y: 3)
+                    .accessibilityHidden(true)
+            }
         }
         .softCardShadow()
     }
@@ -1098,8 +1110,8 @@ struct ShelfView: View {
             }
             ForEach(sorted) { entry in
                 bookCell(entry) {
-                    if themeLayout && Theme.direction == .swissGrid {
-                        FlowerCard(entry: entry, cover: model.covers[entry.id])
+                    if themeLayout && Theme.direction == .kraftNotebook {
+                        NotebookCard(entry: entry, cover: model.covers[entry.id])
                     } else {
                         gridTile(entry)
                     }
@@ -1238,11 +1250,13 @@ struct ShelfView: View {
 
     private func gridTile(_ entry: ShelfEntry) -> some View {
         let activeTheme = AppThemeDirection.current
-        let framed = [.distantPeaks, .soundField].contains(activeTheme)
+        let framed = [.celadonSong, .vinylNight, .mistGlass].contains(activeTheme)
         return VStack(alignment: .leading, spacing: 0) {
             FlexibleCover(title: entry.title, color: entry.color, author: entry.author, image: Theme.jacket(model.covers[entry.id], bookID: entry.id), index: nil)
-                .shadow(color: Color.black.opacity(activeTheme == .soundField ? 0.30 : (activeTheme == .distantPeaks ? 0.09 : 0.04)),
-                        radius: activeTheme == .distantPeaks ? 10 : 5, x: 0, y: 3)
+                .shadow(color: activeTheme == .kraftNotebook ? Theme.ink.opacity(0.85)
+                            : Color.black.opacity(activeTheme == .vinylNight ? 0.34 : (activeTheme == .mistGlass ? 0.12 : 0.05)),
+                        radius: activeTheme == .kraftNotebook ? 0 : (activeTheme == .mistGlass ? 10 : 5),
+                        x: activeTheme == .kraftNotebook ? 3 : 0, y: 3)
                 .overlay(alignment: .topLeading) {
                     if entry.isHidden {
                         SealBadge(text: "已隐藏", color: Theme.ink2, background: Theme.surface)
@@ -1272,14 +1286,19 @@ struct ShelfView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if framed {
-                RoundedRectangle(cornerRadius: max(6, Theme.radius * 0.65), style: .continuous)
-                    .fill(Theme.surface)
+                let tile = RoundedRectangle(cornerRadius: max(4, Theme.radius * 0.65), style: .continuous)
+                if activeTheme == .mistGlass {
+                    tile.fill(.ultraThinMaterial).overlay { tile.fill(Theme.surface.opacity(0.5)) }
+                } else {
+                    tile.fill(Theme.surface)
+                }
             }
         }
         .overlay {
             if framed {
-                RoundedRectangle(cornerRadius: max(6, Theme.radius * 0.65), style: .continuous)
-                    .strokeBorder(Theme.lineField, lineWidth: activeTheme == .swissGrid ? 1 : Theme.hairline)
+                RoundedRectangle(cornerRadius: max(4, Theme.radius * 0.65), style: .continuous)
+                    .strokeBorder(activeTheme == .mistGlass ? Theme.chromeStrokeColor : Theme.lineField,
+                                  lineWidth: activeTheme == .mistGlass ? 1 : Theme.hairline)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
@@ -1343,19 +1362,29 @@ struct ShelfView: View {
     @ViewBuilder private func listMark(_ entry: ShelfEntry, number: Int) -> some View {
         if Theme.direction.collectionIndex != nil, let cover = model.covers[entry.id] {
             CoverView(title: entry.title, color: entry.color, image: cover, width: 48)
-        } else if Theme.direction == .paperEdit {
-            let marks = ["sailboat", "envelope", "mountain.2", "sun.horizon", "leaf", "paperplane"]
-            let colors: [UInt32] = [0xECAB80, 0xC1CBA7, 0xB7D8E5, 0xF0C581, 0xD9ABA1, 0xC8C4DD]
+        } else if Theme.direction == .mistGlass {
+            let marks = ["cloud", "moon.stars", "sparkles", "sun.haze", "leaf", "paperplane"]
+            let colors: [(UInt32, UInt32)] = [(0xC9C2FF, 0x8A6CF0), (0xFFD3C2, 0xFF8E6E), (0xC6F0E0, 0x5BBFA4),
+                                              (0xE3DEFF, 0x5B57E0), (0xFFE6C9, 0xF2A65A), (0xD8E8FF, 0x6C8EF0)]
+            let pair = colors[entry.editionIndex % colors.count]
             ZStack {
-                Circle().fill(Color(hex: colors[entry.editionIndex])).frame(width: 32, height: 32)
-                Image(systemName: marks[entry.editionIndex]).font(.system(size: 29, weight: .light))
-                    .foregroundStyle(Color(hex: 0x292622)).rotationEffect(.degrees(-8))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(hex: pair.0), Color(hex: pair.1).opacity(0.75)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 40, height: 40)
+                Image(systemName: marks[entry.editionIndex % marks.count]).font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
             }.frame(width: 44, height: 48).accessibilityHidden(true)
-        } else if Theme.direction == .soundField {
-            Text(String(format: "%02d", number)).font(Theme.serif(17).italic())
-                .foregroundStyle(Theme.accent).accessibilityHidden(true)
-        } else if Theme.direction == .swissGrid {
-            EditionBloom(index: entry.editionIndex).frame(width: 42, height: 42)
+        } else if Theme.direction == .vinylNight {
+            ZStack {
+                Circle().fill(Color(hex: 0x0B080D)).frame(width: 40, height: 40)
+                Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1).frame(width: 30, height: 30)
+                Circle().fill(Theme.accent).frame(width: 16, height: 16)
+                Text(String(format: "%02d", number)).font(.system(size: 7, weight: .black, design: .monospaced))
+                    .foregroundStyle(Theme.onClay)
+            }.frame(width: 44, height: 48).accessibilityHidden(true)
+        } else if Theme.direction == .kraftNotebook {
+            EditionSticker(index: entry.editionIndex).frame(width: 38, height: 38).frame(width: 44, height: 48)
         } else {
             CoverView(title: entry.title, color: entry.color, author: entry.author,
                       image: Theme.jacket(model.covers[entry.id], bookID: entry.id), width: 60)
@@ -1431,8 +1460,8 @@ struct ShelfView: View {
             }
         }
         .padding(.vertical, Theme.space1)
-        .padding(.horizontal, Theme.direction == .distantPeaks ? Theme.space3 : 0)
-        .background(Theme.direction == .distantPeaks ? Theme.surface : Color.clear,
+        .padding(.horizontal, Theme.direction == .celadonSong ? Theme.space3 : 0)
+        .background(Theme.direction == .celadonSong ? Theme.surface : Color.clear,
                     in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
     }
 
@@ -1584,16 +1613,16 @@ private struct EditionFeature: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            if theme == .soundField {
+            if theme == .vinylNight {
                 EditionArtwork(theme: theme, animated: true)
                     .frame(height: stacked ? 118 : 229)
                 details(centered: true)
             } else if stacked {
                 EditionArtwork(theme: theme).frame(height: 106)
                 details(centered: false)
-            } else if theme == .distantPeaks {
+            } else if theme == .celadonSong {
                 bamboo
-            } else if theme == .swissGrid {
+            } else if theme == .kraftNotebook {
                 HStack(spacing: 0) {
                     details(centered: false).frame(maxWidth: .infinity, alignment: .leading)
                     Spacer(minLength: 0).frame(maxWidth: .infinity)
@@ -1615,7 +1644,7 @@ private struct EditionFeature: View {
                 }
                 .frame(minHeight: 136)
             }
-            if theme == .paperEdit, let excerpt = entry.editionExcerpt {
+            if theme == .mistGlass, let excerpt = entry.editionExcerpt {
                 HStack(alignment: .top, spacing: 6) {
                     Text("“").font(Theme.serifBold(28)).foregroundStyle(Theme.accent).accessibilityHidden(true)
                     Text(excerpt).font(Theme.serif(16)).lineSpacing(5)
@@ -1625,26 +1654,50 @@ private struct EditionFeature: View {
         }
         .foregroundStyle(theme.plateInk)
         .frame(maxWidth: .infinity)
-        .padding(theme == .swissGrid || theme == .soundField ? 12 : 0)
+        .padding(theme == .celadonSong ? 0 : 12)
         .background(theme.plateColor, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .overlay {
+            if theme == .kraftNotebook {
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.ink, lineWidth: 1.5)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            } else if theme == .mistGlass {
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.chromeStrokeColor, lineWidth: 1)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .top) {
+            if theme == .kraftNotebook {
+                Rectangle().fill(Color(hex: 0xE5553B).opacity(0.55)).frame(width: 64, height: 16)
+                    .rotationEffect(.degrees(-4)).offset(y: -8).accessibilityHidden(true)
+            }
+        }
+        .background {
+            if theme == .kraftNotebook {
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.ink).offset(x: 3, y: 3)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     private func details(centered: Bool) -> some View {
         VStack(alignment: centered ? .center : .leading, spacing: 10) {
             Text(entry.percentText).font(.caption.bold().monospacedDigit())
-                .foregroundStyle(theme == .soundField ? Color(hex: 0xFFC577) : Theme.accent)
+                .foregroundStyle(theme == .vinylNight ? Color(hex: 0xD6F45A) : Theme.accent)
             Text(entry.title)
-                .font(Theme.serifBold(entry.title.count > 6 ? 22 : 30, relativeTo: .title))
+                .font(Theme.display(entry.title.count > 6 ? 22 : 30, relativeTo: .title))
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("study.heroTitle")
                 .overlay(alignment: .bottom) {
-                    if theme == .paperEdit {
-                        Capsule().fill(Theme.accent.opacity(0.42)).frame(height: 2).rotationEffect(.degrees(-1))
+                    if theme == .mistGlass {
+                        Capsule().fill(LinearGradient(colors: [Theme.accent.opacity(0.55), Theme.accent2.opacity(0.55)],
+                                                      startPoint: .leading, endPoint: .trailing)).frame(height: 3)
+                    } else if theme == .kraftNotebook {
+                        Rectangle().fill(Color.dynamicLight(0xFAD746, 0xC9A93A).opacity(0.55)).frame(height: 8).offset(y: -2)
                     }
                 }
             Text("\(author) · \(chapter)").font(.caption)
-                .foregroundStyle(theme == .soundField ? Color(hex: 0xB7C3D4) : Theme.ink2)
+                .foregroundStyle(theme == .vinylNight ? Color(hex: 0xC4B3C3) : Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("study.heroChapter")
         }.multilineTextAlignment(centered ? .center : .leading)
@@ -1712,7 +1765,7 @@ private struct EditionSpine: View {
     let cover: UIImage?
     @ScaledMetric(relativeTo: .body) private var width: CGFloat = 63
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 216
-    private static let tones: [UInt32] = [0x354D49, 0xE9DDC5, 0x59697A, 0xA44B37, 0xD8D3BC, 0x343540]
+    private static let tones: [UInt32] = [0x3E6E68, 0xE4ECE6, 0x4F6B66, 0x86693A, 0xDCE6DF, 0x1F3532]
     var body: some View {
         let index = entry.editionIndex
         let light = index == 1 || index == 4
@@ -1729,14 +1782,14 @@ private struct EditionSpine: View {
         }
         .padding(.vertical, 14)
         .frame(width: max(width, 54), height: height)
-        .foregroundStyle(light ? Color(hex: 0x292820) : Color(hex: 0xFFF8EB))
+        .foregroundStyle(light ? Color(hex: 0x1C2928) : Color(hex: 0xF5F8F5))
         .background(Color(hex: Self.tones[index]))
         .overlay {
             VStack {
-                Divider().overlay(Color.primary.opacity(0.22))
+                Rectangle().fill(Color(hex: 0xB0915A).opacity(0.8)).frame(height: 1)
                 Spacer()
-                Divider().overlay(Color.primary.opacity(0.22))
-            }.padding(.vertical, 7)
+                Rectangle().fill(Color(hex: 0xB0915A).opacity(0.8)).frame(height: 1)
+            }.padding(.vertical, 7).accessibilityHidden(true)
         }
         .overlay(alignment: .leading) {
             Rectangle().fill(.white.opacity(0.24)).frame(width: 1).padding(.leading, 5)
@@ -1746,16 +1799,18 @@ private struct EditionSpine: View {
     }
 }
 
-private struct FlowerCard: View {
+/// 手帐书卡：便签纸色、墨线描边与硬投影，贴纸只作装饰。
+private struct NotebookCard: View {
     let entry: ShelfEntry
     let cover: UIImage?
     @Environment(\.colorScheme) private var scheme
-    private static let paper: [UInt32] = [0xFAE4DC, 0xE4ECFA, 0xF7EDCA, 0xF1E2F0, 0xF5DDD9, 0xDDECDC]
-    private static let night: [UInt32] = [0x473131, 0x273849, 0x413820, 0x423046, 0x492D30, 0x254036]
+    private static let paper: [UInt32] = [0xFBF7EC, 0xF8E7A8, 0xDCE3F4, 0xF6D5CB, 0xE2EBD5, 0xEDE0F2]
+    private static let night: [UInt32] = [0x302D27, 0x3A3524, 0x2C3248, 0x40302C, 0x2E3A2C, 0x372F3E]
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
         VStack(alignment: .leading, spacing: 6) {
-            Text(entry.title).font(Theme.serifBold(16)).lineLimit(2, reservesSpace: true)
+            Text(entry.title).font(Theme.display(17, relativeTo: .headline)).lineLimit(2, reservesSpace: true)
             Text([entry.author, entry.format].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.caption).lineLimit(1)
             HStack(alignment: .bottom, spacing: 4) {
@@ -1763,14 +1818,15 @@ private struct FlowerCard: View {
                     Image(uiImage: cover).resizable().scaledToFit().frame(width: 34, height: 46)
                 }
                 Spacer(minLength: 0)
-                EditionBloom(index: entry.editionIndex).frame(width: 54, height: 54)
+                EditionSticker(index: entry.editionIndex).frame(width: 40, height: 40)
             }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Theme.ink)
-        .background(Color(hex: (scheme == .dark ? Self.night : Self.paper)[entry.editionIndex]),
-                    in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .background(Color(hex: (scheme == .dark ? Self.night : Self.paper)[entry.editionIndex % Self.paper.count]), in: shape)
+        .overlay { shape.strokeBorder(Theme.ink, lineWidth: 1.5).allowsHitTesting(false) }
+        .background { shape.fill(Theme.ink).offset(x: 3, y: 3).accessibilityHidden(true) }
     }
 }
 

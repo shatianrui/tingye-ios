@@ -84,6 +84,12 @@ enum UIReview {
                ["system", "light", "dark"].contains(args[i + 1]) {
                 UserDefaults.standard.set(args[i + 1], forKey: "app.appearance")
             }
+            // 主题走查：直接进入指定主题，并使用该主题的默认书架布局。
+            if let i = args.firstIndex(of: "-ui-theme"), args.indices.contains(i + 1),
+               let theme = AppThemeDirection(rawValue: args[i + 1]) {
+                UserDefaults.standard.set(theme.rawValue, forKey: AppThemeDirection.storageKey)
+                UserDefaults.standard.removeObject(forKey: "shelf.layout")
+            }
         }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("ui-review-" + UUID().uuidString)
         let disk = try LibraryDisk(owner: "fixture", base: root)
@@ -488,7 +494,12 @@ private struct UIReviewAppearance: ViewModifier {
         toolbar.shadowImage = nil
         tab.shadowImage = nil
         func titleFont(_ size: CGFloat, style: UIFont.TextStyle) -> UIFont {
-            let base = UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
+            let base: UIFont = switch direction {
+            case .mistGlass: .systemFont(ofSize: size, weight: .bold)
+            case .vinylNight: .systemFont(ofSize: size, weight: .heavy)
+            case .kraftNotebook: UIFont(name: Theme.kaiName, size: size) ?? .systemFont(ofSize: size)
+            default: UIFont(name: Theme.serifName, size: size) ?? .systemFont(ofSize: size)
+            }
             return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
         }
         navigation.titleTextAttributes = [.foregroundColor: UIColor(palette.ink), .font: titleFont(17, style: .headline)]
@@ -575,9 +586,9 @@ struct MiniPlayer: View {
     var body: some View {
         if let book = player.book {
             let activeTheme = AppThemeDirection.current
-            let floating = activeTheme == .swissGrid
-            let circularPlay = activeTheme.collectionIndex != nil
-            let dockRadius: CGFloat = floating ? 26 : 0
+            let floating = [.mistGlass, .kraftNotebook, .vinylNight].contains(activeTheme)
+            let circularPlay = activeTheme.collectionIndex != nil && activeTheme != .celadonSong
+            let dockRadius: CGFloat = floating ? (activeTheme == .kraftNotebook ? 10 : 26) : 0
             let dockInk = floating ? Theme.onClay : Theme.ink
             let dockAccent = floating ? Theme.onClay : Theme.accent
             let dockShape = RoundedRectangle(cornerRadius: dockRadius, style: .continuous)
@@ -598,7 +609,7 @@ struct MiniPlayer: View {
                                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                                 HStack(spacing: 6) {
                                     Text(subtitle)
-                                        .font(activeTheme == .swissGrid || activeTheme == .soundField ? .caption2.monospacedDigit() : .caption2)
+                                        .font(activeTheme == .kraftNotebook || activeTheme == .vinylNight ? .caption2.monospacedDigit() : .caption2)
                                         .monospacedDigit()
                                         .foregroundStyle(floating ? Theme.onClay : Theme.ink2)
                                         .lineLimit(1)
@@ -662,6 +673,7 @@ struct MiniPlayer: View {
             .background {
                 if floating {
                     dockShape.fill(Theme.accent)
+                        .overlay { if activeTheme == .kraftNotebook { dockShape.strokeBorder(Theme.ink, lineWidth: 1.5) } }
                 } else {
                     Theme.surface
                 }
@@ -679,7 +691,9 @@ struct MiniPlayer: View {
                     .padding(.bottom, floating ? 2 : 0)
                     .accessibilityHidden(true)
             }
-            .shadow(color: floating ? Color.black.opacity(0.10) : .clear, radius: 14, x: 0, y: 6)
+            .shadow(color: floating ? (activeTheme == .kraftNotebook ? Theme.ink : Color.black.opacity(activeTheme == .vinylNight ? 0.35 : 0.14)) : .clear,
+                    radius: activeTheme == .kraftNotebook ? 0 : 14,
+                    x: activeTheme == .kraftNotebook ? 3 : 0, y: activeTheme == .kraftNotebook ? 3 : 6)
             .padding(.horizontal, floating ? Theme.insetCompact : 0)
             .padding(.bottom, floating ? 6 : 0)
             .padding(.top, floating ? 4 : 0)
