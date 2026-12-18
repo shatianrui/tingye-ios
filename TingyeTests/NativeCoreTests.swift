@@ -48,10 +48,10 @@ final class NativeCoreTests: XCTestCase {
             case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
             case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
             case .night: (0x1E2B38, 0xECC681)
-            case .paperEdit: dark ? (0x141413, 0xFAF9F5) : (0xFAF9F5, 0x141413)
-            case .distantPeaks: dark ? (0x1F1D3D, 0xFFFFFF) : (0xFFFFFF, 0x000000)
-            case .soundField: (0x121212, 0x1ED760)
-            case .swissGrid: dark ? (0x161616, 0x78A9FF) : (0xFFFFFF, 0x0F62FE)
+            case .paperEdit: dark ? (0x141C19, 0xE88A6E) : (0xE6ECE8, 0xA83420)
+            case .distantPeaks: dark ? (0x141413, 0xDE7E5E) : (0xFAF9F5, 0x9E4826)
+            case .soundField: (0x000000, 0xF2A541)
+            case .swissGrid: dark ? (0x161616, 0xFF8389) : (0xFFFFFF, 0xC41822)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -305,7 +305,7 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(ReaderPaper.choices(selected: old.rawValue), current + [old])
             XCTAssertEqual(ReaderPreferences(paper: old.rawValue).kind, old)
         }
-        XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle), ["留白", "拼色", "声场", "索引"])
+        XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle), ["青瓷", "取色", "日报", "夜听"])
         for theme in AppThemeDirection.collection {
             XCTAssertNotNil(UIImage(named: theme.artworkName), theme.rawValue)
         }
