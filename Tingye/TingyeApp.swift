@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import CoreSpotlight
 
 /// v29「书房」根结构：单一导航（StudyRootView），书库为根页面。
 /// 旧三页签 RootView 与编译期回退开关已于构建 133 清理；历史与回退说明见 Design/v29-study/DESIGN.md。
@@ -52,6 +53,21 @@ private struct StudyWindow: View {
                 AppBars.apply(.current)
             }
             .onOpenURL { model.beginImport([$0]) }
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let id = SpotlightIndex.bookID(from: activity),
+                      let entry = model.entries.first(where: { $0.id == id && $0.local && !$0.isHidden }) else { return }
+                model.open(entry)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .tingyeContinueReading)) { _ in
+                if let entry = model.lastReadingBook ?? model.lastBook {
+                    model.open(entry)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .tingyeContinueListening)) { _ in
+                if let entry = model.lastListenableBook {
+                    model.listen(entry.id, showPlayer: true)
+                }
+            }
     }
 }
 
