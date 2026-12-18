@@ -6,7 +6,7 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
     // Persisted IDs stay stable so saved themes and reader papers still resolve.
     // paperEdit 青瓷, distantPeaks 取色, swissGrid 日报, soundField 夜听.
-    case paperEdit, distantPeaks, soundField, swissGrid
+    case paperEdit, distantPeaks, swissGrid, soundField
     var id: String { rawValue }
     var directionTitle: String {
         switch self {

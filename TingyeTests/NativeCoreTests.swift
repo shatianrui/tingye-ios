@@ -83,7 +83,7 @@ final class NativeCoreTests: XCTestCase {
             defaults.removeObject(forKey: key)
             XCTAssertEqual(AppThemeDirection.current, .terracotta)
             XCTAssertEqual(AppThemeDirection.essentials, [.terracotta, .moss, .press, .night])
-            XCTAssertEqual(AppThemeDirection.collection, [.paperEdit, .distantPeaks, .soundField, .swissGrid])
+            XCTAssertEqual(AppThemeDirection.collection, [.paperEdit, .distantPeaks, .swissGrid, .soundField])
             XCTAssertEqual(AppThemeDirection.essentials + AppThemeDirection.collection, AppThemeDirection.allCases)
             XCTAssertEqual(AppThemeDirection.collection.compactMap(\.collectionIndex), Array(1...4))
             XCTAssertEqual(Set(AppThemeDirection.collection.map(\.collectionTag)).count, 4)
