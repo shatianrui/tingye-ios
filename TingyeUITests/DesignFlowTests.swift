@@ -1392,7 +1392,19 @@ final class DesignFlowTests: XCTestCase {
         let navigation = app.navigationBars["设置"]
         XCTAssertTrue(navigation.waitForExistence(timeout: 10))
         let option = app.buttons["appearance.theme.\(id)"]
-        reveal(option, in: app)
+        // 主题卡变高后，大幅拖拽会在迷你播放器上方来回越过目标。改成短距离对齐。
+        let viewport = app.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let x = viewport.midX - app.frame.minX
+        for _ in 0..<16 {
+            if option.exists && option.isHittable { break }
+            let below = !option.exists || option.frame.isEmpty || option.frame.midY >= viewport.midY
+            let startY = viewport.height * (below ? 0.62 : 0.40)
+            let endY = viewport.height * (below ? 0.40 : 0.62)
+            origin.withOffset(CGVector(dx: x, dy: startY))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: endY)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(option.exists && option.isHittable, "应能点到主题 \(id)")
         option.tap()
         waitForReadingCondition({ option.exists && option.isSelected }, "主题应保存为当前选择")
         let back = navigation.buttons.firstMatch
