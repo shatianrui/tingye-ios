@@ -341,7 +341,8 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     private var sentences: [Sentence] = []
     private var chapterList: [Chapter] = []
     private var resumeAfterInterruption = false
-    private var observers: [NSObjectProtocol] = []
+    nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+    nonisolated(unsafe) private var remoteCommandTargets: [(MPRemoteCommand, Any)] = []
     var currentText: String { sentences.indices.contains(position) ? sentences[position].text : "" }
     var currentSentence: Sentence? { sentences.indices.contains(position) ? sentences[position] : nil }
     /// 指定位置之前最近的一句（用于在听书页展示"上一句"）
@@ -367,9 +368,17 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     }
 
     /// 当前朗读方式的展示标签
-    var providerLabel: String {
-        ["system": "系统 · 离线", "glm": "智谱 GLM · 云端", "minimax": "MiniMax · 云端", "azure": "Azure · 云端", "elevenlabs": "ElevenLabs · 云端"][options.provider] ?? "离线"
+    static func providerLabel(for provider: String) -> String {
+        [
+            "system": "系统 · 离线",
+            "glm": "智谱 GLM · 云端",
+            "minimax": "MiniMax · 云端",
+            "azure": "Azure · 云端",
+            "elevenlabs": "ElevenLabs · 云端",
+            "custom": "自定义 TTS · 云端"
+        ][provider] ?? "离线"
     }
+    var providerLabel: String { Self.providerLabel(for: options.provider) }
     /// 当前声音的展示标签
     var voiceLabel: String {
         switch options.provider {
@@ -404,19 +413,19 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     override init() {
         super.init()
         let commands = MPRemoteCommandCenter.shared()
-        commands.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.resume() }; return .success }
-        commands.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.pause() }; return .success }
-        commands.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.toggle() }; return .success }
-        commands.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.skip(1) }; return .success }
-        commands.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.skip(-1) }; return .success }
+        remoteCommandTargets.append((commands.playCommand, commands.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.resume() }; return .success }))
+        remoteCommandTargets.append((commands.pauseCommand, commands.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.pause() }; return .success }))
+        remoteCommandTargets.append((commands.togglePlayPauseCommand, commands.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.toggle() }; return .success }))
+        remoteCommandTargets.append((commands.nextTrackCommand, commands.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.skip(1) }; return .success }))
+        remoteCommandTargets.append((commands.previousTrackCommand, commands.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.skip(-1) }; return .success }))
         // 锁屏 / 控制中心拖动进度条：按估算的朗读时长换算成句子位置。
         commands.changePlaybackPositionCommand.isEnabled = true
-        commands.changePlaybackPositionCommand.addTarget { [weak self] event in
+        remoteCommandTargets.append((commands.changePlaybackPositionCommand, commands.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             let time = event.positionTime
             Task { @MainActor in self?.seek(toEstimatedTime: time) }
             return .success
-        }
+        }))
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init(rawValue:))
             let shouldResume = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0).contains(.shouldResume)
@@ -449,6 +458,11 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             if (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { Task { @MainActor in self?.pause() } }
         })
+    }
+
+    deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        for (command, target) in remoteCommandTargets { command.removeTarget(target) }
     }
     func start(book: Book, chapter: Int, position: Int) {
         guard prepare(book: book, chapter: chapter, position: position) else { return }
