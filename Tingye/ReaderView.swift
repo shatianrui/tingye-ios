@@ -551,9 +551,9 @@ struct ReaderView: View {
     private var entry: ShelfEntry? { model.entries.first(where: { $0.id == book.id }) }
     private var marked: Bool { entry?.bookmarks.contains { $0.chapter == chapter && $0.position == sentencePosition } == true }
     private var highlightRange: NSRange? { active && following && player.chapter == chapter ? player.sentenceRange : nil }
-    /// 声场把正在读的一句铺成绿色高亮；其他主题沿用纸色里的跟读色。
+    /// 夜听把正在读的一句铺成琥珀高亮；其他主题沿用纸色里的跟读色。
     private var sentenceHighlight: UIColor {
-        Theme.direction == .soundField && active ? UIColor(hex: 0x1ED760).withAlphaComponent(0.45) : prefs.highlight
+        Theme.direction == .soundField && active ? UIColor(hex: 0xF2A541).withAlphaComponent(0.45) : prefs.highlight
     }
     private var chapterProgress: Double {
         let total = sentences.count

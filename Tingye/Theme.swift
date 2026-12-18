@@ -5,8 +5,8 @@ import CoreImage
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
     // Persisted IDs stay stable so saved themes and reader papers still resolve.
-    // paperEdit 留白, distantPeaks 拼色, swissGrid 索引, soundField 声场.
-    case paperEdit, distantPeaks, soundField, swissGrid
+    // paperEdit 青瓷, distantPeaks 取色, swissGrid 日报, soundField 夜听.
+    case paperEdit, distantPeaks, swissGrid, soundField
     var id: String { rawValue }
     var directionTitle: String {
         switch self {
@@ -14,10 +14,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .moss: "苔庭"
         case .press: "铅字"
         case .night: "夜航"
-        case .paperEdit: "留白"
-        case .distantPeaks: "拼色"
-        case .soundField: "声场"
-        case .swissGrid: "索引"
+        case .paperEdit: "青瓷"
+        case .distantPeaks: "取色"
+        case .soundField: "夜听"
+        case .swissGrid: "日报"
         }
     }
 
@@ -42,24 +42,24 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
     var forcesDarkAppearance: Bool { self == .night || self == .soundField }
     static let essentials: [Self] = [.terracotta, .moss, .press, .night]
-    /// 留白、拼色、索引、声场。存储值不按这个显示顺序排列。
-    static let collection: [Self] = [.paperEdit, .distantPeaks, .soundField, .swissGrid]
+    /// 青瓷、取色、日报、夜听。存储值不按这个显示顺序排列。
+    static let collection: [Self] = [.paperEdit, .distantPeaks, .swissGrid, .soundField]
     var collectionIndex: Int? { Self.collection.firstIndex(of: self).map { $0 + 1 } }
     var collectionTag: String {
         switch self {
-        case .paperEdit: "Warm Margin"
-        case .distantPeaks: "Color Blocks"
-        case .soundField: "Listening Field"
-        case .swissGrid: "Progress Index"
+        case .paperEdit: "Celadon Spines"
+        case .distantPeaks: "Cover Tonal"
+        case .soundField: "Night Listening"
+        case .swissGrid: "The Daily Page"
         default: ""
         }
     }
     var collectionDescription: String {
         switch self {
-        case .paperEdit: "暖白纸面 · 宋体续读"
-        case .distantPeaks: "几何色块 · 双列书目"
-        case .soundField: "深色声波 · 常驻听书"
-        case .swissGrid: "直角网格 · 按进度索引"
+        case .paperEdit: "青瓷书脊 · 竖排宋体"
+        case .distantPeaks: "封面取色 · 陶土主色"
+        case .soundField: "纯黑睡前 · 琥珀听书"
+        case .swissGrid: "报纸头版 · 进度索引"
         default: ""
         }
     }
@@ -68,12 +68,12 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     var artworkName: String { "Edition-" + rawValue }
     var plateColor: Color {
         switch self {
-        case .soundField: Color(hex: 0x111927)
+        case .soundField: Color(hex: 0x0A0A0A)
         case .swissGrid: ThemePalette.palette(for: self).accentSoft
         default: ThemePalette.palette(for: self).bg
         }
     }
-    var plateInk: Color { self == .soundField ? Color(hex: 0xFFF3DC) : ThemePalette.palette(for: self).ink }
+    var plateInk: Color { self == .soundField ? Color(hex: 0xF2EFE9) : ThemePalette.palette(for: self).ink }
 }
 
 struct ThemeBrandEmblem: View {
@@ -265,32 +265,32 @@ struct ThemePalette {
         accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
 
     private static let paperEdit = Self(
-        bg: pair(0xFAF9F5, 0x141413), surface: pair(0xF5F4ED, 0x262624),
-        surface2: pair(0xE8E6DC, 0x30302E), surfaceSunken: pair(0xFAF9F5, 0x141413),
-        ink: pair(0x141413, 0xFAF9F5), ink2: pair(0x3D3D3A, 0xE8E6DC), ink3: pair(0x5E5D59, 0xC2C0B6),
-        line: pair(0xC2C0B6, 0x3D3D3A), accent: pair(0x141413, 0xFAF9F5),
-        accentSoft: pair(0xE8E6DC, 0x30302E), onAccent: pair(0xFAF9F5, 0x141413))
+        bg: pair(0xE6ECE8, 0x141C19), surface: pair(0xF4F7F4, 0x1D2724),
+        surface2: pair(0xDCE5E0, 0x26332F), surfaceSunken: pair(0xDFE7E2, 0x101614),
+        ink: pair(0x17221E, 0xE7EFEA), ink2: pair(0x4C5A54, 0xC0CCC5), ink3: pair(0x586660, 0x9AA8A1),
+        line: pair(0xC3CFC9, 0x3A4842), accent: pair(0xA83420, 0xE88A6E),
+        accentSoft: pair(0xEFD9D2, 0x3A2520), onAccent: pair(0xFFF7F3, 0x1B0F0C))
 
     private static let distantPeaks = Self(
-        bg: pair(0xFFFFFF, 0x1F1D3D), surface: pair(0xFFFFFF, 0x2A2748),
-        surface2: pair(0xDCEEB1, 0x3A3658), surfaceSunken: pair(0xF7F7F5, 0x1F1D3D),
-        ink: pair(0x000000, 0xFFFFFF), ink2: pair(0x1A1A1A, 0xE6E6E6), ink3: pair(0x333333, 0xC8C8C8),
-        line: pair(0xE6E6E6, 0x4A4768), accent: pair(0x000000, 0xFFFFFF),
-        accentSoft: pair(0xC5B0F4, 0x3A3658), onAccent: pair(0xFFFFFF, 0x000000))
+        bg: pair(0xFAF9F5, 0x141413), surface: pair(0xF0EEE6, 0x262624),
+        surface2: pair(0xE8E6DC, 0x30302E), surfaceSunken: pair(0xF5F4EE, 0x0F0F0E),
+        ink: pair(0x141413, 0xFAF9F5), ink2: pair(0x3D3D3A, 0xE8E6DC), ink3: pair(0x5E5D59, 0xC2C0B6),
+        line: pair(0xD1CFC5, 0x3D3D3A), accent: pair(0x9E4826, 0xDE7E5E),
+        accentSoft: pair(0xEBDBBC, 0x2E211B), onAccent: pair(0xFAF9F5, 0x141413))
 
     private static let soundField = Self(
-        bg: Color(UIColor(hex: 0x121212)), surface: Color(UIColor(hex: 0x181818)),
-        surface2: Color(UIColor(hex: 0x1F1F1F)), surfaceSunken: Color(UIColor(hex: 0x0E0E0E)),
-        ink: Color(UIColor(hex: 0xFFFFFF)), ink2: Color(UIColor(hex: 0xE8E8E8)), ink3: Color(UIColor(hex: 0xD0D0D0)),
-        line: Color(UIColor(hex: 0x4D4D4D)), accent: Color(UIColor(hex: 0x1ED760)),
-        accentSoft: Color(UIColor(hex: 0x1F1F1F)), onAccent: Color(UIColor(hex: 0x121212)), alwaysDark: true)
+        bg: Color(UIColor(hex: 0x000000)), surface: Color(UIColor(hex: 0x161616)),
+        surface2: Color(UIColor(hex: 0x262626)), surfaceSunken: Color(UIColor(hex: 0x0A0A0A)),
+        ink: Color(UIColor(hex: 0xF2EFE9)), ink2: Color(UIColor(hex: 0xBDB7AC)), ink3: Color(UIColor(hex: 0x948F86)),
+        line: Color(UIColor(hex: 0x2C2C2C)), accent: Color(UIColor(hex: 0xF2A541)),
+        accentSoft: Color(UIColor(hex: 0x2A2013)), onAccent: Color(UIColor(hex: 0x1A1206)), alwaysDark: true)
 
     private static let swissGrid = Self(
         bg: pair(0xFFFFFF, 0x161616), surface: pair(0xF4F4F4, 0x262626),
-        surface2: pair(0xE0E0E0, 0x393939), surfaceSunken: pair(0xFFFFFF, 0x161616),
-        ink: pair(0x161616, 0xFFFFFF), ink2: pair(0x393939, 0xC6C6C6), ink3: pair(0x525252, 0xC6C6C6),
-        line: pair(0xE0E0E0, 0x525252), accent: pair(0x0F62FE, 0x78A9FF),
-        accentSoft: pair(0xF4F4F4, 0x262626), onAccent: pair(0xFFFFFF, 0x161616))
+        surface2: pair(0xE0E0E0, 0x393939), surfaceSunken: pair(0xFAFAFA, 0x0F0F0F),
+        ink: pair(0x161616, 0xFFFFFF), ink2: pair(0x393939, 0xC6C6C6), ink3: pair(0x525252, 0xA8A8A8),
+        line: pair(0xC6C6C6, 0x525252), accent: pair(0xC41822, 0xFF8389),
+        accentSoft: pair(0xFBE9EA, 0x3A2023), onAccent: pair(0xFFFFFF, 0x161616))
 
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
@@ -1357,11 +1357,11 @@ struct BookCoverView: View {
     }
 
     private func blockPlaceholder(_ fg: Color) -> some View {
-        let blocks: [UInt32] = [0xDCEEB1, 0xC5B0F4, 0xF3C9B6, 0xC8E6CD, 0xEFD4D4]
+        let blocks: [UInt32] = [0xEBDBBC, 0xBCD1CA, 0xEBCECE, 0xE3DACC, 0xCBCADB]
         let fill = blocks[abs(title.hashValue) % blocks.count]
         return ZStack(alignment: .topLeading) {
             Color(hex: fill)
-            Rectangle().fill(Color.black).frame(height: max(4, width * 0.06))
+            Rectangle().fill(Color(hex: 0x141413)).frame(height: max(4, width * 0.06))
             VStack(alignment: .leading, spacing: 6) {
                 Spacer()
                 Text(L(title)).font(.system(size: min(20, max(11, width * 0.13)), weight: .bold)).foregroundStyle(fg)
@@ -1373,7 +1373,7 @@ struct BookCoverView: View {
 
     private func indexPlaceholder(_ fg: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Rectangle().fill(Color(hex: 0x0F62FE)).frame(height: max(6, width * 0.08))
+            Rectangle().fill(Color(hex: 0xC41822)).frame(height: max(6, width * 0.08))
             VStack(alignment: .leading, spacing: 6) {
                 Text(L(title)).font(.system(size: min(18, max(11, width * 0.12)), weight: .light)).foregroundStyle(fg)
                     .lineLimit(3).minimumScaleFactor(0.7)
@@ -1389,10 +1389,10 @@ struct BookCoverView: View {
 
     private var wavePlaceholder: some View {
         ZStack {
-            Color(hex: 0x121212)
+            Color(hex: 0x000000)
             HStack(alignment: .center, spacing: max(2, width * 0.03)) {
                 ForEach(0..<7, id: \.self) { index in
-                    Capsule().fill(Color(hex: 0x1ED760))
+                    Capsule().fill(Color(hex: 0xF2A541))
                         .frame(width: max(3, width * 0.045), height: width * [0.22, 0.48, 0.32, 0.62, 0.28, 0.5, 0.18][index])
                 }
             }
@@ -1825,7 +1825,7 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
         let isDark: Bool
     }
 
-    /// 只有夜航纸色本身恒为深色。声场会把窗口锁成深色，但不改已保存的浅色纸。
+    /// 只有夜航纸色本身恒为深色。夜听会把窗口锁成深色，但不改已保存的浅色纸。
     var dark: Bool { rawValue == AppThemeDirection.night.rawValue }
 
     /// 原生正文和 Readium 使用相同的纸面、文字与跟读颜色。
@@ -1856,13 +1856,13 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.pineWorkshop, true): (0x0F1D18, 0xEBF4EE, 0xB2CEBF, 0x20392F, 0x7AD1A6)
             case (.deepSpaceRadio, false): (0xF5EFFA, 0x2F1D45, 0x594370, 0xE6DAFA, 0x5E3484)
             case (.deepSpaceRadio, true): (0x0B0914, 0xF3EEFF, 0xBEB3D8, 0x211B36, 0xC29BFF)
-            case (.paperEdit, false): (0xFAF9F5, 0x141413, 0x3D3D3A, 0xE8E6DC, 0x141413)
-            case (.paperEdit, true): (0x141413, 0xFAF9F5, 0xE8E6DC, 0x30302E, 0xFAF9F5)
-            case (.distantPeaks, false): (0xFFFFFF, 0x000000, 0x1A1A1A, 0xC5B0F4, 0x000000)
-            case (.distantPeaks, true): (0x1F1D3D, 0xFFFFFF, 0xE6E6E6, 0x3A3658, 0xFFFFFF)
-            case (.soundField, _): (0x121212, 0xFFFFFF, 0xE8E8E8, 0x1F1F1F, 0x1ED760)
-            case (.swissGrid, false): (0xFFFFFF, 0x161616, 0x393939, 0xF4F4F4, 0x0F62FE)
-            case (.swissGrid, true): (0x161616, 0xFFFFFF, 0xC6C6C6, 0x262626, 0x78A9FF)
+            case (.paperEdit, false): (0xE6ECE8, 0x17221E, 0x4C5A54, 0xEFD9D2, 0xA83420)
+            case (.paperEdit, true): (0x141C19, 0xE7EFEA, 0xC0CCC5, 0x3A2520, 0xE88A6E)
+            case (.distantPeaks, false): (0xFAF9F5, 0x141413, 0x3D3D3A, 0xEBDBBC, 0x9E4826)
+            case (.distantPeaks, true): (0x141413, 0xFAF9F5, 0xE8E6DC, 0x2E211B, 0xDE7E5E)
+            case (.soundField, _): (0x000000, 0xF2EFE9, 0xBDB7AC, 0x2A2013, 0xF2A541)
+            case (.swissGrid, false): (0xFFFFFF, 0x161616, 0x393939, 0xFBE9EA, 0xC41822)
+            case (.swissGrid, true): (0x161616, 0xFFFFFF, 0xC6C6C6, 0x3A2023, 0xFF8389)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)
