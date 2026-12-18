@@ -90,7 +90,11 @@ struct ICloudBackupStore: Sendable {
     private static func decodeArchive(_ raw: Data, url: URL) throws -> ICloudArchive {
         let payload: Data
         if url.pathExtension == compressedExtension {
-            payload = try (raw as NSData).decompressed(using: .lzfse) as Data
+            do {
+                payload = try (raw as NSData).decompressed(using: .lzfse) as Data
+            } catch {
+                throw ReaderError.message("iCloud 备份文件无法解析，可能已损坏，本机书架未更改。")
+            }
         } else {
             payload = raw
         }
