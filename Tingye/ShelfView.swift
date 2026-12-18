@@ -41,11 +41,15 @@ struct ShelfView: View {
         layout == nil && Theme.direction.collectionIndex != nil && !typeSize.isAccessibilitySize
     }
     private var useList: Bool {
-        typeSize.isAccessibilitySize || (layout ?? (Theme.direction == .swissGrid ? "grid" : "list")) == "list"
+        if typeSize.isAccessibilitySize || editing || layout == "list" { return true }
+        if layout == "grid" { return false }
+        switch Theme.direction {
+        case .distantPeaks: return false
+        case .swissGrid: return true
+        default: return true
+        }
     }
-    private var showSpines: Bool {
-        themeLayout && Theme.direction == .distantPeaks && !searching && !editing && folders.isEmpty
-    }
+    private var showSpines: Bool { false }
     private var adaptiveRow: AnyLayout { typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space3)) : AnyLayout(HStackLayout(spacing: Theme.space3)) }
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var visibleKindEntries: [ShelfEntry] {
@@ -70,12 +74,17 @@ struct ShelfView: View {
         (category == nil || model.category(entry) == category)
     } }
     private var sorted: [ShelfEntry] {
-        switch model.sortOrder {
+        let base: [ShelfEntry] = switch model.sortOrder {
         case "title": filtered.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         case "author": filtered.sorted { $0.author.localizedStandardCompare($1.author) == .orderedAscending }
         case "added": filtered.sorted { ($0.addedAt ?? 0) > ($1.addedAt ?? 0) }
         case "manual": ManualShelfOrder.sorted(filtered, kind: kind)
         default: filtered.sorted { model.readingRecency(for: $0) > model.readingRecency(for: $1) }
+        }
+        guard Theme.direction == .swissGrid, !["title", "author", "added", "manual"].contains(model.sortOrder) else { return base }
+        return base.sorted {
+            if $0.readFraction != $1.readFraction { return $0.readFraction > $1.readFraction }
+            return $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
     }
     private var folders: [String] {
@@ -165,7 +174,7 @@ struct ShelfView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if editing { editBar }
-            else if isRoot && !searching { shelfEntryBar }
+            else if isRoot && !searching && Theme.direction != .distantPeaks { shelfEntryBar }
         }
         .toolbar(.hidden, for: .tabBar)
         .preference(key: LibraryNavigationHiddenKey.self, value: editing || searching)
@@ -378,21 +387,29 @@ struct ShelfView: View {
     }
 
     private func editionStage(_ books: [ShelfEntry], index: Int, theme: AppThemeDirection) -> some View {
-        let entry = books[index]
-        let actions = typeSize >= .xxLarge
+        let entry = theme == .paperEdit ? (books.first { $0.id == model.lastReadingBook?.id } ?? books[index]) : books[index]
+        let wideListen = theme == .distantPeaks
+        let actions = wideListen || typeSize >= .xxLarge
             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
         return VStack(spacing: 10) {
-            HStack {
-                reelArrow("上一本", Icon.back, enabled: index > 0, showsLabel: !typeSize.isAccessibilitySize) {
-                    projectedID = books[index - 1].id
-                }
-                Text("正在阅读 · \(index + 1) / \(books.count)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.accent)
-                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
-                reelArrow("下一本", Icon.disclosure, enabled: index + 1 < books.count, showsLabel: !typeSize.isAccessibilitySize) {
-                    projectedID = books[index + 1].id
-                }
-            }.buttonStyle(.plain)
+            if theme != .paperEdit {
+                HStack {
+                    reelArrow("上一本", Icon.back, enabled: index > 0, showsLabel: !typeSize.isAccessibilitySize) {
+                        projectedID = books[index - 1].id
+                    }
+                    Text(theme == .swissGrid ? "按进度 · \(index + 1) / \(books.count)" : "正在阅读 · \(index + 1) / \(books.count)")
+                        .font(theme == .paperEdit ? Theme.serif(13, relativeTo: .caption) : .caption.monospacedDigit())
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                    reelArrow("下一本", Icon.disclosure, enabled: index + 1 < books.count, showsLabel: !typeSize.isAccessibilitySize) {
+                        projectedID = books[index + 1].id
+                    }
+                }.buttonStyle(.plain)
+            } else {
+                Text("继续读《\(entry.title)》")
+                    .font(Theme.serif(13, relativeTo: .caption)).foregroundStyle(Theme.ink3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             EditionFeature(theme: theme, entry: entry)
                 .contentShape(Rectangle())
                 .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
@@ -420,7 +437,7 @@ struct ShelfView: View {
                             Text(L(title))
                         }
                     }
-                    .buttonStyle(PrimaryButtonStyle(fill: theme == .distantPeaks ? .clear : Theme.surface, foreground: Theme.ink))
+                    .buttonStyle(PrimaryButtonStyle(fill: wideListen ? Theme.accent : (theme == .distantPeaks ? .clear : Theme.surface), foreground: wideListen ? Theme.onClay : Theme.ink))
                     .overlay {
                         if theme != .distantPeaks {
                             RoundedRectangle(cornerRadius: Theme.buttonRadius).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false)
@@ -678,6 +695,12 @@ struct ShelfView: View {
     /// 书房根工具条：左侧分类切换（书籍 / 漫画 / 分组），右侧直达视图与整理，消除松散多排堆叠。
     private var rootShelfToolbar: some View {
         VStack(alignment: .leading, spacing: Theme.space1) {
+            if Theme.direction == .distantPeaks {
+                HStack(spacing: Theme.space2) {
+                    searchEntry
+                    addBooksMenu
+                }
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Theme.space2) {
                     kindButtons.fixedSize(horizontal: true, vertical: false)
@@ -719,12 +742,19 @@ struct ShelfView: View {
     }
 
     private func shelfTab(_ title: LocalizedStringKey, selected: Bool) -> some View {
-        Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
-            .foregroundStyle(selected ? Theme.accent : Theme.ink2)
-            .padding(.horizontal, Theme.space1)
+        let blocks = Theme.direction == .distantPeaks
+        return Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
+            .foregroundStyle(blocks ? (selected ? Theme.onClay : Theme.ink) : (selected ? Theme.accent : Theme.ink2))
+            .padding(.horizontal, blocks ? Theme.space3 : Theme.space1)
             .frame(minWidth: 44, minHeight: 44)
+            .background {
+                if blocks {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(selected ? Theme.accent : Theme.surface2)
+                }
+            }
             .overlay(alignment: .bottom) {
-                if selected { Capsule().fill(Theme.accent).frame(height: 2).allowsHitTesting(false) }
+                if selected && !blocks { Capsule().fill(Theme.accent).frame(height: Theme.direction == .swissGrid ? 3 : 2).allowsHitTesting(false) }
             }
             .contentShape(Rectangle())
     }

@@ -572,14 +572,23 @@ struct MiniPlayer: View {
     @ObservedObject var player: SpeechPlayer
     @Environment(\.dynamicTypeSize) private var typeSize
     private var layout: AnyLayout { typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4)) }
+    private var residentEntry: ShelfEntry? {
+        guard AppThemeDirection.current == .soundField, player.book == nil else { return nil }
+        return model.visibleEntries.filter { $0.hasListened == true && $0.local && !$0.isComic }
+            .max { ($0.listeningProgress?.updatedAt ?? 0) < ($1.listeningProgress?.updatedAt ?? 0) }
+    }
+
     var body: some View {
-        if let book = player.book {
+        if let entry = residentEntry {
+            restingDock(entry)
+        } else if let book = player.book {
             let activeTheme = AppThemeDirection.current
+            let stage = activeTheme == .soundField
             let floating = activeTheme == .swissGrid
             let circularPlay = activeTheme.collectionIndex != nil
             let dockRadius: CGFloat = floating ? 26 : 0
-            let dockInk = floating ? Theme.onClay : Theme.ink
-            let dockAccent = floating ? Theme.onClay : Theme.accent
+            let dockInk = stage ? Theme.ink : (floating ? Theme.onClay : Theme.ink)
+            let dockAccent = stage ? Theme.accent : (floating ? Theme.onClay : Theme.accent)
             let dockShape = RoundedRectangle(cornerRadius: dockRadius, style: .continuous)
             VStack(spacing: 0) {
                 layout {
@@ -662,6 +671,8 @@ struct MiniPlayer: View {
             .background {
                 if floating {
                     dockShape.fill(Theme.accent)
+                } else if stage {
+                    Theme.bg
                 } else {
                     Theme.surface
                 }
@@ -685,6 +696,36 @@ struct MiniPlayer: View {
             .padding(.top, floating ? 4 : 0)
         }
     }
+    private func restingDock(_ entry: ShelfEntry) -> some View {
+        HStack(spacing: 12) {
+            ThemeSpectrumGlyph(active: false, color: Theme.accent, secondary: Theme.ink2)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title).font(Theme.display(16, relativeTo: .subheadline)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text("上次听到这里").font(.caption2.monospacedDigit()).foregroundStyle(Theme.ink2)
+            }
+            Spacer(minLength: 0)
+            Button {
+                Haptics.light()
+                model.listen(entry.id)
+            } label: {
+                ThemeIcon(symbol: Icon.playback(false), size: 15, weight: .semibold)
+                    .foregroundStyle(Theme.onClay)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.accent, in: Circle())
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("继续听《\(entry.title)》")
+            .accessibilityIdentifier("miniPlayer.resumeLast")
+        }
+        .padding(.horizontal, Theme.inset)
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .background(Theme.bg)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.accent).frame(height: 2).accessibilityHidden(true) }
+    }
+
     private var subtitle: String {
         if player.error != nil { return "朗读出错 · 轻点打开重试" }
         if player.buffering { return "正在合成语音…" }

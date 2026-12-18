@@ -551,6 +551,10 @@ struct ReaderView: View {
     private var entry: ShelfEntry? { model.entries.first(where: { $0.id == book.id }) }
     private var marked: Bool { entry?.bookmarks.contains { $0.chapter == chapter && $0.position == sentencePosition } == true }
     private var highlightRange: NSRange? { active && following && player.chapter == chapter ? player.sentenceRange : nil }
+    /// 声场把正在读的一句铺成绿色高亮；其他主题沿用纸色里的跟读色。
+    private var sentenceHighlight: UIColor {
+        Theme.direction == .soundField && active ? UIColor(hex: 0x1ED760).withAlphaComponent(0.45) : prefs.highlight
+    }
     private var chapterProgress: Double {
         let total = sentences.count
         guard total > 0 else { return 0 }
@@ -634,14 +638,23 @@ struct ReaderView: View {
                     .padding(.horizontal, 24)
                     .padding(.bottom, chrome || active || selection != nil || autoTurn > 0 ? 12 : 0)
                 }
+                .overlay(alignment: .trailing) {
+                    if chrome && selection == nil && sideReadingTools && geometry.size.width >= 360 {
+                        sideToolRail
+                            .padding(.trailing, 6)
+                            .padding(.vertical, 8)
+                            .accessibilityIdentifier("reader.sideTools")
+                    }
+                }
                 .overlay(alignment: .bottom) {
                     // 底部菜单栏独立成贴边全宽面板（构建 136）：不再与上面的浮层共用居中限宽容器，
                     // chapterBar 的实心背景由此连续覆盖到屏幕底边，卡间缝与悬浮边距不再透出正文。
+                    // 索引把目录、搜索、听书、摘记和排版放到侧栏，底部只留进度。
                     if chrome && selection == nil {
                         ScrollView {
                             VStack(spacing: 10) {
                                 if active && !following { returnPill }
-                                chapterBar(bottomInset: geometry.safeAreaInsets.bottom)
+                                chapterBar(bottomInset: geometry.safeAreaInsets.bottom, showsActions: !(sideReadingTools && geometry.size.width >= 360))
                             }
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredToolsHeight = $0 }
                         }
@@ -823,7 +836,7 @@ struct ReaderView: View {
                     if !ready { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
                     else if current.text.isEmpty && displayBlocks.isEmpty { ContentUnavailableView("本章为插图", systemImage: Icon.illustration, description: Text("本章图片可在目录的「插图」中查看。")).contentShape(Rectangle()).onTapGesture { toggleChrome() } }
                     else if scrolling {
-                        ScrollingText(attributed: scrollAttributed ?? attributed, highlight: scrollConverted(highlightRange), color: prefs.highlight, marks: scrollConvertedMarks, initialOffset: scrollConvertedOffset(currentOffset) ?? currentOffset, chapterID: "\(book.id)-\(chapter)-\(jumpRevision)", followOffset: active && following ? scrollConvertedOffset(highlightRange?.location) : nil, onSelect: { select(offset: scrollRestoredOffset($0)) }, onOverscroll: { delta in turn(delta) }) { offset in
+                        ScrollingText(attributed: scrollAttributed ?? attributed, highlight: scrollConverted(highlightRange), color: sentenceHighlight, marks: scrollConvertedMarks, initialOffset: scrollConvertedOffset(currentOffset) ?? currentOffset, chapterID: "\(book.id)-\(chapter)-\(jumpRevision)", followOffset: active && following ? scrollConvertedOffset(highlightRange?.location) : nil, onSelect: { select(offset: scrollRestoredOffset($0)) }, onOverscroll: { delta in turn(delta) }) { offset in
                             following = false; let position = Sentence.index(at: scrollRestoredOffset(offset), in: sentences)
                             if position != sentencePosition { sentencePosition = position }
                         }
@@ -888,7 +901,42 @@ struct ReaderView: View {
 
     // MARK: 导航、章节进度与阅读操作
 
+    private var sideReadingTools: Bool {
+        Theme.direction == .swissGrid && !typeSize.isAccessibilitySize
+    }
+
+    private var sideToolRail: some View {
+        VStack(spacing: 2) {
+            contentsTool
+            searchTool
+            listenTool
+            notesTool
+            layoutTool
+        }
+        .padding(.vertical, 6)
+        .frame(width: 76)
+        .background(readerPanelPaper)
+        .overlay { Rectangle().strokeBorder(Theme.accent, lineWidth: 2).allowsHitTesting(false) }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var readingModeToggle: some View {
+        Picker("阅读或听书", selection: Binding(get: { active ? 1 : 0 }, set: { value in
+            if value == 1 {
+                if !active { startReadingAloud() }
+            } else if active {
+                player.pause()
+            }
+        })) {
+            Text("阅读").tag(0)
+            Text("听书").tag(1)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("reader.modeToggle")
+    }
+
     private var topBar: some View {
+        VStack(spacing: 6) {
         HStack(spacing: Theme.space1) {
             Button { dismiss() } label: { barIcon(Icon.back) }
                 .accessibilityLabel("返回书架")
@@ -914,6 +962,8 @@ struct ReaderView: View {
                 .accessibilityLabel(isDarkPaper ? "切换日间纸色" : "切换夜间纸色")
                 .accessibilityIdentifier("reader.dayNight")
             moreMenu
+        }
+        if Theme.direction == .soundField { readingModeToggle }
         }
         .buttonStyle(.plain)
         .foregroundStyle(Theme.ink)
@@ -942,7 +992,7 @@ struct ReaderView: View {
     /// 底部菜单栏（构建 136 重做）：滑杆区与动作排合并为一块贴边全宽的实心面板——
     /// 背景自顶边发丝线连续覆盖到屏幕底边（含安全区），内部只留一条发丝线，不再有两张卡之间的缝。
     /// 内容仍居中限宽 760，与顶栏同宽口径；面板底色沿用 chrome 浮层的 readerPanelPaper。
-    private func chapterBar(bottomInset: CGFloat) -> some View {
+    private func chapterBar(bottomInset: CGFloat, showsActions: Bool = true) -> some View {
         SheetChrome(title: chapterHeading, onClose: toggleChrome, showsHeader: false) {
             VStack(spacing: Theme.space2) {
                 HStack {
@@ -960,7 +1010,9 @@ struct ReaderView: View {
                     Text(pageLabel).font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3).frame(minHeight: Theme.iconButtonSize)
                 }
                 RowDivider()
-                if typeSize >= .xxLarge {
+                if !showsActions {
+                    EmptyView()
+                } else if typeSize >= .xxLarge {
                     Grid(horizontalSpacing: Theme.space1, verticalSpacing: Theme.space2) {
                         GridRow { contentsTool; searchTool }
                         GridRow { notesTool; layoutTool }
@@ -1251,7 +1303,7 @@ struct ReaderView: View {
         let overlap = NSIntersectionRange(sentence, range)
         guard overlap.length > 0 else { return page }
         // 分页与滚动共用纸色解析后的跟读浅底。
-        return SpeechHighlight.apply(to: page, sentence: NSRange(location: overlap.location - range.location, length: overlap.length), color: prefs.highlight)
+        return SpeechHighlight.apply(to: page, sentence: NSRange(location: overlap.location - range.location, length: overlap.length), color: sentenceHighlight)
     }
     // MARK: 滚动模式的块坐标换算（正文坐标 ↔ 附件增强串坐标；无块时恒等）
     private func scrollConverted(_ range: NSRange?) -> NSRange? { range.map { scrollMap?.augmentedRange($0) ?? $0 } }
