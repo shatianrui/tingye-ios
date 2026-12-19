@@ -12,7 +12,7 @@ extension ShelfView {
         return formatter
     }()
 
-    private var todayDateText: String {
+    var todayDateText: String {
         let now = Date()
         let weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
         let weekday = weekdays[max(0, min(6, Calendar.current.component(.weekday, from: now) - 1))]
@@ -20,7 +20,7 @@ extension ShelfView {
     }
 
     /// 今日已读口径与统计同源：visibleSessions 中 start 落在今日的 seconds 汇总。
-    private var todayReadingText: String {
+    var todayReadingText: String {
         let calendar = Calendar.current
         let seconds = model.visibleSessions.filter { calendar.isDateInToday($0.start) }.reduce(0) { $0 + $1.seconds }
         let minutes = Int(seconds / 60)
