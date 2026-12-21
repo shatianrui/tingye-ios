@@ -54,7 +54,7 @@ enum CloudSpeech {
     struct Voice: Decodable, Sendable { let value: String; let label: String }
     static let glmEndpoint = URL(string: "https://open.bigmodel.cn/api/paas/v4/audio/speech")!
     private static let maxAudio = 16 * 1024 * 1024
-    private static let maxDiskCacheBytes = 96 * 1024 * 1024
+    static let maxDiskCacheBytes = 96 * 1024 * 1024
     private static let cachePruneLock = NSLock()
     private static var cacheWritesSincePrune = 0
     private static let session: URLSession = {
@@ -71,20 +71,47 @@ enum CloudSpeech {
         return folder
     }
 
+    private struct CachedMetadata: Codable, Sendable {
+        let words: [Word]
+        let spanStart: Double?
+        let spanEnd: Double?
+    }
+
     static func cachedResult(forKey key: String) -> Result? {
-        guard let url = diskCacheFolder?.appendingPathComponent(key + ".json"),
-              let data = try? Data(contentsOf: url),
+        guard let folder = diskCacheFolder else { return nil }
+        let audioURL = folder.appendingPathComponent(key + ".audio")
+        let metaURL = folder.appendingPathComponent(key + ".meta.json")
+        if let audio = try? Data(contentsOf: audioURL), !audio.isEmpty,
+           let metaData = try? Data(contentsOf: metaURL),
+           let meta = try? JSONDecoder().decode(CachedMetadata.self, from: metaData) {
+            let now = Date()
+            try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: audioURL.path)
+            try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: metaURL.path)
+            return Result(audio: audio, words: meta.words, spanStart: meta.spanStart, spanEnd: meta.spanEnd)
+        }
+        // 向下兼容旧版单 JSON（base64 音频）缓存文件
+        let legacyURL = folder.appendingPathComponent(key + ".json")
+        guard let data = try? Data(contentsOf: legacyURL),
               let result = try? JSONDecoder().decode(Result.self, from: data),
               !result.audio.isEmpty else { return nil }
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: legacyURL.path)
         return result
     }
 
     static func storeCachedResult(_ result: Result, forKey key: String) {
         guard !result.audio.isEmpty, let folder = diskCacheFolder else { return }
-        let url = folder.appendingPathComponent(key + ".json")
-        guard let data = try? JSONEncoder().encode(result) else { return }
-        try? data.write(to: url, options: .atomic)
+        let audioURL = folder.appendingPathComponent(key + ".audio")
+        let metaURL = folder.appendingPathComponent(key + ".meta.json")
+        let meta = CachedMetadata(words: result.words, spanStart: result.spanStart, spanEnd: result.spanEnd)
+        guard let metaData = try? JSONEncoder().encode(meta) else { return }
+        do {
+            try result.audio.write(to: audioURL, options: .atomic)
+            try metaData.write(to: metaURL, options: .atomic)
+        } catch {
+            try? FileManager.default.removeItem(at: audioURL)
+            try? FileManager.default.removeItem(at: metaURL)
+            return
+        }
         let shouldPrune: Bool = {
             cachePruneLock.lock(); defer { cachePruneLock.unlock() }
             cacheWritesSincePrune += 1
@@ -102,23 +129,47 @@ enum CloudSpeech {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private static func pruneDiskCache(in folder: URL) {
+    private static func cacheGroupKey(for filename: String) -> String {
+        if filename.hasSuffix(".meta.json") { return String(filename.dropLast(".meta.json".count)) }
+        if filename.hasSuffix(".audio") { return String(filename.dropLast(".audio".count)) }
+        if filename.hasSuffix(".json") { return String(filename.dropLast(".json".count)) }
+        return filename
+    }
+
+    static func pruneDiskCache(in folder: URL, maxBytes: Int = maxDiskCacheBytes) {
         let fm = FileManager.default
         guard let urls = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) else { return }
-        var entries: [(url: URL, size: Int, date: Date)] = []
+        struct CacheGroup {
+            var urls: [URL]
+            var size: Int
+            var date: Date
+        }
+        var grouped: [String: CacheGroup] = [:]
         var total = 0
         for url in urls {
             guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { continue }
             let size = values.fileSize ?? 0
+            let date = values.contentModificationDate ?? .distantPast
             total += size
-            entries.append((url, size, values.contentModificationDate ?? .distantPast))
+            let key = cacheGroupKey(for: url.lastPathComponent)
+            if var existing = grouped[key] {
+                existing.urls.append(url)
+                existing.size += size
+                if date > existing.date { existing.date = date }
+                grouped[key] = existing
+            } else {
+                grouped[key] = CacheGroup(urls: [url], size: size, date: date)
+            }
         }
-        guard total > maxDiskCacheBytes else { return }
-        entries.sort { $0.date < $1.date }
-        for entry in entries {
-            try? fm.removeItem(at: entry.url)
-            total -= entry.size
-            if total <= maxDiskCacheBytes * 3 / 4 { break }
+        guard total > maxBytes else { return }
+        let ordered = grouped.values.sorted { $0.date < $1.date }
+        let target = maxBytes * 3 / 4
+        for group in ordered {
+            for url in group.urls {
+                try? fm.removeItem(at: url)
+            }
+            total -= group.size
+            if total <= target { break }
         }
     }
 

@@ -50,6 +50,8 @@
 		BEEF202610220005 /* LXGWNeoXiHei.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BEEF202610220006 /* LXGWNeoXiHei.ttf */; };
 		BCF3BAC600CD04C4DB63EAB9 /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB162FC79480EE85CABD24A7 /* Typography.swift */; };
 		5C1C07FF4DEA72D348F0BA55 /* GeneralSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BE2C01E67FCC9B7463FE3F1 /* GeneralSettingsView.swift */; };
+		93B559862C4472BE97DFF5BD /* SpotlightIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A7E4C258189489F0C5B5C9 /* SpotlightIndex.swift */; };
+		054FF83EDC9131B30B190DD9 /* TingyeAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0E94DE4694976ABF44B6B9 /* TingyeAppIntents.swift */; };
 		763FAEFD4078AF334245A5D1 /* StorageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF89903BE781F47D4DDB3481 /* StorageView.swift */; };
 		1FFE62ACD7268291B5FA3C21 /* SMBBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 779AA8586C04D85834E606AC /* SMBBrowser.swift */; };
 		465C24D1D9BD02383C68FC8D /* NotesUnifiedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 591A6DB88E0CE2DCBFF065D9 /* NotesUnifiedView.swift */; };
@@ -161,6 +163,8 @@
 		DD2AE6F7DFFDF0B7F18CCF21 /* LXGW-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LXGW-OFL.txt"; sourceTree = "<group>"; };
 		DE2255049BA084F3A2D5C0E5 /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		5BE2C01E67FCC9B7463FE3F1 /* GeneralSettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GeneralSettingsView.swift; sourceTree = "<group>"; };
+		46A7E4C258189489F0C5B5C9 /* SpotlightIndex.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpotlightIndex.swift; sourceTree = "<group>"; };
+		FB0E94DE4694976ABF44B6B9 /* TingyeAppIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TingyeAppIntents.swift; sourceTree = "<group>"; };
 		AF89903BE781F47D4DDB3481 /* StorageView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StorageView.swift; sourceTree = "<group>"; };
 		779AA8586C04D85834E606AC /* SMBBrowser.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SMBBrowser.swift; sourceTree = "<group>"; };
 		591A6DB88E0CE2DCBFF065D9 /* NotesUnifiedView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotesUnifiedView.swift; sourceTree = "<group>"; };
@@ -291,6 +295,8 @@
 				591A6DB88E0CE2DCBFF065D9 /* NotesUnifiedView.swift */,
 				779AA8586C04D85834E606AC /* SMBBrowser.swift */,
 				AF89903BE781F47D4DDB3481 /* StorageView.swift */,
+				FB0E94DE4694976ABF44B6B9 /* TingyeAppIntents.swift */,
+				46A7E4C258189489F0C5B5C9 /* SpotlightIndex.swift */,
 				5BE2C01E67FCC9B7463FE3F1 /* GeneralSettingsView.swift */,
 				162E18902DAA19DBE7F6872F /* SpeechPlayer.swift */,
 				16CECC27AA836CF92CEA7F18 /* Theme.swift */,
@@ -554,6 +560,8 @@
 				465C24D1D9BD02383C68FC8D /* NotesUnifiedView.swift in Sources */,
 				1FFE62ACD7268291B5FA3C21 /* SMBBrowser.swift in Sources */,
 				763FAEFD4078AF334245A5D1 /* StorageView.swift in Sources */,
+				054FF83EDC9131B30B190DD9 /* TingyeAppIntents.swift in Sources */,
+				93B559862C4472BE97DFF5BD /* SpotlightIndex.swift in Sources */,
 				5C1C07FF4DEA72D348F0BA55 /* GeneralSettingsView.swift in Sources */,
 				3354972A2291F173916C442F /* SpeechPlayer.swift in Sources */,
 				D92714EFB66508E9A82461EA /* Theme.swift in Sources */,

@@ -85,6 +85,8 @@ extension AppModel {
 
     func setHidden(_ ids: Set<String>, _ hidden: Bool) {
         updateEntries(ids) { $0.hidden = hidden ? true : nil }
+        let affected = entries.filter { ids.contains($0.id) }
+        if !affected.isEmpty { SpotlightIndex.sync(entries: affected) }
     }
 
     /// 打开隐藏模式：面容 ID / 触控 ID / 设备密码验证通过后，本次运行期间显示隐藏的书
