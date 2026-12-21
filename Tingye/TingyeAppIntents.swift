@@ -15,9 +15,9 @@ enum TingyeIntentAction: Sendable, Equatable {
 enum TingyeIntentRouter {
     private(set) static var pending: TingyeIntentAction?
 
-    static func dispatch(_ action: TingyeIntentAction) {
+    static func dispatch(_ action: TingyeIntentAction, center: NotificationCenter = .default) {
         pending = action
-        NotificationCenter.default.post(name: .tingyePendingIntent, object: nil)
+        center.post(name: .tingyePendingIntent, object: nil)
     }
 
     static func takePending() -> TingyeIntentAction? {

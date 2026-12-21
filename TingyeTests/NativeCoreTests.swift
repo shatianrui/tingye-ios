@@ -3115,7 +3115,11 @@ extension NativeCoreTests {
     @MainActor
     func testTingyeIntentRouterQueuesAndConsumesOnce() {
         _ = TingyeIntentRouter.takePending()
-        TingyeIntentRouter.dispatch(.continueListening)
+        let center = NotificationCenter()
+        let notified = XCTNSNotificationExpectation(name: .tingyePendingIntent, object: nil, notificationCenter: center)
+
+        TingyeIntentRouter.dispatch(.continueListening, center: center)
+        wait(for: [notified], timeout: 1.0)
         XCTAssertEqual(TingyeIntentRouter.pending, .continueListening)
         XCTAssertEqual(TingyeIntentRouter.takePending(), .continueListening)
         XCTAssertNil(TingyeIntentRouter.takePending())
