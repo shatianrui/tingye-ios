@@ -79,13 +79,35 @@ struct ICloudBackupStore: Sendable {
         guard Book.validID(owner) else { throw ReaderError.message("备份账号无效。") }
         return root.appendingPathComponent(owner, isDirectory: true)
     }
+    static let compressedExtension = "tybackup"
+
+    private static func encodeArchive(_ archive: ICloudArchive, compressed: Bool) throws -> Data {
+        let json = try Integrity.encoder().encode(archive)
+        guard compressed else { return json }
+        return try (json as NSData).compressed(using: .lzfse) as Data
+    }
+
+    private static func decodeArchive(_ raw: Data, url: URL) throws -> ICloudArchive {
+        let payload: Data
+        if url.pathExtension == compressedExtension {
+            do {
+                payload = try (raw as NSData).decompressed(using: .lzfse) as Data
+            } catch {
+                throw ReaderError.message("iCloud 备份文件无法解析，可能已损坏，本机书架未更改。")
+            }
+        } else {
+            payload = raw
+        }
+        return try JSONDecoder().decode(ICloudArchive.self, from: payload)
+    }
+
     func save(_ archive: ICloudArchive) throws -> URL {
         _ = try archive.validated(owner: archive.owner)
         let directory = try directory(owner: archive.owner)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         // Immutable snapshots avoid overwriting a newer backup made on another device.
-        let url = directory.appendingPathComponent("\(Int(archive.createdAt.timeIntervalSince1970 * 1000))-\(UUID().uuidString).json")
-        let data = try Integrity.encoder().encode(archive)
+        let url = directory.appendingPathComponent("\(Int(archive.createdAt.timeIntervalSince1970 * 1000))-\(UUID().uuidString).\(Self.compressedExtension)")
+        let data = try Self.encodeArchive(archive, compressed: true)
         var coordinationError: NSError?, writeError: Error?
         NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &coordinationError) { target in
             do { try data.write(to: target, options: .atomic) } catch { writeError = error }
@@ -93,15 +115,19 @@ struct ICloudBackupStore: Sendable {
         if let error = coordinationError ?? writeError { throw error }
         return url
     }
-    /// 新到旧排序。尚未下载的旧式占位文件（`.名称.json.icloud`）按真实文件名列出。
+    /// 新到旧排序。尚未下载的占位文件（`.名称.tybackup.icloud` / 旧版 `.名称.json.icloud`）按真实文件名列出。
     func snapshots(owner: String) throws -> [URL] {
         let directory = try directory(owner: owner)
         guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
         var names = Set<String>()
         for url in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
             let name = url.lastPathComponent
-            if name.hasPrefix("."), name.hasSuffix(".json.icloud") { names.insert(String(name.dropFirst().dropLast(".icloud".count))) }
-            else if url.pathExtension == "json" { names.insert(name) }
+            if name.hasPrefix("."),
+               (name.hasSuffix(".\(Self.compressedExtension).icloud") || name.hasSuffix(".json.icloud")) {
+                names.insert(String(name.dropFirst().dropLast(".icloud".count)))
+            } else if url.pathExtension == Self.compressedExtension || url.pathExtension == "json" {
+                names.insert(name)
+            }
         }
         return names.sorted(by: >).map { directory.appendingPathComponent($0) }
     }
@@ -144,7 +170,7 @@ struct ICloudBackupStore: Sendable {
                     try FileManager.default.removeItem(at: url)
                     deleted += 1
                 } else {
-                    let data = try Integrity.encoder().encode(next)
+                    let data = try Self.encodeArchive(next, compressed: url.pathExtension == Self.compressedExtension)
                     var coordinationError: NSError?, writeError: Error?
                     NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &coordinationError) { target in
                         do { try data.write(to: target, options: .atomic) } catch { writeError = error }
@@ -200,8 +226,9 @@ struct ICloudBackupStore: Sendable {
         }
         if let error = coordinationError { throw error }
         guard let result else { throw ReaderError.message("无法读取 iCloud 备份。") }
-        do { return try JSONDecoder().decode(ICloudArchive.self, from: result.get()).validatedHeader(owner: owner) }
+        do { return try Self.decodeArchive(result.get(), url: url).validatedHeader(owner: owner) }
         catch is DecodingError { throw ReaderError.message("iCloud 备份文件无法解析，可能已损坏，本机书架未更改。") }
+        catch let error as CocoaError where error.code == .fileReadCorruptFile { throw ReaderError.message("iCloud 备份文件无法解析，可能已损坏，本机书架未更改。") }
     }
     func read(_ url: URL, owner: String, progress: ICloudProgress? = nil) throws -> ICloudArchive {
         try decode(url, owner: owner).validated(owner: owner, progress: progress)

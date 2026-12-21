@@ -322,6 +322,12 @@
             "state": "translated",
             "value": "櫻色來信"
           }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桜色の便り"
+          }
         }
       }
     },
@@ -338,6 +344,12 @@
             "state": "translated",
             "value": "分鏡書房"
           }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コマ割りの書斎"
+          }
         }
       }
     },
@@ -353,6 +365,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "魔女檔案館"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "魔女の書庫"
           }
         }
       }
@@ -398,6 +416,12 @@
             "state": "translated",
             "value": "此主題一律使用深色介面。"
           }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このテーマは常にダーク表示になります。"
+          }
         }
       }
     },
@@ -413,6 +437,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "赤陶書刊"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テラコッタ"
           }
         }
       }
@@ -430,6 +460,12 @@
             "state": "translated",
             "value": "鉛字"
           }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活版"
+          }
         }
       }
     },
@@ -442,6 +478,12 @@
           }
         },
         "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夜航"
+          }
+        },
+        "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "夜航"
@@ -462,6 +504,12 @@
             "state": "translated",
             "value": "主題"
           }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーマ"
+          }
         }
       }
     },
@@ -478,6 +526,12 @@
             "state": "translated",
             "value": "跟隨主題"
           }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーマに合わせる"
+          }
         }
       }
     },
@@ -493,6 +547,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "夜航一律使用深色介面。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「夜航」は常にダーク表示になります。"
           }
         }
       }

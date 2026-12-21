@@ -54,6 +54,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var categories: [String: String] = [:]
     private var indexed: Set<String> = []
     private var cacheOrder: [String] = []
+    private var coverOrder: [String] = []
+    static let maxCachedCovers = 160
+    nonisolated(unsafe) private var memoryWarningObserver: NSObjectProtocol?
     private static let dayFormatter: DateFormatter = { let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
     static func dayKey(_ date: Date) -> String { dayFormatter.string(from: date) }
     /// 连续阅读天数：每天至少 `minimum` 秒（读或听）算一天。今天还没读时从昨天往回数，不让连续记录在当天清零。
@@ -148,7 +151,35 @@ final class AppModel: ObservableObject {
                 guard let self, self.player.playing, let id = self.player.book?.id else { return }
                 self.recordActivity(.listening, for: id)
             }
+        memoryWarningObserver = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.trimMemoryCaches() }
+        }
         pullProgress()
+    }
+
+    deinit {
+        if let memoryWarningObserver { NotificationCenter.default.removeObserver(memoryWarningObserver) }
+    }
+
+    /// 内存告警时释放非活跃书籍的正文缓存与封面缩略图，避免大书库触发 Jetsam。
+    func trimMemoryCaches() {
+        let protected = Set([selectedBook?.id, player.book?.id].compactMap { $0 })
+        anchorSentenceCache = nil
+        for key in Array(cache.keys) where !protected.contains(key) {
+            cache[key] = nil
+        }
+        cacheOrder.removeAll { !protected.contains($0) }
+        var nextCovers = covers
+        var removedCovers = false
+        for key in Array(nextCovers.keys) where !protected.contains(key) {
+            nextCovers[key] = nil
+            indexed.remove(key)
+            removedCovers = true
+        }
+        if removedCovers {
+            covers = nextCovers
+            coverOrder.removeAll { !protected.contains($0) }
+        }
     }
     func loadLibrary() throws {
         try requireWritableLibrary()
@@ -295,7 +326,7 @@ final class AppModel: ObservableObject {
         for task in locatorTasks.values { task.cancel() }; locatorTasks = [:]; locatorTaskTokens = [:]
         locatorMigration.reset()
         for task in indexTasks.values { task.cancel() }
-        cache = [:]; cacheOrder = []; covers = [:]; categories = [:]; indexed = []
+        cache = [:]; cacheOrder = []; covers = [:]; coverOrder = []; categories = [:]; indexed = []
     }
     private func requireWritableLibrary() throws {
         guard !restoringLibrary else { throw ReaderError.message("正在还原书库，请完成后重试。") }
@@ -323,53 +354,120 @@ final class AppModel: ObservableObject {
         if restored != nil { refreshProgressSync() }
         scheduleIdleLocatorMigration()
     }
-    private func forget(_ id: String) { anchorSentenceCache = nil; cache[id] = nil; cacheOrder.removeAll { $0 == id }; covers[id] = nil; categories[id] = nil; indexed.remove(id); disk?.removeIndex(id) }
-    /// 在后台为尚未索引的本机书籍读取分类与封面缩略图。
+    private func forget(_ id: String) {
+        anchorSentenceCache = nil; cache[id] = nil; cacheOrder.removeAll { $0 == id }
+        covers[id] = nil; coverOrder.removeAll { $0 == id }; categories[id] = nil
+        indexed.remove(id); disk?.removeIndex(id)
+        SpotlightIndex.remove(bookIDs: [id])
+    }
+
+    private struct IndexBatchItem: @unchecked Sendable {
+        let id: String
+        let category: String?
+        let cover: UIImage?
+        let counts: [Int]?
+        let intro: String?
+    }
+
+    private func applyIndexBatch(_ batch: [IndexBatchItem], generation: UUID, captured: String) {
+        guard !batch.isEmpty, !restoringLibrary, libraryGeneration == generation, owner == captured else { return }
+        var nextEntries = entries
+        var entriesChanged = false
+        var nextCategories = categories
+        var categoriesChanged = false
+        var nextCovers = covers
+        var coversChanged = false
+        let protected = Set([selectedBook?.id, player.book?.id].compactMap { $0 })
+
+        for item in batch where indexed.contains(item.id) {
+            if let counts = item.counts,
+               let i = nextEntries.firstIndex(where: { $0.id == item.id }),
+               nextEntries[i].sentenceCounts != counts || (nextEntries[i].intro == nil && item.intro != nil) {
+                nextEntries[i].sentenceCounts = counts
+                nextEntries[i].chapterCount = counts.count
+                if nextEntries[i].intro == nil { nextEntries[i].intro = item.intro }
+                entriesChanged = true
+            }
+            if let category = item.category, nextCategories[item.id] != category {
+                nextCategories[item.id] = category
+                categoriesChanged = true
+            }
+            if let cover = item.cover {
+                nextCovers[item.id] = cover
+                coverOrder.removeAll { $0 == item.id }
+                coverOrder.append(item.id)
+                coversChanged = true
+            }
+        }
+        // 只裁剪内存封面缩略图，不移出 indexed，避免超过 maxCachedCovers 的书库反复重索引与反复刷新 Spotlight。
+        while coverOrder.count > Self.maxCachedCovers,
+              let evictIndex = coverOrder.firstIndex(where: { !protected.contains($0) }) {
+            let evicted = coverOrder.remove(at: evictIndex)
+            nextCovers[evicted] = nil
+            coversChanged = true
+        }
+        if entriesChanged {
+            entries = nextEntries
+            scheduleCatalogSave()
+        }
+        if categoriesChanged { categories = nextCategories }
+        if coversChanged { covers = nextCovers }
+        let batchIDs = Set(batch.map(\.id))
+        let spotlightEntries = entries.filter { batchIDs.contains($0.id) }
+        if !spotlightEntries.isEmpty {
+            SpotlightIndex.sync(entries: spotlightEntries)
+        }
+    }
+
+    /// 在后台为尚未索引的本机书籍读取分类与封面缩略图，按批次合并提交主线程状态以减少大书库重绘。
     func indexLibrary() {
         guard !restoringLibrary, let disk else { return }
-        let ids = entries.filter { $0.local && !indexed.contains($0.id) }.map(\.id)
+        // 按最近阅读时间从旧到新处理，使最近常读的书籍最后写入 LRU 封面缓存并优先保留。
+        let ids = entries
+            .filter { $0.local && !indexed.contains($0.id) }
+            .sorted { readingRecency(for: $0) < readingRecency(for: $1) }
+            .map(\.id)
         guard !ids.isEmpty else { return }
         indexed.formUnion(ids)
         let captured = owner, generation = libraryGeneration, taskID = UUID()
         // 句数索引已在书架目录里、且有缩略图缓存的书，直接读缓存，不必解码整本书。
         let counted = Set(entries.filter { $0.sentenceCounts != nil }.map(\.id))
+        let batchSize = 24
         indexTasks[taskID] = Task.detached(priority: .utility) { [weak self] in
+            var pending: [IndexBatchItem] = []
+            pending.reserveCapacity(batchSize)
             for id in ids {
                 guard !Task.isCancelled else { break }
                 if counted.contains(id), let (meta, data) = disk.cachedIndex(id) {
                     let cover = data.flatMap(UIImage.init(data:))
-                    await MainActor.run { [weak self] in
-                        guard let self, !self.restoringLibrary, self.libraryGeneration == generation,
-                              self.owner == captured, self.indexed.contains(id) else { return }
-                        if let category = meta.category { self.categories[id] = category }
-                        if let cover { self.covers[id] = cover }
-                    }
-                    continue
+                    pending.append(IndexBatchItem(id: id, category: meta.category, cover: cover, counts: nil, intro: nil))
+                } else {
+                    guard let book = try? disk.read(id) else { continue }
+                    guard !Task.isCancelled else { break }
+                    let counts = book.chapters.map { Sentence.split($0.text).count }
+                    let category = book.fields["category"]?.string
+                    let intro = [book.fields["description"]?.string, book.fields["intro"]?.string]
+                        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .first { !$0.isEmpty }
+                    let cover = book.coverData.flatMap(UIImage.init(data:))?.preparingThumbnail(of: CGSize(width: 240, height: 343))
+                    let coverData = cover?.jpegData(compressionQuality: 0.85)
+                    guard !Task.isCancelled else { break }
+                    disk.saveIndex(id, category: category, cover: coverData)
+                    guard !Task.isCancelled else { break }
+                    pending.append(IndexBatchItem(id: id, category: category, cover: cover, counts: counts, intro: intro))
                 }
-                guard let book = try? disk.read(id) else { continue }
-                guard !Task.isCancelled else { break }
-                let counts = book.chapters.map { Sentence.split($0.text).count }
-                let category = book.fields["category"]?.string
-                let intro = [book.fields["description"]?.string, book.fields["intro"]?.string]
-                    .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .first { !$0.isEmpty }
-                let cover = book.coverData.flatMap(UIImage.init(data:))?.preparingThumbnail(of: CGSize(width: 240, height: 343))
-                let coverData = cover?.jpegData(compressionQuality: 0.85)
-                guard !Task.isCancelled else { break }
-                disk.saveIndex(id, category: category, cover: coverData)
-                guard !Task.isCancelled else { break }
-                await MainActor.run { [weak self] in
-                    guard let self, !self.restoringLibrary, self.libraryGeneration == generation,
-                          self.owner == captured, self.indexed.contains(id) else { return }
-                    if let i = self.entries.firstIndex(where: { $0.id == id }),
-                       self.entries[i].sentenceCounts != counts || (self.entries[i].intro == nil && intro != nil) {
-                        var next = self.entries; next[i].sentenceCounts = counts; next[i].chapterCount = counts.count
-                        if next[i].intro == nil { next[i].intro = intro }
-                        self.entries = next
-                        self.scheduleCatalogSave()
+                if pending.count >= batchSize {
+                    let chunk = pending
+                    pending.removeAll(keepingCapacity: true)
+                    await MainActor.run { [weak self] in
+                        self?.applyIndexBatch(chunk, generation: generation, captured: captured)
                     }
-                    if let category { self.categories[id] = category }
-                    if let cover { self.covers[id] = cover }
+                }
+            }
+            if !pending.isEmpty && !Task.isCancelled {
+                let chunk = pending
+                await MainActor.run { [weak self] in
+                    self?.applyIndexBatch(chunk, generation: generation, captured: captured)
                 }
             }
             await MainActor.run { [weak self] in self?.indexTasks[taskID] = nil }

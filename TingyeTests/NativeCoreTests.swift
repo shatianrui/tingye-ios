@@ -2,6 +2,7 @@ import XCTest
 import SwiftUI
 import AVFoundation
 import CoreText
+import CoreSpotlight
 @testable import Tingye
 
 final class NativeCoreTests: XCTestCase {
@@ -2989,5 +2990,134 @@ extension NativeCoreTests {
         XCTAssertNil(ReaderComfortEstimator.remainingText(characters: 0))
         XCTAssertEqual(ReaderComfortEstimator.remainingText(characters: 120), L("即将读完"))
         XCTAssertTrue(ReaderComfortEstimator.remainingText(characters: 1440)?.contains("4") == true)
+    }
+
+    @MainActor
+    func testSpeechPlayerProviderLabelIncludesCustomTTS() {
+        XCTAssertEqual(SpeechPlayer.providerLabel(for: "custom"), "自定义 TTS · 云端")
+        XCTAssertEqual(SpeechPlayer.providerLabel(for: "system"), "系统 · 离线")
+        XCTAssertEqual(SpeechPlayer.providerLabel(for: "minimax"), "MiniMax · 云端")
+        XCTAssertEqual(SpeechPlayer.providerLabel(for: "glm"), "智谱 GLM · 云端")
+        XCTAssertEqual(SpeechPlayer.providerLabel(for: "azure"), "Azure · 云端")
+        XCTAssertEqual(SpeechPlayer.providerLabel(for: "elevenlabs"), "ElevenLabs · 云端")
+    }
+
+    func testCloudSpeechBinaryDiskCacheRoundTrip() {
+        let key = "test-binary-cache-\(UUID().uuidString)"
+        let payload = Data(repeating: 0xAB, count: 2048)
+        let original = CloudSpeech.Result(
+            audio: payload,
+            words: [CloudSpeech.Word(text: "听页", start: 0.1, end: 0.5)],
+            spanStart: 0.1,
+            spanEnd: 0.5
+        )
+        CloudSpeech.storeCachedResult(original, forKey: key)
+        let loaded = CloudSpeech.cachedResult(forKey: key)
+        XCTAssertEqual(loaded?.audio, payload)
+        XCTAssertEqual(loaded?.words.count, 1)
+        XCTAssertEqual(loaded?.words.first?.text, "听页")
+        XCTAssertEqual(loaded?.spanStart, 0.1)
+        XCTAssertEqual(loaded?.spanEnd, 0.5)
+    }
+
+    func testCloudSpeechBinaryDiskCachePrunesPairsWithoutOrphans() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-tts-prune-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let oldAudio = folder.appendingPathComponent("old-key.audio")
+        let oldMeta = folder.appendingPathComponent("old-key.meta.json")
+        let newAudio = folder.appendingPathComponent("new-key.audio")
+        let newMeta = folder.appendingPathComponent("new-key.meta.json")
+
+        try Data(repeating: 0x01, count: 1000).write(to: oldAudio)
+        try Data("{\"words\":[]}".utf8).write(to: oldMeta)
+        try Data(repeating: 0x02, count: 1000).write(to: newAudio)
+        try Data("{\"words\":[]}".utf8).write(to: newMeta)
+
+        let older = Date(timeIntervalSince1970: 1_700_000_000)
+        let slightlyNewerOldMeta = Date(timeIntervalSince1970: 1_700_000_005)
+        let newer = Date(timeIntervalSince1970: 1_700_001_000)
+        try FileManager.default.setAttributes([.modificationDate: older], ofItemAtPath: oldAudio.path)
+        try FileManager.default.setAttributes([.modificationDate: slightlyNewerOldMeta], ofItemAtPath: oldMeta.path)
+        try FileManager.default.setAttributes([.modificationDate: newer], ofItemAtPath: newAudio.path)
+        try FileManager.default.setAttributes([.modificationDate: newer], ofItemAtPath: newMeta.path)
+
+        CloudSpeech.pruneDiskCache(in: folder, maxBytes: 1500)
+
+        let remaining = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        XCTAssertEqual(remaining, Set(["new-key.audio", "new-key.meta.json"]))
+    }
+
+    func testICloudBackupCompressedRoundTripAndLegacyCompatibility() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-lzfse-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = ICloudBackupStore(root: base)
+        let text = String(repeating: "春天的风吹过安静的书页，留下一行细小的笔记。", count: 40)
+        let book = Book(id: "book-lzfse", title: "测试压缩备份", author: "听页", format: "TXT",
+                        chapters: [Chapter(title: "第一章", text: text)])
+        let archive = ICloudArchive(
+            owner: "guest",
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            books: [ICloudArchive.Item(packet: BackupPacket(book: book, progress: .init()), bookmarks: [])]
+        )
+        let compressedURL = try store.save(archive)
+        XCTAssertEqual(compressedURL.pathExtension, ICloudBackupStore.compressedExtension)
+        let compressedSize = (try Data(contentsOf: compressedURL)).count
+        let rawJSON = try Integrity.encoder().encode(archive)
+        XCTAssertLessThan(compressedSize, rawJSON.count)
+
+        let restored = try store.read(compressedURL, owner: "guest")
+        XCTAssertEqual(restored.books.count, 1)
+        XCTAssertEqual(restored.books.first?.packet.book.title, "测试压缩备份")
+
+        // 同时验证旧版未压缩 .json 快照仍能被发现与正常解码
+        let legacyURL = try store.directory(owner: "guest").appendingPathComponent("1699999999000-legacy.json")
+        try rawJSON.write(to: legacyURL, options: .atomic)
+        let list = try store.snapshots(owner: "guest")
+        XCTAssertEqual(list.count, 2)
+        let legacyRestored = try store.read(legacyURL, owner: "guest")
+        XCTAssertEqual(legacyRestored.books.first?.packet.book.id, "book-lzfse")
+    }
+
+    func testICloudBackupCorruptCompressedFileMapsToFriendlyError() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-lzfse-corrupt-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = ICloudBackupStore(root: base)
+        let dir = try store.directory(owner: "guest")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let corruptURL = dir.appendingPathComponent("1700000000000-corrupt.\(ICloudBackupStore.compressedExtension)")
+        try Data("not-valid-lzfse-payload".utf8).write(to: corruptURL)
+        XCTAssertThrowsError(try store.read(corruptURL, owner: "guest")) { error in
+            XCTAssertTrue(error.localizedDescription.contains("无法解析"))
+        }
+    }
+
+    func testSpotlightIndexExcludesHiddenBooksAndParsesActivity() {
+        let visibleBook = Book(id: "spot-visible", title: "可见之书", author: "作者甲", format: "EPUB",
+                               chapters: [Chapter(title: "一", text: "正文。")])
+        var visibleEntry = ShelfEntry(book: visibleBook)
+        visibleEntry.intro = "简介内容"
+        let item = SpotlightIndex.item(for: visibleEntry)
+        XCTAssertNotNil(item)
+        XCTAssertEqual(item?.uniqueIdentifier, SpotlightIndex.uniqueIdentifier(for: "spot-visible"))
+        XCTAssertEqual(item?.attributeSet.title, "可见之书")
+
+        var hiddenEntry = visibleEntry
+        hiddenEntry.hidden = true
+        XCTAssertNil(SpotlightIndex.item(for: hiddenEntry))
+
+        let activity = NSUserActivity(activityType: CSSearchableItemActionType)
+        activity.userInfo = [CSSearchableItemActivityIdentifier: SpotlightIndex.uniqueIdentifier(for: "spot-visible")]
+        XCTAssertEqual(SpotlightIndex.bookID(from: activity), "spot-visible")
+    }
+
+    @MainActor
+    func testTingyeIntentRouterQueuesAndConsumesOnce() {
+        _ = TingyeIntentRouter.takePending()
+        TingyeIntentRouter.dispatch(.continueListening)
+        XCTAssertEqual(TingyeIntentRouter.pending, .continueListening)
+        XCTAssertEqual(TingyeIntentRouter.takePending(), .continueListening)
+        XCTAssertNil(TingyeIntentRouter.takePending())
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import CoreSpotlight
 
 /// v29「书房」根结构：单一导航（StudyRootView），书库为根页面。
 /// 旧三页签 RootView 与编译期回退开关已于构建 133 清理；历史与回退说明见 Design/v29-study/DESIGN.md。
@@ -52,6 +53,11 @@ private struct StudyWindow: View {
                 AppBars.apply(.current)
             }
             .onOpenURL { model.beginImport([$0]) }
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let id = SpotlightIndex.bookID(from: activity),
+                      let entry = model.entries.first(where: { $0.id == id && $0.local && !$0.isHidden }) else { return }
+                model.open(entry)
+            }
     }
 }
 
@@ -223,6 +229,8 @@ struct StudyRootView: View {
     @Binding var didDriveReview: Bool
     @Binding var didAttemptLaunchResume: Bool
     @AppStorage(GeneralSettings.resumeOnLaunchKey) private var resumeOnLaunch = false
+    @AppStorage("privacy.appLock") private var appLockEnabled = false
+    @State private var appUnlocked = false
     @State private var readerImportToken = UUID()
     @State private var playerImportToken = UUID()
 
@@ -310,8 +318,14 @@ struct StudyRootView: View {
             } else {
                 model.flushPendingSaves()
                 if phase == .background { ReadingReminder.refresh(model: model) }
-                if phase == .background { model.hiddenUnlocked = false; model.notice = nil }
+                if phase == .background {
+                    model.hiddenUnlocked = false; model.notice = nil
+                    if appLockEnabled { appUnlocked = false }
+                }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tingyePendingIntent)) { _ in
+            if appUnlocked { _ = consumePendingIntent() }
         }
         .task(id: scenePhase) {
             while !Task.isCancelled {
@@ -368,8 +382,33 @@ struct StudyRootView: View {
             Button("关闭", role: .cancel) { model.message = nil }
         } message: { Text(L(model.message ?? "")) }
         .feedbackOverlay()
-        .modifier(AppLockGate(onUnlocked: resumeReadingOnLaunch))
+        .modifier(AppLockGate(onUnlocked: handleAppUnlocked))
         .respectReducedMotion()
+    }
+
+    @MainActor private func handleAppUnlocked() {
+        appUnlocked = true
+        if consumePendingIntent() {
+            didAttemptLaunchResume = true
+            return
+        }
+        resumeReadingOnLaunch()
+    }
+
+    @MainActor @discardableResult
+    private func consumePendingIntent() -> Bool {
+        guard !model.restoringLibrary, let action = TingyeIntentRouter.takePending() else { return false }
+        switch action {
+        case .continueReading:
+            let fallback = model.visibleEntries.filter(\.local).max { model.readingRecency(for: $0) < model.readingRecency(for: $1) }
+            guard let entry = model.lastReadingBook ?? fallback else { return false }
+            model.open(entry)
+            return true
+        case .continueListening:
+            guard let entry = model.lastListenableBook else { return false }
+            model.listen(entry.id, showPlayer: true)
+            return true
+        }
     }
 
     @MainActor private func resumeReadingOnLaunch() {
@@ -379,7 +418,8 @@ struct StudyRootView: View {
         guard UIReview.screen == nil else { return }
         #endif
         guard resumeOnLaunch, !model.busy, !model.restoringLibrary, !model.fileImportRequested,
-              model.fileImportPicker == nil, model.selectedBook == nil, let entry = model.lastReadingBook else { return }
+              model.fileImportPicker == nil, model.selectedBook == nil, !model.showingPlayer,
+              let entry = model.lastReadingBook else { return }
         model.open(entry)
     }
 

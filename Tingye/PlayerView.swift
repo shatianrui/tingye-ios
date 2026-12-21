@@ -468,18 +468,21 @@ struct PlayerView: View {
             HStack(spacing: typeSize.isAccessibilitySize ? 8 : 20) {
                 TransportButton(systemName: Icon.previousLine, label: "上一句") { player.skip(-1) }
                     .frame(maxWidth: .infinity)
+                    .keyboardShortcut(.leftArrow, modifiers: [])
                     .accessibilityIdentifier("player.previousSentence")
                 Color.clear.frame(width: playSize, height: 72)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
                 TransportButton(systemName: Icon.nextLine, label: "下一句") { player.skip(1) }
                     .frame(maxWidth: .infinity)
+                    .keyboardShortcut(.rightArrow, modifiers: [])
                     .accessibilityIdentifier("player.nextSentence")
             }
             ClayButton(systemName: Icon.playback(player.playing),
                        label: player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"),
                        loading: player.buffering) { Haptics.light(); player.toggle() }
             .frame(width: playSize, height: 72)
+            .keyboardShortcut(.space, modifiers: [])
             .accessibilityLabel(player.buffering ? "正在准备声音" : (player.playing ? "暂停朗读" : "继续朗读"))
             .accessibilityIdentifier("player.toggle")
             #if DEBUG

@@ -132,6 +132,21 @@ struct ReaderView: View {
         let showsListeningStrip = active && (!chrome || selection != nil)
         ZStack(alignment: .bottom) {
             (showsPDFPages ? Theme.bg : prefs.background).ignoresSafeArea()
+            if sheet == nil {
+                Group {
+                    Button("") { turn(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
+                    Button("") { turn(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+                    Button("") { sheet = .search }.keyboardShortcut("f", modifiers: .command)
+                    Button("") {
+                        if selection != nil { selection = nil }
+                        else if chrome { chrome = false }
+                        else { dismiss() }
+                    }.keyboardShortcut(.escape, modifiers: [])
+                }
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
+            }
             GeometryReader { geometry in
                 // 正文始终占据同一视口，悬浮工具只覆盖其上，开合不会触发重新分页。
                 let minimumReadingHeight = min(160.0, geometry.size.height * 0.35)
