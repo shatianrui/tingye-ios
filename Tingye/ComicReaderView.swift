@@ -20,7 +20,7 @@ struct ComicReaderView: View {
     }
     @State private var page = 0
     @State private var chrome = false
-    @State private var scrubbing: Double?
+    @State private var menuHeight: CGFloat = 210
     @State private var showingPages = false
     @State private var showingHelp = false
     @State private var onlyBookmarks = false
@@ -50,7 +50,8 @@ struct ComicReaderView: View {
                     .onAppear { proxy.scrollTo(page, anchor: .top) }
                     .onChange(of: pageJumpRevision) { _, _ in proxy.scrollTo(page, anchor: .top) }
                 }
-                .ignoresSafeArea()
+                .padding(.bottom, chrome ? menuHeight + 12 : 0)
+                .ignoresSafeArea(edges: chrome ? [] : .all)
             } else {
                 TabView(selection: $page) {
                     ForEach(0..<count, id: \.self) { index in
@@ -61,7 +62,8 @@ struct ComicReaderView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .environment(\.layoutDirection, mode == "rtl" ? .rightToLeft : .leftToRight)
-                .ignoresSafeArea()
+                .padding(.bottom, chrome ? menuHeight + 12 : 0)
+                .ignoresSafeArea(edges: chrome ? [] : .all)
             }
 
             VStack(spacing: 0) {
@@ -104,71 +106,14 @@ struct ComicReaderView: View {
                 }
                 .padding(Theme.space3)
                 .readingControlSurface(illustrated: true)
-                Spacer(minLength: 8)
-                ScrollView {
-                    VStack(spacing: Theme.space1) {
-                        HStack {
-                            Label("页码进度", systemImage: Icon.read)
-                            Spacer()
-                            Text("\(Int(scrubbing ?? Double(page)) + 1) / \(count) 页").monospacedDigit()
-                        }
-                        .scaledFont(12, weight: .regular, relativeTo: .caption).foregroundStyle(Theme.ink3)
-                        .padding(.horizontal, Theme.space2).padding(.top, Theme.space3)
-                        HStack(spacing: Theme.space3) {
-                            pageStep(-1, "上一页", Icon.back)
-                            if count > 1 {
-                                Slider(value: Binding(get: { scrubbing ?? Double(page) }, set: { scrubbing = $0 }), in: 0...Double(count - 1), step: 1) { editing in
-                                    if !editing, let value = scrubbing { goToPage(Int(value)); scrubbing = nil }
-                                }
-                                .tint(Theme.ink2)
-                                .overlay {
-                                    GeometryReader { geometry in
-                                        let fraction = (scrubbing ?? Double(page)) / Double(max(1, count - 1))
-                                        let thumb = Theme.space6
-                                        let center = thumb / 2 + (geometry.size.width - thumb) * fraction
-                                        ProgressLine(value: fraction)
-                                            .mask {
-                                                HStack(spacing: 0) {
-                                                    Rectangle().frame(width: max(0, center - thumb / 2))
-                                                    Color.clear.frame(width: thumb)
-                                                    Rectangle()
-                                                }
-                                            }
-                                            .frame(maxHeight: .infinity)
-                                    }.allowsHitTesting(false).accessibilityHidden(true)
-                                }
-                                .environment(\.layoutDirection, mode == "rtl" ? .rightToLeft : .leftToRight)
-                                .accessibilityLabel("页码").accessibilityValue("第 \(page + 1) 页，共 \(count) 页")
-                            } else { Spacer() }
-                            pageStep(1, "下一页", Icon.disclosure)
-                        }
-                        HStack(spacing: Theme.space2) {
-                            Button { onlyBookmarks = false; showingPages = true } label: { comicAction(Icon.grid, "缩略图") }
-                                .accessibilityIdentifier("comic.contents")
-                            Menu {
-                                Picker("阅读方向", selection: $mode) {
-                                    Label("从左往右", systemImage: Icon.nextDirection).tag("ltr")
-                                    Label("从右往左（日漫）", systemImage: Icon.prevDirection).tag("rtl")
-                                    Label("上下滚动（条漫）", systemImage: Icon.downDirection).tag("vertical")
-                                }
-                            } label: { comicAction(Icon.readingDirection, modeLabel, selected: true) }
-                            .accessibilityLabel("翻页方式，当前\(modeLabel)")
-                            Button { onlyBookmarks = true; showingPages = true } label: { comicAction(Icon.bookmark(false), "书签") }
-                        }
-                        .buttonStyle(.plain)
-                        Text("双指缩放 · 双击适应屏幕")
-                            .font(.caption2).foregroundStyle(Theme.ink3).padding(.vertical, Theme.space2)
-                    }
-                    .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
-                    .background(Theme.surface)
-                    .overlay { VStack { InkRule(); Spacer() } }
+                Spacer(minLength: 88)
+                ViewThatFits(in: .vertical) {
+                    pageMenu.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { pageMenu }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: typeSize.isAccessibilitySize ? 320 : 220)
+                .readerMenuSurface()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
             }
-            .frame(maxWidth: 760)
-            .padding(.horizontal, Theme.space5)
-            .padding(.vertical, Theme.space3)
             .foregroundStyle(Theme.ink)
             .opacity(chrome ? 1 : 0)
             .allowsHitTesting(chrome)
@@ -196,27 +141,38 @@ struct ComicReaderView: View {
         .onChange(of: mode) { _, value in ComicPreset.save(value, for: book.id) }
         .onDisappear { model.setReadingSurface(book.id, visible: false) }
     }
-    private func comicAction(_ icon: String, _ title: String, selected: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-        return VStack(spacing: Theme.space2) {
-            ThemeIcon(symbol: icon, size: 24)
-            Text(L(title)).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+    private var pageMenu: some View {
+        ReaderBottomMenu(progress: ReaderProgress(page: page, count: count)) {
+            if count > 1 {
+                ChapterScrubber(chapter: page, count: count, isPDF: true, reversed: mode == "rtl",
+                                onStep: { goToPage(page + $0) }, onCommit: goToPage)
+            }
+        } actions: {
+            HStack(spacing: 4) {
+                Button { onlyBookmarks = false; showingPages = true } label: {
+                    ReaderMenuLabel(icon: Icon.grid, title: "缩略图")
+                }
+                .accessibilityIdentifier("comic.contents")
+                Menu {
+                    Picker("阅读方向", selection: $mode) {
+                        Label("从左往右", systemImage: Icon.nextDirection).tag("ltr")
+                        Label("从右往左（日漫）", systemImage: Icon.prevDirection).tag("rtl")
+                        Label("上下滚动（条漫）", systemImage: Icon.downDirection).tag("vertical")
+                    }
+                } label: {
+                    ReaderMenuLabel(icon: Icon.readingDirection, title: modeLabel, prominent: true)
+                }
+                .accessibilityLabel("翻页方式，当前\(modeLabel)")
+                Button { onlyBookmarks = true; showingPages = true } label: {
+                    ReaderMenuLabel(icon: Icon.bookmark(false), title: "书签")
+                }
+            }
+            .buttonStyle(.plain)
+        } playback: {
+            EmptyView()
         }
-        .foregroundStyle(selected ? Theme.clayDeep : Theme.ink2)
-        .frame(maxWidth: .infinity, minHeight: 58)
-        .padding(.vertical, Theme.space1)
-        .background(selected ? Theme.claySoft : Theme.surface2, in: shape)
-        .overlay { shape.strokeBorder(Theme.line, lineWidth: Theme.hairline) }
-        .contentShape(shape)
     }
-    private func pageStep(_ delta: Int, _ title: String, _ icon: String) -> some View {
-        let enabled = (0..<count).contains(page + delta)
-        return Button { goToPage(page + delta) } label: {
-            ThemeIcon(symbol: icon, size: 20)
-                .frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.3).accessibilityLabel(title)
-    }
+
     private func goToPage(_ target: Int) {
         guard count > 0 else { return }
         page = min(max(0, target), count - 1)

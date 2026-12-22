@@ -125,6 +125,8 @@ struct ReadiumReaderView: View {
     @State private var ready = false
     @State private var visible = false
     @State private var chrome = true
+    @State private var menuHeight: CGFloat = 210
+    @State private var footerHeight: CGFloat = 24
     @State private var sheet: Sheet?
     @State private var retry = UUID()
     @State private var request: EPUBNavigatorHost.Request?
@@ -167,6 +169,10 @@ struct ReadiumReaderView: View {
     private var palette: ReaderPaper.Palette { layout.palette }
     private var isDarkPaper: Bool { palette.isDark }
     private var convert: String { layout.convert }
+    @State private var readingCounts: [Int] = []
+    private var readingProgress: ReaderProgress {
+        ReaderProgress(chapter: chapter, count: readingCounts.count, position: position, counts: readingCounts)
+    }
     private var counts: [Int] {
         if let counts = entry?.sentenceCounts, counts.count == book.chapters.count { return counts }
         return book.chapters.map { Sentence.split($0.text).count }
@@ -181,27 +187,30 @@ struct ReadiumReaderView: View {
             GeometryReader { geometry in
                 if let publication = session.publication, let initial = session.initialLocation {
                     let prefs = layout.rendered(allowsEdition: !fixedLayout)
-                    EPUBNavigatorHost(
-                        publication: publication, initialLocation: initial,
-                        preferences: ReadiumPreferencesBridge.preferences(
-                            prefs, darkAppearance: layout.darkAppearance, alwaysLight: layout.alwaysLight,
-                            doublePage: doublePage, viewportWidth: geometry.size.width,
-                            fixedLayout: fixedLayout,
-                            fontFamily: ReadiumFontProvider.family(for: prefs.font, files: fonts),
-                            fontLineHeight: ReadiumFontProvider.lineHeight(for: prefs.font, size: prefs.fontSize, files: fonts)),
-                        palette: palette, fonts: fonts, request: request, decorations: decorations,
-                        speechDecorations: speechDecorations, searchDecorations: searchDecorations,
-                        onSelection: selection, onDecoration: activateDecoration,
-                        onLocation: locationChanged,
-                        onVisibleEnd: noteVisibleEnd,
-                        onTap: { withAnimation(.snappy(duration: 0.25)) { chrome.toggle() } },
-                        onError: { session.error = $0; updateVisibility() }
-                    )
-                    .accessibilityIdentifier("reader.epubNavigator")
-                    .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in
-                        guard expectedLocation == nil else { return }
-                        following = false; speechNavigation = false
-                    })
+                    ReaderPageWindow(bottomInset: chrome ? menuHeight + 12 : footerHeight + 8,
+                                     pageID: epubPageToken) {
+                        EPUBNavigatorHost(
+                            publication: publication, initialLocation: initial,
+                            preferences: ReadiumPreferencesBridge.preferences(
+                                prefs, darkAppearance: layout.darkAppearance, alwaysLight: layout.alwaysLight,
+                                doublePage: doublePage, viewportWidth: geometry.size.width,
+                                fixedLayout: fixedLayout,
+                                fontFamily: ReadiumFontProvider.family(for: prefs.font, files: fonts),
+                                fontLineHeight: ReadiumFontProvider.lineHeight(for: prefs.font, size: prefs.fontSize, files: fonts)),
+                            palette: palette, fonts: fonts, request: request, decorations: decorations,
+                            speechDecorations: speechDecorations, searchDecorations: searchDecorations,
+                            onSelection: selection, onDecoration: activateDecoration,
+                            onLocation: locationChanged,
+                            onVisibleEnd: noteVisibleEnd,
+                            onTap: { withAnimation(.snappy(duration: 0.25)) { chrome.toggle() } },
+                            onError: { session.error = $0; updateVisibility() }
+                        )
+                        .accessibilityIdentifier("reader.epubNavigator")
+                        .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in
+                            guard expectedLocation == nil else { return }
+                            following = false; speechNavigation = false
+                        })
+                    }
                 }
             }
             if session.loading {
@@ -241,15 +250,33 @@ struct ReadiumReaderView: View {
             }
             #endif
         }
-        .overlay(alignment: .top) { if chrome || session.error != nil || session.loading { topBar } }
-        .overlay(alignment: .bottom) { if chrome && ready && session.error == nil { bottomBar } }
+        .overlay {
+            VStack(spacing: 0) {
+                if chrome || session.error != nil || session.loading { topBar }
+                Spacer(minLength: 88)
+                if chrome && ready && session.error == nil {
+                    ViewThatFits(in: .vertical) {
+                        bottomBar.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { bottomBar }
+                    }
+                    .readerMenuSurface()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
+                }
+            }
+        }
         .overlay(alignment: .bottom) {
             if !chrome && ready && session.error == nil {
-                ReaderStatusLine(foreground: Color(hex: palette.secondary))
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.bottom, 6)
-                    .allowsHitTesting(false)
-                    .accessibilityIdentifier("reader.statusLine")
+                if mappedChapter && !readingCounts.isEmpty {
+                    ReaderProgressFooter(progress: readingProgress, foreground: Color(hex: palette.secondary))
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 6)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+                } else {
+                    ReaderStatusLine(foreground: Color(hex: palette.secondary))
+                        .padding(.bottom, 6)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("reader.statusLine")
+                }
             }
         }
         .overlay { ReadingEyeComfortOverlay() }
@@ -370,72 +397,23 @@ struct ReadiumReaderView: View {
         .readingControlSurface(illustrated: true)
     }
     private var bottomBar: some View {
-        SheetChrome(title: title, onClose: { chrome = false }, showsHeader: false) {
-            VStack(spacing: Theme.space2) {
-                if mappedChapter, !book.chapters.isEmpty {
-                    HStack {
-                        Label("章节进度", systemImage: Icon.contents)
-                        Spacer()
-                        Text("\(chapter + 1) / \(book.chapters.count)").monospacedDigit()
-                    }
-                    .font(Theme.sans(13)).foregroundStyle(Theme.ink3)
-                    ChapterScrubber(chapter: chapter, count: book.chapters.count, isPDF: false, tint: Theme.ink2,
-                                    onStep: { jumpTo(chapter: chapter + $0, position: 0) },
-                                    onCommit: { jumpTo(chapter: $0, position: 0) })
-                }
-                RowDivider()
-                if typeSize >= .xxLarge {
-                    Grid(horizontalSpacing: Theme.space1, verticalSpacing: Theme.space2) {
-                        GridRow { contentsTile; searchTile }
-                        GridRow { notesTile; preferencesTile }
-                        listenTile.gridCellColumns(2)
-                    }
-                } else {
-                    HStack(spacing: Theme.space1) {
-                        contentsTile
-                        searchTile
-                        listenTile
-                        notesTile
-                        preferencesTile
-                    }
-                }
-                if audioActive {
-                    epubListeningControls
-                }
+        let mapped = mappedChapter && !readingCounts.isEmpty
+        return ReaderBottomMenu(progress: mapped ? readingProgress : nil) {
+            if mapped && readingCounts.count > 1 {
+                ChapterScrubber(chapter: chapter, count: readingCounts.count, isPDF: false,
+                                onStep: { jumpTo(chapter: chapter + $0, position: 0) },
+                                onCommit: { jumpTo(chapter: $0, position: 0) })
             }
-            .frame(maxWidth: 720).frame(maxWidth: .infinity)
+        } actions: {
+            ReaderMenuActions(
+                listening: audioActive, listenID: "reader.listen", canListen: mapped || audioActive,
+                contents: { contentsMode = 0; sheet = .contents }, search: openBookSearch,
+                listen: { if audioActive { sheet = .player } else { startSpeech() } },
+                notes: { contentsMode = 2; sheet = .contents }, preferences: { sheet = .preferences }
+            )
+        } playback: {
+            if audioActive { epubListeningControls }
         }
-        .background(Theme.surface.ignoresSafeArea(edges: .bottom))
-        .foregroundStyle(Theme.ink)
-    }
-    private var contentsTile: some View {
-        chromeButton("目录", symbol: Icon.labeledContents, selected: sheet == .contents && contentsMode != 2) {
-            contentsMode = 0; sheet = .contents
-        }.accessibilityIdentifier("reader.contents")
-    }
-    private var searchTile: some View {
-        chromeButton("搜索", symbol: Icon.search, enabled: ready && session.error == nil, selected: sheet == .search) {
-            openBookSearch()
-        }
-        .accessibilityLabel("书内搜索")
-        .accessibilityIdentifier("reader.search")
-    }
-    private var preferencesTile: some View {
-        chromeButton("排版", symbol: Icon.typography, selected: sheet == .preferences) {
-            sheet = .preferences
-        }.accessibilityIdentifier("reader.preferences")
-    }
-    private var notesTile: some View {
-        chromeButton("摘记", symbol: Icon.excerpt, selected: sheet == .contents && contentsMode == 2) {
-            contentsMode = 2; sheet = .contents
-        }
-        .accessibilityLabel("查看本书摘记")
-        .accessibilityIdentifier("reader.notes")
-    }
-    private var listenTile: some View {
-        chromeButton(audioActive ? "听书中" : "听书", symbol: audioActive ? Icon.listening : Icon.listen, enabled: mappedChapter, selected: audioActive, prominent: true) {
-            if audioActive { sheet = .player } else { startSpeech() }
-        }.accessibilityIdentifier("reader.listen")
     }
     /// 与 TXT 阅读器统一的紧凑朗读条：不挤压底栏主功能槽位，且暂停/继续按钮位置固定不变。
     private var epubListeningControls: some View {
@@ -511,20 +489,6 @@ struct ReadiumReaderView: View {
             dayPaper = layout.paper
             layout.paper = ReaderPaper.night.rawValue
         }
-    }
-    private func chromeButton(_ title: LocalizedStringKey, symbol: String, enabled: Bool = true, selected: Bool = false, prominent: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: Theme.space2) {
-                ThemeIcon(symbol: symbol, size: 21)
-                Text(title).font(.footnote).fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(selected || prominent ? Theme.accent : Theme.ink2)
-            .frame(minWidth: 44, maxWidth: .infinity, minHeight: Theme.rowMinHeight)
-            .readerToolTile(selected: selected, prominent: prominent)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).disabled(!enabled)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func openBookSearch() {
         following = false
@@ -604,7 +568,8 @@ struct ReadiumReaderView: View {
             let jump = model.readerJump.flatMap { $0.id == book.id ? $0 : nil }
             pendingJump = jump.map { ($0.chapter, $0.position) }
             chapter = stored.chapter; position = stored.position
-            await session.open(book: book, store: try model.publicationStore(), progress: stored, counts: counts,
+            readingCounts = counts
+            await session.open(book: book, store: try model.publicationStore(), progress: stored, counts: readingCounts,
                                target: jump?.target, displayMode: convert)
             guard !Task.isCancelled, session.publication != nil else { return }
             expectedLocation = session.initialLocation; expectedChapter = session.initialChapter

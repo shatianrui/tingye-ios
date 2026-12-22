@@ -221,13 +221,32 @@ struct ContentsView: View {
     }
 }
 
+/// 绘制与触摸使用同一段行程，两端各留出半个滑块。
+struct ReaderScrubScale {
+    let width: CGFloat
+    let count: Int
+    let reversed: Bool
+    static let diameter: CGFloat = 18
+    private var span: CGFloat { max(1, width - Self.diameter) }
+    private var maximum: Double { Double(max(1, count - 1)) }
+
+    func center(for index: Double) -> CGFloat {
+        let fraction = min(1, max(0, index / maximum))
+        return Self.diameter / 2 + span * CGFloat(reversed ? 1 - fraction : fraction)
+    }
+
+    func index(at x: CGFloat) -> Double {
+        let fraction = min(1, max(0, (x - Self.diameter / 2) / span))
+        return Double(reversed ? 1 - fraction : fraction) * maximum
+    }
+}
+
 /// 阅读定位：箭头与滑杆都只改变阅读位置。触摸松手提交，辅助功能直接调整即时提交。
 struct ChapterScrubber: View {
     let chapter: Int
     let count: Int
     let isPDF: Bool
-    /// 上一章/下一章的常态前景（纸面墨色）；滑杆绘制已改走 Theme 主题强调色令牌，不再用此色。
-    let tint: Color
+    var reversed = false
     let onStep: (Int) -> Void
     let onCommit: (Int) -> Void
     @State private var dragging = false
@@ -235,17 +254,18 @@ struct ChapterScrubber: View {
     @State private var originChapter = 0
     @State private var invalidated = false
     private var unit: String { isPDF ? "页" : "章" }
+    private var leadingStep: Int { reversed ? 1 : -1 }
     private var shown: Int { max(0, min(count - 1, Int((dragging ? draft : Double(chapter)).rounded()))) }
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Theme.space2) {
-                step(-1).fixedSize(horizontal: true, vertical: false)
+                step(leadingStep).fixedSize(horizontal: true, vertical: false)
                 scrubTrack.frame(minWidth: 74)
-                step(1).fixedSize(horizontal: true, vertical: false)
+                step(-leadingStep).fixedSize(horizontal: true, vertical: false)
             }
             VStack(spacing: 0) {
                 scrubTrack
-                HStack { step(-1); Spacer(minLength: 8); step(1) }
+                HStack { step(leadingStep); Spacer(minLength: 8); step(-leadingStep) }
             }
         }
         .buttonStyle(.plain)
@@ -255,39 +275,55 @@ struct ChapterScrubber: View {
     private func step(_ delta: Int) -> some View {
         let previous = delta < 0
         let title = (previous ? "上一" : "下一") + unit
-        let symbol = previous ? Icon.back : Icon.disclosure
+        let leading = delta == leadingStep
         let enabled = (0..<count).contains(chapter + delta)
         return Button { onStep(delta) } label: {
             HStack(spacing: 4) {
-                if previous { ThemeIcon(symbol: symbol, size: 13) }
-                Text(L(title)).font(.caption)
-                if !previous { ThemeIcon(symbol: symbol, size: 13) }
+                if leading { ThemeIcon(symbol: Icon.back, size: 11) }
+                Text(L(title)).font(.caption.weight(.medium))
+                if !leading { ThemeIcon(symbol: Icon.disclosure, size: 11) }
             }
+            .padding(.horizontal, 8)
+            .frame(minHeight: 30)
+            .background(Theme.surface2, in: Capsule())
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(ChapterStepButtonStyle(normal: tint))
+        .buttonStyle(ChapterStepButtonStyle(normal: Theme.ink2))
         .disabled(!enabled).opacity(enabled ? 1 : 0.35)
         .accessibilityIdentifier(previous ? "reader.previousChapter" : "reader.nextChapter")
     }
 
-    /// 自绘滑杆：加粗 ProgressLine（底 Theme.line、已读 Theme.clay），滑块为 18pt 墨色圆，
-    /// 取代系统 Slider 的钴蓝粗轨与白色药丸滑块。拖动语义与原 Slider 完全一致：按下记原点、
-    /// 拖动只改草稿、松手才提交；外部改章会作废本次拖动；VoiceOver 用可调动作即时步进提交。
+    /// 滑杆按章序定位，圆环按阅读量计算。拖动仅预览，松手后才跳转。
     private var scrubTrack: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let maximum = Double(max(1, count - 1))
-            let value = dragging ? draft : Double(chapter)
-            let fraction = min(1, max(0, value / maximum))
-            // 滑块中心在轨道内缩一个半径行程，填充宽度正好到达滑块中心。
-            let knobCenter = 9 + fraction * max(0, width - 18)
+            let scale = ReaderScrubScale(width: width, count: count, reversed: reversed)
+            let knobCenter = scale.center(for: dragging ? draft : Double(chapter))
+            let filled = reversed ? width - knobCenter : knobCenter
             ZStack(alignment: .leading) {
-                ProgressLine(value: width > 0 ? knobCenter / width : 0, height: Theme.ruleHeavy * 2)
+                ProgressLine(value: width > 0 ? Double(filled / width) : 0, track: Theme.line, height: 3)
+                    .scaleEffect(x: reversed ? -1 : 1, y: 1)
                     .accessibilityHidden(true)
-                Circle().fill(Theme.ink).frame(width: Theme.radius, height: Theme.radius).offset(x: knobCenter - 9)
+                Circle().fill(Theme.accent)
+                    .overlay { Circle().strokeBorder(Theme.surface, lineWidth: 2) }
+                    .frame(width: ReaderScrubScale.diameter, height: ReaderScrubScale.diameter)
+                    .scaleEffect(dragging ? 1.16 : 1)
+                    .offset(x: knobCenter - ReaderScrubScale.diameter / 2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) {
+                if dragging && !invalidated {
+                    Text("第 \(shown + 1) \(unit)")
+                        .font(.caption2.bold().monospacedDigit())
+                        .foregroundStyle(Theme.onClay)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Theme.accent, in: Capsule())
+                        .offset(y: -9)
+                        .allowsHitTesting(false)
+                }
+            }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -295,9 +331,7 @@ struct ChapterScrubber: View {
                         if !dragging {
                             originChapter = chapter; draft = Double(chapter); invalidated = false; dragging = true
                         }
-                        let span = max(1, width - 18)
-                        let ratio = min(1, max(0, (gesture.location.x - 9) / span))
-                        draft = ratio * maximum
+                        draft = scale.index(at: gesture.location.x)
                     }
                     .onEnded { _ in
                         let target = shown

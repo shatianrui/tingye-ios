@@ -86,12 +86,11 @@ struct ReaderView: View {
     private var sentenceHighlight: UIColor {
         Theme.direction == .soundField && active ? UIColor(hex: 0xF2A541).withAlphaComponent(0.45) : prefs.highlight
     }
-    private var chapterProgress: Double {
-        let total = sentences.count
-        guard total > 0 else { return 0 }
-        return Double(min(max(0, sentencePosition), total - 1) + 1) / Double(total)
+    private var readingProgress: ReaderProgress {
+        if document.isPDF { return ReaderProgress(page: chapter, count: chapters.count) }
+        return ReaderProgress(chapter: chapter, count: chapters.count, position: sentencePosition,
+                              counts: entry?.sentenceCounts, currentCount: sentences.count)
     }
-    private var chapterProgressLabel: String { "\(Int(chapterProgress * 100))%" }
     private var chapterRemainingLabel: String? {
         guard !document.isPDF else { return nil }
         let total = (current.text as NSString).length
@@ -100,18 +99,9 @@ struct ReaderView: View {
         return ReaderComfortEstimator.remainingText(characters: remaining)
     }
     private var pageLabel: String {
-        if document.isPDF { return "第 \(chapter + 1) / \(chapters.count) 页" }
         if scrolling { return "第 \(chapter + 1) / \(chapters.count) 章" }
         let shown = doublePage ? min(pages.count, pageIndex + 2) : pageIndex + 1
-        return "\(shown) / \(max(1, pages.count))"
-    }
-
-    /// 阅读状态小字的底边距（只在沉浸阅读、即 selection == nil 且工具面板未显示时调用）：
-    /// 听书条浮现时位于听书条上方，自动翻页浮排在时位于其上方，其余时候贴近底边。
-    private func statusLineBottomPadding() -> CGFloat {
-        if active { return measuredStripHeight + 24 }
-        if autoTurn > 0 { return 64 }
-        return 4
+        return "\(shown) / \(max(1, pages.count)) 页"
     }
 
     /// 翻页动画：slide 按翻页方向平移，fade/blur 对称过渡，none 直切；开启减弱动态效果时全部直切。
@@ -148,19 +138,28 @@ struct ReaderView: View {
                 .accessibilityHidden(true)
             }
             GeometryReader { geometry in
-                // 正文始终占据同一视口，悬浮工具只覆盖其上，开合不会触发重新分页。
+                // 菜单单独滚动，至少保留一段可操作的正文。
                 let minimumReadingHeight = min(160.0, geometry.size.height * 0.35)
                 let toolsHeight = min(measuredToolsHeight, max(80, geometry.size.height - measuredTopBarHeight - minimumReadingHeight - 12))
+                let stripInset = active ? max(66, measuredStripHeight + 12) : 0
+                let menuInset = chrome && selection == nil ? toolsHeight + 12 : 0
+                let bottomInset = max(0, menuInset - stripInset)
                 Group {
                     if let pdf = document.pdf, !pdfTextMode {
-                        PDFReader(data: pdf, bookID: book.id, page: $chapter)
-                            .simultaneousGesture(TapGesture().onEnded { toggleChrome() })
-                            .onChange(of: chapter) { _, value in model.saveProgress(book.id, chapter: value, position: 0) }
+                        ReaderPageWindow(bottomInset: chrome ? bottomInset : 36, pageID: book.id) {
+                            PDFReader(data: pdf, bookID: book.id, page: $chapter)
+                                .simultaneousGesture(TapGesture().onEnded { toggleChrome() })
+                                .onChange(of: chapter) { _, value in model.saveProgress(book.id, chapter: value, position: 0) }
+                        }
+                    } else if scrolling {
+                        textContent.padding(.bottom, bottomInset)
                     } else {
-                        textContent
+                        ReaderPageWindow(bottomInset: bottomInset, pageID: "\(chapter)-\(pageIndex)") {
+                            textContent
+                        }
                     }
                 }
-                .padding(.bottom, active ? max(66, measuredStripHeight + 12) : 0)
+                .padding(.bottom, stripInset)
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipped()
                 .overlay(alignment: .bottom) {
@@ -174,6 +173,7 @@ struct ReaderView: View {
                                     .background(readerPanelPaper, in: Capsule())
                             }
                             .buttonStyle(.plain).foregroundStyle(Theme.ink3)
+                            .padding(.bottom, 26)
                         }
                         if !(chrome && selection == nil) && showsListeningStrip {
                             listeningStrip
@@ -184,41 +184,26 @@ struct ReaderView: View {
                     .padding(.horizontal, 24)
                     .padding(.bottom, chrome || active || selection != nil || autoTurn > 0 ? 12 : 0)
                 }
-                .overlay(alignment: .trailing) {
-                    if chrome && selection == nil && sideReadingTools && geometry.size.width >= 360 {
-                        sideToolRail
-                            .padding(.trailing, 6)
-                            .padding(.vertical, 8)
-                            .accessibilityIdentifier("reader.sideTools")
-                    }
-                }
                 .overlay(alignment: .bottom) {
-                    // 底部菜单栏独立成贴边全宽面板（构建 136）：不再与上面的浮层共用居中限宽容器，
-                    // chapterBar 的实心背景由此连续覆盖到屏幕底边，卡间缝与悬浮边距不再透出正文。
-                    // 索引把目录、搜索、听书、摘记和排版放到侧栏，底部只留进度。
                     if chrome && selection == nil {
                         ScrollView {
-                            VStack(spacing: 10) {
-                                if active && !following { returnPill }
-                                chapterBar(bottomInset: geometry.safeAreaInsets.bottom, showsActions: !(sideReadingTools && geometry.size.width >= 360))
-                            }
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredToolsHeight = $0 }
+                            chapterBar
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredToolsHeight = $0 }
                         }
                         .scrollBounceBehavior(.basedOnSize)
                         .accessibilityIdentifier("reader.tools")
                         .frame(height: toolsHeight)
+                        .readerMenuSurface()
                     }
                 }
                 .overlay(alignment: .bottom) {
-                    // 阅读状态小字（时间 · 电量）：只在沉浸阅读时常驻底部；选区面板浮现或底部
-                    // 工具面板打开时整行隐藏（构建 139：面板打开时它压在面板上沿的正文上看不清），
-                    // 听书条 / 自动翻页浮排出现时上移到其上方，不重叠、不拦截手势。
-                    if selection == nil && !chrome {
-                        ReaderStatusLine(foreground: prefs.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.bottom, statusLineBottomPadding())
+                    if showsPDFPages && selection == nil && !chrome {
+                        ReaderProgressFooter(progress: readingProgress, foreground: Theme.ink2)
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(Theme.surface, in: Capsule())
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, active ? measuredStripHeight + 24 : 6)
                             .allowsHitTesting(false)
-                            .accessibilityIdentifier("reader.statusLine")
                     }
                 }
                 .overlay(alignment: .top) {
@@ -410,7 +395,7 @@ struct ReaderView: View {
                             if selection != nil { selection = nil }
                             else if location.x < width * 0.28 { turn(layout.singleHandNext ? 1 : -1) } else if location.x > width * 0.72 { turn(1) } else { toggleChrome() }
                         }
-                        .gesture(DragGesture(minimumDistance: 30).onEnded { gesture in if abs(gesture.translation.width) > abs(gesture.translation.height) { turn(gesture.translation.width < 0 ? 1 : -1) } })
+                        .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { gesture in if abs(gesture.translation.width) > abs(gesture.translation.height) { turn(gesture.translation.width < 0 ? 1 : -1) } })
                         // 章 + 页共同决定身份；只有 turn() 里的手动翻页带动画，跟读、跳转、重排直接切换。
                         .id("\(chapter)-\(pageIndex)")
                         .transition(pageTurnTransition)
@@ -424,47 +409,16 @@ struct ReaderView: View {
             }
             .padding(.top, 18)
             .padding(.bottom, 6)
-            HStack {
-                if document.isPDF {
-                    Text("第 \(chapter + 1) 页")
-                } else if let remain = chapterRemainingLabel {
-                    Text("本章 \(chapterProgressLabel) · \(remain)")
-                } else {
-                    Text("本章 \(chapterProgressLabel)")
-                }
-                Spacer()
-                Text(pageLabel)
-            }
-            .monospacedDigit()
-            .font(.caption2)
-            .foregroundStyle(prefs.secondary)
-            .frame(minHeight: 26)
-            .opacity(chrome ? 0 : 1)
-            .accessibilityHidden(chrome)
+            ReaderProgressFooter(progress: readingProgress, foreground: prefs.secondary,
+                                 detail: document.isPDF || sentences.isEmpty ? nil : pageLabel)
+                .frame(minHeight: 26)
+                .opacity(chrome || selection != nil ? 0 : 1)
+                .accessibilityHidden(chrome || selection != nil)
         }
         .padding(.horizontal, prefs.margin)
     }
 
     // MARK: 导航、章节进度与阅读操作
-
-    private var sideReadingTools: Bool {
-        Theme.direction == .swissGrid && !typeSize.isAccessibilitySize
-    }
-
-    private var sideToolRail: some View {
-        VStack(spacing: 2) {
-            contentsTool
-            searchTool
-            listenTool
-            notesTool
-            layoutTool
-        }
-        .padding(.vertical, 6)
-        .frame(width: 76)
-        .background(readerPanelPaper)
-        .overlay { Rectangle().strokeBorder(Theme.accent, lineWidth: 2).allowsHitTesting(false) }
-        .accessibilityElement(children: .contain)
-    }
 
     private var readingModeToggle: some View {
         Picker("阅读或听书", selection: Binding(get: { active ? 1 : 0 }, set: { value in
@@ -526,63 +480,37 @@ struct ReaderView: View {
             .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
-    /// 顶栏居中两行：第一行章节标题；第二行「第 X 章 · 全书 %」，
-    /// 全书百分比沿用 ShelfEntry.percentText 的既有口径，未开卷时只报章节序号。
     private var chapterHeading: String { current.title.isEmpty ? book.title : current.title }
     private var chapterSubheading: String {
         if document.isPDF { return "第 \(chapter + 1) / \(chapters.count) 页" }
-        if let entry, entry.started { return "第 \(chapter + 1) 章 · 全书 \(entry.percentText)" }
         return "第 \(chapter + 1) / \(chapters.count) 章"
     }
 
-    /// 底部菜单栏（构建 136 重做）：滑杆区与动作排合并为一块贴边全宽的实心面板——
-    /// 背景自顶边发丝线连续覆盖到屏幕底边（含安全区），内部只留一条发丝线，不再有两张卡之间的缝。
-    /// 内容仍居中限宽 760，与顶栏同宽口径；面板底色沿用 chrome 浮层的 readerPanelPaper。
-    private func chapterBar(bottomInset: CGFloat, showsActions: Bool = true) -> some View {
-        SheetChrome(title: chapterHeading, onClose: toggleChrome, showsHeader: false) {
-            VStack(spacing: Theme.space2) {
-                HStack {
-                    Label(document.isPDF ? "页码进度" : "章节进度", systemImage: document.isPDF ? Icon.document : Icon.contents)
-                    Spacer()
-                    Text("\(chapter + 1) / \(chapters.count)").monospacedDigit()
-                        .accessibilityIdentifier("reader.currentChapter")
+    private var chapterBar: some View {
+        ReaderBottomMenu(progress: readingProgress, remaining: chapterRemainingLabel) {
+            if chapters.count > 1 {
+                ChapterScrubber(chapter: chapter, count: chapters.count, isPDF: document.isPDF,
+                                onStep: { changeChapter($0) }) { value in
+                    following = false
+                    jump(chapter: value, position: 0)
                 }
-                .font(Theme.sans(13)).foregroundStyle(Theme.ink3)
-                if chapters.count > 1 {
-                    ChapterScrubber(chapter: chapter, count: chapters.count, isPDF: document.isPDF, tint: Theme.ink2, onStep: { changeChapter($0) }) { value in
-                        following = false; jump(chapter: value, position: 0)
-                    }
-                } else {
-                    Text(pageLabel).font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3).frame(minHeight: Theme.iconButtonSize)
-                }
-                RowDivider()
-                if !showsActions {
-                    EmptyView()
-                } else if typeSize >= .xxLarge {
-                    Grid(horizontalSpacing: Theme.space1, verticalSpacing: Theme.space2) {
-                        GridRow { contentsTool; searchTool }
-                        GridRow { notesTool; layoutTool }
-                        listenTool.gridCellColumns(2)
-                    }
-                } else {
-                    HStack(spacing: Theme.space1) {
-                        contentsTool
-                        searchTool
-                        listenTool
-                        notesTool
-                        layoutTool
-                    }
-                }
-                if active {
+            }
+        } actions: {
+            ReaderMenuActions(
+                listening: active, listenID: active ? "reader.openPlayer" : "reader.startListening",
+                contents: { sheet = .contents }, search: { sheet = .search },
+                listen: { if active { sheet = .focus } else { startReadingAloud() } },
+                notes: { sheet = .notes }, preferences: { sheet = .preferences }
+            )
+        } playback: {
+            if active {
+                VStack(spacing: 0) {
+                    if !following { returnPill }
                     listeningControls(showsPlayerLink: true)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredStripHeight = $0 }
                 }
-                Color.clear.frame(height: bottomInset)
             }
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
         }
-        .foregroundStyle(Theme.ink)
     }
 
     /// 「更多」工具面板（构建 136）：原为系统 Menu，弹层底色/圆角由系统外观决定，
@@ -695,53 +623,6 @@ struct ReaderView: View {
         if let identifier { row.accessibilityIdentifier(identifier) } else { row }
     }
 
-    private var contentsTool: some View {
-        readerAction(Icon.labeledContents, "目录", selected: sheet == .contents) { sheet = .contents }
-            .accessibilityIdentifier("reader.contents")
-    }
-
-    private var searchTool: some View {
-        readerAction(Icon.search, "搜索", selected: sheet == .search) { sheet = .search }
-            .accessibilityLabel("书内搜索")
-            .accessibilityIdentifier("reader.search")
-    }
-
-    private var notesTool: some View {
-        readerAction(Icon.excerpt, "摘记", selected: sheet == .notes) { sheet = .notes }
-            .accessibilityLabel("查看本书摘记")
-            .accessibilityIdentifier("reader.notes")
-    }
-
-    private var layoutTool: some View {
-        readerAction(Icon.typography, "排版", selected: sheet == .preferences) { sheet = .preferences }
-            .accessibilityIdentifier("reader.preferences")
-    }
-
-    private var listenTool: some View {
-        readerAction(active ? Icon.listening : Icon.listen, active ? "听书中" : "听书",
-                     selected: active, prominent: true) {
-            if active { sheet = .focus } else { startReadingAloud() }
-        }
-        .accessibilityIdentifier(active ? "reader.openPlayer" : "reader.startListening")
-    }
-
-    private func readerActionLabel(_ icon: String, _ title: String, selected: Bool, prominent: Bool) -> some View {
-        VStack(spacing: Theme.space2) {
-            ThemeIcon(symbol: icon, size: 21)
-            Text(L(title)).font(.footnote).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(selected || prominent ? Theme.accent : Theme.ink2)
-        .frame(minWidth: 44, maxWidth: .infinity, minHeight: Theme.rowMinHeight)
-        .readerToolTile(selected: selected, prominent: prominent)
-        .contentShape(Rectangle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func readerAction(_ icon: String, _ title: String, selected: Bool = false, prominent: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { readerActionLabel(icon, title, selected: selected, prominent: prominent) }
-            .buttonStyle(.plain)
-    }
-
     /// 阅读中的听条只承担播放状态与切换；精细控制统一在听书页。
     private var listeningStrip: some View {
         listeningControls(showsPlayerLink: true)
@@ -804,7 +685,7 @@ struct ReaderView: View {
     private var returnPill: some View {
         Button { following = true; followSpeech() } label: {
             Label(player.chapter == chapter ? "回到朗读处" : "回到朗读处 · 第 \(player.chapter + 1) 章", systemImage: Icon.listening)
-                .font(.caption).foregroundStyle(prefs.secondary)
+                .font(.caption.weight(.medium)).foregroundStyle(Theme.accent)
                 .padding(.horizontal, 12).frame(minHeight: 44)
         }
         .buttonStyle(.plain)

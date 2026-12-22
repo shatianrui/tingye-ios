@@ -621,6 +621,8 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ more.isHittable }, "阅读工具应显示且可点按")
         let capture = { self.nativeLayout(in: app) }
         let first = try captureReaderLayout(capture)
+        XCTAssertTrue(app.staticTexts["reader.bookPercent"].label.hasPrefix("全书 "))
+        XCTAssertTrue(app.staticTexts["reader.chapterPercent"].label.hasPrefix("本章 "))
         turnPagedReader(forward: true, in: app, frame: first.viewport) {
             capture().map { $0.text != first.text } == true
         }
@@ -806,6 +808,14 @@ final class DesignFlowTests: XCTestCase {
         screenshot(app, "导入-逐项结果与重试")
     }
 
+    private func checkReaderMenuClearance(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let page = app.scrollViews["reader.pageWindow"]
+        let menu = app.scrollViews["reader.tools"]
+        waitForReadingCondition({
+            page.exists && menu.exists && page.frame.height > 0 && page.frame.maxY + 8 <= menu.frame.minY
+        }, "正文可滚动区域和底栏之间应保留间距", file: file, line: line)
+    }
+
     func testReaderKeepsActionSlotsAndChapterNavigationDoesNotSeekAudio() throws {
         let app = launch("reader")
         XCTAssertTrue(app.buttons["reader.notes"].waitForExistence(timeout: 15))
@@ -814,12 +824,21 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertEqual(positions, positions.sorted())
         let listen = app.buttons["reader.startListening"]
         XCTAssertTrue(listen.waitForExistence(timeout: 5), "听书应在底栏中间")
+        checkReaderMenuClearance(in: app)
+        let controls = app.scrollViews["reader.tools"]
+        let book = app.staticTexts["reader.bookPercent"], chapter = app.staticTexts["reader.chapterPercent"]
+        XCTAssertTrue(controls.frame.contains(book.frame))
+        XCTAssertTrue(controls.frame.contains(chapter.frame))
+        XCTAssertLessThan(book.frame.midX, chapter.frame.midX)
+        XCTAssertLessThan(chapter.frame.maxY, app.buttons["reader.nextChapter"].frame.minY)
+        XCTAssertLessThan(app.buttons["reader.nextChapter"].frame.maxY, listen.frame.minY)
         let listenX = listen.frame.midX
         XCTAssertLessThan(app.buttons["reader.search"].frame.midX, listenX)
         XCTAssertGreaterThan(app.buttons["reader.notes"].frame.midX, listenX)
         assertMinimumTapHeight(listen)
         listen.tap()
         XCTAssertTrue(app.buttons["reader.toggle"].waitForExistence(timeout: 5))
+        checkReaderMenuClearance(in: app)
         setReadingTools(false, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
         waitForReadingCondition({
             guard let layout = self.nativeLayout(in: app) else { return false }
@@ -1081,6 +1100,7 @@ final class DesignFlowTests: XCTestCase {
     func testLargestTypeReaderToolsCanScrollWithoutLosingBackButton() {
         let app = launch("reader", largeType: true)
         XCTAssertTrue(app.buttons["reader.back"].waitForExistence(timeout: 15))
+        checkReaderMenuClearance(in: app)
         let tools = app.scrollViews["reader.tools"]
         for id in ["reader.contents", "reader.preferences", "reader.notes", "reader.startListening"] {
             let button = app.buttons[id]
@@ -1093,9 +1113,7 @@ final class DesignFlowTests: XCTestCase {
             XCTAssertTrue(tools.frame.intersection(app.frame).contains(button.frame), "滚动后工具按钮必须完整露出，不能只露出图标就算可点击")
             XCTAssertTrue(app.buttons["reader.back"].isHittable)
             assertMinimumTapHeight(button)
-            // 边距口径以代码为准：构建 136 起底部工具面板贴边全宽，chapterBar 工具格的水平内边距就是 16
-            // （ReaderView.chapterBar 的 .padding(.horizontal, 16)）；云端实测 minX 恰为 16.0，
-            // 原阈值 20 是旧浮层面板时期的口径，已过期。此处仍要求按钮完整落在 16 边距内、不被撑出屏幕。
+            // 大字号下保留至少 16pt 水平边距。
             XCTAssertGreaterThanOrEqual(button.frame.minX, 16)
             XCTAssertLessThanOrEqual(button.frame.maxX, app.frame.maxX - 16, "大字号不能把工具面板撑出水平边距")
         }
@@ -1381,6 +1399,8 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("reader-original", original: true)
         let web = epubWeb(in: app)
         waitForOriginalChapter("第一章 · 纸上的风景", in: web, app: app)
+        XCTAssertTrue(app.staticTexts["reader.bookPercent"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["reader.chapterPercent"].exists)
         for id in ["reader.back", "reader.bookmark", "reader.search", "reader.dayNight", "reader.contents", "reader.preferences", "reader.notes", "reader.listen"] {
             XCTAssertTrue(app.buttons[id].isHittable, "EPUB 统一功能键应可见可点：\(id)")
         }
@@ -1446,9 +1466,12 @@ final class DesignFlowTests: XCTestCase {
             XCTAssertTrue(app.buttons[id].isHittable)
         }
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2")
+        XCTAssertEqual(app.staticTexts["reader.bookPercent"].label, "全书 50%")
+        XCTAssertFalse(app.staticTexts["reader.chapterPercent"].exists)
         openReaderNotesAndReturn(in: app)
         app.buttons["reader.nextChapter"].tap()
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "2 / 2")
+        XCTAssertEqual(app.staticTexts["reader.bookPercent"].label, "全书 100%")
         XCTAssertFalse(app.buttons["reader.nextChapter"].isEnabled)
         XCTAssertFalse(app.buttons["player.toggle"].exists)
         screenshot(app, "阅读优先-PDF工具与摘记")

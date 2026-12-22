@@ -1,19 +1,68 @@
 import SwiftUI
 import Combine
 
+/// 读取眼前的章、句坐标。章节按句数加权，纯插图占一格，缺少索引时按章估算。
+struct ReaderProgress {
+    let whole: Double
+    let within: Double?
+    let unit: String
+    private let number: Int
+    private let count: Int
+    private let current: Int
+    private let length: Int
+
+    var ordinal: String { "\(number) / \(count)" }
+    var sentence: String? { length > 0 ? "\(current) / \(length) 句" : nil }
+
+    init(chapter: Int, count: Int, position: Int, counts: [Int]?, currentCount: Int = 0) {
+        self.count = max(0, count)
+        let index = min(max(0, chapter), max(1, count) - 1)
+        number = count > 0 ? index + 1 : 0
+        unit = "章"
+        let indexed = counts?.count == count && count > 0 ? counts : nil
+        length = indexed?[index] ?? currentCount
+        current = min(max(0, position), max(1, length) - 1) + 1
+        within = length > 0 ? Double(current) / Double(length) : nil
+        if let indexed {
+            var before = 0.0, total = 0.0
+            for (i, n) in indexed.enumerated() {
+                if i == index { before = total }
+                total += Double(max(1, n))
+            }
+            whole = (before + Double(current)) / total
+        } else {
+            whole = count > 0 ? (Double(index) + (within ?? 0)) / Double(count) : 0
+        }
+    }
+
+    init(page: Int, count: Int) {
+        self.count = max(0, count)
+        number = count > 0 ? min(max(0, page), count - 1) + 1 : 0
+        current = 0
+        length = 0
+        unit = "页"
+        whole = Double(number) / Double(max(1, count))
+        within = nil
+    }
+
+    static func percent(_ fraction: Double) -> String {
+        if fraction > 0 && fraction < 0.01 { return "<1%" }
+        if fraction > 0.99 && fraction < 1 { return ">99%" }
+        return "\(Int((fraction * 100).rounded()))%"
+    }
+}
+
 extension ShelfEntry {
     var started: Bool { progress.updatedAt > 0 }
     var readFraction: Double {
         guard started else { return 0 }
-        guard let counts = sentenceCounts, counts.count == chapterCount, !counts.isEmpty else {
-            return Double(min(max(0, progress.chapter), max(0, chapterCount - 1))) / Double(max(1, chapterCount))
+        if isComic || format.uppercased() == "PDF" {
+            return ReaderProgress(page: progress.chapter, count: chapterCount).whole
         }
-        let weights = counts.map { max(1, $0) }
-        let chapter = min(max(0, progress.chapter), weights.count - 1)
-        let current = min(max(0, progress.position), weights[chapter] - 1) + 1
-        return Double(weights.prefix(chapter).reduce(0, +) + current) / Double(weights.reduce(0, +))
+        return ReaderProgress(chapter: progress.chapter, count: chapterCount, position: progress.position,
+                              counts: sentenceCounts).whole
     }
-    var percentText: String { started ? "\(Int((readFraction * 100).rounded()))%" : "未开卷" }
+    var percentText: String { started ? ReaderProgress.percent(readFraction) : "未开卷" }
 }
 
 @MainActor

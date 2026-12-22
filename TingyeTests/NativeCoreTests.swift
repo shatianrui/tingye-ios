@@ -1124,6 +1124,47 @@ final class NativeCoreTests: XCTestCase {
 import WebKit
 
 final class ProgressAndBackupTests: XCTestCase {
+    func testLiveProgressSeparatesWholeBookFromCurrentChapter() {
+        let counts = [2, 6, 0]
+        let first = ReaderProgress(chapter: 0, count: 3, position: 1, counts: counts)
+        let second = ReaderProgress(chapter: 1, count: 3, position: 0, counts: counts)
+        XCTAssertEqual(first.within, 1)
+        XCTAssertEqual(first.whole, 2.0 / 9)
+        XCTAssertEqual(second.within, 1.0 / 6)
+        XCTAssertEqual(second.whole, 3.0 / 9)
+        XCTAssertEqual(second.sentence, "1 / 6 句")
+        let illustration = ReaderProgress(chapter: 2, count: 3, position: 0, counts: counts)
+        XCTAssertNil(illustration.within)
+        XCTAssertEqual(illustration.whole, 1)
+    }
+
+    func testProgressForPagesAndMissingIndex() {
+        let page = ReaderProgress(page: 1, count: 8)
+        XCTAssertEqual(page.whole, 0.25)
+        XCTAssertNil(page.within)
+        XCTAssertEqual(page.ordinal, "2 / 8")
+        XCTAssertEqual(ReaderProgress(page: 99, count: 0).whole, 0)
+        let old = ReaderProgress(chapter: 1, count: 2, position: 1, counts: [99], currentCount: 4)
+        XCTAssertEqual(old.within, 0.5)
+        XCTAssertEqual(old.whole, 0.75)
+        XCTAssertEqual(ReaderProgress.percent(0.001), "<1%")
+        XCTAssertEqual(ReaderProgress.percent(0.999), ">99%")
+        XCTAssertEqual(ReaderProgress.percent(1), "100%")
+    }
+
+    func testChapterSliderAndMangaDirection() {
+        for reversed in [false, true] {
+            let scale = ReaderScrubScale(width: 210, count: 25, reversed: reversed)
+            XCTAssertEqual(scale.index(at: -10), reversed ? 24 : 0)
+            XCTAssertEqual(scale.index(at: 220), reversed ? 0 : 24)
+            XCTAssertEqual(scale.center(for: 0), reversed ? 201 : 9)
+            for index in 0..<25 {
+                let x = scale.center(for: Double(index))
+                XCTAssertEqual(scale.index(at: x), Double(index), accuracy: 0.00001)
+            }
+        }
+    }
+
     func testSingleChapterProgressAndOldCatalogCompatibility() throws {
         let book = Book(id: "progress", title: "四百句", format: "TXT", chapters: [Chapter(title: "正文", text: String(repeating: "一句。", count: 400))])
         var row = ShelfEntry(book: book)
