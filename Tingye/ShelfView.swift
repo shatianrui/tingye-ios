@@ -722,7 +722,7 @@ struct ShelfView: View {
     }
 
     private func consumeSearchRequest() {
-        guard isRoot, model.tab == 0, model.shelfSearchRequested else { return }
+        guard isRoot, model.shelfSearchRequested else { return }
         model.shelfSearchRequested = false
         startSearch()
     }

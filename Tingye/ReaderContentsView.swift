@@ -285,7 +285,7 @@ struct ChapterScrubber: View {
             ZStack(alignment: .leading) {
                 ProgressLine(value: width > 0 ? knobCenter / width : 0, height: Theme.ruleHeavy * 2)
                     .accessibilityHidden(true)
-                Circle().fill(Theme.ink).frame(width: Theme.radius, height: Theme.radius).offset(x: knobCenter - 9)
+                Circle().fill(Theme.ink).frame(width: 18, height: 18).offset(x: knobCenter - 9)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())

@@ -85,13 +85,14 @@ final class AppModel: ObservableObject {
     var icloudTask: Task<Void, Never>?
     var uploadTask: Task<Void, Never>?
     private var openTask: Task<Void, Never>?
+    private var openActivityToken: UUID?
     private var catalogSaveTask: Task<Void, Never>?
     private var catalogDirty = false
     var sessionsSaveTask: Task<Void, Never>?
     var sessionsDirty = false
     /// 还原替换书库期间暂停目录和书籍写入。
     @Published var restoringLibrary = false
-    private var activeBookWrites = 0
+    var activeBookWrites = 0
     private var publicationWrites: Set<String> = []
     private var libraryGeneration = UUID()
     private var indexTasks: [UUID: Task<Void, Never>] = [:]
@@ -138,6 +139,7 @@ final class AppModel: ObservableObject {
             } else { try loadLibrary() }
         } catch { message = error.localizedDescription }
         player.onProgress = { [weak self] id, chapter, position in self?.saveListeningProgress(id, chapter: chapter, position: position) }
+        player.isBookHidden = { [weak self] id in self?.entries.first(where: { $0.id == id })?.isHidden == true }
         sync.start { [weak self] in self?.pullProgress() }
         // 朗读暂停或结束后，合并期间被搁置的远端进度（延后一拍，等播放器状态落定），并补齐一次听书定位器。
         playbackObserver = player.$playing.removeDuplicates().filter { !$0 }.dropFirst()
@@ -198,8 +200,11 @@ final class AppModel: ObservableObject {
         // 纯本地版不再有云端目录；移除旧版残留的"仅云端"条目。
         rows.removeAll { !$0.local }
         // The old client's book JSON is protocol-compatible; leave originals intact.
-        let legacy = next.root.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tingye-vercel").appendingPathComponent(owner)
-        if shouldMigrate && FileManager.default.fileExists(atPath: legacy.path) {
+        let legacyCandidates = [
+            next.root.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tingye-vercel").appendingPathComponent(owner),
+            FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tingye-vercel").appendingPathComponent(owner)
+        ]
+        if shouldMigrate, let legacy = legacyCandidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
             for url in try FileManager.default.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil) where url.pathExtension == "json" {
                 guard let book = try? JSONDecoder().decode(Book.self, from: Data(contentsOf: url)).validated(), !rows.contains(where: { $0.id == book.id }) else { continue }
                 if legacyRows[book.id]?["deleted"]?.bool == true { continue }
@@ -273,14 +278,26 @@ final class AppModel: ObservableObject {
         guard !restoringLibrary else { return }
         openTask?.cancel()
         if let cached = cache[entry.id] {
+            if openActivityToken != nil { openActivityToken = nil; busy = false; activity = "" }
             recordActivity(.reading, for: entry.id)
             selectedBook = cached
             return
         }
-        let showActivity = !busy
-        if showActivity { busy = true; activity = "正在翻开《\(entry.title)》" }
+        let token: UUID?
+        if !busy || openActivityToken != nil {
+            let next = UUID()
+            openActivityToken = next
+            busy = true; activity = "正在翻开《\(entry.title)》"
+            token = next
+        } else {
+            token = nil
+        }
         openTask = Task { [weak self] in
-            defer { if let self, showActivity { self.busy = false; self.activity = "" } }
+            defer {
+                if let self, let token, self.openActivityToken == token {
+                    self.openActivityToken = nil; self.busy = false; self.activity = ""
+                }
+            }
             guard let self else { return }
             do {
                 let loaded = try await self.loadBook(entry.id)
@@ -328,7 +345,7 @@ final class AppModel: ObservableObject {
         for task in indexTasks.values { task.cancel() }
         cache = [:]; cacheOrder = []; covers = [:]; coverOrder = []; categories = [:]; indexed = []
     }
-    private func requireWritableLibrary() throws {
+    func requireWritableLibrary() throws {
         guard !restoringLibrary else { throw ReaderError.message("正在还原书库，请完成后重试。") }
     }
     /// 提交旧目录后，取消并等候全部后台索引任务，避免它们写入替换后的书库。
@@ -341,14 +358,18 @@ final class AppModel: ObservableObject {
         restoringLibrary = true
         for entry in entries { publicationGeneration[entry.id] = UUID() }
         openTask?.cancel(); openTask = nil; selectedBook = nil
-        let tasks = Array(indexTasks.values) + Array(locatorTasks.values)
+        if openActivityToken != nil { openActivityToken = nil; busy = false; activity = "" }
+        let tasks = Array(indexTasks.values) + Array(locatorTasks.values) + (idleLocatorTask.map { [$0] } ?? [])
         invalidateLibraryCache()
         for task in tasks { await task.value }
         return entries
     }
     /// 成功时接纳事务返回的目录；失败时继续使用原来的内存和磁盘书库。
     func endLibraryRestore(_ restored: [ShelfEntry]?) {
-        if let restored { entries = restored }
+        if let restored {
+            entries = restored
+            readiumPublicationStore = nil
+        }
         restoringLibrary = false
         indexLibrary()
         if restored != nil { refreshProgressSync() }
@@ -358,6 +379,7 @@ final class AppModel: ObservableObject {
         anchorSentenceCache = nil; cache[id] = nil; cacheOrder.removeAll { $0 == id }
         covers[id] = nil; coverOrder.removeAll { $0 == id }; categories[id] = nil
         indexed.remove(id); disk?.removeIndex(id)
+        if let store = readiumPublicationStore { Task { try? await store.invalidate(id) } }
         SpotlightIndex.remove(bookIDs: [id])
     }
 
@@ -954,6 +976,14 @@ extension AppModel {
                 // Foreground opening has its own priority path; idle scanning yields to reading/audio.
                 while self.selectedBook != nil || self.player.playing || self.restoringLibrary {
                     do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                }
+                if let entry = self.entries.first(where: { $0.id == id && $0.local }),
+                   let receipt = self.locatorMigrationReceipt(id),
+                   LocatorMigration.isUpToDate(entry, receipt: receipt) {
+                    if self.locatorMigration.receipts[id] == nil {
+                        self.locatorMigration.committed(receipt)
+                    }
+                    continue
                 }
                 // An idle scan joins foreground work; it must not debounce/cancel
                 // the transaction that a caller of migrateLocators is awaiting.

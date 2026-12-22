@@ -506,11 +506,20 @@ struct PlayerView: View {
             Button { settings = true } label: { footerItem(Icon.voice, "声音") }
                 .accessibilityLabel("声音设置，当前 \(player.voiceLabel)")
                 .accessibilityIdentifier("player.voice")
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                let activeSleep = player.sleepAtChapterEnd || (player.sleepUntil.map { $0 > context.date } ?? false)
-                Button { sleepPanelShown = true } label: { footerItem(Icon.sleepTimer, sleepLabel(at: context.date), highlighted: activeSleep) }
+            if player.sleepUntil != nil {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let activeSleep = player.sleepAtChapterEnd || (player.sleepUntil.map { $0 > context.date } ?? false)
+                    Button { sleepPanelShown = true } label: { footerItem(Icon.sleepTimer, sleepLabel(at: context.date), highlighted: activeSleep) }
+                        .accessibilityLabel("定时停止")
+                        .accessibilityValue(activeSleep ? sleepLabel(at: context.date) : "未开启")
+                        .accessibilityIdentifier("player.sleep")
+                        .sheet(isPresented: $sleepPanelShown) { sleepPanel.presentationDetents([.medium]) }
+                }
+            } else {
+                let activeSleep = player.sleepAtChapterEnd
+                Button { sleepPanelShown = true } label: { footerItem(Icon.sleepTimer, sleepLabel(at: Date()), highlighted: activeSleep) }
                     .accessibilityLabel("定时停止")
-                    .accessibilityValue(activeSleep ? sleepLabel(at: context.date) : "未开启")
+                    .accessibilityValue(activeSleep ? sleepLabel(at: Date()) : "未开启")
                     .accessibilityIdentifier("player.sleep")
                     .sheet(isPresented: $sleepPanelShown) { sleepPanel.presentationDetents([.medium]) }
             }
@@ -1105,6 +1114,7 @@ struct VoiceSettingsView: View {
         .editorialList()
         .navigationTitle("连接云语音").navigationBarTitleDisplayMode(.inline)
         .task(id: provider) { await loadSystemVoices() }
+        .onDisappear { stopPreview() }
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: Theme.space3) {
                 Button { previewing ? stopPreview() : testVoice() } label: {
@@ -1447,7 +1457,8 @@ struct VoiceSettingsView: View {
         do {
             for (target, draft) in drafts where target != "system" {
                 let key = draft.key.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !key.isEmpty { try Keychain.save(Data(key.utf8), key: VoiceOptions.secretKey(target)) }
+                if key.isEmpty { try Keychain.remove(VoiceOptions.secretKey(target)) }
+                else { try Keychain.save(Data(key.utf8), key: VoiceOptions.secretKey(target)) }
             }
         } catch { self.error = "无法保存密钥：" + error.localizedDescription; return }
         for (target, draft) in drafts {

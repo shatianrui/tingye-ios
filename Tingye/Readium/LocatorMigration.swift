@@ -41,6 +41,30 @@ final class LocatorMigration: ObservableObject {
         }
         return next
     }
+    nonisolated static func isUpToDate(_ entry: ShelfEntry, receipt: LocatorMigrationReceipt?) -> Bool {
+        guard let receipt, receipt.bookID == entry.id, receipt.version == LocatorBridge.version,
+              !receipt.revision.isEmpty, !receipt.references.values.contains(.unresolved) else { return false }
+        let rev = receipt.revision
+        guard entry.progress.locator != nil,
+              entry.progress.locatorVersion == LocatorBridge.version,
+              entry.progress.publicationRevision == rev else { return false }
+        if let listening = entry.listeningProgress {
+            guard listening.locator != nil,
+                  listening.locatorVersion == LocatorBridge.version,
+                  listening.publicationRevision == rev else { return false }
+        }
+        for mark in entry.bookmarks {
+            guard mark.locator != nil,
+                  mark.locatorVersion == LocatorBridge.version,
+                  mark.publicationRevision == rev else { return false }
+        }
+        for item in entry.highlights ?? [] {
+            guard item.locator != nil,
+                  item.locatorVersion == LocatorBridge.version,
+                  item.publicationRevision == rev else { return false }
+        }
+        return true
+    }
     func convert(_ entry: ShelfEntry, using bridge: LocatorBridge) async throws -> (ShelfEntry, LocatorMigrationReceipt) {
         var next = entry, statuses: [String: LocatorResolution] = [:]
         func convert(_ value: ReadingProgress, key: String) async throws -> ReadingProgress {

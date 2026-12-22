@@ -55,7 +55,7 @@ struct StorageView: View {
         .navigationTitle("空间整理").navigationBarTitleDisplayMode(.inline)
         .task { rescan() }
         .confirmationDialog("清理全部缓存？", isPresented: $confirmAll, titleVisibility: .visible) {
-            Button("清理", role: .destructive) { StorageUsage.Kind.allCases.filter(\.clearable).forEach(clear) }
+            Button("清理", role: .destructive) { clearAll() }
         } message: { Text("书籍、进度和书摘会保留。") }
         .confirmationDialog("清理缓存？", isPresented: Binding(get: { confirmKind != nil }, set: { if !$0 { confirmKind = nil } }), titleVisibility: .visible) {
             Button("清理", role: .destructive) {
@@ -112,12 +112,33 @@ struct StorageView: View {
         }
     }
     private func clear(_ kind: StorageUsage.Kind) {
+        guard !model.busy, !model.restoringLibrary else {
+            model.notify("请等待当前任务完成后再清理缓存。")
+            return
+        }
         Task {
             do {
                 if kind == .derived { try await model.publicationStore().clearCache() }
                 else { await Task.detached(priority: .utility) { StorageUsage.clear(kind) }.value }
                 if kind == .covers { model.clearIndexCache() }
                 model.notify(kind == .derived ? "已清理当前书库的 EPUB 派生缓存。" : "已清理\(kind.title)。")
+                rescan()
+            } catch { model.message = error.localizedDescription }
+        }
+    }
+    private func clearAll() {
+        guard !model.busy, !model.restoringLibrary else {
+            model.notify("请等待当前任务完成后再清理缓存。")
+            return
+        }
+        Task {
+            do {
+                for kind in StorageUsage.Kind.allCases where kind.clearable {
+                    if kind == .derived { try await model.publicationStore().clearCache() }
+                    else { await Task.detached(priority: .utility) { StorageUsage.clear(kind) }.value }
+                }
+                model.clearIndexCache()
+                model.notify("已清理全部缓存。")
                 rescan()
             } catch { model.message = error.localizedDescription }
         }
@@ -143,7 +164,7 @@ enum StorageUsage {
         var url: URL? {
             let fm = FileManager.default
             switch self {
-            case .library: return fm.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("TingyeNative")
+            case .library: return LibraryDisk.defaultLibraryContainer
             case .originals: return nil
             case .derived: return fm.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("TingyeReadium")
             case .speech: return fm.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("TTSAudio")
@@ -157,20 +178,24 @@ enum StorageUsage {
     static func scan(libraryRoot: URL? = nil, derivedRoot: URL? = nil) -> [Item] {
         let library = libraryRoot ?? Kind.library.url
         let originals: Int64
-        if let libraryRoot { originals = size(of: libraryRoot.appendingPathComponent("Publications")) }
-        else {
-            originals = ((try? FileManager.default.contentsOfDirectory(at: library ?? URL(fileURLWithPath: "/nonexistent"), includingPropertiesForKeys: nil)) ?? [])
-                .reduce(0) { $0 + size(of: $1.appendingPathComponent("Publications")) }
+        let indexBytes: Int64
+        if let libraryRoot {
+            originals = size(of: libraryRoot.appendingPathComponent("Publications"))
+            indexBytes = size(of: libraryRoot.appendingPathComponent("Index"))
+        } else {
+            let owners = (try? FileManager.default.contentsOfDirectory(at: library ?? URL(fileURLWithPath: "/nonexistent"), includingPropertiesForKeys: nil)) ?? []
+            originals = owners.reduce(0) { $0 + size(of: $1.appendingPathComponent("Publications")) }
+            indexBytes = owners.reduce(0) { $0 + size(of: $1.appendingPathComponent("Index")) }
         }
         let speech = size(of: Kind.speech.url)
         let allDerived = size(of: Kind.derived.url)
         return Kind.allCases.map { kind in
             let bytes: Int64
             switch kind {
-            case .library: bytes = max(0, size(of: library) - originals)
+            case .library: bytes = max(0, size(of: library) - originals - indexBytes)
             case .originals: bytes = originals
             case .derived: bytes = size(of: derivedRoot ?? kind.url)
-            case .covers: bytes = max(0, size(of: kind.url) - speech - allDerived)
+            case .covers: bytes = indexBytes + max(0, size(of: kind.url) - speech - allDerived)
             default: bytes = size(of: kind.url)
             }
             return Item(kind: kind, bytes: bytes)
@@ -189,10 +214,17 @@ enum StorageUsage {
         guard kind.clearable, kind != .derived, let folder = kind.url else { return }
         let fm = FileManager.default
         if kind == .speech { CloudSpeech.clearDiskCache(); return }
+        if kind == .covers, let library = Kind.library.url {
+            for owner in (try? fm.contentsOfDirectory(at: library, includingPropertiesForKeys: nil)) ?? [] {
+                try? fm.removeItem(at: owner.appendingPathComponent("Index"))
+            }
+        }
         for url in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
             // 清「封面与其他缓存」时保留语音缓存、Readium 派生缓存以及系统/WebKit 内部缓存目录。
             let name = url.lastPathComponent
             if kind == .covers && (["TTSAudio", "TingyeReadium", "Snapshots", "WebKit"].contains(name) || name.hasPrefix("com.apple.")) { continue }
+            // 清「临时文件」时跳过正在进行的 EPUB/导入暂存与 UI 测试隔离目录。
+            if kind == .temporary && (name.hasPrefix("tingye-epub-") || name.hasPrefix("tingye-provider-") || name.hasPrefix("ui-review-")) { continue }
             try? fm.removeItem(at: url)
         }
     }

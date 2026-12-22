@@ -214,14 +214,8 @@ struct EditionIntro: View {
 }
 
 struct ThemePalette {
-    let bg, surface, surface2, surfaceSunken, ink, ink2, ink3, ink4, line: Color
+    let bg, surface, surface2, surfaceSunken, ink, ink2, ink3, ink4, line, lineField: Color
     let accent, accentSoft, clay, onClay, danger, dangerSoft: Color
-    var lineField: Color {
-        let base = UIColor(ink)
-        return Color(UIColor { traits in
-            base.resolvedColor(with: traits).withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.16 : 0.14)
-        })
-    }
 
     private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? dark : light) })
@@ -231,6 +225,10 @@ struct ThemePalette {
                  accent: Color, accentSoft: Color, onAccent: Color, alwaysDark: Bool = false) {
         self.bg = bg; self.surface = surface; self.surface2 = surface2; self.surfaceSunken = surfaceSunken
         self.ink = ink; self.ink2 = ink2; self.ink3 = ink3; ink4 = ink3; self.line = line
+        let baseInk = UIColor(ink)
+        self.lineField = Color(UIColor { traits in
+            baseInk.resolvedColor(with: traits).withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.16 : 0.14)
+        })
         self.accent = accent; self.accentSoft = accentSoft; clay = accent; onClay = onAccent
         danger = Self.pair(alwaysDark ? 0xF4A6A3 : 0x9E2A2B, 0xF4A6A3)
         dangerSoft = Self.pair(alwaysDark ? 0x472D35 : 0xF9EAE8, 0x472D35)
@@ -316,7 +314,29 @@ struct ThemeMetrics {
     let iconButtonSize: CGFloat = 44, sealDotSize: CGFloat = 6
     let pressedOpacity: CGFloat = 0.88, disabledOpacity: CGFloat = 0.4
 
+    private static let terracotta = build(for: .terracotta)
+    private static let moss = build(for: .moss)
+    private static let press = build(for: .press)
+    private static let night = build(for: .night)
+    private static let paperEdit = build(for: .paperEdit)
+    private static let distantPeaks = build(for: .distantPeaks)
+    private static let soundField = build(for: .soundField)
+    private static let swissGrid = build(for: .swissGrid)
+
     static func metrics(for direction: AppThemeDirection) -> Self {
+        switch direction {
+        case .terracotta: terracotta
+        case .moss: moss
+        case .press: press
+        case .night: night
+        case .paperEdit: paperEdit
+        case .distantPeaks: distantPeaks
+        case .soundField: soundField
+        case .swissGrid: swissGrid
+        }
+    }
+
+    private static func build(for direction: AppThemeDirection) -> Self {
         let radius: CGFloat = switch direction {
         case .terracotta: 12
         case .moss: 21
@@ -396,19 +416,19 @@ enum Theme {
     static var heroGradient: LinearGradient { LinearGradient(colors: [hero, hero], startPoint: .top, endPoint: .bottom) }
     static var heroButtonInk: Color { ink }
 
-    static var space1: CGFloat { metrics.space1 }
-    static var space2: CGFloat { metrics.space2 }
-    static var space3: CGFloat { metrics.space3 }
-    static var space4: CGFloat { metrics.space4 }
-    static var space5: CGFloat { metrics.space5 }
-    static var space6: CGFloat { metrics.space6 }
-    static var space7: CGFloat { metrics.space7 }
+    static let space1: CGFloat = 4
+    static let space2: CGFloat = 8
+    static let space3: CGFloat = 12
+    static let space4: CGFloat = 16
+    static let space5: CGFloat = 24
+    static let space6: CGFloat = 32
+    static let space7: CGFloat = 48
     static var inset: CGFloat { metrics.inset }
     static var insetCompact: CGFloat { metrics.insetCompact }
     static var cardInset: CGFloat { metrics.cardInset }
-    static var rowMinHeight: CGFloat { metrics.rowMinHeight }
+    static let rowMinHeight: CGFloat = 52
     static var sectionSpacing: CGFloat { metrics.sectionSpacing }
-    static var pageWidth: CGFloat { metrics.pageWidth }
+    static let pageWidth: CGFloat = 720
     static var radius: CGFloat { metrics.radius }
     static var heroRadius: CGFloat { metrics.heroRadius }
     static var buttonRadius: CGFloat { metrics.buttonRadius }
@@ -420,17 +440,17 @@ enum Theme {
         let m = metrics
         return min(m.coverMax, max(m.coverMin, width * m.coverWidthMultiplier))
     }
-    static var buttonHeight: CGFloat { metrics.buttonHeight }
-    static var iconButtonSize: CGFloat { metrics.iconButtonSize }
-    static var hairline: CGFloat { metrics.hairline }
+    static let buttonHeight: CGFloat = 50
+    static let iconButtonSize: CGFloat = 44
+    static let hairline: CGFloat = 0.5
     static var progressHeight: CGFloat { metrics.progressHeight }
-    static var sealDotSize: CGFloat { metrics.sealDotSize }
+    static let sealDotSize: CGFloat = 6
     static var mastheadTracking: CGFloat { metrics.mastheadTracking }
-    static var pressedOpacity: Double { Double(metrics.pressedOpacity) }
-    static var disabledOpacity: Double { Double(metrics.disabledOpacity) }
+    static let pressedOpacity: Double = 0.88
+    static let disabledOpacity: Double = 0.4
     static var ruleHeavy: CGFloat { metrics.ruleHeavy }
-    static var ruleMedium: CGFloat { metrics.ruleMedium }
-    static var rule: CGFloat { metrics.rule }
+    static let ruleMedium: CGFloat = 1.5
+    static let rule: CGFloat = 0.75
 
     // MARK: - 动效
 
