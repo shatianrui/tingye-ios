@@ -5,7 +5,7 @@ enum ReaderRouter {
     enum Destination: Equatable { case comic, native, epub }
     static func destination(for book: Book) -> Destination {
         if book.fields["comic"]?.bool == true { return .comic }
-        if book.isPDF { return .native }
+        if book.hasDecodablePDF { return .native }
         if book.format.uppercased() == "EPUB" { return .epub }
         return .native
     }

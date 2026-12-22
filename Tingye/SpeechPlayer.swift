@@ -550,15 +550,15 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         setSleep(minutes: 0); MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
-    func skip(_ delta: Int) { seek(position + delta, natural: false, emptyChapterDirection: delta < 0 ? -1 : 1) }
-    func seek(_ index: Int) { seek(index, natural: false, emptyChapterDirection: 1) }
-    private func seek(_ index: Int, natural: Bool, emptyChapterDirection: Int) {
+    func skip(_ delta: Int) { seek(position + delta, emptyChapterDirection: delta < 0 ? -1 : 1) }
+    func seek(_ index: Int) { seek(index, emptyChapterDirection: 1) }
+    private func seek(_ index: Int, emptyChapterDirection: Int) {
         guard let book else { return }
         let chapters = chapterList
         generation = UUID(); task?.cancel(); utterance = nil; synth?.stopSpeaking(at: .immediate); queued = [:]; audio?.delegate = nil; audio?.stop(); audio = nil
         prefetchTask?.cancel(); prefetchTask = nil; cloudClockContext = nil
         if index >= sentences.count {
-            if natural && sleepAtChapterEnd {
+            if sleepAtChapterEnd {
                 sleepAtChapterEnd = false
                 playing = false
                 position = max(0, sentences.count - 1)
@@ -671,9 +671,9 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             task = Task { [weak self] in
                 guard !Task.isCancelled, let self else { return }
                 if emptyChapterDirection < 0, self.chapter > 0 {
-                    self.seek(-1, natural: false, emptyChapterDirection: -1)
+                    self.seek(-1, emptyChapterDirection: -1)
                 } else {
-                    self.seek(self.sentences.count, natural: true, emptyChapterDirection: 1)
+                    self.seek(self.sentences.count, emptyChapterDirection: 1)
                 }
             }; return
         }
@@ -786,7 +786,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     private func finishClip(_ player: AVAudioPlayer) {
         guard player === audio, playing else { return }
         player.delegate = nil; player.stop()
-        seek(position + 1, natural: true, emptyChapterDirection: 1)
+        seek(position + 1, emptyChapterDirection: 1)
     }
     /// 下一句已合成时提前建好播放器；跨章节同样适用。
     private func prepareNext() {
@@ -989,7 +989,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             // 后面还有预排的句子，合成器会接着读，由 didStart 推进位置。
             if self.queued.values.contains(where: { $0.index > self.position }) { return }
             self.utterance = nil
-            self.seek(self.position + 1, natural: true, emptyChapterDirection: 1)
+            self.seek(self.position + 1, emptyChapterDirection: 1)
         }
     }
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

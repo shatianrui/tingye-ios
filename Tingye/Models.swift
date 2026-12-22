@@ -98,11 +98,21 @@ enum PublicationDigest {
 }
 
 struct Book: Codable, Identifiable, Equatable, Sendable {
-    var fields: [String: JSONValue] { didSet { chapters = Self.chapters(in: fields) } }
+    var fields: [String: JSONValue] {
+        didSet {
+            if oldValue["chapters"] != fields["chapters"] { chapters = Self.chapters(in: fields) }
+            if oldValue["pdf"] != fields["pdf"] { hasDecodablePDF = Self.hasDecodablePDF(in: fields) }
+        }
+    }
     /// 章节数组随 `fields` 更新一次性生成：界面每次刷新都会读它，现算会为几千章的书反复分配整个数组。
     private(set) var chapters: [Chapter]
+    /// 缓存 PDF Base64 可解码性：路由每次 SwiftUI 渲染都会调用，避免反复解码整本多 MB PDF。
+    private(set) var hasDecodablePDF: Bool
     private static func chapters(in fields: [String: JSONValue]) -> [Chapter] {
         (fields["chapters"]?.array ?? []).compactMap { $0.object.map { Chapter(fields: $0) } }
+    }
+    private static func hasDecodablePDF(in fields: [String: JSONValue]) -> Bool {
+        fields["pdf"]?.string.flatMap { Data(base64Encoded: $0, options: .ignoreUnknownCharacters) } != nil
     }
     var id: String { fields["id"]?.string ?? "" }
     var title: String { fields["title"]?.string ?? "未命名" }
@@ -140,11 +150,11 @@ struct Book: Codable, Identifiable, Equatable, Sendable {
         var values = extras
         values["id"] = .string(id); values["title"] = .string(title); values["author"] = .string(author)
         values["format"] = .string(format); values["chapters"] = .array(chapters.map { .object($0.fields) })
-        fields = values; self.chapters = chapters
+        fields = values; self.chapters = chapters; self.hasDecodablePDF = Self.hasDecodablePDF(in: values)
     }
     init(from decoder: Decoder) throws {
         let values = try [String: JSONValue](from: decoder)
-        fields = values; chapters = Self.chapters(in: values)
+        fields = values; chapters = Self.chapters(in: values); hasDecodablePDF = Self.hasDecodablePDF(in: values)
     }
     func encode(to encoder: Encoder) throws { try fields.encode(to: encoder) }
     func validated() throws -> Book {

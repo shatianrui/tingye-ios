@@ -3212,8 +3212,12 @@ extension NativeCoreTests {
         XCTAssertEqual(a.hash, b.hash)
         XCTAssertFalse(a.isEqual(c))
 
-        var pdfBook = Book(id: "pdf-check", title: "PDF", format: "PDF", chapters: [Chapter(title: "一", text: "")])
-        pdfBook.fields["pdf"] = .string("not-decoded-by-router")
+        var pdfBook = Book(id: "pdf-check", title: "PDF", format: "EPUB", chapters: [Chapter(title: "一", text: "")])
+        pdfBook.fields["pdf"] = .string("a")
+        XCTAssertFalse(pdfBook.hasDecodablePDF)
+        XCTAssertEqual(ReaderRouter.destination(for: pdfBook), .epub)
+        pdfBook.fields["pdf"] = .string(Data("%PDF".utf8).base64EncodedString())
+        XCTAssertTrue(pdfBook.hasDecodablePDF)
         XCTAssertEqual(ReaderRouter.destination(for: pdfBook), .native)
     }
 
