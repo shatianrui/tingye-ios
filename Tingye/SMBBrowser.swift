@@ -156,7 +156,7 @@ struct SMBBrowser: View {
     private func row(_ item: SMBEntry) -> some View {
         let importable = ImportableFile.accepts(item.name)
         return HairlineRow(title: item.name,
-            detail: item.isFolder ? "文件夹" : ByteCountFormatter.string(fromByteCount: Int64(item.size), countStyle: .file),
+            detail: item.isFolder ? "文件夹" : ByteCountFormatter.string(fromByteCount: Int64(clamping: item.size), countStyle: .file),
             value: item.isFolder ? nil : (importable ? "导入" : "不支持此格式"),
             symbol: item.isFolder ? Icon.folder : Icon.document)
             .modifier(RemoteRowSkin())

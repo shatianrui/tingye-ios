@@ -18,7 +18,11 @@ enum Keychain {
     }
     static func save(_ data: Data, key: String) throws {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
-        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {
             var item = query
             item[kSecValueData as String] = data
@@ -105,8 +109,8 @@ enum CloudSpeech {
         let meta = CachedMetadata(words: result.words, spanStart: result.spanStart, spanEnd: result.spanEnd)
         guard let metaData = try? JSONEncoder().encode(meta) else { return }
         do {
-            try result.audio.write(to: audioURL, options: .atomic)
-            try metaData.write(to: metaURL, options: .atomic)
+            try result.audio.write(to: audioURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try metaData.write(to: metaURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } catch {
             try? FileManager.default.removeItem(at: audioURL)
             try? FileManager.default.removeItem(at: metaURL)
@@ -180,22 +184,27 @@ enum CloudSpeech {
         guard !voice.isEmpty, voice.count <= 200 else { throw ReaderError.message("请选择有效音色。") }
         switch provider {
         case "glm": return try await glm(text, model: model.isEmpty ? "glm-tts" : model, voice: voice, key: key)
+        case "minimax": return try await minimax(text, model: model.isEmpty ? "speech-2.8-hd" : model, voice: voice, key: key, groupID: groupID)
         case "azure": return try await azure(text, voice: voice, key: key, region: groupID)
         case "elevenlabs": return try await elevenLabs(text, model: model.isEmpty ? "eleven_multilingual_v2" : model, voice: voice, key: key)
         case "custom": return try await openAICompatible(text, model: model.isEmpty ? "tts-1" : model, voice: voice, key: key, base: groupID)
-        default: return try await minimax(text, model: model.isEmpty ? "speech-2.8-hd" : model, voice: voice, key: key, groupID: groupID)
+        default: throw ReaderError.message("不支持的云语音服务商：\(provider)")
         }
     }
 
     // MARK: 自定义 TTS（OpenAI 兼容 /audio/speech）
 
-    /// 规范化服务地址：接受 `…/v1`、`…/v1/` 或完整的 `…/audio/speech`；只允许 https，或局域网 / 本机的 http。
+    /// 规范化服务地址：接受 `…/v1`、`…/v1/` 或完整的 `…/audio/speech`；只允许 https，或局域网 / 本机的 http，且不允许 URL 内嵌账号密码。
     static func customSpeechEndpoint(_ base: String) -> URL? {
         var text = base.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
         guard !text.isEmpty else { return nil }
         if !text.hasSuffix("/audio/speech") { text += "/audio/speech" }
-        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        guard let url = URL(string: text),
+              url.user == nil, url.password == nil,
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host?.lowercased(),
+              !host.isEmpty else { return nil }
         if scheme == "https" { return url }
         guard scheme == "http" else { return nil }
         let local = host == "localhost" || host.hasSuffix(".local") || host == "::1" || isPrivateIPv4(host)
@@ -680,19 +689,89 @@ final class PreparedPublicationWrite: @unchecked Sendable {
 }
 
 struct LibraryDisk: Sendable {
+    static var defaultBaseDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    }
+    static var defaultLibraryContainer: URL {
+        defaultBaseDirectory.appendingPathComponent("TingyeNative", isDirectory: true)
+    }
+    static var legacyDocumentsLibraryContainer: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("TingyeNative", isDirectory: true)
+    }
+
+    /// 一次性将旧版存放在 Documents/TingyeNative 的书库迁入 Application Support/TingyeNative，
+    /// 避免开启 UIFileSharingEnabled 时把内部数据库与隐藏书籍暴露到「文件」App。
+    @discardableResult
+    static func migrateLegacyContainerIfNeeded(from legacyParent: URL, to targetParent: URL) throws -> Bool {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: legacyParent.path, isDirectory: &isDir), isDir.boolValue else { return false }
+        try fm.createDirectory(at: targetParent.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if !fm.fileExists(atPath: targetParent.path) {
+            try fm.moveItem(at: legacyParent, to: targetParent)
+            return true
+        }
+        var moved = false
+        for child in try fm.contentsOfDirectory(at: legacyParent, includingPropertiesForKeys: nil) {
+            let name = child.lastPathComponent
+            if name.hasPrefix("restore-") { try? fm.removeItem(at: child); continue }
+            let destination = targetParent.appendingPathComponent(name)
+            if !fm.fileExists(atPath: destination.path) {
+                try fm.moveItem(at: child, to: destination)
+                moved = true
+            } else {
+                let hasCatalog = fm.fileExists(atPath: destination.appendingPathComponent("catalog.json").path)
+                let books = (try? fm.contentsOfDirectory(at: destination.appendingPathComponent("Books"), includingPropertiesForKeys: nil)) ?? []
+                if !hasCatalog, books.isEmpty {
+                    try fm.removeItem(at: destination)
+                    try fm.moveItem(at: child, to: destination)
+                    moved = true
+                }
+            }
+        }
+        let remaining = (try? fm.contentsOfDirectory(at: legacyParent, includingPropertiesForKeys: nil)) ?? []
+        if remaining.isEmpty { try? fm.removeItem(at: legacyParent) }
+        return moved
+    }
+
     let root: URL
-    init(owner: String, base: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]) throws {
+    init(owner: String, base: URL? = nil) throws {
         guard Book.validID(owner) else { throw ReaderError.message("账号标识无效。") }
-        root = base.appendingPathComponent("TingyeNative", isDirectory: true).appendingPathComponent(owner, isDirectory: true)
+        let fm = FileManager.default
+        let resolvedBase: URL
+        if let base {
+            resolvedBase = base
+        } else {
+            let targetBase = Self.defaultBaseDirectory
+            let legacyContainer = Self.legacyDocumentsLibraryContainer
+            let targetContainer = Self.defaultLibraryContainer
+            _ = try? Self.migrateLegacyContainerIfNeeded(from: legacyContainer, to: targetContainer)
+            let targetOwner = targetContainer.appendingPathComponent(owner, isDirectory: true)
+            let legacyOwner = legacyContainer.appendingPathComponent(owner, isDirectory: true)
+            if !fm.fileExists(atPath: targetOwner.path), fm.fileExists(atPath: legacyOwner.path) {
+                resolvedBase = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            } else {
+                resolvedBase = targetBase
+            }
+        }
+        let container = resolvedBase.appendingPathComponent("TingyeNative", isDirectory: true)
+        root = container.appendingPathComponent(owner, isDirectory: true)
         // Recover if the process was interrupted between the two restore renames.
         let rollback = root.appendingPathExtension("restore-backup")
-        if FileManager.default.fileExists(atPath: rollback.path) {
-            if !FileManager.default.fileExists(atPath: root.path) { try FileManager.default.moveItem(at: rollback, to: root) }
-            else { try? FileManager.default.removeItem(at: rollback) }
+        if fm.fileExists(atPath: rollback.path) {
+            if !fm.fileExists(atPath: root.path) { try fm.moveItem(at: rollback, to: root) }
+            else { try? fm.removeItem(at: rollback) }
         }
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // Clean up orphaned restore-* staging directories left behind by a previous crash.
+        if !owner.hasPrefix("restore-"), let siblings = try? fm.contentsOfDirectory(at: container, includingPropertiesForKeys: nil) {
+            for sibling in siblings where sibling.lastPathComponent.hasPrefix("restore-") {
+                try? fm.removeItem(at: sibling)
+            }
+        }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
         try Self.recoverPublications(root: root)
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("Books"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: root.appendingPathComponent("Books"), withIntermediateDirectories: true)
     }
     func file(_ id: String) throws -> URL {
         guard Book.validID(id) else { throw ReaderError.message("书籍标识无效。") }

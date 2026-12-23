@@ -19,6 +19,13 @@ struct RemoteSource: Codable, Identifiable, Hashable, Sendable {
         guard !username.isEmpty else { return nil }
         return "Basic " + Data("\(username):\(password)".utf8).base64EncodedString()
     }
+
+    static func isValidAddress(_ raw: String, kind: Kind) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed), url.user == nil, url.password == nil else { return false }
+        if kind == .smb { return SMBAccess.target(trimmed) != nil }
+        return ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host() != nil
+    }
 }
 
 /// 书源密码仅用于配置的源站；书目链接和 HTTP 重定向都不能扩大认证范围。
@@ -299,8 +306,11 @@ private struct SourceEditor: View {
     @Environment(\.dismiss) var dismiss
     @State private var password = ""
     private var validAddress: Bool {
-        if source.kind == .smb { return SMBAccess.target(source.url) != nil }
-        return ["http", "https"].contains(source.baseURL?.scheme?.lowercased() ?? "") && source.baseURL?.host() != nil
+        RemoteSource.isValidAddress(source.url, kind: source.kind)
+    }
+    private var hasEmbeddedCredentials: Bool {
+        guard let url = source.baseURL else { return false }
+        return url.user != nil || url.password != nil
     }
     var body: some View {
         NavigationStack {
@@ -316,7 +326,13 @@ private struct SourceEditor: View {
                                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                             }
                             if !validAddress && source.url.count > 8 {
-                                EditorialNotice(title: "请检查服务器地址", detail: source.kind == .smb ? "使用 smb:// 加 NAS 或电脑地址。" : "使用完整的 http:// 或 https:// 地址。", kind: .failure)
+                                EditorialNotice(
+                                    title: "请检查服务器地址",
+                                    detail: hasEmbeddedCredentials
+                                        ? "请勿把用户名或密码写在地址中，改填在下方访问凭据里（仅存钥匙串）。"
+                                        : (source.kind == .smb ? "使用 smb:// 加 NAS 或电脑地址。" : "使用完整的 http:// 或 https:// 地址。"),
+                                    kind: .failure
+                                )
                             }
                         }
                     }
@@ -380,6 +396,7 @@ extension AppModel {
             var request = URLRequest(url: url)
             request.timeoutInterval = 120
             let (temp, response) = try await SourceHTTPClient(source: source).download(for: request)
+            defer { try? FileManager.default.removeItem(at: temp) }
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 throw ReaderError.message("下载失败（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)）。")
             }
@@ -773,6 +790,7 @@ struct WiFiTransferView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var server = WiFiTransferServer()
     @State private var copiedAddress = false
+    @State private var holdingAwake = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space4) {
@@ -801,7 +819,10 @@ struct WiFiTransferView: View {
                             Text("完整链接包含本次传书凭证")
                             .font(.caption).foregroundStyle(Theme.ink2)
                             Button {
-                                UIPasteboard.general.string = address
+                                UIPasteboard.general.setItems(
+                                    [[UIPasteboard.typeAutomatic: address]],
+                                    options: [.expirationDate: Date().addingTimeInterval(300)]
+                                )
                                 copiedAddress = true
                                 Haptics.light()
                             } label: { Text(copiedAddress ? "地址已复制" : "复制完整地址") }
@@ -849,7 +870,7 @@ struct WiFiTransferView: View {
                         }
                     }
                 }
-                Text("传书时请停留在此页，屏幕会保持常亮。离开后服务立即关闭；文件大小不限。")
+                Text("传书时请停留在此页，屏幕会保持常亮。离开后服务立即关闭；单个文件上限 512 MB。")
                     .font(.caption).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, Theme.inset).padding(.top, Theme.space3).padding(.bottom, Theme.space5)
@@ -870,7 +891,7 @@ struct WiFiTransferView: View {
         }
         .background(Theme.bg)
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
+            if !holdingAwake { ScreenAwake.hold(true); holdingAwake = true }
             server.onFile = { url in
                 do {
                     try await model.importFiles([url])
@@ -882,7 +903,7 @@ struct WiFiTransferView: View {
             server.start()
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
+            if holdingAwake { ScreenAwake.hold(false); holdingAwake = false }
             server.stop()
         }
     }
@@ -905,6 +926,14 @@ final class WiFiTransferServer: ObservableObject {
     var onFile: ((URL) async -> String)?
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "tingye.wifi-transfer")
+    private var activeConnections: [ObjectIdentifier: TransferConnection] = [:]
+    private var activeUpload: ObjectIdentifier?
+    private var expectedHost: String?
+    private var usingFallbackPort = false
+    private var failedAuthAttempts = 0
+    private var authLockedUntil: Date?
+    private static let maxConcurrentConnections = 4
+    private static let maxAuthFailures = 10
     /// 本次服务的访问口令（去掉易混淆字符，便于手输）。
     private(set) var token = ""
 
@@ -916,50 +945,125 @@ final class WiFiTransferServer: ObservableObject {
     func start() {
         guard listener == nil else { return }
         error = nil
+        usingFallbackPort = false
+        failedAuthAttempts = 0
+        authLockedUntil = nil
         token = Self.makeToken()
+        startListener(port: NWEndpoint.Port(rawValue: 8080) ?? .any)
+    }
+
+    private func startListener(port: NWEndpoint.Port) {
         do {
             let parameters = NWParameters.tcp
             parameters.allowLocalEndpointReuse = true
-            let listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: 8080) ?? .any)
-            listener.stateUpdateHandler = { [weak self] state in
-                Task { @MainActor in self?.update(state) }
+            let next = try NWListener(using: parameters, on: port)
+            next.stateUpdateHandler = { [weak self, weak next] state in
+                Task { @MainActor in
+                    guard let self, let next, self.listener === next else { return }
+                    self.update(state)
+                }
             }
-            listener.newConnectionHandler = { [weak self] connection in
+            next.newConnectionHandler = { [weak self] connection in
                 Task { @MainActor in self?.accept(connection) }
             }
-            listener.start(queue: queue)
-            self.listener = listener
+            next.start(queue: queue)
+            self.listener = next
         } catch {
-            // 8080 被占用时让系统分配端口
-            if let fallback = try? NWListener(using: .tcp, on: .any) {
-                fallback.stateUpdateHandler = { [weak self] state in Task { @MainActor in self?.update(state) } }
-                fallback.newConnectionHandler = { [weak self] connection in Task { @MainActor in self?.accept(connection) } }
-                fallback.start(queue: queue)
-                listener = fallback
-            } else { self.error = "无法启动传书服务：" + error.localizedDescription }
+            if !usingFallbackPort {
+                usingFallbackPort = true
+                startListener(port: .any)
+            } else {
+                self.error = "无法启动传书服务：" + error.localizedDescription
+            }
         }
     }
 
-    func stop() { listener?.cancel(); listener = nil; running = false; address = nil }
+    func stop() {
+        listener?.cancel(); listener = nil
+        for session in activeConnections.values { session.cancel() }
+        activeConnections.removeAll()
+        activeUpload = nil
+        expectedHost = nil
+        usingFallbackPort = false
+        failedAuthAttempts = 0
+        authLockedUntil = nil
+        running = false
+        address = nil
+    }
 
     private func update(_ state: NWListener.State) {
         switch state {
         case .ready:
             running = true
-            guard let ip = Self.wifiAddress() else { error = "没有连接 WiFi。请连接 WiFi 后重新进入此页。"; address = nil; return }
-            address = "http://\(ip):\(listener?.port?.rawValue ?? 8080)/\(token)"
-        case .failed(let failure): running = false; error = "传书服务已停止：" + failure.localizedDescription
+            guard let ip = Self.wifiAddress() else {
+                error = "没有连接 WiFi。请连接 WiFi 后重新进入此页。"
+                address = nil
+                expectedHost = nil
+                return
+            }
+            let port = listener?.port?.rawValue ?? 8080
+            expectedHost = "\(ip):\(port)"
+            address = "http://\(ip):\(port)/\(token)"
+        case .failed(let failure):
+            if !usingFallbackPort, case .posix(.EADDRINUSE) = failure {
+                // 8080 被占用时 NWListener 在异步回调报告 EADDRINUSE，自动回退为系统分配端口。
+                listener?.cancel(); listener = nil
+                usingFallbackPort = true
+                startListener(port: .any)
+                return
+            }
+            running = false
+            error = "传书服务已停止：" + failure.localizedDescription
         default: break
         }
     }
 
     private func accept(_ connection: NWConnection) {
-        let session = TransferConnection(connection: connection, queue: queue, token: token) { [weak self] url in
-            guard let self else { return "" }
-            let line = await self.onFile?(url) ?? ""
-            self.received.append(line)
-            return line
+        guard running, activeConnections.count < Self.maxConcurrentConnections else {
+            connection.cancel()
+            return
         }
+        let session = TransferConnection(
+            connection: connection,
+            queue: queue,
+            token: token,
+            expectedHost: expectedHost,
+            checkAuthAllowed: { [weak self] in
+                guard let self, self.running else { return false }
+                if let until = self.authLockedUntil {
+                    if Date() < until { return false }
+                    self.authLockedUntil = nil
+                    self.failedAuthAttempts = 0
+                }
+                return true
+            },
+            recordAuthFailure: { [weak self] in
+                guard let self else { return }
+                self.failedAuthAttempts += 1
+                if self.failedAuthAttempts >= Self.maxAuthFailures {
+                    self.authLockedUntil = Date().addingTimeInterval(30)
+                }
+            },
+            beginUpload: { [weak self] id in
+                guard let self, self.running, self.activeUpload == nil else { return false }
+                self.activeUpload = id
+                return true
+            },
+            endUpload: { [weak self] id in
+                if self?.activeUpload == id { self?.activeUpload = nil }
+            },
+            onClose: { [weak self] id in
+                self?.activeConnections[id] = nil
+                if self?.activeUpload == id { self?.activeUpload = nil }
+            },
+            onFile: { [weak self] url in
+                guard let self, self.running else { return "✗ 传书服务已关闭" }
+                let line = await self.onFile?(url) ?? ""
+                self.received.append(line)
+                return line
+            }
+        )
+        activeConnections[ObjectIdentifier(session)] = session
         session.start()
     }
 
@@ -989,14 +1093,45 @@ final class WiFiTransferServer: ObservableObject {
 enum TransferRoute: Equatable {
     case page, upload, forbidden
 
+    private static func constantTimeEqual(_ lhs: String, _ rhs: String) -> Bool {
+        let a = Array(lhs.utf8), b = Array(rhs.utf8)
+        guard a.count == b.count else { return false }
+        var diff: UInt8 = 0
+        for i in 0..<a.count { diff |= a[i] ^ b[i] }
+        return diff == 0
+    }
+
     /// 按去掉查询串与末尾斜杠后的路径分流；口令不符一律拒绝。
     static func resolve(_ path: String, token: String) -> TransferRoute {
         let bare = String(path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
         let trimmed = bare.hasSuffix("/") && bare.count > 1 ? String(bare.dropLast()) : bare
         guard !token.isEmpty else { return .forbidden }
-        if trimmed == "/" + token { return .page }
-        if trimmed == "/" + token + "/upload" { return .upload }
+        if constantTimeEqual(trimmed, "/" + token) { return .page }
+        if constantTimeEqual(trimmed, "/" + token + "/upload") { return .upload }
         return .forbidden
+    }
+
+    /// 校验 Host 与 Origin 头，阻断 DNS 重绑定和跨站简单 POST；上传请求必须携带非空 X-File-Name。
+    static func validateHeaders(_ headers: [String: String], expectedHost: String?, isUpload: Bool) -> Int? {
+        if let expected = expectedHost?.lowercased(), !expected.isEmpty {
+            if let host = headers["host"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+               !host.isEmpty, host != expected {
+                return 403
+            }
+            if let origin = headers["origin"]?.trimmingCharacters(in: .whitespacesAndNewlines), !origin.isEmpty {
+                guard let url = URL(string: origin),
+                      let scheme = url.scheme?.lowercased(), scheme == "http",
+                      let host = url.host?.lowercased() else { return 403 }
+                let port = url.port ?? 80
+                if "\(host):\(port)" != expected { return 403 }
+            }
+        }
+        if isUpload {
+            guard let raw = headers["x-file-name"]?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+                return 400
+            }
+        }
+        return nil
     }
 }
 
@@ -1005,42 +1140,108 @@ private final class TransferConnection: @unchecked Sendable {
     let connection: NWConnection
     let queue: DispatchQueue
     let token: String
+    let expectedHost: String?
+    let checkAuthAllowed: @MainActor () -> Bool
+    let recordAuthFailure: @MainActor () -> Void
+    let beginUpload: @MainActor (ObjectIdentifier) -> Bool
+    let endUpload: @MainActor (ObjectIdentifier) -> Void
+    let onClose: @MainActor (ObjectIdentifier) -> Void
     let onFile: @MainActor (URL) async -> String
     private var header = Data()
     private var file: FileHandle?
     private var fileURL: URL?
     private var remaining = 0
     private var retain: TransferConnection?
+    private var timeoutWorkItem: DispatchWorkItem?
+    private var closed = false
+    private var ownsUploadSlot = false
 
-    init(connection: NWConnection, queue: DispatchQueue, token: String, onFile: @escaping @MainActor (URL) async -> String) {
-        self.connection = connection; self.queue = queue; self.token = token; self.onFile = onFile
+    init(
+        connection: NWConnection,
+        queue: DispatchQueue,
+        token: String,
+        expectedHost: String?,
+        checkAuthAllowed: @escaping @MainActor () -> Bool,
+        recordAuthFailure: @escaping @MainActor () -> Void,
+        beginUpload: @escaping @MainActor (ObjectIdentifier) -> Bool,
+        endUpload: @escaping @MainActor (ObjectIdentifier) -> Void,
+        onClose: @escaping @MainActor (ObjectIdentifier) -> Void,
+        onFile: @escaping @MainActor (URL) async -> String
+    ) {
+        self.connection = connection
+        self.queue = queue
+        self.token = token
+        self.expectedHost = expectedHost
+        self.checkAuthAllowed = checkAuthAllowed
+        self.recordAuthFailure = recordAuthFailure
+        self.beginUpload = beginUpload
+        self.endUpload = endUpload
+        self.onClose = onClose
+        self.onFile = onFile
     }
-
 
     func start() {
         retain = self
         connection.stateUpdateHandler = { [weak self] state in
             if case .failed = state { self?.finish() }
-            if case .cancelled = state { self?.retain = nil }
+            if case .cancelled = state { self?.cleanupAfterCancel() }
         }
         connection.start(queue: queue)
+        resetTimeout(seconds: 15)
         receiveHeader()
+    }
+
+    func cancel() {
+        queue.async { [weak self] in self?.finish() }
     }
 
     private static let maxUploadBytes = 512 * 1024 * 1024
 
+    private func resetTimeout(seconds: Double) {
+        timeoutWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in self?.finish() }
+        timeoutWorkItem = item
+        queue.asyncAfter(deadline: .now() + seconds, execute: item)
+    }
+
     private func finish() {
+        guard !closed else { return }
+        closed = true
+        timeoutWorkItem?.cancel(); timeoutWorkItem = nil
         try? file?.close(); file = nil
         if let url = fileURL {
             try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
             fileURL = nil
         }
+        let id = ObjectIdentifier(self)
+        let releaseSlot = ownsUploadSlot
+        ownsUploadSlot = false
+        Task { @MainActor in
+            if releaseSlot { self.endUpload(id) }
+            self.onClose(id)
+        }
         connection.cancel()
     }
 
+    private func cleanupAfterCancel() {
+        timeoutWorkItem?.cancel(); timeoutWorkItem = nil
+        if !closed {
+            closed = true
+            let id = ObjectIdentifier(self)
+            let releaseSlot = ownsUploadSlot
+            ownsUploadSlot = false
+            Task { @MainActor in
+                if releaseSlot { self.endUpload(id) }
+                self.onClose(id)
+            }
+        }
+        retain = nil
+    }
+
     private func receiveHeader() {
+        guard !closed else { return }
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, complete, error in
-            guard let self else { return }
+            guard let self, !self.closed else { return }
             if let data { self.header.append(data) }
             if let end = self.header.range(of: Data("\r\n\r\n".utf8)) {
                 let head = String(decoding: self.header[..<end.lowerBound], as: UTF8.self)
@@ -1049,12 +1250,14 @@ private final class TransferConnection: @unchecked Sendable {
             } else if complete || error != nil || self.header.count > 64 * 1024 {
                 self.finish()
             } else {
+                self.resetTimeout(seconds: 15)
                 self.receiveHeader()
             }
         }
     }
 
     private func route(_ head: String, body: Data) {
+        guard !closed else { return }
         let lines = head.components(separatedBy: "\r\n")
         let parts = (lines.first ?? "").split(separator: " ")
         let method = parts.first.map(String.init) ?? "", path = parts.count > 1 ? String(parts[1]) : "/"
@@ -1064,41 +1267,86 @@ private final class TransferConnection: @unchecked Sendable {
             headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
         let route = TransferRoute.resolve(path, token: token)
+        if let badStatus = TransferRoute.validateHeaders(headers, expectedHost: expectedHost, isUpload: method == "POST" && route == .upload) {
+            respond(badStatus, type: "text/plain; charset=utf-8", body: Data((badStatus == 400 ? "缺少文件名" : "请求来源无效").utf8))
+            return
+        }
         if route == .forbidden {
-            respond(403, type: "text/plain; charset=utf-8", body: Data("地址不完整。请在浏览器中输入手机传书页上显示的完整地址（含末尾口令）。".utf8))
-        } else if method == "GET", route == .page {
             Task { @MainActor in
+                let allowed = self.checkAuthAllowed()
+                self.recordAuthFailure()
+                self.queue.async {
+                    if !allowed {
+                        self.respond(429, type: "text/plain; charset=utf-8", body: Data("尝试次数过多，请稍后再试。".utf8))
+                    } else {
+                        self.respond(403, type: "text/plain; charset=utf-8", body: Data("地址不完整。请在浏览器中输入手机传书页上显示的完整地址（含末尾口令）。".utf8))
+                    }
+                }
+            }
+            return
+        }
+        if method == "GET", route == .page {
+            Task { @MainActor in
+                guard self.checkAuthAllowed() else {
+                    self.queue.async { self.respond(429, type: "text/plain; charset=utf-8", body: Data("尝试次数过多，请稍后再试。".utf8)) }
+                    return
+                }
                 let body = Data(Self.page.utf8)
                 self.queue.async { self.respond(200, type: "text/html; charset=utf-8", body: body) }
             }
         } else if method == "POST", route == .upload {
             let length = Int(headers["content-length"] ?? "") ?? 0
-            let rawName = headers["x-file-name"].flatMap { $0.removingPercentEncoding } ?? "upload.txt"
+            let rawName = headers["x-file-name"].flatMap { $0.removingPercentEncoding } ?? ""
             let name = (rawName as NSString).lastPathComponent
+            guard !name.isEmpty, name != ".", name != ".." else { respond(400, type: "text/plain; charset=utf-8", body: Data("文件名无效".utf8)); return }
             guard length > 0 else { respond(422, type: "text/plain; charset=utf-8", body: Data("文件为空".utf8)); return }
             guard length <= Self.maxUploadBytes else { respond(413, type: "text/plain; charset=utf-8", body: Data("文件超过 512 MB 上传上限".utf8)); return }
             guard ImportableFile.accepts(name) else { respond(415, type: "text/plain; charset=utf-8", body: Data("不支持的格式：\(name)".utf8)); return }
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("wifi-" + UUID().uuidString)
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let url = folder.appendingPathComponent(name)
-                guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
-                    throw ReaderError.message("无法创建临时文件")
+            let id = ObjectIdentifier(self)
+            Task { @MainActor in
+                guard self.checkAuthAllowed() else {
+                    self.queue.async { self.respond(429, type: "text/plain; charset=utf-8", body: Data("尝试次数过多，请稍后再试。".utf8)) }
+                    return
                 }
-                file = try FileHandle(forWritingTo: url)
-                fileURL = url
-                remaining = length
-                write(body)
-            } catch {
-                try? FileManager.default.removeItem(at: folder)
-                respond(500, type: "text/plain; charset=utf-8", body: Data("写入临时文件失败".utf8))
+                guard self.beginUpload(id) else {
+                    self.queue.async { self.respond(429, type: "text/plain; charset=utf-8", body: Data("已有文件正在传输，请等待当前文件完成。".utf8)) }
+                    return
+                }
+                self.queue.async {
+                    guard !self.closed else {
+                        Task { @MainActor in self.endUpload(id) }
+                        return
+                    }
+                    self.ownsUploadSlot = true
+                    self.beginFileWrite(name: name, length: length, initialBody: body)
+                }
             }
         } else {
             respond(404, type: "text/plain", body: Data("Not Found".utf8))
         }
     }
 
+    private func beginFileWrite(name: String, length: Int, initialBody: Data) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("wifi-" + UUID().uuidString)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appendingPathComponent(name)
+            guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
+                throw ReaderError.message("无法创建临时文件")
+            }
+            file = try FileHandle(forWritingTo: url)
+            fileURL = url
+            remaining = length
+            resetTimeout(seconds: 30)
+            write(initialBody)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            respond(500, type: "text/plain; charset=utf-8", body: Data("写入临时文件失败".utf8))
+        }
+    }
+
     private func write(_ data: Data) {
+        guard !closed else { return }
         let chunk = data.prefix(remaining)
         if !chunk.isEmpty {
             do {
@@ -1119,16 +1367,23 @@ private final class TransferConnection: @unchecked Sendable {
             }
             guard let url = fileURL else { return }
             fileURL = nil
+            timeoutWorkItem?.cancel(); timeoutWorkItem = nil
+            let id = ObjectIdentifier(self)
             Task { @MainActor in
                 let line = await self.onFile(url)
                 try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                self.endUpload(id)
                 let ok = line.hasPrefix("✓")
-                self.queue.async { self.respond(ok ? 200 : 422, type: "text/plain; charset=utf-8", body: Data(line.utf8)) }
+                self.queue.async {
+                    self.ownsUploadSlot = false
+                    self.respond(ok ? 200 : 422, type: "text/plain; charset=utf-8", body: Data(line.utf8))
+                }
             }
             return
         }
+        resetTimeout(seconds: 30)
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1024 * 1024) { [weak self] data, _, complete, error in
-            guard let self else { return }
+            guard let self, !self.closed else { return }
             if let data, !data.isEmpty { self.write(data) }
             else if complete || error != nil { self.finish() }
             else { self.write(Data()) }
@@ -1136,6 +1391,7 @@ private final class TransferConnection: @unchecked Sendable {
     }
 
     private func respond(_ status: Int, type: String, body: Data) {
+        guard !closed else { return }
         if status >= 400 {
             try? file?.close(); file = nil
             if let url = fileURL {
@@ -1143,10 +1399,11 @@ private final class TransferConnection: @unchecked Sendable {
                 fileURL = nil
             }
         }
-        let reason = [200: "OK", 403: "Forbidden", 404: "Not Found", 413: "Payload Too Large", 415: "Unsupported Media Type", 422: "Unprocessable", 500: "Internal Server Error"][status] ?? "OK"
+        let reason = [200: "OK", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 413: "Payload Too Large", 415: "Unsupported Media Type", 422: "Unprocessable", 429: "Too Many Requests", 500: "Internal Server Error"][status] ?? "OK"
         var head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
         if status == 200 && type.hasPrefix("text/html") { head = head.replacingOccurrences(of: "Cache-Control: no-store", with: "Cache-Control: no-cache") }
-        connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { [weak self] _ in self?.connection.cancel() })
+        resetTimeout(seconds: 10)
+        connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { [weak self] _ in self?.finish() })
     }
 
     @MainActor static var page: String {
@@ -1239,7 +1496,7 @@ private final class TransferConnection: @unchecked Sendable {
     <header><div class="eyebrow">\(activeTheme.brandEyebrow) · 无线传书</div><h1>把想读的书，带到身边。</h1><p class="intro">从电脑选书，回到手机开始阅读。</p></header>
     <ol class="steps" aria-label="传书步骤"><li>手机与电脑连接同一 WiFi</li><li>选择文件，或拖入下方区域</li><li>等待“已加入书架”，再离开手机传书页</li></ol>
     <div id="drop"><h2>拖动书籍到这里</h2><p class="formats">EPUB · TXT · PDF · MOBI · AZW3 · CBZ · CBT · ZIP</p><button type="button" id="choose">选择文件并发送</button><input id="pick" type="file" multiple hidden></div>
-    <h3 class="queue-title">传输队列</h3><ul id="list" aria-live="polite" aria-label="传书进度"></ul><button type="button" id="clear" class="secondary" hidden>清除已完成记录</button><p class="footnote">失败文件可单独重试 · 清除记录只移除已完成项<br>也支持 DOCX、Markdown、HTML 和听页备份。文件大小不限。</p></main>
+    <h3 class="queue-title">传输队列</h3><ul id="list" aria-live="polite" aria-label="传书进度"></ul><button type="button" id="clear" class="secondary" hidden>清除已完成记录</button><p class="footnote">失败文件可单独重试 · 清除记录只移除已完成项<br>也支持 DOCX、Markdown、HTML 和听页备份。单个文件上限 512 MB。</p></main>
     <script>
     const drop=document.getElementById('drop'),list=document.getElementById('list'),pick=document.getElementById('pick'),clear=document.getElementById('clear');
     const queue=[];let active=false;
