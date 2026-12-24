@@ -3164,5 +3164,124 @@ extension NativeCoreTests {
         XCTAssertEqual(TingyeIntentRouter.pending, .continueListening)
         XCTAssertEqual(TingyeIntentRouter.takePending(), .continueListening)
         XCTAssertNil(TingyeIntentRouter.takePending())
+
+        TingyeIntentRouter.dispatch(.openBook("spotlight-book"), center: center)
+        XCTAssertEqual(TingyeIntentRouter.takePending(), .openBook("spotlight-book"))
+        XCTAssertNil(TingyeIntentRouter.takePending())
+    }
+
+    func testLibraryDiskMigratesLegacyDocumentsContainerAndCleansStaleRestoreDirs() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-migrate-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let legacyBase = root.appendingPathComponent("Documents", isDirectory: true)
+        let targetBase = root.appendingPathComponent("AppSupport", isDirectory: true)
+
+        let legacyDisk = try LibraryDisk(owner: "guest", base: legacyBase)
+        let book = Book(id: "migrated-book", title: "迁移测试", author: "听页", format: "TXT",
+                        chapters: [Chapter(title: "一", text: "正文。")])
+        try legacyDisk.write(book)
+        try legacyDisk.saveCatalog([ShelfEntry(book: book)])
+        let staleRestore = legacyBase.appendingPathComponent("TingyeNative/restore-stale", isDirectory: true)
+        try FileManager.default.createDirectory(at: staleRestore, withIntermediateDirectories: true)
+
+        let moved = try LibraryDisk.migrateLegacyContainerIfNeeded(
+            from: legacyBase.appendingPathComponent("TingyeNative", isDirectory: true),
+            to: targetBase.appendingPathComponent("TingyeNative", isDirectory: true)
+        )
+        XCTAssertTrue(moved)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyBase.appendingPathComponent("TingyeNative").path))
+
+        let migratedDisk = try LibraryDisk(owner: "guest", base: targetBase)
+        let entries = try migratedDisk.catalog()
+        XCTAssertEqual(entries.map(\.id), ["migrated-book"])
+        XCTAssertEqual(try migratedDisk.read("migrated-book").title, "迁移测试")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: targetBase.appendingPathComponent("TingyeNative/restore-stale").path))
+    }
+
+    func testStorageUsageCountsIndexUnderCoversNotLibrary() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-storage-index-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "guest", base: base)
+        let book = Book(id: "idx-book", title: "索引统计", author: "听页", format: "TXT",
+                        chapters: [Chapter(title: "一", text: String(repeating: "正", count: 500))])
+        try disk.write(book)
+        disk.saveIndex(book.id, category: "小说", cover: Data(repeating: 0xAB, count: 64 * 1024))
+
+        let items = StorageUsage.scan(libraryRoot: disk.root, derivedRoot: base.appendingPathComponent("derived"))
+        let covers = items.first { $0.kind == .covers }?.bytes ?? 0
+        let library = items.first { $0.kind == .library }?.bytes ?? 0
+        XCTAssertGreaterThanOrEqual(covers, 64 * 1024)
+        let indexBytes = StorageUsage.size(of: disk.root.appendingPathComponent("Index"))
+        let totalLibraryDir = StorageUsage.size(of: disk.root)
+        XCTAssertEqual(library, max(0, totalLibraryDir - indexBytes))
+    }
+
+    func testTransferRouteValidatesUploadHeadersAndBlocksCrossOrigin() {
+        XCTAssertEqual(
+            TransferRoute.validateHeaders(["host": "192.168.1.5:8080"], expectedHost: "192.168.1.5:8080", isUpload: true),
+            400,
+            "上传请求必须携带非空 X-File-Name"
+        )
+        XCTAssertEqual(
+            TransferRoute.validateHeaders(["host": "evil.example:8080", "x-file-name": "a.txt"], expectedHost: "192.168.1.5:8080", isUpload: true),
+            403,
+            "Host 不匹配应被拒绝"
+        )
+        XCTAssertEqual(
+            TransferRoute.validateHeaders(["host": "192.168.1.5:8080", "origin": "https://evil.example", "x-file-name": "a.txt"], expectedHost: "192.168.1.5:8080", isUpload: true),
+            403,
+            "跨站 Origin 应被拒绝"
+        )
+        XCTAssertNil(
+            TransferRoute.validateHeaders(["host": "192.168.1.5:8080", "origin": "http://192.168.1.5:8080", "x-file-name": "book.epub"], expectedHost: "192.168.1.5:8080", isUpload: true)
+        )
+    }
+
+    func testRemoteSourceAndCustomSpeechRejectEmbeddedCredentials() {
+        XCTAssertFalse(RemoteSource.isValidAddress("https://user:pass@example.com/webdav", kind: .webdav))
+        XCTAssertFalse(RemoteSource.isValidAddress("smb://user:pass@192.168.1.10", kind: .smb))
+        XCTAssertTrue(RemoteSource.isValidAddress("https://example.com/webdav", kind: .webdav))
+        XCTAssertNil(CloudSpeech.customSpeechEndpoint("https://user:secret@tts.example.com/v1"))
+        XCTAssertNotNil(CloudSpeech.customSpeechEndpoint("https://tts.example.com/v1"))
+    }
+
+    func testReaderMarkStyleEqualityByValueAndRouterPDFCheck() {
+        let a = ReaderMark.Style(color: UIColor(hex: 0xA34F36), kind: "underline")
+        let b = ReaderMark.Style(color: UIColor(hex: 0xA34F36), kind: "underline")
+        let c = ReaderMark.Style(color: UIColor(hex: 0xA34F36), kind: "wavy")
+        XCTAssertTrue(a.isEqual(b))
+        XCTAssertEqual(a.hash, b.hash)
+        XCTAssertFalse(a.isEqual(c))
+
+        var pdfBook = Book(id: "pdf-check", title: "PDF", format: "EPUB", chapters: [Chapter(title: "一", text: "")])
+        pdfBook.fields["pdf"] = .string("a")
+        XCTAssertFalse(pdfBook.hasDecodablePDF)
+        XCTAssertEqual(ReaderRouter.destination(for: pdfBook), .epub)
+        pdfBook.fields["pdf"] = .string(Data("%PDF".utf8).base64EncodedString())
+        XCTAssertTrue(pdfBook.hasDecodablePDF)
+        XCTAssertEqual(ReaderRouter.destination(for: pdfBook), .native)
+    }
+
+    func testCloudSpeechRejectsUnknownProvider() async {
+        do {
+            _ = try await CloudSpeech.synthesize("你好", provider: "unknown-provider", model: "", voice: "v1", key: "k", groupID: "")
+            XCTFail("未知服务商应抛错而非静默回退")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("不支持"))
+        }
+    }
+
+    func testICloudBackupDecodeArchiveSupportsUpperAndLowerTybackupExtension() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-tybackup-file-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = ICloudBackupStore(root: base)
+        let book = Book(id: "file-restore-1", title: "压缩还原", author: "听页", format: "TXT",
+                        chapters: [Chapter(title: "一", text: "测试内容。")])
+        let archive = ICloudArchive(owner: "guest", books: [ICloudArchive.Item(packet: BackupPacket(book: book, progress: .init()), bookmarks: [])])
+        let saved = try store.save(archive)
+        let data = try Data(contentsOf: saved)
+        let upperURL = base.appendingPathComponent("Backup.TYBACKUP")
+        let decoded = try ICloudBackupStore.decodeArchive(data, url: upperURL)
+        XCTAssertEqual(decoded.books.first?.packet.book.id, "file-restore-1")
     }
 }

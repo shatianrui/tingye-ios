@@ -27,14 +27,26 @@ struct TingyeApp: App {
 
 private struct StudyWindow: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var path: [StudyRoute] = []
     @State private var didDriveReview = false
     @State private var didAttemptLaunchResume = false
+    @State private var appUnlocked = false
+    @State private var readerImportToken = UUID()
+    @State private var playerImportToken = UUID()
+    @AppStorage("privacy.appLock") private var appLockEnabled = false
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
     @AppStorage("app.appearance") private var appearanceMode = "system"
     private var selectedTheme: AppThemeDirection { .init(storedValue: direction) }
     var body: some View {
-        StudyRootView(path: $path, didDriveReview: $didDriveReview, didAttemptLaunchResume: $didAttemptLaunchResume)
+        StudyRootView(
+            path: $path,
+            didDriveReview: $didDriveReview,
+            didAttemptLaunchResume: $didAttemptLaunchResume,
+            appUnlocked: appUnlocked,
+            readerImportToken: readerImportToken,
+            playerImportToken: playerImportToken
+        )
             #if DEBUG
             .modifier(UIReviewAppearance())
             #endif
@@ -42,6 +54,10 @@ private struct StudyWindow: View {
             .paperBackground()
             .background(WindowAppearance(style: selectedTheme.forcesDarkAppearance ? .dark : UIUserInterfaceStyle(appearance: appearanceMode)))
             .id(selectedTheme)
+            .modifier(AppLockGate(onUnlocked: { appUnlocked = true }))
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background, appLockEnabled { appUnlocked = false }
+            }
             .onChange(of: selectedTheme, initial: true) { _, theme in
                 AppBars.apply(theme)
                 model.player.updateArtworkTheme(theme)
@@ -54,9 +70,8 @@ private struct StudyWindow: View {
             }
             .onOpenURL { model.beginImport([$0]) }
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                guard let id = SpotlightIndex.bookID(from: activity),
-                      let entry = model.entries.first(where: { $0.id == id && $0.local && !$0.isHidden }) else { return }
-                model.open(entry)
+                guard let id = SpotlightIndex.bookID(from: activity) else { return }
+                TingyeIntentRouter.dispatch(.openBook(id))
             }
     }
 }
@@ -228,16 +243,25 @@ struct StudyRootView: View {
     @Binding var path: [StudyRoute]
     @Binding var didDriveReview: Bool
     @Binding var didAttemptLaunchResume: Bool
+    let appUnlocked: Bool
+    let readerImportToken: UUID
+    let playerImportToken: UUID
     @AppStorage(GeneralSettings.resumeOnLaunchKey) private var resumeOnLaunch = false
-    @AppStorage("privacy.appLock") private var appLockEnabled = false
-    @State private var appUnlocked = false
-    @State private var readerImportToken = UUID()
-    @State private var playerImportToken = UUID()
 
-    init(path: Binding<[StudyRoute]>, didDriveReview: Binding<Bool>, didAttemptLaunchResume: Binding<Bool>) {
+    init(
+        path: Binding<[StudyRoute]>,
+        didDriveReview: Binding<Bool>,
+        didAttemptLaunchResume: Binding<Bool>,
+        appUnlocked: Bool,
+        readerImportToken: UUID,
+        playerImportToken: UUID
+    ) {
         _path = path
         _didDriveReview = didDriveReview
         _didAttemptLaunchResume = didAttemptLaunchResume
+        self.appUnlocked = appUnlocked
+        self.readerImportToken = readerImportToken
+        self.playerImportToken = playerImportToken
     }
 
     var body: some View {
@@ -317,12 +341,17 @@ struct StudyRootView: View {
                 ReadingReminder.refresh(model: model)
             } else {
                 model.flushPendingSaves()
-                if phase == .background { ReadingReminder.refresh(model: model) }
                 if phase == .background {
+                    ReadingReminder.refresh(model: model)
                     model.hiddenUnlocked = false; model.notice = nil
-                    if appLockEnabled { appUnlocked = false }
                 }
             }
+        }
+        .onChange(of: appUnlocked, initial: true) { _, unlocked in
+            if unlocked { handleAppUnlocked() }
+        }
+        .onChange(of: model.restoringLibrary) { _, restoring in
+            if !restoring, appUnlocked { _ = consumePendingIntent() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .tingyePendingIntent)) { _ in
             if appUnlocked { _ = consumePendingIntent() }
@@ -382,12 +411,10 @@ struct StudyRootView: View {
             Button("关闭", role: .cancel) { model.message = nil }
         } message: { Text(L(model.message ?? "")) }
         .feedbackOverlay()
-        .modifier(AppLockGate(onUnlocked: handleAppUnlocked))
         .respectReducedMotion()
     }
 
     @MainActor private func handleAppUnlocked() {
-        appUnlocked = true
         if consumePendingIntent() {
             didAttemptLaunchResume = true
             return
@@ -407,6 +434,10 @@ struct StudyRootView: View {
         case .continueListening:
             guard let entry = model.lastListenableBook else { return false }
             model.listen(entry.id, showPlayer: true)
+            return true
+        case .openBook(let id):
+            guard let entry = model.entries.first(where: { $0.id == id && $0.local && !$0.isHidden }) else { return false }
+            model.open(entry)
             return true
         }
     }
@@ -780,10 +811,7 @@ private struct FeedbackOverlay: ViewModifier {
     @State private var importResultsToken = UUID()
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .top, spacing: 0) {
-            if let message = model.message {
-                EmptyState(title: "操作未完成", detail: message, state: .error)
-                    .background(Theme.bg)
-            } else if let notice = model.notice {
+            if let notice = model.notice {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top, spacing: Theme.space2) {
                         Text(L(notice.text)).font(.subheadline).foregroundStyle(Theme.ink)

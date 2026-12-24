@@ -24,10 +24,14 @@ enum EPUBTextTransform {
         let document: SwiftSoup.Document
         if isXHTML { document = try SwiftSoup.parseXML(source) }
         else { document = try SwiftSoup.parse(source) }
+        let stringTransform = StringTransform(mode == "s2t" ? "Hans-Hant" : "Hant-Hans")
         func visit(_ element: Element) throws {
             if ["head", "script", "style", "noscript", "nav"].contains(element.tagName().lowercased()) { return }
             for child in element.getChildNodes() {
-                if let text = child as? TextNode { _ = text.text(mapping(text.getWholeText(), mode: mode).text) }
+                if let text = child as? TextNode {
+                    let raw = text.getWholeText()
+                    _ = text.text(raw.applyingTransform(stringTransform, reverse: false) ?? raw)
+                }
                 else if let element = child as? Element { try visit(element) }
             }
         }

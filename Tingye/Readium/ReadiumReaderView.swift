@@ -668,9 +668,26 @@ struct ReadiumReaderView: View {
         // 与 ReaderView.persist 共用 sync.update / TextAnchor / KVS / 1200ms catalog 防抖。
         model.saveProgress(book.id, chapter: chapter, position: position, locator: originalLocation, revision: session.bridge?.revision, generation: sessionEpoch)
     }
-    private var annotationKey: String {
-        let data = (try? Integrity.encoder().encode(entry?.notes ?? [])) ?? Data()
-        return PublicationDigest.data(data) + convert + String(session.publication != nil)
+    private var annotationKey: Int {
+        var hasher = Hasher()
+        hasher.combine(convert)
+        hasher.combine(session.publication != nil)
+        let notes = entry?.notes ?? []
+        hasher.combine(notes.count)
+        for item in notes {
+            hasher.combine(item.id)
+            hasher.combine(item.chapter)
+            hasher.combine(item.start)
+            hasher.combine(item.end)
+            hasher.combine(item.text)
+            hasher.combine(item.note)
+            hasher.combine(item.color)
+            hasher.combine(item.style)
+            hasher.combine(item.publicationRevision)
+            hasher.combine(item.locatorVersion)
+            hasher.combine(item.locator != nil)
+        }
+        return hasher.finalize()
     }
     @MainActor private func refreshAnnotations() async {
         guard let bridge = session.bridge else { return }

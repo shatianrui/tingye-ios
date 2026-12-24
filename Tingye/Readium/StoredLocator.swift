@@ -13,14 +13,14 @@ struct StoredLocator: Codable, Equatable, Sendable {
         var container = encoder.singleValueContainer()
         try container.encode(Self.validated(wrappedValue))
     }
-    static func validated(_ value: JSONValue?) -> JSONValue? {
+    private static func validatedPair(_ value: JSONValue?) -> (JSONValue, ReadiumShared.Locator)? {
         guard let value, let object = value.object,
               let href = object["href"]?.string, !href.isEmpty,
               object["type"]?.string != nil,
               let data = try? JSONEncoder().encode(value), data.count <= 256 * 1024,
               let json = String(data: data, encoding: .utf8),
               let shared = try? ReadiumShared.JSONValue(jsonString: json),
-              (try? ReadiumShared.Locator(json: shared, warnings: nil)) != nil else { return nil }
+              let locator = try? ReadiumShared.Locator(json: shared, warnings: nil) else { return nil }
         if let locations = object["locations"] {
             guard let locations = locations.object else { return nil }
             for key in ["progression", "totalProgression"] {
@@ -30,17 +30,17 @@ struct StoredLocator: Codable, Equatable, Sendable {
             }
             if let raw = locations["position"], integer(raw).map({ $0 >= 1 }) != true { return nil }
         }
-        return value
+        return (value, locator)
+    }
+    static func validated(_ value: JSONValue?) -> JSONValue? {
+        validatedPair(value)?.0
     }
     static func integer(_ value: JSONValue?) -> Int? {
         guard let value, case .number(let number) = value, number.isFinite, number.rounded(.towardZero) == number else { return nil }
         return value.int
     }
     static func readium(_ value: JSONValue?) -> ReadiumShared.Locator? {
-        guard let value = validated(value), let data = try? JSONEncoder().encode(value),
-              let string = String(data: data, encoding: .utf8),
-              let json = try? ReadiumShared.JSONValue(jsonString: string) else { return nil }
-        return try? ReadiumShared.Locator(json: json, warnings: nil)
+        validatedPair(value)?.1
     }
     static func json(_ locator: ReadiumShared.Locator) -> JSONValue? {
         guard let string = try? locator.jsonString(), let data = string.data(using: .utf8) else { return nil }

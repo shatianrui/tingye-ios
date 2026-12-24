@@ -32,7 +32,7 @@ struct StatsView: View {
         self.onBack = onBack
         self.openSettings = openSettings
     }
-    @ScaledMetric(relativeTo: .largeTitle) private var durationSize = 36
+    private let durationSize: CGFloat = 36
     @Environment(\.dynamicTypeSize) private var typeSize
     private var summaryLayout: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space2)) : AnyLayout(HStackLayout(spacing: Theme.space4))
@@ -341,12 +341,12 @@ struct StatsView: View {
 
     private var overview: some View {
         let ids = Set(periodSessions.map(\.bookID))
-        let finished = model.entries.filter { $0.started && $0.readFraction >= 0.995 }.count
+        let finished = model.visibleEntries.filter { $0.started && $0.readFraction >= 0.995 }.count
         return VStack(alignment: .leading, spacing: Theme.space4) {
             SectionTitle(title: "阅读概览")
             Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 18) {
                 GridRow {
-                    metric("本期在读", period == .all ? model.entries.filter(\.started).count : ids.count, "本", icon: Icon.read)
+                    metric("本期在读", period == .all ? model.visibleEntries.filter(\.started).count : ids.count, "本", icon: Icon.read)
                     metric("累计读完", finished, "本", icon: Icon.markRead)
                 }
                 RowDivider().gridCellColumns(2)
@@ -562,10 +562,16 @@ struct StatsView: View {
         }
     }
 
+    private static let timeOnlyFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
+    }()
+    private static let dateAndTimeFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "M/d HH:mm"; return f
+    }()
+
     private func timeRange(_ session: ReadingSession) -> String {
-        let f = DateFormatter(); f.dateFormat = period == .day ? "HH:mm" : "M/d HH:mm"
-        let g = DateFormatter(); g.dateFormat = "HH:mm"
-        return f.string(from: session.start) + " – " + g.string(from: session.end)
+        let startFormatter = period == .day ? Self.timeOnlyFormatter : Self.dateAndTimeFormatter
+        return startFormatter.string(from: session.start) + " – " + Self.timeOnlyFormatter.string(from: session.end)
     }
 
     // MARK: 排行
@@ -620,6 +626,7 @@ struct StatsView: View {
 
     private func exportStats() {
         do {
+            model.flushPendingSaves()
             let payload = ReadingStatsExport(exportedAt: Date(), readingSeconds: model.readingSeconds, entries: model.visibleEntries.map { .init(id: $0.id, title: $0.title, author: $0.author, chapterCount: $0.chapterCount, percent: $0.percentText, progress: $0.progress) }, sessions: model.visibleSessions)
             let encoder = Integrity.encoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]

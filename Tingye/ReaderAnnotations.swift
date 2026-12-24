@@ -15,6 +15,16 @@ struct ReaderMark: Equatable {
         let color: UIColor
         let kind: String
         init(color: UIColor, kind: String) { self.color = color; self.kind = kind }
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? Style else { return false }
+            return kind == other.kind && color.isEqual(other.color)
+        }
+        override var hash: Int {
+            var hasher = Hasher()
+            hasher.combine(kind)
+            hasher.combine(color)
+            return hasher.finalize()
+        }
     }
     var range: NSRange
     var color: String

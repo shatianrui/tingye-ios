@@ -8,6 +8,7 @@ extension Notification.Name {
 enum TingyeIntentAction: Sendable, Equatable {
     case continueReading
     case continueListening
+    case openBook(String)
 }
 
 /// 缓存来自 Siri / 快捷指令的待执行动作，避免冷启动或应用锁未解锁时丢失通知。

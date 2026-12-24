@@ -87,9 +87,9 @@ struct ICloudBackupStore: Sendable {
         return try (json as NSData).compressed(using: .lzfse) as Data
     }
 
-    private static func decodeArchive(_ raw: Data, url: URL) throws -> ICloudArchive {
+    static func decodeArchive(_ raw: Data, url: URL) throws -> ICloudArchive {
         let payload: Data
-        if url.pathExtension == compressedExtension {
+        if url.pathExtension.lowercased() == compressedExtension {
             do {
                 payload = try (raw as NSData).decompressed(using: .lzfse) as Data
             } catch {
@@ -270,7 +270,6 @@ extension LibraryDisk {
                 row.cloudRevision = next[i].cloudRevision; row.backupAt = next[i].backupAt
                 next[i] = row
             } else { next.append(row) }
-            try Integrity.encoder().encode(book).write(to: staging.appendingPathComponent("Books/\(book.id).json"), options: .atomic)
             // 同标识书籍的资源、封面和分类也可能变化，暂存目录不能沿用旧索引。
             for ext in ["json", "jpg"] {
                 let indexURL = staging.appendingPathComponent("Index/\(book.id).\(ext)")
@@ -278,7 +277,7 @@ extension LibraryDisk {
             }
             progress?(index + 1, archive.books.count)
         }
-        try Integrity.encoder().encode(next).write(to: staging.appendingPathComponent("catalog.json"), options: .atomic)
+        try Integrity.encoder().encode(next).write(to: staging.appendingPathComponent("catalog.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         try Task.checkCancellation()
         willReplace?()
         if fm.fileExists(atPath: rollback.path) { try fm.removeItem(at: rollback) }
@@ -371,18 +370,27 @@ struct ICloudUploadStatus: Equatable {
 }
 
 /// 后台执行期间请求系统宽限时间，切到后台时尽量完成当前步骤。
-@MainActor
-private final class BackgroundAssertion {
+private final class BackgroundAssertion: @unchecked Sendable {
+    private let lock = NSLock()
     private var id = UIBackgroundTaskIdentifier.invalid
+    @MainActor
     init(_ name: String) {
-        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-            MainActor.assumeIsolated { self?.end() }
+        let taskID = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            self?.end()
         }
+        lock.lock()
+        id = taskID
+        lock.unlock()
     }
     func end() {
-        guard id != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(id); id = .invalid
+        lock.lock()
+        let taskID = id
+        id = .invalid
+        lock.unlock()
+        guard taskID != .invalid else { return }
+        DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(taskID) }
     }
+    deinit { end() }
 }
 
 extension AppModel {
@@ -469,9 +477,13 @@ extension AppModel {
     /// 本地导出整库：与 iCloud 备份共用同一份归档构建（逐本组装 ICloudArchive.Item）与编码，
     /// 只写本机临时文件，不触碰 iCloud 容器；文件经系统分享面板保存或发送。
     func makeLibraryExportFile() async throws -> URL {
+        try requireWritableLibrary()
+        guard !busy else { throw ReaderError.message("请等待当前任务完成后再导出。") }
         guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
         let rows = entries.filter { $0.local }
         guard !rows.isEmpty else { throw ReaderError.message("没有可导出的本机书籍。") }
+        busy = true; activity = "正在生成本机整库导出…"; activeBookWrites += 1
+        defer { busy = false; activity = ""; activeBookWrites -= 1 }
         var items: [ICloudArchive.Item] = []
         for row in rows {
             let (book, attachment): (Book, EPUBBackupAttachment?)
@@ -491,6 +503,8 @@ extension AppModel {
         return try await Task.detached(priority: .utility) {
             let data = try Integrity.encoder().encode(ICloudArchive(owner: capturedOwner, books: items))
             let stamp = DateFormatter()
+            stamp.locale = Locale(identifier: "en_US_POSIX")
+            stamp.calendar = Calendar(identifier: .gregorian)
             stamp.dateFormat = "yyyyMMdd"
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("TingyeLibrary-\(stamp.string(from: Date())).json")
             try data.write(to: url, options: .atomic)
@@ -579,8 +593,11 @@ extension AppModel {
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 let data = try Data(contentsOf: url)
                 let decoded: ICloudArchive
-                do { decoded = try JSONDecoder().decode(ICloudArchive.self, from: data) }
+                do { decoded = try ICloudBackupStore.decodeArchive(data, url: url) }
                 catch is DecodingError { throw ReaderError.message("所选文件无法解析，可能不是听页的备份文件或已损坏，本机书架未更改。") }
+                catch let error as CocoaError where error.code == .fileReadCorruptFile {
+                    throw ReaderError.message("所选文件无法解析，可能不是听页的备份文件或已损坏，本机书架未更改。")
+                }
                 return try decoded.validatedHeader(owner: decoded.owner)
             }.value
             try Task.checkCancellation()
@@ -668,7 +685,7 @@ final class ProgressSync: ObservableObject {
     private let store: ProgressKeyValueStore
     private let defaults: UserDefaults
     private let account: () -> Bool
-    private var observers: [NSObjectProtocol] = []
+    nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
     /// 收到推送后，下一次合并的结果归属于这次推送。
     private var awaitingMerge = false
     var enabled: Bool { defaults.object(forKey: Self.enabledKey) as? Bool ?? true }
@@ -677,6 +694,9 @@ final class ProgressSync: ObservableObject {
          account: @escaping () -> Bool = { FileManager.default.ubiquityIdentityToken != nil }) {
         self.store = store; self.defaults = defaults; self.account = account
         accountAvailable = account()
+    }
+    deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
     }
 
     static func key(_ entry: ShelfEntry) -> String {
@@ -689,8 +709,8 @@ final class ProgressSync: ObservableObject {
     }
     /// 去掉所有空白，统一大小写与全半角。
     static func normalized(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.map(String.init).joined()
+        let folded = text.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        return String(String.UnicodeScalarView(folded.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }))
     }
     private static func digest(_ source: String) -> String {
         SHA256.hash(data: Data(source.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
@@ -708,15 +728,17 @@ final class ProgressSync: ObservableObject {
         return value
     }
     func start(onChange: @escaping @MainActor @Sendable () -> Void) {
-        let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store, queue: .main) { note in
-            let reason = (note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? NSNumber)?.intValue
-            let keys = note.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String] ?? []
-            MainActor.assumeIsolated { [weak self] in if self?.receive(reason: reason, keys: keys) == true { onChange() } }
-        })
-        observers.append(center.addObserver(forName: .NSUbiquityIdentityDidChange, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { [weak self] in self?.synchronize(); onChange() }
-        })
+        if observers.isEmpty {
+            let center = NotificationCenter.default
+            observers.append(center.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store, queue: .main) { note in
+                let reason = (note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? NSNumber)?.intValue
+                let keys = note.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String] ?? []
+                MainActor.assumeIsolated { [weak self] in if self?.receive(reason: reason, keys: keys) == true { onChange() } }
+            })
+            observers.append(center.addObserver(forName: .NSUbiquityIdentityDidChange, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { [weak self] in self?.synchronize(); onChange() }
+            })
+        }
         synchronize()
     }
     /// 处理系统推送的外部变化，返回是否需要合并。
@@ -760,7 +782,7 @@ final class ProgressSync: ObservableObject {
         observe(entry.progress.updatedAt)
         // 朗读时每句都会推送进度；清理要遍历整个键值存储，每 50 次推送做一次即可（上限 1024 键，余量充足）。
         pushes += 1
-        if pushes % 10 == 1 { prune() }
+        if pushes % 50 == 1 { prune() }
         return true
     }
     func recordCommit(_ count: Int) {
