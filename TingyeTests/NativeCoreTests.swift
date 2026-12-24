@@ -54,7 +54,7 @@ final class NativeCoreTests: XCTestCase {
             case .soundField: (0x000000, 0xF2A541)
             case .swissGrid: dark ? (0x161616, 0xFF8389) : (0xFFFFFF, 0xC41822)
             case .mangaShonen: dark ? (0x1A1512, 0xFF6B5E) : (0xFFF9EC, 0xC81E1E)
-            case .mangaShojo: dark ? (0x1E1419, 0xFF8FBB) : (0xFFF5F8, 0xD6336C)
+            case .mangaShojo: dark ? (0x1E1419, 0xFF8FBB) : (0xFFF5F8, 0xC2255C)
             case .mangaNoir: (0x0E0E14, 0xFFD43B)
             case .mangaPop: dark ? (0x191919, 0x74C0FC) : (0xFFDE59, 0x0F5CB0)
             }

@@ -336,7 +336,7 @@ struct ThemePalette {
         bg: pair(0xFFF5F8, 0x1E1419), surface: pair(0xFFFFFF, 0x2A1B22),
         surface2: pair(0xFBE4EC, 0x3A2430), surfaceSunken: pair(0xF6D9E3, 0x170E13),
         ink: pair(0x2B1622, 0xFFEFF5), ink2: pair(0x5C3A4A, 0xE8C3D2), ink3: pair(0x7A5568, 0xC79FB2),
-        line: pair(0xEAC4D3, 0x4A2E3B), accent: pair(0xD6336C, 0xFF8FBB),
+        line: pair(0xEAC4D3, 0x4A2E3B), accent: pair(0xC2255C, 0xFF8FBB),
         accentSoft: pair(0xFDE3EE, 0x472033), onAccent: pair(0xFFFFFF, 0x2A0E1C))
 
     private static let mangaNoir = Self(
@@ -2026,7 +2026,7 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.swissGrid, true): (0x161616, 0xFFFFFF, 0xC6C6C6, 0x3A2023, 0xFF8389)
             case (.mangaShonen, false): (0xFFF9EC, 0x191512, 0x4A423A, 0xFBE3E0, 0xC81E1E)
             case (.mangaShonen, true): (0x1A1512, 0xFFF3E0, 0xE8D5BC, 0x4A1F1D, 0xFF6B5E)
-            case (.mangaShojo, false): (0xFFF5F8, 0x2B1622, 0x5C3A4A, 0xFDE3EE, 0xD6336C)
+            case (.mangaShojo, false): (0xFFF5F8, 0x2B1622, 0x5C3A4A, 0xFDE3EE, 0xC2255C)
             case (.mangaShojo, true): (0x1E1419, 0xFFEFF5, 0xE8C3D2, 0x472033, 0xFF8FBB)
             case (.mangaNoir, _): (0x0E0E14, 0xF2F0E9, 0xC9C6BC, 0x2E2A18, 0xFFD43B)
             case (.mangaPop, false): (0xFFDE59, 0x141414, 0x3D3D3D, 0xD6E9FB, 0x0F5CB0)
