@@ -203,6 +203,7 @@ struct ReadiumReaderView: View {
                             onLocation: locationChanged,
                             onVisibleEnd: noteVisibleEnd,
                             onTap: { withAnimation(.snappy(duration: 0.25)) { chrome.toggle() } },
+                            onNavigationFailed: navigationFailed,
                             onError: { session.error = $0; updateVisibility() }
                         )
                         .accessibilityIdentifier("reader.epubNavigator")
@@ -677,6 +678,31 @@ struct ReadiumReaderView: View {
             } catch is CancellationError {} catch { model.message = error.localizedDescription }
         }
     }
+    private func navigationFailed(requestID: UUID, silent: Bool, message: String) {
+        if request?.id == requestID {
+            request = nil
+            expectedLocation = nil
+            expectedChapter = nil
+            expectedOriginal = nil
+            pendingSearch = nil
+            speechNavigation = false
+            if let pendingJump, let jump = model.readerJump, jump.id == book.id,
+               jump.chapter == pendingJump.chapter, jump.position == pendingJump.position {
+                model.readerJump = nil
+            }
+            pendingJump = nil
+            if silent { speechTurnAttempt = nil }
+        }
+        // 自动跟读翻页在 Readium 忙态下偶尔失败时静默恢复；用户主动跳章失败且书已打开时改用轻提示，
+        // 绝不在已打开的正文上弹出「EPUB 打开失败」遮罩。
+        guard !silent else { return }
+        if session.publication != nil {
+            model.message = message
+        } else {
+            session.error = message
+            updateVisibility()
+        }
+    }
     private func persist() {
         guard ready, mappedChapter, !following, !speechNavigation, expectedLocation == nil, session.error == nil else { return }
         // 与 ReaderView.persist 共用 sync.update / TextAnchor / KVS / 1200ms catalog 防抖。
@@ -796,7 +822,7 @@ struct ReadiumReaderView: View {
                     try Task.checkCancellation()
                     speechNavigation = true
                     expectedOriginal = original; expectedLocation = destination; expectedChapter = result.target.chapter
-                    request = .init(locator: destination)
+                    request = .init(locator: destination, silentOnFailure: true)
                 }
             } catch is CancellationError {} catch { speechDecorations = [] }
         }
@@ -840,7 +866,7 @@ struct ReadiumReaderView: View {
                 expectedOriginal = page.original
                 expectedLocation = page.display
                 expectedChapter = pageChapter
-                request = .init(locator: page.display)
+                request = .init(locator: page.display, silentOnFailure: true)
             } catch is CancellationError {} catch {
                 if speechTurnAttempt?.end == end, speechTurnAttempt?.offset == offset { speechTurnAttempt = nil }
             }

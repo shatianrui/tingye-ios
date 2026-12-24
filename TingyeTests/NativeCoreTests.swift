@@ -3829,5 +3829,100 @@ extension NativeCoreTests {
         let unsupportedModality = CloudSpeech.geminiFailure(400, data: Data(#"{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Model does not support the requested response modalities: audio"}}"#.utf8))
         XCTAssertTrue(unsupportedModality.localizedDescription.contains("AUDIO"))
     }
+
+    @MainActor
+    func testEPUBNavigationQueueSerializesAndCoalescesOverlappingRequests() async {
+        let queue = EPUBNavigationQueue<String>(retryDelays: [.milliseconds(10)])
+        var inFlight = 0
+        var maxInFlight = 0
+        var executed: [String] = []
+        var succeeded: [String] = []
+        var failed: [String] = []
+        var firstGate: CheckedContinuation<Bool, Never>?
+        var finalDone: CheckedContinuation<Void, Never>?
+
+        let perform: @MainActor (String) async -> Bool = { target in
+            inFlight += 1
+            maxInFlight = max(maxInFlight, inFlight)
+            executed.append(target)
+            defer { inFlight -= 1 }
+            if target == "first" {
+                return await withCheckedContinuation { continuation in
+                    firstGate = continuation
+                }
+            }
+            return true
+        }
+        let onSuccess: @MainActor (EPUBNavigationQueue<String>.Entry) -> Void = { entry in
+            succeeded.append(entry.target)
+            if entry.target == "third" { finalDone?.resume(); finalDone = nil }
+        }
+        let onFailure: @MainActor (EPUBNavigationQueue<String>.Entry) -> Void = { entry in
+            failed.append(entry.target)
+        }
+
+        let firstID = UUID()
+        queue.enqueue(.init(id: firstID, target: "first", silentOnFailure: true), perform: perform, onSuccess: onSuccess, onFailure: onFailure)
+        // Same ID must be deduplicated (SwiftUI updateUIViewController re-renders).
+        queue.enqueue(.init(id: firstID, target: "first", silentOnFailure: true), perform: perform, onSuccess: onSuccess, onFailure: onFailure)
+        while firstGate == nil { await Task.yield() }
+
+        // Overlapping requests arrive while Readium is still jumping on "first".
+        queue.enqueue(.init(id: UUID(), target: "second", silentOnFailure: true), perform: perform, onSuccess: onSuccess, onFailure: onFailure)
+        queue.enqueue(.init(id: UUID(), target: "third", silentOnFailure: true), perform: perform, onSuccess: onSuccess, onFailure: onFailure)
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            finalDone = continuation
+            firstGate?.resume(returning: true)
+            firstGate = nil
+        }
+
+        XCTAssertEqual(maxInFlight, 1, "Readium go(to:) 不得并发重入")
+        XCTAssertEqual(executed, ["first", "third"], "中间被覆盖的请求应直接合并到最新目标")
+        XCTAssertEqual(succeeded, ["third"])
+        XCTAssertTrue(failed.isEmpty)
+    }
+
+    @MainActor
+    func testEPUBNavigationQueueRetriesTransientBusyStateAndReportsExhaustedFailure() async {
+        let queue = EPUBNavigationQueue<String>(retryDelays: [.milliseconds(5), .milliseconds(5)])
+        var attempts = 0
+        var retrySucceeded = false
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            queue.enqueue(
+                .init(id: UUID(), target: "recover", silentOnFailure: true),
+                perform: { _ in
+                    attempts += 1
+                    return attempts >= 3
+                },
+                onSuccess: { _ in
+                    retrySucceeded = true
+                    done.resume()
+                },
+                onFailure: { _ in
+                    done.resume()
+                }
+            )
+        }
+        XCTAssertTrue(retrySucceeded)
+        XCTAssertEqual(attempts, 3)
+
+        let failID = UUID()
+        var failureEntry: EPUBNavigationQueue<String>.Entry?
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            queue.enqueue(
+                .init(id: failID, target: "broken", silentOnFailure: false),
+                perform: { _ in false },
+                onSuccess: { _ in done.resume() },
+                onFailure: { entry in
+                    failureEntry = entry
+                    done.resume()
+                }
+            )
+        }
+        XCTAssertEqual(failureEntry?.id, failID)
+        XCTAssertEqual(failureEntry?.silentOnFailure, false)
+    }
 }
+
 

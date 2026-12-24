@@ -7,6 +7,77 @@ import ObjectiveC
 import WebKit
 #endif
 
+/// 串行执行 Readium Navigator 的跳转请求：Readium 在 `.jumping` / `.loading` / `.moving` 状态下
+/// 再次调用 `go(to:)` 会直接返回 `false`。本队列等待前一次 `go(to:)` 结束后再执行最新请求
+/// （合并中间被覆盖的旧请求），并在遇到瞬态忙态时短暂退避重试。
+@MainActor
+final class EPUBNavigationQueue<Target> {
+    struct Entry {
+        let id: UUID
+        let target: Target
+        let silentOnFailure: Bool
+    }
+    private let retryDelays: [Duration]
+    private var lastEnqueuedID: UUID?
+    private var pending: Entry?
+    private var task: Task<Void, Never>?
+    var isRunning: Bool { task != nil || pending != nil }
+
+    init(retryDelays: [Duration] = [.milliseconds(150), .milliseconds(300), .milliseconds(500), .milliseconds(800)]) {
+        self.retryDelays = retryDelays
+    }
+
+    func reset(preserveLastID: Bool = false) {
+        if !preserveLastID && isRunning { lastEnqueuedID = nil }
+        task?.cancel()
+        task = nil
+        pending = nil
+    }
+
+    func enqueue(
+        _ entry: Entry,
+        perform: @escaping @MainActor (Target) async -> Bool,
+        onStart: @escaping @MainActor () -> Void = {},
+        onSuccess: @escaping @MainActor (Entry) -> Void,
+        onFailure: @escaping @MainActor (Entry) -> Void
+    ) {
+        guard lastEnqueuedID != entry.id else { return }
+        lastEnqueuedID = entry.id
+        pending = entry
+        guard task == nil else { return }
+        task = Task { @MainActor [weak self] in
+            await self?.drain(perform: perform, onStart: onStart, onSuccess: onSuccess, onFailure: onFailure)
+        }
+    }
+
+    private func drain(
+        perform: @escaping @MainActor (Target) async -> Bool,
+        onStart: @escaping @MainActor () -> Void,
+        onSuccess: @escaping @MainActor (Entry) -> Void,
+        onFailure: @escaping @MainActor (Entry) -> Void
+    ) async {
+        defer { task = nil }
+        while !Task.isCancelled, let entry = pending {
+            pending = nil
+            onStart()
+            let moved = await attempt(entry, perform: perform)
+            guard !Task.isCancelled else { return }
+            if pending != nil { continue }
+            if moved { onSuccess(entry) } else { onFailure(entry) }
+        }
+    }
+
+    private func attempt(_ entry: Entry, perform: @escaping @MainActor (Target) async -> Bool) async -> Bool {
+        for index in 0...retryDelays.count {
+            guard !Task.isCancelled, pending == nil else { return false }
+            if await perform(entry.target) { return true }
+            guard index < retryDelays.count, !Task.isCancelled, pending == nil else { return false }
+            try? await Task.sleep(for: retryDelays[index])
+        }
+        return false
+    }
+}
+
 /// UIKit 容器允许报告初始化错误。只在字体文件清单改变时重建 child，并保留 currentLocation。
 struct EPUBNavigatorHost: UIViewControllerRepresentable {
     let publication: Publication
@@ -24,14 +95,20 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
     /// Last visible character's exclusive DOM point, plus the resource href it belongs to.
     var onVisibleEnd: (JSONValue, String) -> Void = { _, _ in }
     let onTap: () -> Void
+    var onNavigationFailed: (UUID, Bool, String) -> Void = { _, _, _ in }
     let onError: (String) -> Void
 
     struct Request {
         let id = UUID()
         let locator: ReadiumShared.Locator?
         let link: ReadiumShared.Link?
-        init(locator: ReadiumShared.Locator) { self.locator = locator; link = nil }
-        init(link: ReadiumShared.Link) { self.link = link; locator = nil }
+        let silentOnFailure: Bool
+        init(locator: ReadiumShared.Locator, silentOnFailure: Bool = false) {
+            self.locator = locator; link = nil; self.silentOnFailure = silentOnFailure
+        }
+        init(link: ReadiumShared.Link, silentOnFailure: Bool = false) {
+            self.link = link; locator = nil; self.silentOnFailure = silentOnFailure
+        }
     }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIViewController(context: Context) -> Container {
@@ -57,7 +134,7 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
         coordinator.navigateIfNeeded()
     }
     static func dismantleUIViewController(_ controller: Container, coordinator: Coordinator) {
-        coordinator.navigationTask?.cancel()
+        coordinator.navigationQueue.reset(preserveLastID: true)
         coordinator.reportTask?.cancel()
         coordinator.navigator = nil
         controller.navigator?.delegate = nil
@@ -115,8 +192,7 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
         var parent: EPUBNavigatorHost
         var fonts: [ReadiumFontProvider.FontFile] = []
         var preferences: EPUBPreferences?
-        var requestID: UUID?
-        var navigationTask: Task<Void, Never>?
+        let navigationQueue = EPUBNavigationQueue<Request>()
         var reportTask: Task<Void, Never>?
         weak var navigator: EPUBNavigatorViewController?
         var navigatorReady = false
@@ -128,8 +204,7 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
         var lastAppearanceHref: String?
         init(_ parent: EPUBNavigatorHost) { self.parent = parent }
         func install(in controller: Container, location: ReadiumShared.Locator) {
-            if navigationTask != nil { requestID = nil }
-            navigationTask?.cancel(); navigationTask = nil
+            navigationQueue.reset()
             navigatorReady = false; deferredLocation = nil; reportTask?.cancel()
             do {
                 let next = try EPUBNavigatorViewController(
@@ -178,28 +253,37 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
         }
         func navigateIfNeeded() {
             // go() 在 Navigator 初始化前会返回 false；收到首个位置回调后再发请求。
-            guard navigatorReady, let navigator, let request = parent.request, requestID != request.id else { return }
-            requestID = request.id
-            reportTask?.cancel()
-            navigationTask?.cancel()
-            deferredLocation = nil
-            navigationTask = Task { @MainActor [weak self, weak navigator] in
-                guard let navigator else { return }
-                let moved: Bool
-                if let locator = request.locator { moved = await navigator.go(to: locator, options: .none) }
-                else if let link = request.link { moved = await navigator.go(to: link, options: .none) }
-                else { moved = false }
-                guard !Task.isCancelled, let self, self.navigator === navigator else { return }
-                self.navigationTask = nil
-                if moved {
+            guard navigatorReady, let navigator, let request = parent.request else { return }
+            navigationQueue.enqueue(
+                .init(id: request.id, target: request, silentOnFailure: request.silentOnFailure),
+                perform: { [weak self, weak navigator] target in
+                    guard let self, let navigator, self.navigator === navigator else { return false }
+                    if let locator = target.locator { return await navigator.go(to: locator, options: .none) }
+                    if let link = target.link { return await navigator.go(to: link, options: .none) }
+                    return false
+                },
+                onStart: { [weak self] in
+                    self?.reportTask?.cancel()
+                    self?.deferredLocation = nil
+                },
+                onSuccess: { [weak self, weak navigator] entry in
+                    guard let self, let navigator, self.navigator === navigator else { return }
                     // 同一 href 内跳转也必须等 go 成功才能消费；不会被旧页回调抢先确认。
-                    if let locator = request.locator { self.reportLocation(locator, confirmedRequest: request.id) }
-                    else if let locator = self.deferredLocation { self.reportLocation(locator, confirmedRequest: request.id) }
-                } else {
-                    self.parent.onError(String(localized: "无法跳到所选章节，请重试或选择目录中的其他章节。"))
+                    if let locator = entry.target.locator ?? self.deferredLocation ?? navigator.currentLocation {
+                        self.reportLocation(locator, confirmedRequest: entry.id)
+                    }
+                    self.deferredLocation = nil
+                },
+                onFailure: { [weak self, weak navigator] entry in
+                    guard let self, let navigator, self.navigator === navigator else { return }
+                    self.deferredLocation = nil
+                    self.parent.onNavigationFailed(
+                        entry.id,
+                        entry.silentOnFailure,
+                        String(localized: "无法跳到所选章节，请重试或选择目录中的其他章节。")
+                    )
                 }
-                self.deferredLocation = nil
-            }
+            )
         }
         func deliver(_ locator: ReadiumShared.Locator, confirmedRequest: UUID?) {
             let resource = parent.publication.readingOrder.firstIndex {
@@ -253,7 +337,7 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
             lastAppearanceHref = href
             applyAppearance(force: hrefChanged)
             navigateIfNeeded()
-            if navigationTask != nil { deferredLocation = locator; return }
+            if navigationQueue.isRunning { deferredLocation = locator; return }
             reportLocation(locator)
         }
         /// 只注入颜色，不插入正文节点、不改变文字或排版尺寸。
