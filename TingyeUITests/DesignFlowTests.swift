@@ -1445,6 +1445,7 @@ final class DesignFlowTests: XCTestCase {
         let first = try captureReaderLayout(capture)
         let page = app.descendants(matching: .any).matching(identifier: "reader.epubPage").firstMatch
         XCTAssertTrue(turnOriginalPage(forward: true, in: web, page: page), "必须实际翻到与首屏不同的原书页")
+        waitForReadingCondition({ capture()?.text != first.text }, "原书下一页应完成渲染并更新页面标记", timeout: 30)
         let reading = try captureReaderLayout(capture)
         XCTAssertNotEqual(reading.text, first.text)
         for visible in [false, true, false, true] {
