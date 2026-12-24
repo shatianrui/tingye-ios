@@ -197,15 +197,17 @@ struct EditionArtwork: View {
     }
 
     private var illustration: some View {
-        Image(theme.artworkName).resizable().scaledToFit()
+        let art = Image(theme.artworkName).resizable().scaledToFit()
             .clipShape(RoundedRectangle(cornerRadius: theme == .swissGrid ? 30 : 12, style: .continuous))
-            .mask {
-                GeometryReader { geo in
-                    let side = min(geo.size.width, geo.size.height)
-                    RadialGradient(colors: [.black, .clear], center: .center,
-                                   startRadius: side * 0.44, endRadius: side * 0.68)
-                }
+        // 漫画插画的速度线/色块一直画到画布边缘，径向渐隐 mask 会把边缘糊掉，漫画主题整图清晰显示。
+        if theme.isManga { return AnyView(art) }
+        return AnyView(art.mask {
+            GeometryReader { geo in
+                let side = min(geo.size.width, geo.size.height)
+                RadialGradient(colors: [.black, .clear], center: .center,
+                               startRadius: side * 0.44, endRadius: side * 0.68)
             }
+        })
     }
 }
 
@@ -681,10 +683,16 @@ extension View {
                 .overlay(alignment: .bottom) { InkRule(height: Theme.hairline, color: Theme.lineField) }
         case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
             // 漫画分格：粗墨线面板 + 错位实心墨影 + 右下角网点。
-            self.background(Theme.surface, in: shape)
-                .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) }
-                .overlay(alignment: .bottomTrailing) { MangaHalftoneCorner().allowsHitTesting(false) }
-                .shadow(color: Theme.ink.opacity(0.9), radius: 0, x: 4, y: 4)
+            // 网点角垫在背景层（随面板裁剪），避免 overlay 盖住右下角的内容（如外观筛选按钮）。
+            self.background {
+                ZStack(alignment: .bottomTrailing) {
+                    shape.fill(Theme.surface)
+                    MangaHalftoneCorner().allowsHitTesting(false)
+                }
+                .clipShape(shape)
+            }
+            .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) }
+            .shadow(color: Theme.ink.opacity(0.9), radius: 0, x: 4, y: 4)
         default:
             self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
         }
