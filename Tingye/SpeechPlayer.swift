@@ -111,7 +111,7 @@ struct VoiceOptions {
     /// 自定义 TTS 的服务地址（OpenAI 兼容，如 https://example.com/v1 或局域网 http://192.168.1.2:8000/v1）。
     static let customURLKey = "voice.customURL"
     static func providerName(_ provider: String) -> String {
-        ["system": "系统声音", "glm": "智谱 GLM", "minimax": "MiniMax", "azure": "Microsoft Azure", "elevenlabs": "ElevenLabs", "custom": "自定义 TTS"][provider] ?? provider
+        ["system": "系统声音", "glm": "智谱 GLM", "minimax": "MiniMax", "azure": "Microsoft Azure", "elevenlabs": "ElevenLabs", "gemini": "Google Gemini", "custom": "自定义 TTS"][provider] ?? provider
     }
 
     // MARK: 按服务商分开保存（设置页与播放器共用同一套键）
@@ -119,6 +119,16 @@ struct VoiceOptions {
     static func modelKey(_ provider: String) -> String { "voice.model." + provider }
     static func voiceKey(_ provider: String) -> String { "voice.name." + provider }
     static func secretKey(_ provider: String) -> String { "voice.key." + provider }
+    static let geminiModelsCacheKey = "voice.models.gemini"
+    static func cachedGeminiModels(defaults d: UserDefaults = .standard) -> [CloudSpeech.GeminiModel] {
+        guard let data = d.data(forKey: geminiModelsCacheKey),
+              let decoded = try? JSONDecoder().decode([CloudSpeech.GeminiModel].self, from: data) else { return [] }
+        return decoded
+    }
+    static func saveCachedGeminiModels(_ models: [CloudSpeech.GeminiModel], defaults d: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(models) else { return }
+        d.set(data, forKey: geminiModelsCacheKey)
+    }
     static func apiKey(_ provider: String) -> String {
         guard provider != "system", let data = (try? Keychain.data(secretKey(provider))) ?? nil else { return "" }
         return String(data: data, encoding: .utf8) ?? ""
@@ -127,13 +137,12 @@ struct VoiceOptions {
     private static let minimaxPresetPrefixes = ["male-qn-", "female-", "presenter_", "audiobook_"]
     private static let elevenPresetVoices: Set<String> = ["21m00Tcm4TlvDq8ikWAM", "pNInz6obpgDQGcFmaJgB", "EXAVITQu4vr4xnSDxMaL", "onwK4e9ZLuTAKqWW03F9"]
     static func defaultModel(_ provider: String) -> String {
-        ["minimax": "speech-2.8-hd", "glm": "glm-tts", "elevenlabs": "eleven_multilingual_v2", "custom": "tts-1"][provider] ?? ""
+        ["minimax": "speech-2.8-hd", "glm": "glm-tts", "elevenlabs": "eleven_multilingual_v2", "gemini": "gemini-3.8-flash-tts", "custom": "tts-1"][provider] ?? ""
     }
     static func defaultVoice(_ provider: String) -> String {
-        ["minimax": "male-qn-qingse", "glm": "tongtong", "azure": "zh-CN-XiaoxiaoNeural", "elevenlabs": "21m00Tcm4TlvDq8ikWAM", "custom": "alloy"][provider] ?? ""
+        ["minimax": "male-qn-qingse", "glm": "tongtong", "azure": "zh-CN-XiaoxiaoNeural", "elevenlabs": "21m00Tcm4TlvDq8ikWAM", "gemini": "Kore", "custom": "alloy"][provider] ?? ""
     }
-    /// 两家的模型与音色不通用：GLM 只用 glm 开头的模型及其系统/复刻音色；MiniMax 不接受 GLM 的模型或音色。
-    /// 已经串用的旧值在这里回到各自的默认值，避免把 GLM 的模型发给 MiniMax（或反过来）导致合成失败。
+    /// 各服务商的模型与音色不通用：切换或迁移时将串用的旧值回到各自默认值，避免发错参数导致合成失败。
     static func sanitized(provider: String, model: String?, voice: String?) -> (model: String, voice: String) {
         var model = (model ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var voice = (voice ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -142,12 +151,13 @@ struct VoiceOptions {
             if !model.lowercased().hasPrefix("glm") { model = defaultModel("glm") }
             if voice.isEmpty || voice.hasPrefix("com.apple.") || voice.hasSuffix("Neural")
                 || minimaxPresetPrefixes.contains(where: { voice.hasPrefix($0) })
-                || elevenPresetVoices.contains(voice) {
+                || elevenPresetVoices.contains(voice)
+                || GeminiVoices.prebuiltIDs.contains(voice) {
                 voice = defaultVoice("glm")
             }
         case "minimax":
-            if model.isEmpty || model.lowercased().hasPrefix("glm") { model = defaultModel("minimax") }
-            if voice.isEmpty || glmVoices.contains(voice) || voice.hasPrefix("com.apple.") { voice = defaultVoice("minimax") }
+            if model.isEmpty || model.lowercased().hasPrefix("glm") || model.lowercased().hasPrefix("gemini") { model = defaultModel("minimax") }
+            if voice.isEmpty || glmVoices.contains(voice) || voice.hasPrefix("com.apple.") || GeminiVoices.prebuiltIDs.contains(voice) { voice = defaultVoice("minimax") }
         case "azure":
             model = ""
             if !voice.hasSuffix("Neural") { voice = defaultVoice("azure") }
@@ -157,7 +167,27 @@ struct VoiceOptions {
             if voice.isEmpty || voice.hasPrefix("com.apple.") { voice = defaultVoice("custom") }
         case "elevenlabs":
             if !model.hasPrefix("eleven_") { model = defaultModel("elevenlabs") }
-            if voice.isEmpty || voice.hasPrefix("com.apple.") || voice.hasSuffix("Neural") || glmVoices.contains(voice) { voice = defaultVoice("elevenlabs") }
+            if voice.isEmpty || voice.hasPrefix("com.apple.") || voice.hasSuffix("Neural") || glmVoices.contains(voice) || GeminiVoices.prebuiltIDs.contains(voice) { voice = defaultVoice("elevenlabs") }
+        case "gemini":
+            let lowerModel = model.lowercased()
+            let otherProviderModel = lowerModel.hasPrefix("glm")
+                || lowerModel.hasPrefix("speech-")
+                || lowerModel.hasPrefix("t2a-")
+                || lowerModel.hasPrefix("eleven_")
+                || lowerModel == "tts-1"
+                || lowerModel == "tts-1-hd"
+                || lowerModel == "gpt-4o-mini-tts"
+            if let normalized = CloudSpeech.geminiNormalizedModelID(model), !otherProviderModel {
+                model = normalized
+            } else {
+                model = defaultModel("gemini")
+            }
+            if voice.isEmpty || voice.hasPrefix("com.apple.") || voice.hasSuffix("Neural")
+                || glmVoices.contains(voice)
+                || minimaxPresetPrefixes.contains(where: { voice.hasPrefix($0) })
+                || elevenPresetVoices.contains(voice) {
+                voice = defaultVoice("gemini")
+            }
         default:
             model = ""
             if !voice.isEmpty && !voice.hasPrefix("com.apple.") { voice = "" }
@@ -381,6 +411,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             "minimax": "MiniMax · 云端",
             "azure": "Azure · 云端",
             "elevenlabs": "ElevenLabs · 云端",
+            "gemini": "Gemini · 云端",
             "custom": "自定义 TTS · 云端"
         ][provider] ?? "离线"
     }
@@ -411,6 +442,10 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             return AzureVoices.all.first { $0.value == options.voice }?.label ?? options.voice
         case "elevenlabs":
             return UserDefaults.standard.string(forKey: "voice.label.elevenlabs." + options.voice) ?? "ElevenLabs 音色"
+        case "gemini":
+            return GeminiVoices.all.first { $0.value == options.voice }?.label
+                ?? UserDefaults.standard.string(forKey: "voice.label.gemini." + options.voice)
+                ?? options.voice
         default:
             return options.voice
         }
@@ -1197,3 +1232,42 @@ enum AzureVoices {
         .init(value: "en-US-AndrewMultilingualNeural", label: "Andrew · 男（多语言）"),
     ]
 }
+
+// MARK: - Google Gemini 预置音色（全部 30 种官方 Studio 音色）
+
+enum GeminiVoices {
+    static let all: [CloudSpeech.Voice] = [
+        .init(value: "Kore", label: "Kore · 坚定"),
+        .init(value: "Puck", label: "Puck · 轻快"),
+        .init(value: "Zephyr", label: "Zephyr · 明亮"),
+        .init(value: "Charon", label: "Charon · 沉稳"),
+        .init(value: "Aoede", label: "Aoede · 舒缓"),
+        .init(value: "Fenrir", label: "Fenrir · 激昂"),
+        .init(value: "Leda", label: "Leda · 青春"),
+        .init(value: "Orus", label: "Orus · 稳重"),
+        .init(value: "Callirrhoe", label: "Callirrhoe · 随和"),
+        .init(value: "Autonoe", label: "Autonoe · 清亮"),
+        .init(value: "Enceladus", label: "Enceladus · 轻柔气声"),
+        .init(value: "Iapetus", label: "Iapetus · 清晰"),
+        .init(value: "Umbriel", label: "Umbriel · 从容"),
+        .init(value: "Algieba", label: "Algieba · 顺滑"),
+        .init(value: "Despina", label: "Despina · 柔滑"),
+        .init(value: "Erinome", label: "Erinome · 清澈"),
+        .init(value: "Algenib", label: "Algenib · 低沉沙哑"),
+        .init(value: "Rasalgethi", label: "Rasalgethi · 播音"),
+        .init(value: "Laomedeia", label: "Laomedeia · 明快"),
+        .init(value: "Achernar", label: "Achernar · 柔和"),
+        .init(value: "Alnilam", label: "Alnilam · 笃定"),
+        .init(value: "Schedar", label: "Schedar · 平稳"),
+        .init(value: "Gacrux", label: "Gacrux · 成熟"),
+        .init(value: "Pulcherrima", label: "Pulcherrima · 直率"),
+        .init(value: "Achird", label: "Achird · 亲切"),
+        .init(value: "Zubenelgenubi", label: "Zubenelgenubi · 随性"),
+        .init(value: "Vindemiatrix", label: "Vindemiatrix · 温润"),
+        .init(value: "Sadachbia", label: "Sadachbia · 活泼"),
+        .init(value: "Sadaltager", label: "Sadaltager · 博学"),
+        .init(value: "Sulafat", label: "Sulafat · 温暖"),
+    ]
+    static let prebuiltIDs: Set<String> = Set(all.map(\.value))
+}
+

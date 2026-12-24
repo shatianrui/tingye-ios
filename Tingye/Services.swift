@@ -42,7 +42,7 @@ final class RedirectBlocker: NSObject, URLSessionTaskDelegate, @unchecked Sendab
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
-/// 本机直连云语音服务商（智谱 GLM / MiniMax），使用用户自己的 API Key，不经过任何听页服务端。
+/// 本机直连云语音服务商（智谱 GLM / MiniMax / Azure / ElevenLabs / Google Gemini），使用用户自己的 API Key，不经过任何听页服务端。
 enum CloudSpeech {
     struct Word: Codable, Sendable { let text: String; let start: Double; let end: Double }
     struct Result: Codable, Sendable {
@@ -55,8 +55,21 @@ enum CloudSpeech {
             return (spanStart, spanEnd)
         }
     }
-    struct Voice: Decodable, Sendable { let value: String; let label: String }
+    struct Voice: Codable, Equatable, Sendable { let value: String; let label: String }
+    struct GeminiModel: Codable, Equatable, Hashable, Sendable {
+        let id: String
+        let displayName: String
+        let isTTS: Bool
+    }
     static let glmEndpoint = URL(string: "https://open.bigmodel.cn/api/paas/v4/audio/speech")!
+    static let geminiAPIBase = "https://generativelanguage.googleapis.com/v1beta"
+    static let geminiPresetModels: [GeminiModel] = [
+        GeminiModel(id: "gemini-3.8-flash-tts", displayName: "Gemini 3.8 Flash TTS", isTTS: true),
+        GeminiModel(id: "gemini-3.8-flash-lite-tts", displayName: "Gemini 3.8 Flash-Lite TTS", isTTS: true),
+        GeminiModel(id: "gemini-3.1-flash-tts-preview", displayName: "Gemini 3.1 Flash TTS Preview", isTTS: true),
+        GeminiModel(id: "gemini-2.5-flash-preview-tts", displayName: "Gemini 2.5 Flash TTS Preview", isTTS: true),
+        GeminiModel(id: "gemini-2.5-pro-preview-tts", displayName: "Gemini 2.5 Pro TTS Preview", isTTS: true),
+    ]
     private static let maxAudio = 16 * 1024 * 1024
     static let maxDiskCacheBytes = 96 * 1024 * 1024
     private static let cachePruneLock = NSLock()
@@ -203,9 +216,373 @@ enum CloudSpeech {
         case "minimax": return try await minimax(text, model: model.isEmpty ? "speech-2.8-hd" : model, voice: voice, key: key, groupID: groupID)
         case "azure": return try await azure(text, voice: voice, key: key, region: groupID)
         case "elevenlabs": return try await elevenLabs(text, model: model.isEmpty ? "eleven_multilingual_v2" : model, voice: voice, key: key)
+        case "gemini": return try await gemini(text, model: model.isEmpty ? VoiceOptions.defaultModel("gemini") : model, voice: voice, key: key)
         case "custom": return try await openAICompatible(text, model: model.isEmpty ? "tts-1" : model, voice: voice, key: key, base: groupID)
         default: throw ReaderError.message("不支持的云语音服务商：\(provider)")
         }
+    }
+
+    // MARK: Google Gemini API（v1beta generateContent / interactions + 模型与音色发现）
+
+    /// 规范化 Gemini 模型 ID：去掉可选的 `models/` 前缀，并校验仅含安全路径字符。
+    static func geminiNormalizedModelID(_ raw: String) -> String? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.lowercased().hasPrefix("models/") {
+            value = String(value.dropFirst("models/".count))
+        }
+        guard value.range(of: "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$", options: .regularExpression) != nil else { return nil }
+        return value
+    }
+
+    static func isGeminiTTSModel(id: String, displayName: String = "", description: String = "") -> Bool {
+        let lowerID = id.lowercased()
+        let lowerName = displayName.lowercased()
+        let lowerDesc = description.lowercased()
+        if lowerID.contains("transcribe") || lowerID.contains("embedding") { return false }
+        return lowerID.contains("tts")
+            || lowerName.contains("tts")
+            || lowerName.contains("text-to-speech")
+            || lowerDesc.contains("text-to-speech")
+    }
+
+    /// 30 种预置音色与 2.5 / 3.1 / 通用模型统一走 generateContent；
+    /// Gemini 3.8+ TTS 使用扩展音色库或自定义音色（voice_... / voicekey_...）时走官方 v1beta/interactions。
+    static func geminiUsesInteractionsAPI(model: String, voice: String) -> Bool {
+        let lower = model.lowercased()
+        let supportsInteractionsVoice = lower.contains("tts") && !lower.contains("2.5") && !lower.contains("3.1")
+        guard supportsInteractionsVoice else { return false }
+        return voice.hasPrefix("voice_") || voice.hasPrefix("voicekey_") || !GeminiVoices.prebuiltIDs.contains(voice)
+    }
+
+    static func geminiRequestBody(text: String, model: String, voice: String, useInteractions: Bool) -> [String: JSONValue] {
+        if useInteractions {
+            return [
+                "model": .string(model),
+                "input": .array([
+                    .object([
+                        "type": .string("user_input"),
+                        "content": .array([
+                            .object(["type": .string("text"), "text": .string(text)])
+                        ])
+                    ])
+                ]),
+                "response_format": .object(["type": .string("audio")]),
+                "generation_config": .object([
+                    "speech_config": .array([
+                        .object(["voice": .string(voice)])
+                    ])
+                ])
+            ]
+        }
+        return [
+            "contents": .array([
+                .object([
+                    "role": .string("user"),
+                    "parts": .array([.object(["text": .string(text)])])
+                ])
+            ]),
+            "generationConfig": .object([
+                "responseModalities": .array([.string("AUDIO")]),
+                "speechConfig": .object([
+                    "voiceConfig": .object([
+                        "prebuiltVoiceConfig": .object([
+                            "voiceName": .string(voice)
+                        ])
+                    ])
+                ])
+            ])
+        ]
+    }
+
+    static func geminiAudioParameters(from mimeType: String?) -> (isPCM: Bool, sampleRate: Int, channels: Int) {
+        guard let mimeType, !mimeType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return (true, 24000, 1)
+        }
+        let lower = mimeType.lowercased()
+        let parts = lower.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+        let base = parts.first ?? ""
+        var sampleRate = 24000
+        var channels = 1
+        for param in parts.dropFirst() {
+            let kv = param.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard kv.count == 2 else { continue }
+            if kv[0] == "rate", let parsed = Int(kv[1]), (8000...192000).contains(parsed) {
+                sampleRate = parsed
+            } else if kv[0] == "channels", let parsed = Int(kv[1]), (1...2).contains(parsed) {
+                channels = parsed
+            }
+        }
+        if base == "audio/wav" || base == "audio/x-wav" {
+            return (false, sampleRate, channels)
+        }
+        let isPCM = base == "audio/l16" || base == "audio/pcm"
+            || base.hasPrefix("audio/l16") || base.hasPrefix("audio/pcm")
+            || lower.contains("codec=pcm")
+        return (isPCM, sampleRate, channels)
+    }
+
+    /// 为 Gemini 2.5 / 3.1 等返回的无头 16-bit 小端 PCM 音频封装标准 44 字节 RIFF/WAVE 头。
+    static func wrapPCMAsWav(_ pcm: Data, sampleRate: Int = 24000, channels: Int = 1, bitsPerSample: Int = 16) throws -> Data {
+        guard !pcm.isEmpty, pcm.count <= maxAudio - 44,
+              sampleRate > 0, (1...2).contains(channels),
+              bitsPerSample > 0, bitsPerSample % 8 == 0 else {
+            throw ReaderError.message("Gemini 音频数据无效或超出大小限制。")
+        }
+        let blockAlign = channels * (bitsPerSample / 8)
+        let byteRate = sampleRate * blockAlign
+        let dataSize = UInt32(pcm.count)
+        let riffSize = UInt32(36 + pcm.count)
+        var wav = Data(capacity: 44 + pcm.count)
+        func appendU16(_ value: UInt16) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+        }
+        func appendU32(_ value: UInt32) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+        }
+        wav.append(contentsOf: "RIFF".utf8)
+        appendU32(riffSize)
+        wav.append(contentsOf: "WAVE".utf8)
+        wav.append(contentsOf: "fmt ".utf8)
+        appendU32(16)
+        appendU16(1)
+        appendU16(UInt16(channels))
+        appendU32(UInt32(sampleRate))
+        appendU32(UInt32(byteRate))
+        appendU16(UInt16(blockAlign))
+        appendU16(UInt16(bitsPerSample))
+        wav.append(contentsOf: "data".utf8)
+        appendU32(dataSize)
+        wav.append(pcm)
+        return wav
+    }
+
+    private static func isWavContainer(_ data: Data) -> Bool {
+        data.count >= 44
+            && data.prefix(4) == Data("RIFF".utf8)
+            && data[data.startIndex + 8..<data.startIndex + 12] == Data("WAVE".utf8)
+    }
+
+    /// 同时兼容 generateContent（candidates[].content.parts[].inlineData）与 interactions（steps[]/outputs[] audio）响应格式；
+    /// 自动识别完整 WAV（Gemini 3.8 默认）与裸 PCM（Gemini 2.5 / 3.1 默认），避免重复封装 WAV 头。
+    static func geminiAudioData(from body: [String: JSONValue]) throws -> Data {
+        var chunks: [(data: Data, mimeType: String?)] = []
+        if let candidates = body["candidates"]?.array {
+            for candidate in candidates {
+                guard let parts = candidate.object?["content"]?.object?["parts"]?.array else { continue }
+                for part in parts {
+                    guard let inline = part.object?["inlineData"]?.object ?? part.object?["inline_data"]?.object,
+                          let base64 = inline["data"]?.string,
+                          let decoded = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+                          !decoded.isEmpty else { continue }
+                    let mime = inline["mimeType"]?.string ?? inline["mime_type"]?.string
+                    chunks.append((decoded, mime))
+                }
+                if !chunks.isEmpty { break }
+            }
+        }
+        if chunks.isEmpty, let steps = body["steps"]?.array {
+            for step in steps where step.object?["type"]?.string == "model_output" {
+                for item in step.object?["content"]?.array ?? [] where item.object?["type"]?.string == "audio" {
+                    guard let base64 = item.object?["data"]?.string,
+                          let decoded = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+                          !decoded.isEmpty else { continue }
+                    let mime = item.object?["mime_type"]?.string ?? item.object?["mimeType"]?.string
+                    chunks.append((decoded, mime))
+                }
+            }
+        }
+        if chunks.isEmpty, let outputs = body["outputs"]?.array {
+            for item in outputs where item.object?["type"]?.string == "audio" {
+                guard let base64 = item.object?["data"]?.string,
+                      let decoded = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+                      !decoded.isEmpty else { continue }
+                let mime = item.object?["mime_type"]?.string ?? item.object?["mimeType"]?.string
+                chunks.append((decoded, mime))
+            }
+        }
+        guard let first = chunks.first else {
+            throw ReaderError.message("Gemini 未返回音频数据，请确认所选模型支持语音输出（如 gemini-3.8-flash-tts）。")
+        }
+        if isWavContainer(first.data) {
+            return try normalizedWav(first.data, providerLabel: "Gemini")
+        }
+        let params = geminiAudioParameters(from: first.mimeType)
+        var combined = Data()
+        for chunk in chunks {
+            guard combined.count + chunk.data.count <= maxAudio else {
+                throw ReaderError.message("Gemini 语音数据过大，请缩短朗读段落。")
+            }
+            combined.append(chunk.data)
+        }
+        if params.isPCM {
+            return try wrapPCMAsWav(combined, sampleRate: params.sampleRate, channels: params.channels)
+        }
+        return combined
+    }
+
+    static func geminiFailure(_ status: Int, data: Data, retryAfter: Double = 0) -> Error {
+        let body = try? JSONDecoder().decode([String: JSONValue].self, from: data.prefix(4000))
+        let errorObj = body?["error"]?.object
+        let errStatus = (errorObj?["status"]?.string ?? "").uppercased()
+        let message = (errorObj?["message"]?.string ?? "").lowercased()
+        if status == 401 || errStatus == "UNAUTHENTICATED"
+            || (status == 400 && (message.contains("api key") || message.contains("api_key_invalid"))) {
+            return ReaderError.message("Gemini API Key 无效或已过期。")
+        }
+        if status == 403 || errStatus == "PERMISSION_DENIED" {
+            return ReaderError.message("当前 Gemini API Key 没有此模型的使用权限，或所在地区暂不支持。")
+        }
+        if status == 404 || errStatus == "NOT_FOUND" {
+            return ReaderError.message("所选 Gemini 模型不可用或已下线，请切换其他模型（如 gemini-3.8-flash-tts）。")
+        }
+        if status == 429 || errStatus == "RESOURCE_EXHAUSTED" {
+            return APIError(status: 429, code: "TTS_RATE_LIMIT", retryAfter: max(2, retryAfter), message: "Gemini API 额度不足或请求过快，请稍后重试。")
+        }
+        if status == 400 && (message.contains("modalit") || message.contains("audio") || message.contains("speech") || message.contains("tts")) {
+            return ReaderError.message("所选模型不支持语音输出（AUDIO），请改选支持语音合成的 Gemini 模型（如 gemini-3.8-flash-tts）。")
+        }
+        return failure(status, retryAfter: retryAfter)
+    }
+
+    private static func gemini(_ text: String, model: String, voice: String, key: String) async throws -> Result {
+        guard let modelID = geminiNormalizedModelID(model) else {
+            throw ReaderError.message("Gemini 模型 ID 无效。")
+        }
+        let useInteractions = geminiUsesInteractionsAPI(model: modelID, voice: voice)
+        let endpointString = useInteractions
+            ? "\(geminiAPIBase)/interactions"
+            : "\(geminiAPIBase)/models/\(modelID):generateContent"
+        guard let url = URL(string: endpointString) else {
+            throw ReaderError.message("Gemini 接口地址无效。")
+        }
+        let payload = geminiRequestBody(text: text, model: modelID, voice: voice, useInteractions: useInteractions)
+        var request = URLRequest(url: url); request.httpMethod = "POST"
+        request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try Integrity.encoder().encode(payload)
+        let (data, http) = try await send(request)
+        guard (200..<300).contains(http.statusCode) else {
+            throw geminiFailure(http.statusCode, data: data, retryAfter: retryAfter(http))
+        }
+        guard let body = try? JSONDecoder().decode([String: JSONValue].self, from: data) else {
+            throw ReaderError.message("Gemini 返回数据异常。")
+        }
+        let audio = try geminiAudioData(from: body)
+        return Result(audio: audio, words: [])
+    }
+
+    static func parseGeminiModels(from data: Data) -> (models: [GeminiModel], nextPageToken: String?) {
+        guard let body = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { return ([], nil) }
+        let items = body["models"]?.array ?? []
+        var models: [GeminiModel] = []
+        for item in items {
+            guard let obj = item.object,
+                  let rawName = obj["name"]?.string,
+                  let id = geminiNormalizedModelID(rawName) else { continue }
+            let methods = obj["supportedGenerationMethods"]?.array?.compactMap(\.string) ?? []
+            guard methods.contains("generateContent") else { continue }
+            let lower = id.lowercased()
+            if lower.contains("embedding") || lower.hasPrefix("aqa") { continue }
+            let rawDisplay = obj["displayName"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let displayName = rawDisplay.isEmpty ? id : rawDisplay
+            let description = obj["description"]?.string ?? ""
+            let isTTS = isGeminiTTSModel(id: id, displayName: displayName, description: description)
+            models.append(GeminiModel(id: id, displayName: displayName, isTTS: isTTS))
+        }
+        let nextToken = body["nextPageToken"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (models, nextToken?.isEmpty == true ? nil : nextToken)
+    }
+
+    /// 拉取当前 API Key 在 Gemini API（v1beta/models）下支持的全部可用模型；
+    /// 语音合成（TTS）模型排在前面，其余支持 generateContent 的 Gemini API 模型紧随其后。
+    static func geminiModels(key: String) async throws -> [GeminiModel] {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { throw ReaderError.message("请先填写 Google Gemini API Key。") }
+        var collected: [GeminiModel] = []
+        var seen = Set<String>()
+        var pageToken: String? = nil
+        for _ in 0..<5 {
+            var components = URLComponents(string: "\(geminiAPIBase)/models")!
+            var query = [URLQueryItem(name: "pageSize", value: "1000")]
+            if let pageToken { query.append(URLQueryItem(name: "pageToken", value: pageToken)) }
+            components.queryItems = query
+            var request = URLRequest(url: components.url!)
+            request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+            let (data, http) = try await send(request)
+            guard (200..<300).contains(http.statusCode) else {
+                throw geminiFailure(http.statusCode, data: data, retryAfter: retryAfter(http))
+            }
+            let page = parseGeminiModels(from: data)
+            for model in page.models where seen.insert(model.id).inserted {
+                collected.append(model)
+            }
+            guard let next = page.nextPageToken else { break }
+            pageToken = next
+        }
+        let presetRank = Dictionary(uniqueKeysWithValues: geminiPresetModels.enumerated().map { ($1.id, $0) })
+        let tts = collected.filter(\.isTTS).sorted { lhs, rhs in
+            let lRank = presetRank[lhs.id], rRank = presetRank[rhs.id]
+            switch (lRank, rRank) {
+            case let (l?, r?): return l < r
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil): return lhs.id > rhs.id
+            }
+        }
+        let others = collected.filter { !$0.isTTS }.sorted { $0.id > $1.id }
+        return tts + others
+    }
+
+    static func parseGeminiVoices(from data: Data) -> [Voice] {
+        guard let body = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { return [] }
+        let presetLabels = Dictionary(uniqueKeysWithValues: GeminiVoices.all.map { ($0.value, $0.label) })
+        var seen = Set<String>()
+        var custom: [Voice] = []
+        var catalog: [Voice] = []
+        for item in body["voices"]?.array ?? [] {
+            guard let obj = item.object,
+                  let id = obj["id"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !id.isEmpty,
+                  seen.insert(id).inserted else { continue }
+            let rawName = (obj["display_name"]?.string ?? obj["displayName"]?.string ?? id).trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = rawName.isEmpty ? id : rawName
+            let type = (obj["type"]?.string ?? "").lowercased()
+            let lang = (obj["language_code"]?.string ?? obj["languageCode"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if let preset = presetLabels[id] {
+                catalog.append(Voice(value: id, label: preset))
+            } else if type == "prompted" || type == "replicated" {
+                custom.append(Voice(value: id, label: "\(name) · 自定义"))
+            } else {
+                let label = lang.isEmpty ? name : "\(name) · \(lang)"
+                catalog.append(Voice(value: id, label: label))
+            }
+        }
+        var merged = custom
+        var mergedIDs = Set(merged.map(\.value))
+        for prebuilt in GeminiVoices.all where mergedIDs.insert(prebuilt.value).inserted {
+            merged.append(prebuilt)
+        }
+        for voice in catalog where mergedIDs.insert(voice.value).inserted {
+            merged.append(voice)
+        }
+        return merged
+    }
+
+    /// 拉取 Gemini Voices API（v1beta/voices）中的账号自定义音色与扩展音色库。
+    static func geminiVoices(key: String) async throws -> [Voice] {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { throw ReaderError.message("请先填写 Google Gemini API Key。") }
+        var components = URLComponents(string: "\(geminiAPIBase)/voices")!
+        components.queryItems = [URLQueryItem(name: "page_size", value: "200")]
+        var request = URLRequest(url: components.url!)
+        request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        let (data, http) = try await send(request)
+        guard (200..<300).contains(http.statusCode) else {
+            throw geminiFailure(http.statusCode, data: data, retryAfter: retryAfter(http))
+        }
+        return parseGeminiVoices(from: data)
     }
 
     // MARK: 自定义 TTS（OpenAI 兼容 /audio/speech）
@@ -671,8 +1048,8 @@ enum CloudSpeech {
     }
 
     /// 部分 GLM 返回的 WAV 中 RIFF 长度少报 4 字节，或流式网关写 0xFFFFFFFF 占位长度；在各 chunk 完整时修正头部长度字段。
-    static func normalizedWav(_ source: Data) throws -> Data {
-        let invalid = ReaderError.message("GLM 音频文件不完整或格式异常，请重试。")
+    static func normalizedWav(_ source: Data, providerLabel: String = "GLM") throws -> Data {
+        let invalid = ReaderError.message("\(providerLabel) 音频文件不完整或格式异常，请重试。")
         let bytes = [UInt8](source)
         guard bytes.count >= 44, bytes.count <= maxAudio, bytes[0..<4] == Array("RIFF".utf8)[...], bytes[8..<12] == Array("WAVE".utf8)[...] else { throw invalid }
         func u32(_ i: Int) -> Int { Int(bytes[i]) | Int(bytes[i + 1]) << 8 | Int(bytes[i + 2]) << 16 | Int(bytes[i + 3]) << 24 }

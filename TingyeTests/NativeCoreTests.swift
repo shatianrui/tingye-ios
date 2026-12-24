@@ -3620,3 +3620,214 @@ extension NativeCoreTests {
         _ = try await fixture.model.beginLibraryRestore()
     }
 }
+
+extension NativeCoreTests {
+    @MainActor
+    func testGeminiProviderLabelAndVoiceCatalog() {
+        XCTAssertEqual(VoiceOptions.providerName("gemini"), "Google Gemini")
+        XCTAssertEqual(SpeechPlayer.providerLabel(for: "gemini"), "Gemini · 云端")
+        XCTAssertEqual(VoiceOptions.defaultModel("gemini"), "gemini-3.8-flash-tts")
+        XCTAssertEqual(VoiceOptions.defaultVoice("gemini"), "Kore")
+        XCTAssertEqual(GeminiVoices.all.count, 30)
+        XCTAssertEqual(GeminiVoices.prebuiltIDs.count, 30)
+        XCTAssertTrue(GeminiVoices.prebuiltIDs.contains("Kore"))
+        XCTAssertTrue(GeminiVoices.prebuiltIDs.contains("Sulafat"))
+    }
+
+    func testGeminiVoiceOptionsSanitizationAndModelCache() {
+        let normalized = VoiceOptions.sanitized(provider: "gemini", model: "models/gemini-3.8-flash-lite-tts", voice: "Puck")
+        XCTAssertEqual(normalized.model, "gemini-3.8-flash-lite-tts")
+        XCTAssertEqual(normalized.voice, "Puck")
+
+        let customModel = VoiceOptions.sanitized(provider: "gemini", model: "gemini-4-flash-tts", voice: "voice_custom_narrator")
+        XCTAssertEqual(customModel.model, "gemini-4-flash-tts")
+        XCTAssertEqual(customModel.voice, "voice_custom_narrator")
+
+        let leaked = VoiceOptions.sanitized(provider: "gemini", model: "speech-2.8-hd", voice: "tongtong")
+        XCTAssertEqual(leaked.model, "gemini-3.8-flash-tts")
+        XCTAssertEqual(leaked.voice, "Kore")
+
+        XCTAssertEqual(VoiceOptions.sanitized(provider: "glm", model: "gemini-3.8-flash-tts", voice: "Kore").voice, "tongtong")
+        XCTAssertEqual(VoiceOptions.sanitized(provider: "minimax", model: "gemini-3.8-flash-tts", voice: "Kore").model, "speech-2.8-hd")
+        XCTAssertEqual(VoiceOptions.sanitized(provider: "minimax", model: "gemini-3.8-flash-tts", voice: "Kore").voice, "male-qn-qingse")
+        XCTAssertEqual(VoiceOptions.sanitized(provider: "elevenlabs", model: "gemini-3.8-flash-tts", voice: "Kore").voice, "21m00Tcm4TlvDq8ikWAM")
+
+        let suite = "tingye.test.gemini.cache.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let cached = [
+            CloudSpeech.GeminiModel(id: "gemini-3.8-flash-tts", displayName: "Gemini 3.8 Flash TTS", isTTS: true),
+            CloudSpeech.GeminiModel(id: "gemini-4-neon", displayName: "Gemini Neon", isTTS: false),
+        ]
+        VoiceOptions.saveCachedGeminiModels(cached, defaults: defaults)
+        XCTAssertEqual(VoiceOptions.cachedGeminiModels(defaults: defaults), cached)
+    }
+
+    func testGeminiModelNormalizationAndRequestPayloads() {
+        XCTAssertEqual(CloudSpeech.geminiNormalizedModelID("models/gemini-2.5-flash-preview-tts"), "gemini-2.5-flash-preview-tts")
+        XCTAssertEqual(CloudSpeech.geminiNormalizedModelID("  gemini-3.8-flash-tts  "), "gemini-3.8-flash-tts")
+        XCTAssertNil(CloudSpeech.geminiNormalizedModelID(""))
+        XCTAssertNil(CloudSpeech.geminiNormalizedModelID("../evil"))
+        XCTAssertNil(CloudSpeech.geminiNormalizedModelID("gemini-3.8-flash-tts?key=abc"))
+
+        XCTAssertFalse(CloudSpeech.geminiUsesInteractionsAPI(model: "gemini-3.8-flash-tts", voice: "Kore"))
+        XCTAssertFalse(CloudSpeech.geminiUsesInteractionsAPI(model: "gemini-2.5-flash-preview-tts", voice: "voice_123"))
+        XCTAssertTrue(CloudSpeech.geminiUsesInteractionsAPI(model: "gemini-3.8-flash-tts", voice: "voice_123"))
+        XCTAssertTrue(CloudSpeech.geminiUsesInteractionsAPI(model: "gemini-3.8-flash-lite-tts", voice: "voicekey_abc"))
+
+        let genBody = CloudSpeech.geminiRequestBody(text: "你好世界", model: "gemini-2.5-flash-preview-tts", voice: "Kore", useInteractions: false)
+        XCTAssertEqual(genBody["generationConfig"]?.object?["responseModalities"]?.array?.first?.string, "AUDIO")
+        XCTAssertEqual(
+            genBody["generationConfig"]?.object?["speechConfig"]?.object?["voiceConfig"]?.object?["prebuiltVoiceConfig"]?.object?["voiceName"]?.string,
+            "Kore"
+        )
+
+        let intBody = CloudSpeech.geminiRequestBody(text: "你好世界", model: "gemini-3.8-flash-tts", voice: "voice_123", useInteractions: true)
+        XCTAssertEqual(intBody["model"]?.string, "gemini-3.8-flash-tts")
+        XCTAssertEqual(intBody["generation_config"]?.object?["speech_config"]?.array?.first?.object?["voice"]?.string, "voice_123")
+    }
+
+    func testGeminiAudioExtractionAndPCMWavWrapping() throws {
+        let pcmParams = CloudSpeech.geminiAudioParameters(from: "audio/L16;codec=pcm;rate=24000")
+        XCTAssertTrue(pcmParams.isPCM)
+        XCTAssertEqual(pcmParams.sampleRate, 24000)
+        XCTAssertEqual(pcmParams.channels, 1)
+
+        let wavParams = CloudSpeech.geminiAudioParameters(from: "audio/wav")
+        XCTAssertFalse(wavParams.isPCM)
+
+        // Generate 0.2s of audible 16-bit PCM samples at 24 kHz so speechSpan(wav:) can also verify it.
+        let sampleCount = 4800
+        var pcm = Data(capacity: sampleCount * 2)
+        for i in 0..<sampleCount {
+            var sample: Int16 = (i >= 1200 && i < 3600) ? 12000 : 0
+            withUnsafeBytes(of: &sample) { pcm.append(contentsOf: $0) }
+        }
+        let wrapped = try CloudSpeech.wrapPCMAsWav(pcm, sampleRate: 24000, channels: 1)
+        XCTAssertEqual(wrapped.count, 44 + pcm.count)
+        XCTAssertEqual(try CloudSpeech.normalizedWav(wrapped, providerLabel: "Gemini"), wrapped)
+        let span = try XCTUnwrap(CloudSpeech.speechSpan(wav: wrapped))
+        XCTAssertGreaterThan(span.end, span.start)
+
+        // Raw PCM from generateContent should be wrapped once into a valid WAV.
+        let pcmResponse: [String: Tingye.JSONValue] = [
+            "candidates": .array([
+                .object([
+                    "content": .object([
+                        "parts": .array([
+                            .object([
+                                "inlineData": .object([
+                                    "mimeType": .string("audio/L16;codec=pcm;rate=24000"),
+                                    "data": .string(pcm.base64EncodedString())
+                                ])
+                            ])
+                        ])
+                    ])
+                ])
+            ])
+        ]
+        let decodedPCM = try CloudSpeech.geminiAudioData(from: pcmResponse)
+        XCTAssertEqual(decodedPCM, wrapped)
+
+        // Native WAV from Gemini 3.8 unary response must NOT be double-wrapped.
+        let wavResponse: [String: Tingye.JSONValue] = [
+            "candidates": .array([
+                .object([
+                    "content": .object([
+                        "parts": .array([
+                            .object([
+                                "inlineData": .object([
+                                    "mimeType": .string("audio/wav"),
+                                    "data": .string(wrapped.base64EncodedString())
+                                ])
+                            ])
+                        ])
+                    ])
+                ])
+            ])
+        ]
+        let decodedWAV = try CloudSpeech.geminiAudioData(from: wavResponse)
+        XCTAssertEqual(decodedWAV, wrapped)
+
+        // Interactions response format (steps[].content[].data) should also decode cleanly.
+        let interactionsResponse: [String: Tingye.JSONValue] = [
+            "steps": .array([
+                .object([
+                    "type": .string("model_output"),
+                    "content": .array([
+                        .object([
+                            "type": .string("audio"),
+                            "mime_type": .string("audio/wav"),
+                            "data": .string(wrapped.base64EncodedString())
+                        ])
+                    ])
+                ])
+            ])
+        ]
+        let decodedInteractions = try CloudSpeech.geminiAudioData(from: interactionsResponse)
+        XCTAssertEqual(decodedInteractions, wrapped)
+    }
+
+    func testGeminiModelsVoicesParsingAndFailureClassification() {
+        let modelsJSON = Data("""
+        {
+          "models": [
+            {
+              "name": "models/gemini-3.8-flash-tts",
+              "displayName": "Gemini 3.8 Flash TTS",
+              "description": "Flagship text-to-speech model",
+              "supportedGenerationMethods": ["generateContent", "countTokens"]
+            },
+            {
+              "name": "models/gemini-4-neon",
+              "displayName": "Gemini Neon",
+              "description": "General multimodal model",
+              "supportedGenerationMethods": ["generateContent"]
+            },
+            {
+              "name": "models/gemini-embedding-001",
+              "displayName": "Gemini Embedding",
+              "supportedGenerationMethods": ["embedContent"]
+            },
+            {
+              "name": "models/gemini-live-1",
+              "displayName": "Gemini Live 1",
+              "supportedGenerationMethods": ["bidiGenerateContent"]
+            }
+          ],
+          "nextPageToken": "page-2"
+        }
+        """.utf8)
+        let parsedModels = CloudSpeech.parseGeminiModels(from: modelsJSON)
+        XCTAssertEqual(parsedModels.nextPageToken, "page-2")
+        XCTAssertEqual(parsedModels.models.map(\.id), ["gemini-3.8-flash-tts", "gemini-4-neon"])
+        XCTAssertEqual(parsedModels.models.first?.isTTS, true)
+        XCTAssertEqual(parsedModels.models.last?.isTTS, false)
+
+        let voicesJSON = Data("""
+        {
+          "voices": [
+            {"id": "voice_custom_01", "display_name": "深夜播音", "type": "prompted", "language_code": "zh-CN"},
+            {"id": "Kore", "display_name": "Kore", "type": "prebuilt"},
+            {"id": "ext_narrator_zh", "display_name": "Warm Narrator", "type": "prebuilt", "language_code": "zh-CN"}
+          ]
+        }
+        """.utf8)
+        let parsedVoices = CloudSpeech.parseGeminiVoices(from: voicesJSON)
+        XCTAssertEqual(parsedVoices.first?.value, "voice_custom_01")
+        XCTAssertEqual(parsedVoices.first?.label, "深夜播音 · 自定义")
+        XCTAssertTrue(parsedVoices.contains(where: { $0.value == "Kore" && $0.label == "Kore · 坚定" }))
+        XCTAssertTrue(parsedVoices.contains(where: { $0.value == "ext_narrator_zh" && $0.label == "Warm Narrator · zh-CN" }))
+
+        let rateLimit = CloudSpeech.geminiFailure(429, data: Data(#"{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Quota exceeded"}}"#.utf8))
+        XCTAssertEqual((rateLimit as? APIError)?.status, 429)
+        XCTAssertEqual((rateLimit as? APIError)?.code, "TTS_RATE_LIMIT")
+
+        let badKey = CloudSpeech.geminiFailure(400, data: Data(#"{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"API key not valid."}}"#.utf8))
+        XCTAssertTrue(badKey.localizedDescription.contains("API Key"))
+
+        let unsupportedModality = CloudSpeech.geminiFailure(400, data: Data(#"{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Model does not support the requested response modalities: audio"}}"#.utf8))
+        XCTAssertTrue(unsupportedModality.localizedDescription.contains("AUDIO"))
+    }
+}
+

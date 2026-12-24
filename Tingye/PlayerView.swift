@@ -979,6 +979,7 @@ struct ChapterListView: View {
 struct VoiceSettingsView: View {
     @EnvironmentObject var app: AppModel
     @State private var fetchedVoices: [CloudVoice] = []
+    @State private var fetchedGeminiModels: [CloudSpeech.GeminiModel] = VoiceOptions.cachedGeminiModels()
     @State private var voices: [SpeechVoiceCache.Voice] = []
     @State private var voicesLoaded = false
     @State private var notice = ""
@@ -1028,7 +1029,7 @@ struct VoiceSettingsView: View {
                 NavigationLink { cloudConfiguration } label: {
                     VStack(alignment: .leading, spacing: Theme.space1) {
                         Text("连接云语音服务").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                        Text("GLM / MiniMax / Azure / ElevenLabs / 自定义")
+                        Text("GLM / MiniMax / Azure / ElevenLabs / Gemini / 自定义")
                             .font(.caption).foregroundStyle(Theme.ink2)
                     }.padding(.vertical, 6)
                 }
@@ -1154,6 +1155,7 @@ struct VoiceSettingsView: View {
                 Text("MiniMax").tag("minimax")
                 Text("Microsoft Azure").tag("azure")
                 Text("ElevenLabs").tag("elevenlabs")
+                Text("Google Gemini").tag("gemini")
                 Text("自定义 TTS（OpenAI 兼容）").tag("custom")
             }
             .pickerStyle(.menu)
@@ -1183,7 +1185,30 @@ struct VoiceSettingsView: View {
                 if provider == "minimax" {
                     TextField("Group ID（选填）", text: $groupID).textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
-                if provider != "azure" {
+                if provider == "gemini" {
+                    Picker("模型", selection: $modelName) {
+                        if !geminiOtherModels.isEmpty {
+                            Section("语音合成模型 (TTS)") {
+                                ForEach(geminiTTSModels, id: \.id) { Text($0.id).tag($0.id) }
+                            }
+                            Section("其他 Gemini API 模型") {
+                                ForEach(geminiOtherModels, id: \.id) { Text($0.id).tag($0.id) }
+                            }
+                        } else {
+                            ForEach(geminiTTSModels, id: \.id) { Text($0.id).tag($0.id) }
+                        }
+                        if !modelName.isEmpty, !allGeminiModelIDs.contains(modelName) {
+                            Text(modelName).tag(modelName)
+                        }
+                    }
+                    Button { refreshGeminiModels() } label: { Label("刷新 Gemini 模型列表", systemImage: Icon.refresh) }
+                        .disabled(app.busy || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("voice.gemini.refreshModels")
+                    DisclosureGroup("自定义模型") {
+                        TextField("模型 ID（如 gemini-3.8-flash-tts）", text: $modelName)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                } else if provider != "azure" {
                     Picker("模型", selection: $modelName) {
                         ForEach(presetModels, id: \.self) { Text($0).tag($0) }
                         if !presetModels.contains(modelName) { Text(modelName).tag(modelName) }
@@ -1214,7 +1239,7 @@ struct VoiceSettingsView: View {
             }
             .listRowInsets(EdgeInsets())
             voicePicker
-            if provider == "minimax" || provider == "elevenlabs" {
+            if provider == "minimax" || provider == "elevenlabs" || provider == "gemini" {
                 Button { refreshVoices() } label: { Label("刷新账号音色", systemImage: Icon.refresh) }
                     .disabled(app.busy || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -1287,6 +1312,16 @@ struct VoiceSettingsView: View {
             TextField("音色 ID（可从 ElevenLabs 音色库复制）", text: $voice)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+        } else if provider == "gemini" {
+            Picker("音色", selection: $voice) {
+                ForEach(geminiVoices, id: \.value) { v in Text(v.label).tag(v.value) }
+                if !geminiVoices.contains(where: { $0.value == voice }) { Text("自定义音色").tag(voice) }
+            }
+            DisclosureGroup("自定义 / 扩展音色") {
+                TextField("音色名或 ID（如 Kore、voice_…）", text: $voice)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
         } else {
             Picker("预设音色", selection: $voice) {
                 ForEach(minimaxVoices, id: \.value) { v in Text(v.label).tag(v.value) }
@@ -1304,11 +1339,35 @@ struct VoiceSettingsView: View {
         return zip(["male-qn-qingse", "female-shaonv", "female-yujie", "female-chengshu", "female-tianmei", "presenter_male", "presenter_female", "audiobook_male_1", "audiobook_male_2", "audiobook_female_1", "audiobook_female_2", "male-qn-jingying", "male-qn-badao", "male-qn-daxuesheng", "female-qn-qingse", "female-qn-yujie", "female-qn-chengshu", "female-qn-tianmei"], ["青涩青年", "少女", "御姐", "成熟女性", "甜美女性", "男性主持人", "女性主持人", "有声书男声 1", "有声书男声 2", "有声书女声 1", "有声书女声 2", "精英青年", "霸道青年", "大学生", "青涩女声", "御姐女声", "成熟女声", "甜美女声"]).map { CloudVoice(value: $0.0, label: $0.1) }
     }
 
+    private var geminiVoices: [CloudVoice] {
+        fetchedVoices.isEmpty ? GeminiVoices.all : fetchedVoices
+    }
+
+    private var geminiTTSModels: [CloudSpeech.GeminiModel] {
+        let fetchedTTS = fetchedGeminiModels.filter(\.isTTS)
+        guard !fetchedTTS.isEmpty else { return CloudSpeech.geminiPresetModels }
+        var seen = Set(fetchedTTS.map(\.id))
+        var merged = fetchedTTS
+        for preset in CloudSpeech.geminiPresetModels where seen.insert(preset.id).inserted {
+            merged.append(preset)
+        }
+        return merged
+    }
+
+    private var geminiOtherModels: [CloudSpeech.GeminiModel] {
+        fetchedGeminiModels.filter { !$0.isTTS }
+    }
+
+    private var allGeminiModelIDs: Set<String> {
+        Set((geminiTTSModels + geminiOtherModels).map(\.id))
+    }
+
     private var providerNote: String {
         switch provider {
         case "system": return "使用设备自带声音，无需联网、免费。可在系统设置 → 辅助功能 → 朗读内容 → 声音中下载更多声音。"
         case "azure": return "使用你自己的 Azure 语音资源（Speech Key + 区域），提供大量中文神经网络音色，有免费额度。"
         case "elevenlabs": return "使用你自己的 ElevenLabs API Key，多语言音色自然，带逐字时间戳。"
+        case "gemini": return "使用你自己的 Google Gemini API Key，支持所有 Gemini API 可用模型与 30 种预置音色及扩展音色库。"
         case "custom": return "连接任何兼容 OpenAI /audio/speech 接口的朗读服务，包括自建或本机运行的 TTS。"
         default: return "使用你自己的 API Key 直连服务商，音质更自然，按服务商计费。"
         }
@@ -1319,6 +1378,7 @@ struct VoiceSettingsView: View {
         case "minimax": return "支持 MiniMax 国内版按量付费与 Token Plan（sk-cp- 开头）密钥，自动连接 api.minimax.cn。追求低延迟可选 speech-2.8-turbo。" + privacy
         case "azure": return "区域必须与 Azure 语音资源所在区域一致（在 Azure 门户的「密钥和终结点」中查看）。" + privacy
         case "elevenlabs": return "Flash 与 Turbo 模型延迟更低，Multilingual 适合长篇听书。" + privacy
+        case "gemini": return "直连 Google Gemini API（v1beta）。可点击「刷新 Gemini 模型列表」拉取当前密钥支持的全部模型，推荐优先选择带 tts 的语音模型（如 gemini-3.8-flash-tts、gemini-3.8-flash-lite-tts）。" + privacy
         case "custom": return "只接受 https 地址，或局域网 / 本机的 http 地址。模型与音色名以你的服务为准。" + privacy
         default: return "不经过听页服务器。" + privacy
         }
@@ -1327,6 +1387,7 @@ struct VoiceSettingsView: View {
         switch provider {
         case "glm": return ["glm-tts"]
         case "elevenlabs": return ["eleven_multilingual_v2", "eleven_turbo_v2_5", "eleven_flash_v2_5", "eleven_v3"]
+        case "gemini": return CloudSpeech.geminiPresetModels.map(\.id)
         case "custom": return ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"]
         default: return ["speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-2.6-turbo", "speech-02-hd", "speech-02-turbo", "speech-01-hd", "speech-01-turbo", "t2a-01-hd", "t2a-01"]
         }
@@ -1350,6 +1411,11 @@ struct VoiceSettingsView: View {
         }
         if provider == "azure" { return AzureVoices.all.first { $0.value == voice }?.label ?? voice }
         if provider == "elevenlabs" { return elevenVoices.first { $0.value == voice }?.label ?? voice }
+        if provider == "gemini" {
+            return geminiVoices.first(where: { $0.value == voice })?.label
+                ?? UserDefaults.standard.string(forKey: "voice.label.gemini." + voice)
+                ?? voice
+        }
         return minimaxVoices.first(where: { $0.value == voice })?.label ?? voice
     }
 
@@ -1358,16 +1424,36 @@ struct VoiceSettingsView: View {
             if voice.isEmpty { return "系统 · 离线" }
             return voices.first(where: { $0.identifier == voice })?.language ?? ""
         }
-        return ["glm": "智谱 GLM · 云端", "minimax": "MiniMax · 云端", "azure": "Microsoft Azure · 云端", "elevenlabs": "ElevenLabs · 云端"][provider] ?? "云端"
+        return ["glm": "智谱 GLM · 云端", "minimax": "MiniMax · 云端", "azure": "Microsoft Azure · 云端", "elevenlabs": "ElevenLabs · 云端", "gemini": "Google Gemini · 云端"][provider] ?? "云端"
     }
 
     private func refreshVoices() {
         let key = apiKey, group = groupID, target = provider
         app.run("正在刷新音色") {
-            let voices = target == "elevenlabs" ? try await CloudSpeech.elevenLabsVoices(key: key) : try await CloudSpeech.minimaxVoices(key: key, groupID: group)
-            if target == "elevenlabs" { for v in voices { UserDefaults.standard.set(v.label, forKey: "voice.label.elevenlabs." + v.value) } }
+            let voices: [CloudVoice]
+            if target == "elevenlabs" {
+                voices = try await CloudSpeech.elevenLabsVoices(key: key)
+                for v in voices { UserDefaults.standard.set(v.label, forKey: "voice.label.elevenlabs." + v.value) }
+            } else if target == "gemini" {
+                voices = try await CloudSpeech.geminiVoices(key: key)
+                for v in voices { UserDefaults.standard.set(v.label, forKey: "voice.label.gemini." + v.value) }
+            } else {
+                voices = try await CloudSpeech.minimaxVoices(key: key, groupID: group)
+            }
             guard provider == target else { return }
             fetchedVoices = voices; notice = "已加载 \(voices.count) 个音色。"
+        }
+    }
+
+    private func refreshGeminiModels() {
+        let key = apiKey, target = provider
+        app.run("正在刷新 Gemini 模型") {
+            let models = try await CloudSpeech.geminiModels(key: key)
+            VoiceOptions.saveCachedGeminiModels(models)
+            guard provider == target else { return }
+            fetchedGeminiModels = models
+            let ttsCount = models.filter(\.isTTS).count
+            notice = "已加载 \(models.count) 个 Gemini 模型（其中 \(ttsCount) 个语音模型）。"
         }
     }
 
@@ -1381,6 +1467,7 @@ struct VoiceSettingsView: View {
         if provider == "custom" { return CloudSpeech.customSpeechEndpoint(customURL) == nil ? "请填写有效的自定义 TTS 地址（https，或局域网 / 本机 http）。" : nil }
         if provider != "system" && apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请先填写提供方密钥，或选择系统声音。" }
         if provider == "azure" && azureRegion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请填写 Azure 语音资源所在区域。" }
+        if provider == "gemini" && CloudSpeech.geminiNormalizedModelID(modelName) == nil { return "请填写有效的 Gemini 模型 ID。" }
         return nil
     }
 
@@ -1479,6 +1566,7 @@ struct VoiceSettingsView: View {
         d.set(groupID, forKey: "voice.groupID"); d.set(azureRegion, forKey: "voice.azureRegion")
         d.set(customURL.trimmingCharacters(in: .whitespacesAndNewlines), forKey: VoiceOptions.customURLKey)
         if provider == "elevenlabs", let label = elevenVoices.first(where: { $0.value == voice })?.label { d.set(label, forKey: "voice.label.elevenlabs." + voice) }
+        if provider == "gemini", let label = geminiVoices.first(where: { $0.value == voice })?.label { d.set(label, forKey: "voice.label.gemini." + voice) }
         stopPreview(); app.player.applyOptions(); dismiss()
     }
 
