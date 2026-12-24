@@ -2121,3 +2121,301 @@ enum ReaderComfortEstimator {
         return String(format: L("约剩 %d 分钟"), minutes)
     }
 }
+
+// MARK: - v32「狐听物语」动漫元素层（默认仅精品主题启用，设置中可切换）
+
+enum AnimeElementsMode: String, CaseIterable, Identifiable {
+    case off, collection, on
+    var id: String { rawValue }
+    static let storageKey = "app.animeElements"
+    static var current: AnimeElementsMode {
+        AnimeElementsMode(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .collection
+    }
+    var title: String {
+        switch self {
+        case .off: L("关闭")
+        case .collection: L("仅精品主题")
+        case .on: L("始终开启")
+        }
+    }
+    var detail: String {
+        switch self {
+        case .off: L("不显示小听吉祥物与动漫装饰")
+        case .collection: L("樱花、萤火虫与小听只在精品主题中出现")
+        case .on: L("全部主题都显示动漫元素")
+        }
+    }
+}
+
+extension Theme {
+    /// 动漫元素总开关。装饰只作用于 App 自有界面，不注入阅读正文。
+    static var animeEnabled: Bool {
+        switch AnimeElementsMode.current {
+        case .on: true
+        case .collection: direction.collectionIndex != nil
+        case .off: false
+        }
+    }
+    static var animeSakura: Color { Color.dynamicLight(0xD67BA0, 0xF0B8D0) }
+    static var animeMatcha: Color { Color.dynamicLight(0x7A9E7E, 0xA8C8A0) }
+    static var animeAi: Color { Color.dynamicLight(0x5B7DB1, 0x8FA8D8) }
+    static var animeYuhake: Color { Color.dynamicLight(0xE8956D, 0xF0B088) }
+    static var animeKin: Color { Color.dynamicLight(0xC9A227, 0xE8C85A) }
+}
+
+enum KitsuneExpression {
+    case idle, read, listen, cheer, think, celebrate
+}
+
+/// 三角形：狐耳与对话框尾巴。
+struct AnimeTriangleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// 顶部半圆弧：耳机头梁与开心眼（^ ^）。
+struct AnimeArcShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addArc(center: CGPoint(x: rect.midX, y: rect.maxY),
+                 radius: rect.width / 2,
+                 startAngle: .degrees(180), endAngle: .degrees(360), clockwise: true)
+        return p
+    }
+}
+
+/// 小听：戴耳机的 Q 版狐狸吉祥物。纯矢量绘制，无图片资源，任意尺寸清晰。
+struct KitsuneMascot: View {
+    var expression: KitsuneExpression = .idle
+    var size: CGFloat = 64
+    var animate: Bool = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let cream = Color(hex: 0xF5EDE0)
+
+    var body: some View {
+        let canon: CGFloat = 80
+        let content = drawing
+            .frame(width: canon, height: canon)
+            .scaleEffect(size / canon)
+        Group {
+            if animate && !reduceMotion {
+                content.phaseAnimator([false, true]) { view, lifted in
+                    view.scaleEffect(lifted ? 1.03 : 1.0)
+                } animation: { _ in .easeInOut(duration: 1.8) }
+            } else {
+                content
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private var drawing: some View {
+        ZStack {
+            AnimeTriangleShape()
+                .fill(cream)
+                .frame(width: 24, height: 26)
+                .overlay { AnimeTriangleShape().fill(Theme.clay).frame(width: 11, height: 12).offset(y: 6) }
+                .rotationEffect(.degrees(-14))
+                .offset(x: -21, y: -25)
+            AnimeTriangleShape()
+                .fill(cream)
+                .frame(width: 24, height: 26)
+                .overlay { AnimeTriangleShape().fill(Theme.clay).frame(width: 11, height: 12).offset(y: 6) }
+                .rotationEffect(.degrees(14))
+                .offset(x: 21, y: -25)
+            Ellipse()
+                .fill(cream)
+                .frame(width: 58, height: 50)
+                .offset(y: 7)
+            AnimeArcShape()
+                .stroke(Theme.animeAi, lineWidth: 5)
+                .frame(width: 66, height: 33)
+                .offset(y: -8)
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(Theme.animeAi)
+                .frame(width: 10, height: 17)
+                .offset(x: -33, y: 6)
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(Theme.animeAi)
+                .frame(width: 10, height: 17)
+                .offset(x: 33, y: 6)
+            eyes
+            Ellipse()
+                .fill(Theme.animeSakura.opacity(0.75))
+                .frame(width: 9, height: 5)
+                .offset(x: -17, y: 15)
+            Ellipse()
+                .fill(Theme.animeSakura.opacity(0.75))
+                .frame(width: 9, height: 5)
+                .offset(x: 17, y: 15)
+            Ellipse()
+                .fill(Theme.clayDeep)
+                .frame(width: 6, height: 4.5)
+                .offset(y: 14)
+        }
+    }
+
+    @ViewBuilder private var eyes: some View {
+        switch expression {
+        case .listen, .cheer, .celebrate:
+            HStack(spacing: 15) {
+                AnimeArcShape()
+                    .stroke(Theme.ink, lineWidth: 2.2)
+                    .frame(width: 9, height: 5)
+                AnimeArcShape()
+                    .stroke(Theme.ink, lineWidth: 2.2)
+                    .frame(width: 9, height: 5)
+            }
+            .offset(y: 5)
+        default:
+            HStack(spacing: 15) {
+                Ellipse().fill(Theme.ink).frame(width: 5.5, height: 6.5)
+                Ellipse().fill(Theme.ink).frame(width: 5.5, height: 6.5)
+            }
+            .offset(y: 5)
+        }
+    }
+}
+
+/// 网点纹理（半调圆点），精品主题卡片底纹。
+struct ScreentoneView: View {
+    var color: Color = Theme.ink.opacity(0.08)
+    var spacing: CGFloat = 9
+    var body: some View {
+        Canvas { context, size in
+            var y = spacing / 2
+            while y < size.height {
+                var x = spacing / 2
+                while x < size.width {
+                    context.fill(Path(ellipseIn: CGRect(x: x - 0.8, y: y - 0.8, width: 1.6, height: 1.6)), with: .color(color))
+                    x += spacing
+                }
+                y += spacing
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 樱花花瓣环境层：日间缓慢飘落；减少动态效果时静止。
+struct SakuraPetalsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let columns: [Double] = [0.08, 0.22, 0.37, 0.52, 0.66, 0.80, 0.93]
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation) { timeline in
+                let t = reduceMotion ? 0.0 : timeline.date.timeIntervalSinceReferenceDate
+                ForEach(0..<columns.count, id: \.self) { i in
+                    let duration = 7.0 + Double(i) * 1.3
+                    let progress = (t + Double(i) * 1.7).truncatingRemainder(dividingBy: duration) / duration
+                    let y = progress * (Double(geo.size.height) + 60) - 30
+                    let x = Double(geo.size.width) * columns[i] + sin((t + Double(i)) * 0.8) * 18
+                    Ellipse()
+                        .fill(Theme.animeSakura.opacity(0.55))
+                        .frame(width: 11, height: 8)
+                        .rotationEffect(.degrees(t * 40 + Double(i) * 55))
+                        .position(x: CGFloat(x), y: CGFloat(y))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 萤火虫环境层：深色精品主题（夜听）下游走发光；减少动态效果时静止。
+struct FirefliesView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let seeds: [Double] = [0.15, 0.32, 0.50, 0.68, 0.85]
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation) { timeline in
+                let t = reduceMotion ? 0.0 : timeline.date.timeIntervalSinceReferenceDate
+                ForEach(0..<seeds.count, id: \.self) { i in
+                    let phase = t * 0.35 + Double(i) * 1.9
+                    let x = Double(geo.size.width) * seeds[i] + sin(phase) * 26
+                    let y = Double(geo.size.height) * (0.25 + 0.13 * Double(i)) + cos(phase * 0.8) * 30
+                    let glow = 0.45 + 0.35 * sin(phase * 1.6)
+                    Circle()
+                        .fill(Theme.animeKin.opacity(max(0.15, glow)))
+                        .frame(width: 5, height: 5)
+                        .shadow(color: Theme.animeKin.opacity(0.7), radius: 6)
+                        .position(x: CGFloat(x), y: CGFloat(y))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 漫画对话框：小听 + 圆角气泡与尾巴，用于功能提示。
+struct MascotSpeechBubble: View {
+    let text: String
+    var expression: KitsuneExpression = .idle
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            KitsuneMascot(expression: expression, size: 46)
+            Text(L(text))
+                .font(.callout)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Theme.ink, lineWidth: 1.5)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    AnimeTriangleShape()
+                        .fill(Theme.surface)
+                        .frame(width: 12, height: 10)
+                        .rotationEffect(.degrees(-38))
+                        .offset(x: 20, y: 8)
+                }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 拟声词：手写体弹字，用于庆祝与操作反馈。
+struct OnomatopoeiaText: View {
+    let text: String
+    var color: Color = Theme.clayDeep
+    var size: CGFloat = 22
+    var body: some View {
+        Text(L(text))
+            .font(Theme.serifBold(size))
+            .foregroundStyle(color)
+            .rotationEffect(.degrees(-8))
+            .shadow(color: color.opacity(0.18), radius: 1, x: 2, y: 2)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 分镜编号签：精品主题区块角标（如「第01話」）。
+struct PanelTalkBadge: View {
+    let number: Int
+    var body: some View {
+        Text(String(format: L("第%02d話"), number))
+            .font(.system(size: 10, weight: .semibold, design: .serif))
+            .foregroundStyle(Theme.clayDeep)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(Theme.bg)
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(Theme.clay, lineWidth: 1)
+            }
+            .accessibilityHidden(true)
+    }
+}

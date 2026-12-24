@@ -270,6 +270,12 @@ struct PlayerView: View {
                                 .shadow(color: .black.opacity(0.23), radius: 4, y: 2)
                         }
                     }
+                    .overlay(alignment: .topLeading) {
+                        if Theme.animeEnabled {
+                            KitsuneMascot(expression: player.playing ? .listen : .idle, size: compact ? 36 : 52)
+                                .offset(x: compact ? -8 : -14, y: compact ? -10 : -18)
+                        }
+                    }
             }
             bookHeading(book, compact: compact, centered: !compact || typeSize.isAccessibilitySize)
         }

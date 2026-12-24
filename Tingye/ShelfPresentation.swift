@@ -359,7 +359,27 @@ private struct EditionFeature: View {
         .foregroundStyle(theme.plateInk)
         .frame(maxWidth: .infinity)
         .padding(theme == .swissGrid || theme == .soundField ? 12 : 0)
-        .background(theme.plateColor, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .background {
+            ZStack {
+                theme.plateColor
+                if Theme.animeEnabled {
+                    ScreentoneView(color: theme.plateInk.opacity(0.07))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        }
+        .overlay(alignment: .topTrailing) {
+            if Theme.animeEnabled {
+                KitsuneMascot(expression: .read, size: 44)
+                    .offset(x: 8, y: -16)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if Theme.animeEnabled, let index = theme.collectionIndex {
+                PanelTalkBadge(number: index)
+                    .offset(x: -4, y: -10)
+            }
+        }
     }
 
     private func details(centered: Bool) -> some View {

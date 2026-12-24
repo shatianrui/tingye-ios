@@ -36,6 +36,7 @@ private struct StudyWindow: View {
     @State private var playerImportToken = UUID()
     @AppStorage("privacy.appLock") private var appLockEnabled = false
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
+    @AppStorage(AnimeElementsMode.storageKey) private var animeMode = AnimeElementsMode.collection.rawValue
     @AppStorage("app.appearance") private var appearanceMode = "system"
     private var selectedTheme: AppThemeDirection { .init(storedValue: direction) }
     var body: some View {
@@ -53,7 +54,7 @@ private struct StudyWindow: View {
             .tint(Theme.clayDeep)
             .paperBackground()
             .background(WindowAppearance(style: selectedTheme.forcesDarkAppearance ? .dark : UIUserInterfaceStyle(appearance: appearanceMode)))
-            .id(selectedTheme)
+            .id("\(selectedTheme.rawValue)/\(animeMode)")
             .modifier(AppLockGate(onUnlocked: { appUnlocked = true }))
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background, appLockEnabled { appUnlocked = false }
@@ -334,6 +335,18 @@ struct StudyRootView: View {
         }
         .disabled(model.restoringLibrary)
         .paperBackground()
+        .overlay {
+            if Theme.animeEnabled && appUnlocked && path.isEmpty && model.selectedBook == nil && !model.showingPlayer {
+                Group {
+                    if AppThemeDirection.current == .soundField {
+                        FirefliesView()
+                    } else {
+                        SakuraPetalsView()
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+        }
         .onPreferenceChange(LibraryNavigationHiddenKey.self) { navigationHidden = $0 }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

@@ -211,6 +211,23 @@ struct StatsView: View {
                     VStack(alignment: .leading, spacing: Theme.space2) { Text("累计读完 \(finished) 本"); Text("连续阅读 \(streak) 天") }
                 }
                 .font(.caption).foregroundStyle(Theme.ink2)
+                if Theme.animeEnabled && streak >= 3 {
+                    HStack(spacing: Theme.space3) {
+                        KitsuneMascot(expression: .cheer, size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            OnomatopoeiaText(text: "太棒了！", color: Theme.animeKin, size: 20)
+                            Text(String(format: L("已连续阅读 %d 天"), streak))
+                                .font(.caption).foregroundStyle(Theme.ink2)
+                        }
+                        Spacer(minLength: 0)
+                        Text(L("成就"))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.animeKin)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(Theme.animeKin.opacity(0.12), in: Capsule())
+                    }
+                    .accessibilityHidden(true)
+                }
             }
             .foregroundStyle(Theme.ink)
             .paperPanel()
