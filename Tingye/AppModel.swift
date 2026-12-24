@@ -343,7 +343,7 @@ final class AppModel: ObservableObject {
         defer { busy = false; activity = ""; activeBookWrites -= 1 }
         let current = entries
         do {
-            let rows = try await Task.detached(priority: .userInitiated) { try disk.recoverCatalog(existing: current) }.value
+            var rows = try await Task.detached(priority: .userInitiated) { try disk.recoverCatalog(existing: current) }.value
             for index in rows.indices { rows[index].rebuildSentenceCountIndexIfNeeded() }
             entries = rows
             libraryNeedsRecovery = false
