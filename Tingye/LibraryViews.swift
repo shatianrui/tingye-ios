@@ -806,6 +806,7 @@ struct AppThemePicker: View {
 
 struct AppearanceView: View {
     @AppStorage("app.appearance") private var appearance = "system"
+    @AppStorage(AnimeElementsMode.storageKey) private var animeMode = AnimeElementsMode.collection.rawValue
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         ScrollView {
@@ -822,6 +823,13 @@ struct AppearanceView: View {
                 .disabled(AppThemeDirection.current.forcesDarkAppearance)
                 if AppThemeDirection.current.forcesDarkAppearance {
                     Text("此主题始终使用深色界面。").font(.caption).foregroundStyle(Theme.ink3)
+                }
+                SectionTitle(text: "动漫元素")
+                MascotSpeechBubble(text: "小听、樱花与萤火虫只装饰界面，阅读正文与功能不受影响。")
+                VStack(spacing: Theme.space3) {
+                    ForEach(AnimeElementsMode.allCases) { mode in
+                        animeModeOption(mode)
+                    }
                 }
             }
             .padding(.horizontal, Theme.inset)
@@ -869,6 +877,37 @@ struct AppearanceView: View {
         Image(systemName: value == "system" ? "circle.lefthalf.filled" : value == "dark" ? "moon.fill" : "sun.max.fill")
             .font(.title3).foregroundStyle(Theme.clayDeep)
             .frame(width: 32, height: 32).accessibilityHidden(true)
+    }
+
+    private func animeModeOption(_ mode: AnimeElementsMode) -> some View {
+        let selected = animeMode == mode.rawValue
+        return Button {
+            Haptics.selection()
+            withAnimation(Theme.pressSpring) { animeMode = mode.rawValue }
+        } label: {
+            PaperCard {
+                HairlineRow(showsDivider: false) {
+                    HStack(spacing: Theme.space4) {
+                        KitsuneMascot(expression: mode == .off ? .think : .idle, size: 34, animate: selected)
+                        VStack(alignment: .leading, spacing: Theme.space2) {
+                            Text(mode.title)
+                                .font(.headline)
+                                .foregroundStyle(Theme.ink)
+                            Text(mode.detail)
+                                .font(.caption)
+                                .foregroundStyle(Theme.ink3)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        ThemeIcon(symbol: Icon.selection(selected), size: 22)
+                            .foregroundStyle(selected ? Theme.ink : Theme.line)
+                    }
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radius))
+        }
+        .buttonStyle(PressButtonStyle(scale: 0.99))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("appearance.anime.\(mode.rawValue)")
     }
 }
 
