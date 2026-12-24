@@ -53,6 +53,10 @@ final class NativeCoreTests: XCTestCase {
             case .distantPeaks: dark ? (0x141413, 0xDE7E5E) : (0xFAF9F5, 0x9E4826)
             case .soundField: (0x000000, 0xF2A541)
             case .swissGrid: dark ? (0x161616, 0xFF8389) : (0xFFFFFF, 0xC41822)
+            case .mangaShonen: dark ? (0x1A1512, 0xFF6B5E) : (0xFFF9EC, 0xC81E1E)
+            case .mangaShojo: dark ? (0x1E1419, 0xFF8FBB) : (0xFFF5F8, 0xD6336C)
+            case .mangaNoir: (0x0E0E14, 0xFFD43B)
+            case .mangaPop: dark ? (0x191919, 0x74C0FC) : (0xFFDE59, 0x0F5CB0)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -85,11 +89,11 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(AppThemeDirection.current, .terracotta)
             XCTAssertEqual(AppThemeDirection.essentials, [.terracotta, .moss, .press, .night])
             XCTAssertEqual(AppThemeDirection.collection, [.paperEdit, .distantPeaks, .swissGrid, .soundField])
-            XCTAssertEqual(AppThemeDirection.essentials + AppThemeDirection.collection, AppThemeDirection.allCases)
+            XCTAssertEqual(AppThemeDirection.essentials + AppThemeDirection.collection + AppThemeDirection.manga, AppThemeDirection.allCases)
             XCTAssertEqual(AppThemeDirection.collection.compactMap(\.collectionIndex), Array(1...4))
             XCTAssertEqual(Set(AppThemeDirection.collection.map(\.collectionTag)).count, 4)
             XCTAssertTrue(AppThemeDirection.essentials.allSatisfy { $0.collectionIndex == nil })
-            XCTAssertEqual(AppThemeDirection.allCases.filter(\.forcesDarkAppearance), [.night, .soundField])
+            XCTAssertEqual(AppThemeDirection.allCases.filter(\.forcesDarkAppearance), [.night, .soundField, .mangaNoir])
             let legacy: [String: AppThemeDirection] = [
                 "warmPaper": .terracotta, "editorial": .terracotta, "teaSmoke": .moss,
                 "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
@@ -104,7 +108,7 @@ final class NativeCoreTests: XCTestCase {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 10, 8, 0, 24]) {
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 10, 8, 0, 24, 2, 12, 2, 0]) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme)
                 XCTAssertEqual(Theme.radius, radius)

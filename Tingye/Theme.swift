@@ -329,14 +329,14 @@ struct ThemePalette {
         bg: pair(0xFFF9EC, 0x1A1512), surface: pair(0xFFFFFF, 0x241E18),
         surface2: pair(0xF6ECDA, 0x2E2620), surfaceSunken: pair(0xEFE2CC, 0x14100C),
         ink: pair(0x191512, 0xFFF3E0), ink2: pair(0x4A423A, 0xE8D5BC), ink3: pair(0x6E6255, 0xC9B294),
-        line: pair(0xD9CCB4, 0x4A3E33), accent: pair(0xD92B2B, 0xFF6B5E),
+        line: pair(0xD9CCB4, 0x4A3E33), accent: pair(0xC81E1E, 0xFF6B5E),
         accentSoft: pair(0xFBE3E0, 0x4A1F1D), onAccent: pair(0xFFFFFF, 0x1A0B0A))
 
     private static let mangaShojo = Self(
         bg: pair(0xFFF5F8, 0x1E1419), surface: pair(0xFFFFFF, 0x2A1B22),
         surface2: pair(0xFBE4EC, 0x3A2430), surfaceSunken: pair(0xF6D9E3, 0x170E13),
         ink: pair(0x2B1622, 0xFFEFF5), ink2: pair(0x5C3A4A, 0xE8C3D2), ink3: pair(0x7A5568, 0xC79FB2),
-        line: pair(0xEAC4D3, 0x4A2E3B), accent: pair(0xE64980, 0xFF8FBB),
+        line: pair(0xEAC4D3, 0x4A2E3B), accent: pair(0xD6336C, 0xFF8FBB),
         accentSoft: pair(0xFDE3EE, 0x472033), onAccent: pair(0xFFFFFF, 0x2A0E1C))
 
     private static let mangaNoir = Self(
@@ -349,8 +349,8 @@ struct ThemePalette {
     private static let mangaPop = Self(
         bg: pair(0xFFDE59, 0x191919), surface: pair(0xFFF6D6, 0x232323),
         surface2: pair(0xF5CD3E, 0x2E2E2E), surfaceSunken: pair(0xEDC22F, 0x111111),
-        ink: pair(0x141414, 0xFFF3C4), ink2: pair(0x3D3D3D, 0xE8DCA8), ink3: pair(0x5C5C5C, 0xC4B878),
-        line: pair(0x141414, 0x4A4A4A), accent: pair(0x1971C2, 0x74C0FC),
+        ink: pair(0x141414, 0xFFF3C4), ink2: pair(0x3D3D3D, 0xE8DCA8), ink3: pair(0x525252, 0xC4B878),
+        line: pair(0x141414, 0x4A4A4A), accent: pair(0x0F5CB0, 0x74C0FC),
         accentSoft: pair(0xD6E9FB, 0x12315A), onAccent: pair(0xFFFFFF, 0x0B2545))
 
     static func palette(for direction: AppThemeDirection) -> Self {
@@ -1947,6 +1947,9 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
 
     case paperEdit, distantPeaks, soundField, swissGrid
 
+    // 漫画分区主题同样可以作为阅读纸面（跟随主题时与界面配色一致）。
+    case mangaShonen, mangaShojo, mangaNoir, mangaPop
+
     // An explicitly selected retired paper keeps its exact colors until the user changes it.
     static func choices(selected: String) -> [Self] {
         var items = AppThemeDirection.allCases.compactMap { Self(rawValue: $0.rawValue) }
@@ -2021,6 +2024,13 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.soundField, _): (0x000000, 0xF2EFE9, 0xBDB7AC, 0x2A2013, 0xF2A541)
             case (.swissGrid, false): (0xFFFFFF, 0x161616, 0x393939, 0xFBE9EA, 0xC41822)
             case (.swissGrid, true): (0x161616, 0xFFFFFF, 0xC6C6C6, 0x3A2023, 0xFF8389)
+            case (.mangaShonen, false): (0xFFF9EC, 0x191512, 0x4A423A, 0xFBE3E0, 0xC81E1E)
+            case (.mangaShonen, true): (0x1A1512, 0xFFF3E0, 0xE8D5BC, 0x4A1F1D, 0xFF6B5E)
+            case (.mangaShojo, false): (0xFFF5F8, 0x2B1622, 0x5C3A4A, 0xFDE3EE, 0xD6336C)
+            case (.mangaShojo, true): (0x1E1419, 0xFFEFF5, 0xE8C3D2, 0x472033, 0xFF8FBB)
+            case (.mangaNoir, _): (0x0E0E14, 0xF2F0E9, 0xC9C6BC, 0x2E2A18, 0xFFD43B)
+            case (.mangaPop, false): (0xFFDE59, 0x141414, 0x3D3D3D, 0xD6E9FB, 0x0F5CB0)
+            case (.mangaPop, true): (0x191919, 0xFFF3C4, 0xE8DCA8, 0x12315A, 0x74C0FC)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
                        highlight: values.highlight, accent: values.accent, isDark: isDark)
