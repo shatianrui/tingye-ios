@@ -2660,7 +2660,7 @@ struct MangaSpeedTicks: View {
                     var p = Path()
                     p.move(to: CGPoint(x: cx + cos(rad) * inner, y: cy + sin(rad) * inner * 0.35))
                     p.addLine(to: CGPoint(x: cx + cos(rad) * outer, y: cy + sin(rad) * outer * 0.35))
-                    ctx.stroke(p, with: .color(Theme.accent), lineWidth: 2, lineCap: .round)
+                    ctx.stroke(p, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 }
             }
         }
