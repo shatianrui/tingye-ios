@@ -75,6 +75,11 @@ struct ImportResultsView: View {
                                             .font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink2)
                                     }
                                     ProgressLine(value: Double(report.completed) / Double(max(1, report.items.count)))
+                                    if let stage = model.importStage {
+                                        Text(stage).font(Theme.sans(13)).foregroundStyle(Theme.ink2)
+                                    }
+                                    SecondaryButton("取消导入") { model.cancelImport() }
+                                        .accessibilityIdentifier("import.cancel")
                                 }
                             }
                         }
@@ -130,9 +135,35 @@ struct ImportResultsView: View {
     }
 }
 
-struct ExportedBook: Identifiable { let id = UUID(); let url: URL }
+struct ExportedBook: Identifiable {
+    let id = UUID(); let url: URL
+    /// 生成带唯一标识的临时导出路径，避免不同导出互相覆盖，也便于分享结束后安全清理。
+    static func temporaryURL(prefix: String) -> URL {
+        let safe = prefix.filter { $0.isLetter || $0.isNumber || $0 == "-" }
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(safe)-\(UUID().uuidString).json")
+    }
+    /// 只删除临时目录里、由本应用生成的带标识 JSON；不触碰其它文件。
+    func removeTemporaryFile() {
+        let name = url.lastPathComponent
+        guard url.deletingLastPathComponent() == FileManager.default.temporaryDirectory,
+              url.pathExtension.lowercased() == "json",
+              name.contains("-"), name.count > 20 else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+}
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    var onFinish: ((ExportedBook) -> Void)? = nil
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let onFinish {
+            controller.completionWithItemsHandler = { _, _, _, _ in
+                if let book = items.first as? ExportedBook { onFinish(book) }
+                else if let url = items.first as? URL { onFinish(ExportedBook(url: url)) }
+            }
+        }
+        return controller
+    }
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

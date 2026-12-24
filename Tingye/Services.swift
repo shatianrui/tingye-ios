@@ -81,7 +81,23 @@ enum CloudSpeech {
         let spanEnd: Double?
     }
 
+    // 播放中写入、坏条目淘汰、重试读取按序执行；异步写不能在淘汰后把坏音频放回来。
+    private static let cacheIO = DispatchQueue(label: "tingye.speech.cache", qos: .utility)
+    static func enqueueCacheWrite(_ result: Result, forKey key: String) {
+        cacheIO.async { storeCachedResult(result, forKey: key) }
+    }
+    static func removeCachedResult(forKey key: String) {
+        cacheIO.async {
+            guard let folder = diskCacheFolder else { return }
+            for suffix in [".audio", ".meta.json", ".json"] {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(key + suffix))
+            }
+        }
+    }
     static func cachedResult(forKey key: String) -> Result? {
+        cacheIO.sync { readCachedResult(forKey: key) }
+    }
+    private static func readCachedResult(forKey key: String) -> Result? {
         guard let folder = diskCacheFolder else { return nil }
         let audioURL = folder.appendingPathComponent(key + ".audio")
         let metaURL = folder.appendingPathComponent(key + ".meta.json")
@@ -231,11 +247,10 @@ enum CloudSpeech {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try Integrity.encoder().encode(body)
         let (data, http) = try await send(request)
-        guard (200..<300).contains(http.statusCode) else { throw failure(http.statusCode, detail: detail(data)) }
+        guard (200..<300).contains(http.statusCode) else { throw failure(http) }
         let type = http.value(forHTTPHeaderField: "Content-Type") ?? ""
         guard !data.isEmpty, !type.contains("json"), !type.hasPrefix("text/") else {
-            let extra = detail(data).map { "（服务返回：\($0)）" } ?? ""
-            throw ReaderError.message("自定义 TTS 没有返回音频，请检查模型与音色名。" + extra)
+            throw ReaderError.message("自定义 TTS 没有返回音频，请检查模型与音色名。")
         }
         return Result(audio: type.contains("wav") ? try normalizedWav(data) : data, words: [])
     }
@@ -268,7 +283,7 @@ enum CloudSpeech {
         request.setValue("Tingye", forHTTPHeaderField: "User-Agent")
         request.httpBody = Data(ssml.utf8)
         let (data, http) = try await send(request)
-        guard (200..<300).contains(http.statusCode) else { throw failure(http.statusCode, detail: detail(data)) }
+        guard (200..<300).contains(http.statusCode) else { throw failure(http) }
         guard !data.isEmpty else { throw ReaderError.message("Azure 语音没有返回音频。") }
         return Result(audio: data, words: [])
     }
@@ -283,7 +298,7 @@ enum CloudSpeech {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try Integrity.encoder().encode(["text": JSONValue.string(text), "model_id": .string(model)])
         let (data, http) = try await send(request)
-        guard (200..<300).contains(http.statusCode) else { throw failure(http.statusCode, detail: detailElevenLabs(data) ?? detail(data)) }
+        guard (200..<300).contains(http.statusCode) else { throw failure(http) }
         let body = try JSONDecoder().decode([String: JSONValue].self, from: data)
         guard let base64 = body["audio_base64"]?.string, let audio = Data(base64Encoded: base64), !audio.isEmpty else { throw ReaderError.message("ElevenLabs 没有返回音频。") }
         var words: [Word] = []
@@ -298,18 +313,13 @@ enum CloudSpeech {
         return Result(audio: audio, words: words)
     }
 
-    private static func detailElevenLabs(_ data: Data) -> String? {
-        guard let body = try? JSONDecoder().decode([String: JSONValue].self, from: data.prefix(4000)) else { return nil }
-        return body["detail"]?.object?["message"]?.string ?? body["detail"]?.string
-    }
-
     static func elevenLabsVoices(key: String) async throws -> [Voice] {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { throw ReaderError.message("请先填写 ElevenLabs API Key。") }
         var request = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/voices")!)
         request.setValue(key, forHTTPHeaderField: "xi-api-key")
         let (data, http) = try await send(request)
-        guard (200..<300).contains(http.statusCode) else { throw failure(http.statusCode, detail: detailElevenLabs(data)) }
+        guard (200..<300).contains(http.statusCode) else { throw failure(http) }
         let body = try JSONDecoder().decode([String: JSONValue].self, from: data)
         return (body["voices"]?.array ?? []).compactMap { item in
             guard let object = item.object, let id = object["voice_id"]?.string else { return nil }
@@ -341,10 +351,9 @@ enum CloudSpeech {
         request.httpBody = try Integrity.encoder().encode(body)
         let (data, http) = try await send(request)
         let type = http.value(forHTTPHeaderField: "Content-Type") ?? ""
-        guard (200..<300).contains(http.statusCode) else { throw glmFailure(http.statusCode, data: data) }
+        guard (200..<300).contains(http.statusCode) else { throw glmFailure(http.statusCode, data: data, retryAfter: retryAfter(http)) }
         guard !type.contains("json"), !type.hasPrefix("text/") else {
-            let extra = detail(data).map { "（服务商返回：\($0)）" } ?? ""
-            throw ReaderError.message("语音服务未返回音频，请检查账户额度和音色。" + extra)
+            throw ReaderError.message("语音服务未返回音频，请检查账户额度和音色。")
         }
         return Result(audio: try normalizedWav(data), words: [])
     }
@@ -394,7 +403,7 @@ enum CloudSpeech {
     /// 旧域名 api.minimaxi.com 仍保留为备用。成功过的域名会被记住，之后直接使用。
     static let minimaxOrigins = [URL(string: "https://api.minimax.cn")!, URL(string: "https://api.minimaxi.com")!]
     private static let preferredOrigin = OSAllocatedUnfairLock<URL?>(initialState: nil)
-    private struct MiniMaxAuthFailure: Error { let message: String }
+    private struct MiniMaxAuthFailure: Error {}
 
     private static func minimaxRequest(_ path: String, body: [String: JSONValue], key: String, groupID: String) async throws -> [String: JSONValue] {
         let group = groupID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -416,9 +425,9 @@ enum CloudSpeech {
                 }
             }
         }
-        if let failure = lastError as? MiniMaxAuthFailure {
+        if lastError is MiniMaxAuthFailure {
             let hint = key.hasPrefix("sk-cp-") ? "请确认 Token Plan 套餐仍在有效期内且包含语音额度。" : "国内版 Token Plan 请直接填写 sk-cp- 开头的密钥，无需 Group ID。"
-            throw ReaderError.message("MiniMax 密钥无效\(failure.message)。\(hint)")
+            throw ReaderError.message("MiniMax 密钥无效。\(hint)")
         }
         throw lastError ?? ReaderError.message("无法连接 MiniMax 语音服务，请检查网络。")
     }
@@ -431,17 +440,15 @@ enum CloudSpeech {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try Integrity.encoder().encode(body)
         let (data, http) = try await send(request)
-        if http.statusCode == 401 { throw MiniMaxAuthFailure(message: detail(data).map { "（\($0)）" } ?? "") }
-        guard (200..<300).contains(http.statusCode) else { throw failure(http.statusCode, detail: detail(data)) }
+        guard (200..<300).contains(http.statusCode) else { throw failure(http) }
         guard let result = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { throw ReaderError.message("MiniMax 返回数据异常。") }
         if let base = result["base_resp"]?.object, let code = base["status_code"]?.int, code != 0 {
-            let message = base["status_msg"]?.string.map { "（\($0)）" } ?? ""
             switch code {
-            case 1002, 1039: throw APIError(status: 429, code: "TTS_RATE_LIMIT", retryAfter: 2, message: "MiniMax 请求过快，请稍后重试\(message)")
-            case 1008: throw ReaderError.message("MiniMax 语音额度不足，请检查账户余额或 Token Plan 用量\(message)")
-            case 1004, 2049: throw MiniMaxAuthFailure(message: message)
-            case 2013: throw ReaderError.message("MiniMax 参数异常\(message)，请检查模型与音色。")
-            default: throw ReaderError.message("MiniMax 语音服务返回错误（\(code)\(message)），请检查密钥、语音权限与额度。")
+            case 1002, 1039: throw APIError(status: 429, code: "TTS_RATE_LIMIT", retryAfter: 2, message: "MiniMax 请求过快，请稍后重试")
+            case 1008: throw ReaderError.message("MiniMax 语音额度不足，请检查账户余额或 Token Plan 用量")
+            case 1004, 2049: throw MiniMaxAuthFailure()
+            case 2013: throw ReaderError.message("MiniMax 参数异常，请检查模型与音色。")
+            default: throw ReaderError.message("MiniMax 语音服务返回错误（\(code)），请检查密钥、语音权限与额度。")
             }
         }
         return result
@@ -477,6 +484,7 @@ enum CloudSpeech {
     }
 
     private static func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try Task.checkCancellation()
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw ReaderError.message("语音服务响应无效。") }
         if (300..<400).contains(http.statusCode) { throw ReaderError.message("语音服务地址发生跳转，已拦截以保护密钥。") }
@@ -484,38 +492,64 @@ enum CloudSpeech {
         return (data, http)
     }
 
-    private static func detail(_ data: Data) -> String? {
-        guard let body = try? JSONDecoder().decode([String: JSONValue].self, from: data.prefix(4000)) else { return nil }
-        let message = body["error"]?.object?["message"]?.string ?? body["message"]?.string ?? body["base_resp"]?.object?["status_msg"]?.string
-        return message.flatMap { $0.isEmpty ? nil : String($0.prefix(200)) }
-    }
-
     /// 智谱把业务错误放在 error.code（字符串）里，HTTP 一律 429/400 等：1113 是余额/资源包问题，重试无用，需单独说明。
-    static func glmFailure(_ status: Int, data: Data) -> Error {
+    static func glmFailure(_ status: Int, data: Data, retryAfter: Double = 0) -> Error {
+        if status == 401 { return failure(status) }
         let body = try? JSONDecoder().decode([String: JSONValue].self, from: data.prefix(4000))
         let raw = body?["error"]?.object?["code"] ?? body?["code"]
-        let code: String? = switch raw { case .string(let v): v; case .number(let v): String(Int(v)); default: nil }
-        let extra = detail(data).map { "（服务商返回：\($0)）" } ?? ""
+        let code: String? = switch raw { case .string(let v): v; case .number(let v): Int(exactly: v).map { String($0) }; default: nil }
         switch code {
         case "1113":
-            return ReaderError.message("智谱账户没有可用于 glm-tts 的余额或资源包。GLM Coding Plan、文本模型资源包和部分赠送额度不能用于语音合成，请在智谱控制台确认该密钥所属账户有现金余额或语音资源包。" + extra)
+            return ReaderError.message("智谱账户没有可用于 glm-tts 的余额或资源包。GLM Coding Plan、文本模型资源包和部分赠送额度不能用于语音合成，请在智谱控制台确认该密钥所属账户有现金余额或语音资源包。")
         case "1112", "1121":
-            return ReaderError.message("智谱账户状态异常（已被锁定或停用），请登录智谱控制台查看。" + extra)
+            return ReaderError.message("智谱账户状态异常（已被锁定或停用），请登录智谱控制台查看。")
         case "1302", "1303", "1305":
-            return APIError(status: 429, code: "TTS_RATE_LIMIT", retryAfter: 2, message: "智谱语音请求过快，请稍后重试。" + extra)
+            return APIError(status: 429, code: "TTS_RATE_LIMIT", retryAfter: max(2, retryAfter), message: "智谱语音请求过快，请稍后重试。")
         default:
-            return failure(status, detail: detail(data))
+            return failure(status, retryAfter: retryAfter)
         }
     }
 
-    private static func failure(_ status: Int, detail: String?) -> Error {
-        let extra = detail.map { "（服务商返回：\($0)）" } ?? ""
+    private static func retryAfter(_ response: HTTPURLResponse) -> Double {
+        guard let value = response.value(forHTTPHeaderField: "Retry-After") else { return 0 }
+        if let seconds = Double(value), seconds.isFinite { return max(0, seconds) }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return max(0, format.date(from: value)?.timeIntervalSinceNow ?? 0)
+    }
+    private static func failure(_ response: HTTPURLResponse) -> APIError {
+        failure(response.statusCode, retryAfter: retryAfter(response))
+    }
+    // 不直接展示响应正文：部分服务会在错误信息中回显凭证。
+    static func failure(_ status: Int, retryAfter: Double = 0) -> APIError {
+        let message: String
         switch status {
-        case 401: return ReaderError.message("语音密钥无效或已过期。" + extra)
-        case 402: return ReaderError.message("语音服务余额不足，请充值后重试。" + extra)
-        case 403: return ReaderError.message("当前密钥没有此语音模型的使用权限。" + extra)
-        case 429: return APIError(status: 429, code: "TTS_RATE_LIMIT", retryAfter: 2, message: "语音服务额度不足或请求过快，请稍后重试。" + extra)
-        default: return ReaderError.message("语音服务返回 \(status)，请检查模型权限和音色。" + extra)
+        case 401: message = "语音密钥无效或已过期。"
+        case 402: message = "语音服务余额不足，请充值后重试。"
+        case 403: message = "当前密钥没有此语音模型的使用权限。"
+        case 429: message = "语音服务额度不足或请求过快，请稍后重试。"
+        case 500...599: message = "语音服务暂不可用（\(status)），请稍后重试。"
+        default: message = "语音服务返回 \(status)，请检查模型权限和音色。"
+        }
+        return APIError(status: status, code: status == 429 ? "TTS_RATE_LIMIT" : nil,
+                        retryAfter: status == 429 ? max(2, retryAfter) : retryAfter, message: message)
+    }
+
+    /// 合成 POST 可能计费：只重试明确限流、服务不可用，或服务端要求稍后重试的临时错误。
+    /// 超时、断线和无明确指示的网关错误无法判断是否已扣费，留给用户决定。
+    static func withSynthesisRetry(_ operation: () async throws -> Result) async throws -> Result {
+        var attempt = 0
+        while true {
+            try Task.checkCancellation()
+            do { return try await operation() }
+            catch let error as APIError {
+                let transient = error.status == 503 || ([500, 502, 504].contains(error.status) && error.retryAfter > 0)
+                let limited = error.status == 429 && error.retryAfter > 0
+                guard error.retryAfter <= 120, (limited && attempt < 2) || (transient && attempt == 0) else { throw error }
+                attempt += 1
+                try await Task.sleep(for: .seconds(max(0.5, error.retryAfter) * Double(attempt)))
+            }
         }
     }
 
@@ -700,89 +734,144 @@ struct LibraryDisk: Sendable {
             .appendingPathComponent("TingyeNative", isDirectory: true)
     }
 
-    /// 一次性将旧版存放在 Documents/TingyeNative 的书库迁入 Application Support/TingyeNative，
-    /// 避免开启 UIFileSharingEnabled 时把内部数据库与隐藏书籍暴露到「文件」App。
+    /// Only ENOENT means absent. A locked directory or a file in place of a directory
+    /// must not be interpreted as an empty library. Do not follow owner symlinks.
+    static func exists(_ url: URL, directory: Bool = false) throws -> Bool {
+        let attributes: [FileAttributeKey: Any]
+        do { attributes = try FileManager.default.attributesOfItem(atPath: url.path) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile { return false }
+        let type = attributes[.type] as? FileAttributeType
+        guard type == (directory ? .typeDirectory : .typeRegular) else { throw ReaderError.message("书库文件类型异常，已停止操作。") }
+        return true
+    }
+
+    /// Names are not proof of ownership: even restore-* may be a real account.
+    /// Resume a partial migration by moving only items with no destination.
     @discardableResult
     static func migrateLegacyContainerIfNeeded(from legacyParent: URL, to targetParent: URL) throws -> Bool {
         let fm = FileManager.default
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: legacyParent.path, isDirectory: &isDir), isDir.boolValue else { return false }
+        guard try exists(legacyParent, directory: true) else { return false }
         try fm.createDirectory(at: targetParent.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if !fm.fileExists(atPath: targetParent.path) {
+        if try !exists(targetParent, directory: true) {
             try fm.moveItem(at: legacyParent, to: targetParent)
             return true
         }
         var moved = false
         for child in try fm.contentsOfDirectory(at: legacyParent, includingPropertiesForKeys: nil) {
-            let name = child.lastPathComponent
-            if name.hasPrefix("restore-") { try? fm.removeItem(at: child); continue }
-            let destination = targetParent.appendingPathComponent(name)
-            if !fm.fileExists(atPath: destination.path) {
-                try fm.moveItem(at: child, to: destination)
-                moved = true
-            } else {
-                let hasCatalog = fm.fileExists(atPath: destination.appendingPathComponent("catalog.json").path)
-                let books = (try? fm.contentsOfDirectory(at: destination.appendingPathComponent("Books"), includingPropertiesForKeys: nil)) ?? []
-                if !hasCatalog, books.isEmpty {
-                    try fm.removeItem(at: destination)
-                    try fm.moveItem(at: child, to: destination)
-                    moved = true
-                }
-            }
+            let destination = targetParent.appendingPathComponent(child.lastPathComponent)
+            guard !fm.fileExists(atPath: destination.path) else { continue }
+            try fm.moveItem(at: child, to: destination)
+            moved = true
         }
-        let remaining = (try? fm.contentsOfDirectory(at: legacyParent, includingPropertiesForKeys: nil)) ?? []
-        if remaining.isEmpty { try? fm.removeItem(at: legacyParent) }
         return moved
     }
 
     let root: URL
+    let migrationWarning: String?
     init(owner: String, base: URL? = nil) throws {
         guard Book.validID(owner) else { throw ReaderError.message("账号标识无效。") }
         let fm = FileManager.default
-        let resolvedBase: URL
-        if let base {
-            resolvedBase = base
-        } else {
-            let targetBase = Self.defaultBaseDirectory
-            let legacyContainer = Self.legacyDocumentsLibraryContainer
-            let targetContainer = Self.defaultLibraryContainer
-            _ = try? Self.migrateLegacyContainerIfNeeded(from: legacyContainer, to: targetContainer)
-            let targetOwner = targetContainer.appendingPathComponent(owner, isDirectory: true)
-            let legacyOwner = legacyContainer.appendingPathComponent(owner, isDirectory: true)
-            if !fm.fileExists(atPath: targetOwner.path), fm.fileExists(atPath: legacyOwner.path) {
-                resolvedBase = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            } else {
-                resolvedBase = targetBase
-            }
-        }
-        let container = resolvedBase.appendingPathComponent("TingyeNative", isDirectory: true)
+        let container = (base ?? Self.defaultBaseDirectory).appendingPathComponent("TingyeNative", isDirectory: true)
         root = container.appendingPathComponent(owner, isDirectory: true)
-        // Recover if the process was interrupted between the two restore renames.
-        let rollback = root.appendingPathExtension("restore-backup")
-        if fm.fileExists(atPath: rollback.path) {
-            if !fm.fileExists(atPath: root.path) { try fm.moveItem(at: rollback, to: root) }
-            else { try? fm.removeItem(at: rollback) }
-        }
-        // Clean up orphaned restore-* staging directories left behind by a previous crash.
-        if !owner.hasPrefix("restore-"), let siblings = try? fm.contentsOfDirectory(at: container, includingPropertiesForKeys: nil) {
-            for sibling in siblings where sibling.lastPathComponent.hasPrefix("restore-") {
-                try? fm.removeItem(at: sibling)
+        var warning: String?
+        if base == nil {
+            let legacy = Self.legacyDocumentsLibraryContainer
+            do {
+                try Self.migrateLegacyContainerIfNeeded(from: legacy, to: container)
+                if try Self.exists(legacy.appendingPathComponent(owner), directory: true) {
+                    warning = "新旧书库同名，已保留两份。当前使用内部书库，请核对「文件」中的旧书库，旧文件仍可公开访问。"
+                    guard try Self.exists(root.appendingPathComponent("catalog.json")) else {
+                        throw ReaderError.message("内部目录也存在但缺少书架目录，请先核对两份书库。")
+                    }
+                }
+            } catch {
+                throw ReaderError.message("书库未能安全迁移，旧文件可能仍在「文件」中。请核对空间和新旧书库，在「空间整理」重试。" + error.localizedDescription)
             }
+        }
+        migrationWarning = warning
+        let rollback = root.appendingPathExtension("restore-backup")
+        if try !Self.exists(root, directory: true), try Self.exists(rollback, directory: true) {
+            try fm.moveItem(at: rollback, to: root)
         }
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let books = root.appendingPathComponent("Books")
+        if try !Self.exists(books, directory: true) { try fm.createDirectory(at: books, withIntermediateDirectories: false) }
         try Self.recoverPublications(root: root)
-        try fm.createDirectory(at: root.appendingPathComponent("Books"), withIntermediateDirectories: true)
     }
     func file(_ id: String) throws -> URL {
         guard Book.validID(id) else { throw ReaderError.message("书籍标识无效。") }
         return root.appendingPathComponent("Books").appendingPathComponent(id + ".json")
     }
-    func catalog() throws -> [ShelfEntry] {
-        let url = root.appendingPathComponent("catalog.json")
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        return try JSONDecoder().decode([ShelfEntry].self, from: Data(contentsOf: url))
+    private var catalogURL: URL { root.appendingPathComponent("catalog.json") }
+    private var snapshotURL: URL { root.appendingPathComponent("catalog.last-good.json") }
+    private static func validateCatalog(_ rows: [ShelfEntry]) throws {
+        guard rows.allSatisfy({ Book.validID($0.id) }), Set(rows.map(\.id)).count == rows.count else {
+            throw ReaderError.message("书架目录标识异常。")
+        }
     }
-    func saveCatalog(_ entries: [ShelfEntry]) throws { try Integrity.encoder().encode(entries).write(to: root.appendingPathComponent("catalog.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+    private func decodedCatalog(_ url: URL) throws -> [ShelfEntry] {
+        let rows = try JSONDecoder().decode([ShelfEntry].self, from: Data(contentsOf: url))
+        try Self.validateCatalog(rows)
+        return rows
+    }
+    private func bookFiles() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("Books"), includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension.lowercased() == "json" }
+    }
+    func catalog() throws -> [ShelfEntry] {
+        let exists = try Self.exists(catalogURL)
+        let rows = exists ? try decodedCatalog(catalogURL) : []
+        if rows.isEmpty {
+            let hasSnapshot = try Self.exists(snapshotURL)
+            if try !bookFiles().isEmpty || (!exists && hasSnapshot) {
+                throw ReaderError.message("书架目录缺失，已保留原书。")
+            }
+        }
+        return rows
+    }
+    func saveCatalog(_ entries: [ShelfEntry]) throws {
+        try Self.validateCatalog(entries)
+        if entries.isEmpty { _ = try catalog() }
+        let data = try Integrity.encoder().encode(entries)
+        let options: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        try data.write(to: catalogURL, options: options)
+        // A failed secondary copy must not roll back an already committed live catalog.
+        // Only update it after the primary write; recovery treats even this mirror as stale.
+        try? data.write(to: snapshotURL, options: options)
+    }
+
+    /// Explicit recovery, never run on normal startup. Retain valid rows in a partial
+    /// catalog, use snapshots only for metadata, and never infer visibility from them.
+    func recoverCatalog(existing: [ShelfEntry] = [], report: ((Int) -> Void)? = nil) throws -> [ShelfEntry] {
+        let fm = FileManager.default
+        var rows = existing
+        var known = Set(existing.map(\.id)), failed = 0
+        let snapshot = (try? decodedCatalog(snapshotURL)) ?? (try? decodedCatalog(root.appendingPathComponent("LocatorMigration/catalog-before-v1.json"))) ?? []
+        let metadata = Dictionary(uniqueKeysWithValues: snapshot.map { ($0.id, $0) })
+        for url in try bookFiles() {
+            let id = url.deletingPathExtension().lastPathComponent
+            guard !known.contains(id) else { continue }
+            do {
+                guard try Self.exists(url), Book.validID(id), url.lastPathComponent == id + ".json" else { failed += 1; continue }
+                let book = try read(id)
+                guard book.id == id else { failed += 1; continue }
+                var row = metadata[id] ?? ShelfEntry(book: book)
+                row.local = true; row.hidden = true
+                rows.append(row); known.insert(id)
+            } catch { failed += 1 }
+        }
+        report?(failed)
+        guard rows.count > existing.count else { return rows }
+        if try Self.exists(catalogURL) {
+            try fm.copyItem(at: catalogURL, to: root.appendingPathComponent("catalog.before-recovery-" + UUID().uuidString + ".json"))
+        }
+        if try Self.exists(snapshotURL) {
+            try fm.copyItem(at: snapshotURL, to: root.appendingPathComponent("snapshot.before-recovery-" + UUID().uuidString + ".json"))
+        }
+        try saveCatalog(rows)
+        return rows
+    }
+
     func write(_ book: Book) throws {
         // Ordinary text-state writes retain a verified, matching source. Replacements without
         // that descriptor must isolate the previous original, including legacy restore callers.
@@ -974,13 +1063,19 @@ struct LibraryDisk: Sendable {
         guard let cover = try? Data(contentsOf: indexDirectory.appendingPathComponent(id + ".jpg")) else { return nil }
         return (meta, cover)
     }
-    func saveIndex(_ id: String, category: String?, cover: Data?) {
-        guard Book.validID(id) else { return }
-        try? FileManager.default.createDirectory(at: indexDirectory, withIntermediateDirectories: true)
-        if let cover { try? cover.write(to: indexDirectory.appendingPathComponent(id + ".jpg"), options: .atomic) }
-        if let data = try? JSONEncoder().encode(IndexCache(category: category, hasCover: cover != nil)) {
-            try? data.write(to: indexDirectory.appendingPathComponent(id + ".json"), options: .atomic)
-        }
+    @discardableResult
+    func saveIndex(_ id: String, category: String?, cover: Data?) -> Bool {
+        guard Book.validID(id) else { return false }
+        do {
+            try FileManager.default.createDirectory(at: indexDirectory, withIntermediateDirectories: true)
+            if let cover { try cover.write(to: indexDirectory.appendingPathComponent(id + ".jpg"), options: .atomic) }
+            let data = try JSONEncoder().encode(IndexCache(category: category, hasCover: cover != nil))
+            try data.write(to: indexDirectory.appendingPathComponent(id + ".json"), options: .atomic)
+            return true
+        } catch { return false }
+    }
+    func clearIndex() throws {
+        if try Self.exists(indexDirectory, directory: true) { try FileManager.default.removeItem(at: indexDirectory) }
     }
     /// 传入书籍标识只删这本的缓存；不传则清空全部。
     func removeIndex(_ id: String? = nil) {

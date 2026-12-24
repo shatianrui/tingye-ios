@@ -25,6 +25,11 @@ struct ComicReaderView: View {
     @State private var showingHelp = false
     @State private var onlyBookmarks = false
     @State private var pageJumpRevision = 0
+    /// TY-19：恢复跳转完成前暂停可见页回写，避免中间页覆盖目标页。
+    @State private var restoring = false
+    @State private var stripHeight: CGFloat = 0
+    /// 内容版本：同 ID 换源时让图片缓存失效并重载。
+    private var contentVersion: String { model.publicationGeneration[book.id]?.uuidString ?? "" }
     private var bookmarks: [Bookmark] { model.entries.first(where: { $0.id == book.id })?.bookmarks ?? [] }
     private var marked: Bool { bookmarks.contains { $0.chapter == page && $0.position == 0 } }
     private var directoryPages: [Int] {
@@ -40,22 +45,37 @@ struct ComicReaderView: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(0..<count, id: \.self) { index in
-                                ComicPage(book: book, index: index, fit: .width)
+                                ComicPage(book: book, index: index, fit: .width, version: contentVersion)
                                     .id(index)
-                                    .onAppear { page = index }
+                                    .background {
+                                        GeometryReader { geo in
+                                            Color.clear.preference(key: ComicPageOffsetKey.self, value: [index: geo.frame(in: .named("comic.strip")).minY])
+                                        }
+                                    }
                             }
                         }
                     }
+                    .coordinateSpace(.named("comic.strip"))
+                    .onPreferenceChange(ComicPageOffsetKey.self) { offsets in visiblePageChanged(offsets) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stripHeight = $0 }
                     .onTapGesture { toggle() }
-                    .onAppear { proxy.scrollTo(page, anchor: .top) }
-                    .onChange(of: pageJumpRevision) { _, _ in proxy.scrollTo(page, anchor: .top) }
+                    .onAppear {
+                        restoring = true
+                        proxy.scrollTo(page, anchor: .top)
+                        releaseRestore()
+                    }
+                    .onChange(of: pageJumpRevision) { _, _ in
+                        restoring = true
+                        proxy.scrollTo(page, anchor: .top)
+                        releaseRestore()
+                    }
                 }
                 .padding(.bottom, chrome ? menuHeight + 12 : 0)
                 .ignoresSafeArea(edges: chrome ? [] : .all)
             } else {
                 TabView(selection: $page) {
                     ForEach(0..<count, id: \.self) { index in
-                        ComicPage(book: book, index: index, fit: .page, onTap: toggle)
+                        ComicPage(book: book, index: index, fit: .page, onTap: toggle, version: contentVersion)
                             .tag(index)
                             .environment(\.layoutDirection, .leftToRight)
                     }
@@ -138,7 +158,10 @@ struct ComicReaderView: View {
             page = min(max(0, saved), max(0, count - 1))
         }
         .onChange(of: page) { _, value in model.saveProgress(book.id, chapter: value, position: 0) }
-        .onChange(of: mode) { _, value in ComicPreset.save(value, for: book.id) }
+        .onChange(of: mode) { _, value in
+            ComicPreset.save(value, for: book.id)
+            if value == "vertical" { restoring = true; releaseRestore() }
+        }
         .onDisappear { model.setReadingSurface(book.id, visible: false) }
     }
     private var pageMenu: some View {
@@ -175,9 +198,22 @@ struct ComicReaderView: View {
 
     private func goToPage(_ target: Int) {
         guard count > 0 else { return }
-        page = min(max(0, target), count - 1)
+        let clamped = min(max(0, target), count - 1)
+        guard clamped != page else { return }
+        restoring = true
+        page = clamped
         pageJumpRevision += 1
         Haptics.selection()
+    }
+    /// TY-19：视口顶部定义当前页——取已滚过顶部的最后一页；都还在顶部之下时取最靠上的一页。
+    private func visiblePageChanged(_ offsets: [Int: CGFloat]) {
+        guard mode == "vertical", !restoring, stripHeight > 0, !offsets.isEmpty else { return }
+        let passed = offsets.filter { $0.value <= 1 }
+        let candidate = passed.max(by: { $0.value < $1.value }) ?? offsets.min(by: { $0.value < $1.value })
+        if let index = candidate?.key, index != page, (0..<count).contains(index) { page = index }
+    }
+    private func releaseRestore() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { restoring = false }
     }
     private var pageDirectory: some View {
         NavigationStack {
@@ -196,7 +232,7 @@ struct ComicReaderView: View {
                         Button { goToPage(index); showingPages = false } label: {
                             PaperCard(padding: Theme.space3) {
                             HStack(spacing: Theme.space3) {
-                                ComicPage(book: book, index: index, fit: .thumbnail)
+                                ComicPage(book: book, index: index, fit: .thumbnail, version: contentVersion)
                                     .frame(width: 44, height: 60).clipped().allowsHitTesting(false)
                                 Text(String(format: "%02d", index + 1)).font(.system(size: 13, weight: .medium).monospacedDigit())
                                     .foregroundStyle(index == page ? Theme.clayDeep : Theme.ink3).frame(width: 36)
@@ -252,6 +288,8 @@ private struct ComicPage: View {
     let index: Int
     let fit: Fit
     var onTap: (() -> Void)? = nil
+    /// TY-19：内容版本参与缓存键，同 ID 换源后旧图失效。
+    var version: String = ""
     @State private var image: UIImage?
     @State private var attempted = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -278,10 +316,10 @@ private struct ComicPage: View {
         }
         .animation(.easeOut(duration: 0.3), value: image != nil)
         .accessibilityLabel("第 \(index + 1) 页")
-        .task(id: index) {
+        .onChange(of: version) { _, _ in image = nil; attempted = false }
+        .task(id: "\(index)-\(version)") {
             defer { if !Task.isCancelled { attempted = true } }
-            guard image == nil else { return }
-            let cacheKey = "\(book.id)-\(index)-\(fit)" as NSString
+            let cacheKey = "\(book.id)-\(version)-\(index)-\(fit)" as NSString
             let targetCache = fit == .thumbnail ? Self.thumbnailCache : Self.cache
             if let cached = targetCache.object(forKey: cacheKey) {
                 image = cached
@@ -413,4 +451,12 @@ enum ComicPreset {
     static var defaultMode: String { UserDefaults.standard.string(forKey: defaultKey) ?? "ltr" }
     static func mode(for id: String) -> String { UserDefaults.standard.string(forKey: key(id)) ?? defaultMode }
     static func save(_ mode: String, for id: String) { UserDefaults.standard.set(mode, forKey: key(id)) }
+}
+
+/// TY-19：条漫各页在视口中的顶部偏移，用于计算真正可见的当前页。
+private struct ComicPageOffsetKey: PreferenceKey {
+    static let defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
+    }
 }

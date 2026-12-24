@@ -243,11 +243,19 @@ extension LibraryDisk {
         try Task.checkCancellation()
         _ = try archive.validated(owner: archive.owner)
         let fm = FileManager.default, parent = root.deletingLastPathComponent()
-        let staging = parent.appendingPathComponent("restore-" + UUID().uuidString)
+        // 还原事务放进 root 同级的 .restore-transactions/<uuid>/TingyeNative/<owner>，
+        // 只按本次 UUID 命名与清理；绝不按 restore- 前缀扫描或删除兄弟目录（那可能是合法账号书库）。
+        let transactions = parent.appendingPathComponent(".restore-transactions", isDirectory: true)
+        Self.cleanAbandonedTransactions(in: transactions)
+        let transaction = transactions.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: transaction, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: transaction) }
+        Self.markTransaction(transaction, state: "staging")
+        let stagingOwner = root.lastPathComponent
+        let staging = transaction.appendingPathComponent("TingyeNative", isDirectory: true).appendingPathComponent(stagingOwner, isDirectory: true)
         let rollback = root.appendingPathExtension("restore-backup")
-        defer { try? fm.removeItem(at: staging) }
         try fm.copyItem(at: root, to: staging)
-        let stageDisk = try LibraryDisk(owner: staging.lastPathComponent, base: parent.deletingLastPathComponent())
+        let stageDisk = try LibraryDisk(owner: stagingOwner, base: transaction)
         var next = entries
         progress?(0, archive.books.count)
         for (index, item) in archive.books.enumerated() {
@@ -277,8 +285,12 @@ extension LibraryDisk {
             }
             progress?(index + 1, archive.books.count)
         }
-        try Integrity.encoder().encode(next).write(to: staging.appendingPathComponent("catalog.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        // 旧目录可能损坏或缺失：先移除暂存副本里的旧目录文件，再统一写入新目录与快照。
+        let stagedCatalog = staging.appendingPathComponent("catalog.json")
+        if fm.fileExists(atPath: stagedCatalog.path) { try fm.removeItem(at: stagedCatalog) }
+        try stageDisk.saveCatalog(next)
         try Task.checkCancellation()
+        Self.markTransaction(transaction, state: "replacing")
         willReplace?()
         if fm.fileExists(atPath: rollback.path) { try fm.removeItem(at: rollback) }
         try fm.moveItem(at: root, to: rollback)
@@ -286,6 +298,31 @@ extension LibraryDisk {
         catch { try fm.moveItem(at: rollback, to: root); throw error }
         try? fm.removeItem(at: rollback)
         return next
+    }
+    /// 事务清单：记录状态与开始时间，只用于在 .restore-transactions 内识别崩溃遗留。
+    private static func markTransaction(_ transaction: URL, state: String) {
+        let manifest = transaction.appendingPathComponent("transaction.json")
+        var info: [String: Any] = ["state": state, "startedAt": Date().timeIntervalSince1970]
+        if let data = try? Data(contentsOf: manifest),
+           let previous = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let started = previous["startedAt"] as? Double {
+            info["startedAt"] = started
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: info) { try? data.write(to: manifest, options: .atomic) }
+    }
+    /// 只清理 .restore-transactions 内已确认失效的事务：标记 failed，或超过 24 小时仍未完成（崩溃遗留）。
+    /// 读取失败不当作空目录，也不触碰事务根之外的任何目录。
+    private static func cleanAbandonedTransactions(in transactions: URL) {
+        let fm = FileManager.default
+        guard let children = try? fm.contentsOfDirectory(at: transactions, includingPropertiesForKeys: nil) else { return }
+        let cutoff = Date().timeIntervalSince1970 - 24 * 60 * 60
+        for child in children {
+            guard let data = try? Data(contentsOf: child.appendingPathComponent("transaction.json")),
+                  let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let state = info["state"] as? String else { continue }
+            let started = info["startedAt"] as? Double ?? 0
+            if state == "failed" || started < cutoff { try? fm.removeItem(at: child) }
+        }
     }
 }
 
@@ -306,6 +343,11 @@ struct ICloudTransfer: Equatable {
     var completed = 0
     var total = 0
     var detail = ""
+    /// 还原数据来源：重试据此决定重查 iCloud 还是重新打开文件选择器。
+    enum RestoreSource: Equatable { case icloud, file(URL) }
+    var restoreSource: RestoreSource = .icloud
+    /// 本地文件还原失败后，重试请求重新打开文件选择器（由视图层响应）。
+    var fileSelectionRequested = false
     init(kind: Kind, stage: Stage, detail: String = "") { self.kind = kind; self.stage = stage; lastActive = stage; self.detail = detail }
 
     var steps: [Stage] {
@@ -411,10 +453,11 @@ extension AppModel {
         }
     }
     /// 运行一次手动 iCloud 操作。`work` 返回完成说明；返回 nil 表示停在等待确认。
-    private func runICloud(_ kind: ICloudTransfer.Kind, _ first: ICloudTransfer.Stage, detail: String = "", _ work: @escaping @MainActor (UUID) async throws -> String?) {
+    private func runICloud(_ kind: ICloudTransfer.Kind, _ first: ICloudTransfer.Stage, detail: String = "", source: ICloudTransfer.RestoreSource = .icloud, _ work: @escaping @MainActor (UUID) async throws -> String?) {
         guard !busy else { return }
         icloudTask?.cancel()
-        let transfer = ICloudTransfer(kind: kind, stage: first, detail: detail)
+        var transfer = ICloudTransfer(kind: kind, stage: first, detail: detail)
+        transfer.restoreSource = source
         icloud = transfer; busy = true; activity = transfer.activity
         let assertion = BackgroundAssertion("听页 iCloud")
         icloudTask = Task { [weak self] in
@@ -439,9 +482,20 @@ extension AppModel {
         icloud = nil
     }
     func retryICloud() {
-        guard let value = icloud, value.stage == .failed || value.stage == .cancelled else { return }
-        // 还原重试从重新读取备份开始，确认后才会替换书库。
-        value.kind == .backup ? backupToICloud() : readLatestICloudBackup()
+        guard var value = icloud, value.stage == .failed || value.stage == .cancelled else { return }
+        switch value.kind {
+        case .backup: backupToICloud()
+        case .restore:
+            switch value.restoreSource {
+            case .icloud:
+                // iCloud 还原重试重新查找云端最新备份，确认后才会替换书库。
+                readLatestICloudBackup()
+            case .file:
+                // 本地文件还原重试回到文件选择，而不是查 iCloud（那可能是另一份存档）。
+                value.fileSelectionRequested = true
+                icloud = value
+            }
+        }
     }
 
     func backupToICloud() {
@@ -502,11 +556,8 @@ extension AppModel {
         let capturedOwner = owner
         return try await Task.detached(priority: .utility) {
             let data = try Integrity.encoder().encode(ICloudArchive(owner: capturedOwner, books: items))
-            let stamp = DateFormatter()
-            stamp.locale = Locale(identifier: "en_US_POSIX")
-            stamp.calendar = Calendar(identifier: .gregorian)
-            stamp.dateFormat = "yyyyMMdd"
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("TingyeLibrary-\(stamp.string(from: Date())).json")
+            // 唯一临时路径：不同导出互不覆盖；分享结束后由 ShareSheet 的 onFinish 清理。
+            let url = ExportedBook.temporaryURL(prefix: "TingyeLibrary")
             try data.write(to: url, options: .atomic)
             return url
         }.value
@@ -576,7 +627,7 @@ extension AppModel {
             }
             pendingRestore = archive
             let provenance = sourceOwner == captured ? "" : "该备份来自旧账号目录，还原后归入当前书架。"
-            step(id, .confirming, detail: "备份有效：\(archive.createdAt.formatted()) · \(total) 本书。\(provenance)确认后才会改动本机书架。")
+            step(id, .confirming, detail: "来源：iCloud Drive。备份有效：\(archive.createdAt.formatted()) · \(total) 本书。\(provenance)确认后才会改动本机书架。")
             return nil
         }
     }
@@ -586,7 +637,7 @@ extension AppModel {
     /// 还原时对存档的校验口径一致：本地导出的归档可能来自另一台设备或旧账号目录，
     /// 还原后统一归入当前书架。选完文件不会直接覆盖，必须走既有确认弹窗。
     func prepareRestoreFromFile(_ url: URL) {
-        runICloud(.restore, .reading, detail: "正在解析所选备份文件…") { [self] id in
+        runICloud(.restore, .reading, detail: "正在解析所选备份文件…", source: .file(url)) { [self] id in
             pendingRestore = nil
             let archive = try await Task.detached(priority: .utility) {
                 let scoped = url.startAccessingSecurityScopedResource()
@@ -609,7 +660,7 @@ extension AppModel {
                 step(id, .validating, completed: index + 1, total: total)
             }
             pendingRestore = archive
-            step(id, .confirming, detail: "备份有效：\(archive.createdAt.formatted()) · \(total) 本书。确认后才会改动本机书架。")
+            step(id, .confirming, detail: "来源：本机文件「\(url.lastPathComponent)」。备份有效：\(archive.createdAt.formatted()) · \(total) 本书。确认后才会改动本机书架。")
             return nil
         }
     }
@@ -620,8 +671,9 @@ extension AppModel {
     }
     func restoreICloud(_ archive: ICloudArchive) {
         pendingRestore = nil
+        let source = icloud?.restoreSource ?? .icloud
         if let value = icloud, value.stage == .confirming { icloud = nil }
-        runICloud(.restore, .restoring, detail: "先在临时目录写入全部书籍，成功后才替换本机书库。") { [self] id in
+        runICloud(.restore, .restoring, detail: "先在临时目录写入全部书籍，成功后才替换本机书库。", source: source) { [self] id in
             guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
             let captured = owner
             // 存档的 owner 是来源账号（可能是旧账号目录），只校验存档自洽；书籍还原进当前书架。
@@ -640,8 +692,12 @@ extension AppModel {
                 }.value
             } catch { throw ReaderError.message("\(error.localizedDescription)\n还原未完成，本机书架保持原样。") }
             step(id, .reloading, detail: "重新载入书架。")
+            // 还原后保护受影响书的本机位置：endLibraryRestore 会立即触发同步，
+            // 不能让较新的云端位置马上覆盖用户刚选择的备份位置。
+            sync.protectRestoredPositions(archive.books.map { $0.packet.book.id })
             // defer 接纳事务返回的目录，避免 loadLibrary 的旧目录 flush 覆盖恢复结果。
-            return "已还原 \(archive.books.count) 本书的内容、进度与书签，其余书籍保留。"
+            let note = sync.enabled ? "若 iCloud 上有更新的位置，这些书会先保留备份位置，继续阅读后再同步。" : ""
+            return "已还原 \(archive.books.count) 本书的内容、进度与书签，其余书籍保留。" + note
         }
     }
 }
@@ -656,7 +712,9 @@ protocol ProgressKeyValueStore: AnyObject {
 }
 extension NSUbiquitousKeyValueStore: ProgressKeyValueStore {}
 
-/// 通过 iCloud 键值存储在多台设备间同步每本书的阅读位置（只含章节与句序号，不含书籍内容）。
+/// 通过 iCloud 键值存储在多台设备间同步每本书的阅读位置：只同步章节与句子位置，不含书籍正文。
+/// 云端载荷是不含正文的投影：数字坐标 c/p/t、locatorVersion/revision，以及去掉 text 摘句后
+/// 只剩资源路径与数字偏移的定位标识；文本锚点（quote/before/after）与摘句只留在本机。
 /// 书籍 ID 在各设备导入时随机生成，因此用规范化的书名、作者与格式作为跨设备指纹（不含章数，删并章节后仍能匹配）；
 /// 应用远端进度前校验章节不越界。同时读写旧版（含章数）的键，兼容已安装的旧版本。
 /// 时间戳采用混合逻辑时钟：本机写入时间不早于已见过的远端时间 + 1，避免设备时钟偏差导致新操作被判为旧。
@@ -739,7 +797,25 @@ final class ProgressSync: ObservableObject {
                 MainActor.assumeIsolated { [weak self] in self?.synchronize(); onChange() }
             })
         }
+        sanitizeLegacyPayloads()
         synchronize()
+    }
+    /// 升级清理：历史版本可能把摘句（anchor / locator.text）写入云端。
+    /// 逐键重写为不含正文的投影，保留数字坐标与时间戳；只移除正文，不新增位置。
+    private func sanitizeLegacyPayloads() {
+        for (key, raw) in store.dictionaryRepresentation where key.hasPrefix(Self.prefix) {
+            guard var value = raw as? [String: Any] else { continue }
+            var changed = false
+            if value.removeValue(forKey: "anchor") != nil { changed = true }
+            if let string = value["locator"] as? String, string.utf8.count <= Self.locatorByteLimit,
+               let data = string.data(using: .utf8), let locator = try? JSONDecoder().decode(JSONValue.self, from: data),
+               let stripped = Self.cloudLocator(locator), stripped != locator,
+               let encoded = try? Integrity.encoder().encode(stripped), let text = String(data: encoded, encoding: .utf8) {
+                value["locator"] = text; changed = true
+            }
+            if let time = (value["t"] as? NSNumber)?.doubleValue { observe(time) }
+            if changed { store.set(value, forKey: key) }
+        }
     }
     /// 处理系统推送的外部变化，返回是否需要合并。
     @discardableResult func receive(reason: Int?, keys: [String]) -> Bool {
@@ -770,6 +846,26 @@ final class ProgressSync: ObservableObject {
         return false
     }
     func refreshAccount() { accountAvailable = account() }
+    /// 还原后一段时间内保留本机（备份）位置的书：id → 保护截止时间戳（毫秒），持久保存，重启后仍有效。
+    static let restoreProtectedKey = "sync.progress.restoreProtected"
+    static let restoreProtectionDuration: Double = 30 * 24 * 60 * 60 * 1000
+    private var restoreProtected: [String: Double] {
+        get { defaults.dictionary(forKey: Self.restoreProtectedKey) as? [String: Double] ?? [:] }
+        set { defaults.set(newValue, forKey: Self.restoreProtectedKey) }
+    }
+    /// 还原成功后保护受影响书的备份位置；较新的云端位置不会立即覆盖，继续阅读后恢复同步。
+    func protectRestoredPositions(_ ids: [String], now: Double = ReadingProgress.now) {
+        var next = restoreProtected
+        for id in ids { next[id] = now + Self.restoreProtectionDuration }
+        restoreProtected = next
+    }
+    /// 仍在保护期内的书；顺带清理过期记录。
+    func restoreProtectedIDs(now: Double = ReadingProgress.now) -> Set<String> {
+        let current = restoreProtected
+        let active = current.filter { $0.value > now }
+        if active.count != current.count { restoreProtected = active }
+        return Set(active.keys)
+    }
     /// 本机较新时写入键值存储，返回是否写入（仅提交给系统，不代表已上传）。
     private var pushes = 0
     @discardableResult func push(_ entry: ShelfEntry) -> Bool {
@@ -835,12 +931,10 @@ final class ProgressSync: ObservableObject {
         var progress = ReadingProgress(chapter: chapter, position: position, updatedAt: time)
         if let string = value["locator"] as? String, string.utf8.count <= Self.locatorByteLimit,
            let data = string.data(using: .utf8), let raw = try? JSONDecoder().decode(JSONValue.self, from: data) {
-            progress.locator = StoredLocator.validated(raw)
+            // 兼容旧字段：历史值可能带 text 摘句；读取时投影为不含正文的版本，不回填进可上传结构。
+            progress.locator = StoredLocator.validated(Self.cloudLocator(raw))
         }
-        if let string = value["anchor"] as? String, string.utf8.count <= 2048,
-           let data = string.data(using: .utf8), let anchor = try? JSONDecoder().decode(TextAnchor.self, from: data),
-           anchor.quote.count <= TextAnchor.quoteLimit, (anchor.before?.count ?? 0) <= TextAnchor.contextLimit,
-           (anchor.after?.count ?? 0) <= TextAnchor.contextLimit { progress.anchor = anchor }
+        // 旧版 anchor 字段含原文摘句：不再读回（数字坐标仍兼容），避免经合并/推送再次上传。
         if let revision = value["revision"] as? String, revision.utf8.count <= 256 { progress.publicationRevision = revision }
         progress.locatorVersion = (value["locatorVersion"] as? NSNumber)?.intValue
         return progress
@@ -860,27 +954,42 @@ final class ProgressSync: ObservableObject {
         let chapter = max(0, chapter), position = max(0, position)
         if entry.progress.updatedAt > 0, entry.progress.chapter == chapter, entry.progress.position == position,
            locator == nil || (entry.progress.locator == locator && entry.progress.publicationRevision == revision) { return nil }
+        // 用户再次主动阅读这本书：解除还原后的本机位置保护，恢复正常同步。
+        var protected = restoreProtected
+        if protected.removeValue(forKey: entry.id) != nil { restoreProtected = protected }
         return ReadingProgress(chapter: chapter, position: position, updatedAt: stamp(now: now), locator: locator, locatorVersion: locator == nil ? nil : LocatorBridge.version, publicationRevision: revision)
     }
     static let locatorByteLimit = 8 * 1024
+    /// 云端定位投影：去掉 text（highlight/before/after 摘句），只留资源路径与数字坐标等匹配标识。
+    static func cloudLocator(_ locator: JSONValue?) -> JSONValue? {
+        guard var object = locator?.object else { return nil }
+        object.removeValue(forKey: "text")
+        return .object(object)
+    }
     static func payload(_ progress: ReadingProgress) -> [String: Any] {
         var value: [String: Any] = ["c": progress.chapter, "p": progress.position, "t": progress.updatedAt]
         func string<T: Encodable>(_ object: T, limit: Int) -> String? {
             guard let data = try? Integrity.encoder().encode(object), data.count <= limit else { return nil }
             return String(data: data, encoding: .utf8)
         }
-        if let locator = StoredLocator.validated(progress.locator), let encoded = string(locator, limit: locatorByteLimit) {
+        // 先按完整定位器校验与限长（与旧版一致），再投影为不含正文的版本上传。
+        if let locator = StoredLocator.validated(progress.locator), string(locator, limit: locatorByteLimit) != nil,
+           let cloud = Self.cloudLocator(locator), let encoded = string(cloud, limit: locatorByteLimit) {
             value["locator"] = encoded
             if let version = progress.locatorVersion { value["locatorVersion"] = version }
             if let revision = progress.publicationRevision, revision.utf8.count <= 256 { value["revision"] = revision }
         }
-        if let anchor = progress.anchor, let encoded = string(anchor, limit: 2048) { value["anchor"] = encoded }
+        // 文本锚点（quote/before/after 原文）只留本机，绝不写入云端。
         return value
     }
     static func differs(_ incoming: ReadingProgress, _ local: ReadingProgress) -> Bool {
-        incoming.chapter != local.chapter || incoming.position != local.position
-            || (incoming.locator != nil && (incoming.locator != local.locator || incoming.publicationRevision != local.publicationRevision))
-            || (incoming.anchor != nil && incoming.anchor != local.anchor)
+        if incoming.chapter != local.chapter || incoming.position != local.position { return true }
+        // 按不含正文的投影比较：远端没有摘句不算差异，避免覆盖本机的精确定位。
+        if let incomingLocator = cloudLocator(incoming.locator) {
+            if incomingLocator != cloudLocator(local.locator) || incoming.publicationRevision != local.publicationRevision { return true }
+        }
+        if let anchor = incoming.anchor, anchor != local.anchor { return true }
+        return false
     }
     /// 键值存储最多 1024 个键，超出时丢弃最久未读的书。
     private func prune() {
@@ -906,6 +1015,8 @@ extension AppModel {
         guard !restoringLibrary, sync.enabled else { return }
         var protected = Set<String>()
         if let id = selectedBook?.id { protected.insert(id) }
+        // 还原后受保护的书保留本机（备份）位置，直到继续阅读或保护到期。
+        protected.formUnion(sync.restoreProtectedIDs())
         let (next, applied, kept) = sync.merge(entries, protected: protected)
         if !applied.isEmpty {
             guard let disk else { sync.recordFailure("合并其他设备的阅读进度失败：本机书架尚未就绪。"); return }
@@ -926,6 +1037,12 @@ struct ICloudBackupView: View {
     @State private var export: ExportedBook?
     @State private var importingRestore = false
     private var localBookCount: Int { model.entries.filter(\.local).count }
+    private var restoreSourceText: String {
+        switch model.icloud?.restoreSource ?? .icloud {
+        case .icloud: return "iCloud Drive"
+        case .file(let url): return "本机文件「\(url.lastPathComponent)」"
+        }
+    }
 
     var body: some View {
         SettingsPage(title: "安心保管你的书", detail: "原书、进度与摘记一起备份；阅读进度可独立同步。") {
@@ -977,7 +1094,7 @@ struct ICloudBackupView: View {
                     Toggle(isOn: $syncProgress) {
                         VStack(alignment: .leading, spacing: Theme.space1) {
                             Text("自动同步阅读进度").font(Theme.sans(16))
-                            Text("只同步章节与句子位置，不上传书籍").font(Theme.sans(13)).foregroundStyle(Theme.ink3)
+                            Text("只同步章节与句子位置，不含书籍正文").font(Theme.sans(13)).foregroundStyle(Theme.ink3)
                         }
                     }.tint(Theme.accent)
                 }
@@ -1003,7 +1120,7 @@ struct ICloudBackupView: View {
                 .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space3)
                 .frame(maxWidth: Theme.pageWidth).frame(maxWidth: .infinity).background(Theme.bg)
         }
-        .sheet(item: $export) { ShareSheet(items: [$0.url]) }
+        .sheet(item: $export) { ShareSheet(items: [$0.url], onFinish: { $0.removeTemporaryFile() }) }
         .fileImporter(isPresented: $importingRestore, allowedContentTypes: [UTType.json, .data], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls): if let url = urls.first { model.prepareRestoreFromFile(url) }
@@ -1012,6 +1129,13 @@ struct ICloudBackupView: View {
         }
         .onAppear { model.sync.refreshAccount() }
         .onChange(of: syncProgress) { _, on in if on { model.refreshProgressSync() } }
+        .onChange(of: model.icloud?.fileSelectionRequested ?? false) { _, requested in
+            // 本地文件还原失败后的重试：重新打开文件选择器，而不是查 iCloud。
+            if requested {
+                model.icloud?.fileSelectionRequested = false
+                importingRestore = true
+            }
+        }
         .confirmationDialog("还原备份并替换对应书籍？", isPresented: Binding(get: { model.pendingRestore != nil }, set: { if !$0 { model.cancelPendingRestore() } }), titleVisibility: .visible) {
             Button("确认还原并替换对应书籍", role: .destructive) {
                 guard let archive = model.pendingRestore else { return }
@@ -1020,7 +1144,8 @@ struct ICloudBackupView: View {
             Button("取消，保留本机书库", role: .cancel) { model.cancelPendingRestore() }
         } message: {
             if let pending = model.pendingRestore {
-                Text("备份日期：\(pending.createdAt.formatted())\n包含 \(pending.books.count) 本书。还原将替换相同标识书籍的内容、进度、书签与书摘笔记，其余书籍保留。")
+                let conflict = syncProgress ? "\n若 iCloud 同步中有更新的位置，还原后这些书会先保留备份位置，继续阅读后再同步。" : ""
+                Text("来源：\(restoreSourceText)\n备份日期：\(pending.createdAt.formatted())\n包含 \(pending.books.count) 本书。还原将替换相同标识书籍的内容、进度、书签与书摘笔记，其余书籍保留。" + conflict)
             }
         }
     }

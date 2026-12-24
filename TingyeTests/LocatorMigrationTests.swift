@@ -232,7 +232,10 @@ final class LocatorMigrationTests: XCTestCase {
         for key in [ProgressSync.key(entry), ProgressSync.legacyKey(entry)] {
             let payload = try XCTUnwrap(store.dictionary(forKey: key))
             XCTAssertEqual(payload["c"] as? Int, 0); XCTAssertEqual(payload["p"] as? Int, 0); XCTAssertEqual(payload["t"] as? Double, 100)
-            XCTAssertNotNil(payload["locator"]); XCTAssertNotNil(payload["anchor"]); XCTAssertNotNil(payload["revision"])
+            XCTAssertNotNil(payload["locator"]); XCTAssertNil(payload["anchor"], "文本锚点只留本机，不应上传云端"); XCTAssertNotNil(payload["revision"])
+            let locatorJSON = try XCTUnwrap(payload["locator"] as? String)
+            let decoded = try XCTUnwrap(JSONDecoder().decode(JSONValue.self, from: Data(locatorJSON.utf8)).object)
+            XCTAssertNil(decoded["text"], "云端定位器不得携带正文摘句")
         }
         var raw = try XCTUnwrap(result.locator?.object), locations = try XCTUnwrap(result.locator?.object?["locations"]?.object)
         locations["tingyeRange"] = LocatorBridge.rangeJSON(NSRange(location: 2, length: 2)); raw["locations"] = .object(locations)
@@ -240,7 +243,10 @@ final class LocatorMigrationTests: XCTestCase {
         XCTAssertGreaterThan(changed.updatedAt, 100)
         entry.progress = changed; XCTAssertTrue(sync.push(entry))
         var old = entry; old.progress = .init(chapter: 0, position: 0, updatedAt: 100)
-        XCTAssertEqual(sync.newer(than: old)?.locator, changed.locator)
+        let newerProgress = try XCTUnwrap(sync.newer(than: old))
+        XCTAssertEqual(newerProgress.chapter, 0)
+        XCTAssertNil(newerProgress.locator?.object?["text"], "读回的云端定位不含正文摘句")
+        XCTAssertNotNil(newerProgress.locator?.object?["locations"]?.object?["tingyeRange"], "精确字符范围应保留")
         XCTAssertEqual(sync.merge([old], protected: [book.id]).kept, 1)
         store.values = [ProgressSync.legacyKey(old): ["c": 0, "p": 0, "t": 800.0]]
         XCTAssertNil(sync.newer(than: entry), "An old-client same-sentence echo must not erase precise location")
@@ -297,5 +303,142 @@ final class LocatorMigrationTests: XCTestCase {
         XCTAssertGreaterThan(recentEntry.progress.updatedAt, olderEntry.progress.updatedAt)
         XCTAssertLessThan(recentEntry.progress.updatedAt - 200, 1)
         XCTAssertLessThan(olderEntry.progress.updatedAt - 100, 1)
+    }
+}
+
+// MARK: - TY-12 TXT 重新分章：预览/提交契约（新增用例，不改动上方既有用例）
+
+extension LocatorMigrationTests {
+    func testResplitPlanMergesChaptersAndMigratesEveryReferenceExactly() throws {
+        var book = Book(id: "resplit-merge", title: "合并测试", format: "TXT", chapters: [
+            Chapter(title: "卷首", text: "甲一。甲二。"),
+            Chapter(title: "第一章 旧", text: "乙一。乙二。"),
+        ])
+        book.fields["nativeReadChapters"] = .array([.number(0)])
+        var entry = ShelfEntry(book: book, progress: .init(chapter: 1, position: 1, updatedAt: 100))
+        entry.bookmarks = [Bookmark(chapter: 1, position: 0, excerpt: "乙一。")]
+        entry.highlights = [Highlight(chapter: 0, start: 0, end: 1, text: "甲一。甲二。", note: "卷首笔记")]
+        entry.listeningProgress = .init(chapter: 1, position: 0, updatedAt: 90)
+        let rule = try XCTUnwrap(TxtChapterRules.compile("^绝不匹配的标题$"))
+        let plan = try TXTResplitter.makePlan(book: book, entry: entry, rule: rule, maxLength: TxtChapterRules.defaultMaxLength, customRule: true)
+        XCTAssertEqual(plan.bookID, book.id)
+        XCTAssertEqual(plan.oldChapterCount, 2); XCTAssertEqual(plan.newChapterCount, 1)
+        XCTAssertEqual(plan.unmapped, 0, plan.unmappedDetails.joined(separator: "；"))
+        XCTAssertEqual(plan.movedBookmarks, 1); XCTAssertEqual(plan.movedHighlights, 1)
+        XCTAssertEqual(plan.migrated.progress.chapter, 0); XCTAssertEqual(plan.migrated.progress.position, 4)
+        XCTAssertEqual(plan.migrated.progress.anchor?.quote, "乙二。")
+        XCTAssertEqual(plan.migrated.bookmarks[0].chapter, 0); XCTAssertEqual(plan.migrated.bookmarks[0].position, 3)
+        XCTAssertEqual(plan.migrated.listeningProgress?.position, 3)
+        XCTAssertEqual(plan.migrated.notes[0].start, 0); XCTAssertEqual(plan.migrated.notes[0].end, 1)
+        XCTAssertEqual(plan.migrated.notes[0].note, "卷首笔记")
+        XCTAssertEqual(plan.chapterMap[1], 0)
+        XCTAssertEqual(plan.migrated.sentenceCounts, [5])
+        XCTAssertNil(plan.migrated.progress.publicationRevision)
+        // 合章后新章句子来自两个旧章，只有旧章 0 已读 → 新章不标记已读，宁缺毋滥。
+        XCTAssertNil(plan.replacement.fields["nativeReadChapters"])
+        XCTAssertTrue(plan.summary.contains("2 章 → 1 章"))
+    }
+
+    func testResplitSplitMapsHeadingToChapterStartAndRefusesLossyCommit() async throws {
+        let book = Book(id: "resplit-split", title: "拆分测试", format: "TXT", chapters: [
+            Chapter(title: "第一章 旧", text: "甲一。\n第二章 新\n乙一。乙二。"),
+        ])
+        var entry = ShelfEntry(book: book, progress: .init(chapter: 0, position: 3, updatedAt: 50))
+        entry.bookmarks = [Bookmark(chapter: 0, position: 1, excerpt: "第二章 新"),
+                           Bookmark(chapter: 0, position: 9, excerpt: "越界旧书签")]
+        entry.highlights = [Highlight(chapter: 0, start: 0, end: 2, text: "甲一。第二章 新乙一。", note: "跨章")]
+        let base = try LocatorTestSupport.temporary(self)
+        let disk = try LibraryDisk(owner: "resplit-split-" + UUID().uuidString, base: base)
+        try disk.write(book); try disk.saveCatalog([entry])
+        let model = try isolatedModel(disk: disk)
+        model.cancelAllLocatorMigrations()
+        let plan = try await model.previewResplit(book.id)
+        XCTAssertEqual(plan.newChapterCount, 2)
+        // 旧正文里的标题行成为新章标题：书签精确落到新章开头；越界书签与跨章划线计入 unmapped。
+        XCTAssertEqual(plan.migrated.bookmarks[0].chapter, 1)
+        XCTAssertEqual(plan.migrated.bookmarks[0].position, 0)
+        XCTAssertEqual(plan.unmapped, 2)
+        XCTAssertEqual(plan.movedBookmarks, 1)
+        XCTAssertEqual(plan.movedHighlights, 0)
+        XCTAssertThrowsError(try model.commitResplit(plan))
+        XCTAssertEqual(try disk.read(book.id).chapters.count, 1, "拒绝提交后原书不得改动")
+        XCTAssertEqual(try disk.catalog()[0].bookmarks.count, 2)
+        XCTAssertEqual(try disk.catalog()[0].progress.position, 3)
+    }
+
+    func testResplitCommitIsAtomicIdempotentAndRefusesStalePreview() async throws {
+        var book = Book(id: "resplit-atomic", title: "事务测试", format: "TXT", chapters: [
+            Chapter(title: "第一章 起", text: "甲一。甲二。"),
+            Chapter(title: "第二章 承", text: "乙一。乙二。"),
+        ])
+        book.fields["nativeReadChapters"] = .array([.number(0)])
+        var entry = ShelfEntry(book: book, progress: .init(chapter: 1, position: 1, updatedAt: 100))
+        entry.bookmarks = [Bookmark(chapter: 0, position: 1, excerpt: "甲二。")]
+        entry.highlights = [Highlight(chapter: 1, start: 0, end: 1, text: "乙一。乙二。", note: "笔记")]
+        entry.listeningProgress = .init(chapter: 0, position: 0, updatedAt: 90)
+        let base = try LocatorTestSupport.temporary(self)
+        let disk = try LibraryDisk(owner: "resplit-atomic-" + UUID().uuidString, base: base)
+        try disk.write(book); try disk.saveCatalog([entry])
+        let model = try isolatedModel(disk: disk)
+        model.cancelAllLocatorMigrations()
+        let plan = try await model.previewResplit(book.id)
+        XCTAssertEqual(plan.unmapped, 0, plan.unmappedDetails.joined(separator: "；"))
+        XCTAssertEqual(plan.newChapterCount, 2)
+        try model.commitResplit(plan)
+        await model.migrateLocators(book.id)
+        let saved = try XCTUnwrap(disk.catalog().first)
+        XCTAssertEqual(saved.chapterCount, 2)
+        XCTAssertEqual(saved.sentenceCounts, [2, 2])
+        XCTAssertEqual(saved.progress.chapter, 1); XCTAssertEqual(saved.progress.position, 1)
+        XCTAssertEqual(saved.bookmarks[0].chapter, 0); XCTAssertEqual(saved.bookmarks[0].position, 1)
+        XCTAssertEqual(saved.notes[0].note, "笔记"); XCTAssertEqual(saved.notes[0].end, 1)
+        XCTAssertEqual(saved.listeningProgress?.chapter, 0)
+        XCTAssertEqual(try disk.read(book.id).chapters.map(\.title), ["第一章 起", "第二章 承"])
+        XCTAssertEqual(try disk.read(book.id).fields["nativeReadChapters"]?.array?.compactMap(\.int), [0])
+        XCTAssertNotNil(saved.progress.locator, "提交后后台迁移应补齐定位器")
+        // 同规则再分一次：章数、标题、正文、坐标不变，不重复插入标题。
+        let again = try await model.previewResplit(book.id)
+        XCTAssertEqual(again.unmapped, 0, again.unmappedDetails.joined(separator: "；"))
+        XCTAssertEqual(again.newChapterCount, 2)
+        try model.commitResplit(again)
+        await model.migrateLocators(book.id)
+        XCTAssertEqual(try disk.read(book.id).chapters.map(\.title), ["第一章 起", "第二章 承"])
+        XCTAssertEqual(try disk.read(book.id).chapters.map(\.text), ["甲一。甲二。", "乙一。乙二。"])
+        XCTAssertEqual(try disk.catalog()[0].progress.position, 1)
+        // 预览后进度被改动：旧计划必须被代际校验拒绝，而不是覆盖新进度。
+        let stale = try await model.previewResplit(book.id)
+        model.saveProgress(book.id, chapter: 0, position: 0)
+        XCTAssertThrowsError(try model.commitResplit(stale))
+    }
+
+    func testResplitPlanReportsUnmappedWhenLimitLengthCutsASentence() throws {
+        let long = String(repeating: "字", count: 3000)
+        let book = Book(id: "resplit-cut", title: "截断测试", format: "TXT", chapters: [Chapter(title: "第一章 长", text: long)])
+        var entry = ShelfEntry(book: book)
+        entry.bookmarks = [Bookmark(chapter: 0, position: 10, excerpt: String(long.prefix(12)))]
+        let plan = try TXTResplitter.makePlan(book: book, entry: entry, rule: nil, maxLength: 1000, customRule: false)
+        XCTAssertEqual(plan.newChapterCount, 3)
+        XCTAssertEqual(plan.unmapped, 1)
+        XCTAssertEqual(plan.movedBookmarks, 0)
+        XCTAssertFalse(plan.unmappedDetails.isEmpty)
+    }
+
+    func testResplitPreviewRejectsNonTXTAndDiscardingPlanWritesNothing() async throws {
+        let base = try LocatorTestSupport.temporary(self)
+        let disk = try LibraryDisk(owner: "resplit-guard-" + UUID().uuidString, base: base)
+        let epub = LocatorTestSupport.book(["甲一。"], format: "EPUB")
+        let txt = Book(id: "resplit-discard", title: "放弃测试", format: "TXT", chapters: [Chapter(title: "第一章 起", text: "甲一。甲二。")])
+        try disk.write(epub); try disk.write(txt)
+        try disk.saveCatalog([ShelfEntry(book: epub), ShelfEntry(book: txt)])
+        let model = try isolatedModel(disk: disk)
+        model.cancelAllLocatorMigrations()
+        do { _ = try await model.previewResplit(epub.id); XCTFail("非 TXT 必须抛错") } catch { }
+        let beforeBook = try Data(contentsOf: disk.file(txt.id))
+        let beforeCatalog = try Data(contentsOf: disk.root.appendingPathComponent("catalog.json"))
+        let plan = try await model.previewResplit(txt.id)
+        XCTAssertEqual(plan.unmapped, 0)
+        // 放弃预览 = 取消：不提交，磁盘分毫未动。
+        XCTAssertEqual(try Data(contentsOf: disk.file(txt.id)), beforeBook)
+        XCTAssertEqual(try Data(contentsOf: disk.root.appendingPathComponent("catalog.json")), beforeCatalog)
     }
 }

@@ -3,11 +3,54 @@ import CoreFoundation
 import PDFKit
 import ReadiumZIPFoundation
 
+/// 本地、远程和 WiFi 统一按此分发；识别格式不代表可以直接导入。
+enum ImportableFile {
+    enum Format: Equatable {
+        case epub, docx, mobi, comic, pdf, json, html, markdown, text
+        case convert(String), unknown
+
+        var rejection: String? {
+            switch self {
+            case .convert(let name): return "暂不支持 \(name) 漫画包，请先转换为 CBZ 后重新导入。"
+            case .unknown: return "不支持此文件格式。支持 EPUB、MOBI、AZW、AZW3、PRC、TXT、PDF、HTML、Markdown、DOCX、CBZ、图片 ZIP、CBT 和听页备份 JSON。"
+            default: return nil
+            }
+        }
+        var action: String {
+            switch self {
+            case .convert: return "请转为 CBZ"
+            case .unknown: return "不支持此格式"
+            default: return "导入"
+            }
+        }
+    }
+    static let formats: [String: Format] = [
+        "epub": .epub, "docx": .docx, "pdf": .pdf, "json": .json,
+        "mobi": .mobi, "azw": .mobi, "azw3": .mobi, "prc": .mobi,
+        "cbz": .comic, "zip": .comic, "cbt": .comic,
+        "cbr": .convert("CBR（RAR）"), "cb7": .convert("CB7（7z）"),
+        "html": .html, "htm": .html, "xhtml": .html,
+        "md": .markdown, "markdown": .markdown, "txt": .text, "text": .text
+    ]
+    static func format(_ name: String) -> Format {
+        formats[(name as NSString).pathExtension.lowercased()] ?? .unknown
+    }
+    static func accepts(_ name: String) -> Bool { format(name).rejection == nil }
+    static func localFormat(_ url: URL) throws -> Format {
+        // 保留本机用户主动选择无扩展名纯文本的兼容行为；远程链接不猜格式。
+        if url.pathExtension.isEmpty { return .text }
+        let result = format(url.lastPathComponent)
+        if let reason = result.rejection { throw ReaderError.message(reason) }
+        return result
+    }
+}
+
 enum BookImporter {
     struct Imported: Sendable { let book: Book; var progress = ReadingProgress(); var source: EPUBSourceStaging? = nil }
     /// Snapshot the provider's coordinated readable URL before async parsing. The caller
     /// retains its security scope for this entire async operation, including Readium work.
     static func readCoordinated(_ url: URL) async throws -> Imported {
+        _ = try ImportableFile.localFormat(url)
         let snapshot = try CoordinatedBookFile(copying: url)
         defer { snapshot.remove() }
         try Task.checkCancellation()
@@ -16,26 +59,27 @@ enum BookImporter {
     static func read(_ url: URL) async throws -> Imported {
         let title = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension.lowercased()
-        if ext == "epub" {
+        let format = try ImportableFile.localFormat(url)
+        if format == .epub {
             let source = try EPUBSourceStaging(copying: url)
             // Parse the exact copy we retain, avoiding a source-file change between parsing and hashing.
             let snapshot = try await EPUBTextSnapshotBuilder.open(source.url, fallbackTitle: title, revision: "source-" + source.sha256)
             return Imported(book: try snapshot.book.validated(), source: source)
         }
-        if ext == "docx" { return Imported(book: try docx(url, title: title).validated()) }
-        if ["mobi", "azw", "azw3", "prc"].contains(ext) { return Imported(book: try MobiReader.book(url, fallbackTitle: title).validated()) }
-        if ["cbz", "zip", "cbt", "cbr", "cb7"].contains(ext) { return Imported(book: try ComicImporter.book(url, title: title).validated()) }
+        if format == .docx { return Imported(book: try docx(url, title: title).validated()) }
+        if format == .mobi { return Imported(book: try MobiReader.book(url, fallbackTitle: title).validated()) }
+        if format == .comic { return Imported(book: try ComicImporter.book(url, title: title).validated()) }
         // Mapped when possible: decoding/JSON parsing below fault pages in on demand instead of
         // charging the whole file to resident memory up front (matters for 100 MB+ books).
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        if ext == "pdf" {
+        if format == .pdf {
             // Open from the file so PDFKit streams pages instead of holding a second in-memory
             // copy of the whole document next to `data` (which is only kept for the base64 payload).
             guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else { throw ReaderError.message("PDF 无法读取或已加密。") }
             let chapters = PDFLayoutExtractor.chapters(from: document)
             return Imported(book: try Book(title: title, format: "PDF", chapters: chapters, extras: ["pdf": .string(data.base64EncodedString())]).validated())
         }
-        if ext == "json" {
+        if format == .json {
             if let packet = try? JSONDecoder().decode(BackupPacket.self, from: data) {
                 let valid = try packet.validated(id: packet.book.id)
                 return try await restored(valid)
@@ -44,11 +88,10 @@ enum BookImporter {
         }
         let text = try decode(data)
         let chapters: [Chapter]
-        if ["html", "htm", "xhtml"].contains(ext) { chapters = [HTMLText.chapter(text, title: title)] }
+        if format == .html { chapters = [HTMLText.chapter(text, title: title)] }
         // Markdown 的原书文档由正文同源生成（构建 141 后仅作块解析来源），保证句级高亮与进度一致。
-        else if ["md", "markdown"].contains(ext) { chapters = splitText(markdown(text), title: title).map(withOriginalDocument) }
-        else if ["txt", "text", ""].contains(ext) { chapters = splitTextWithUserRules(text, title: title) }
-        else { throw ReaderError.message("支持 EPUB、MOBI、AZW3、TXT、PDF、HTML、Markdown、DOCX、CBZ、CBT 和听页备份 JSON。") }
+        else if format == .markdown { chapters = splitText(markdown(text), title: title).map(withOriginalDocument) }
+        else { chapters = splitTextWithUserRules(text, title: title) }
         guard chapters.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { throw ReaderError.message("未找到可阅读的文字。") }
         return Imported(book: try Book(title: title, format: ext.uppercased(), chapters: chapters).validated())
     }
@@ -72,18 +115,31 @@ enum BookImporter {
     static func limitLength(_ chapters: [Chapter], maxLength: Int) -> [Chapter] {
         guard maxLength >= 1000 else { return chapters }
         return chapters.flatMap { chapter -> [Chapter] in
-            guard chapter.text.count > maxLength else { return [chapter] }
-            var parts: [String] = [], current = ""
-            for paragraph in chapter.text.components(separatedBy: "\n") {
-                if !current.isEmpty && current.count + paragraph.count + 1 > maxLength { parts.append(current); current = "" }
-                if paragraph.count > maxLength {
-                    var rest = Substring(paragraph)
-                    while rest.count > maxLength { parts.append((current.isEmpty ? "" : current + "\n") + rest.prefix(maxLength)); current = ""; rest = rest.dropFirst(maxLength) }
-                    current = String(rest)
-                } else {
-                    current += (current.isEmpty ? "" : "\n") + paragraph
+            let text = chapter.text
+            guard text.utf8.count > maxLength else { return [chapter] }
+            var parts: [String] = [], current = "", used = 0
+            var total = -1 // 段间有一个换行，首段前没有。
+            for paragraph in text.components(separatedBy: "\n") {
+                // 只向前移动 Character 索引，不反复计算超长段落剩余字数。
+                // 整除时最后一块也留给下方的段落合并逻辑。
+                var start = paragraph.startIndex
+                while let end = paragraph.index(start, offsetBy: maxLength, limitedBy: paragraph.endIndex), end < paragraph.endIndex {
+                    if !current.isEmpty { parts.append(current); current = ""; used = 0 }
+                    parts.append(String(paragraph[start..<end]))
+                    start = end
+                    total += maxLength
                 }
+                let tail = paragraph[start...]
+                let length = tail.count
+                total += length + 1
+                if !current.isEmpty && used + length + 1 > maxLength {
+                    parts.append(current); current = ""; used = 0
+                }
+                if !current.isEmpty { current += "\n"; used += 1 }
+                current.append(contentsOf: tail)
+                used += length
             }
+            guard total > maxLength else { return [chapter] }
             if !current.isEmpty { parts.append(current) }
             return parts.enumerated().map { index, text in
                 Chapter(title: parts.count > 1 ? "\(chapter.title)（\(index + 1)）" : chapter.title, text: text)

@@ -72,15 +72,20 @@ struct ShelfView: View {
         (filter == "全部" || (filter == "在读" ? entry.started && entry.readFraction < 0.995 : filter == "读完" ? entry.started && entry.readFraction >= 0.995 : !entry.started)) &&
         (category == nil || model.category(entry) == category)
     } }
+    /// 书籍与漫画分别记忆排序（均已持久化）：漫画用 comicSortOrder，其余用 sortOrder。
+    private var activeSortOrder: String { kind == "comics" ? model.comicSortOrder : model.sortOrder }
+    private func applySortOrder(_ value: String) {
+        if kind == "comics" { model.comicSortOrder = value } else { model.sortOrder = value }
+    }
     private var sorted: [ShelfEntry] {
-        let base: [ShelfEntry] = switch model.sortOrder {
+        let base: [ShelfEntry] = switch activeSortOrder {
         case "title": filtered.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         case "author": filtered.sorted { $0.author.localizedStandardCompare($1.author) == .orderedAscending }
         case "added": filtered.sorted { ($0.addedAt ?? 0) > ($1.addedAt ?? 0) }
         case "manual": ManualShelfOrder.sorted(filtered, kind: kind)
         default: filtered.sorted { model.readingRecency(for: $0) > model.readingRecency(for: $1) }
         }
-        guard Theme.direction == .swissGrid, !["title", "author", "added", "manual"].contains(model.sortOrder) else { return base }
+        guard Theme.direction == .swissGrid, !["title", "author", "added", "manual"].contains(activeSortOrder) else { return base }
         return base.sorted {
             if $0.readFraction != $1.readFraction { return $0.readFraction > $1.readFraction }
             return $0.title.localizedStandardCompare($1.title) == .orderedAscending
@@ -91,7 +96,7 @@ struct ShelfView: View {
         return model.subgroups(of: group).filter { path in model.books(inGroup: path).contains { kind == "comics" ? $0.isComic : !$0.isComic } }
     }
     private var sortLabel: String {
-        ["title": "书名", "author": "作者", "added": "添加时间", "manual": "手动"][model.sortOrder] ?? "最近阅读"
+        L(["title": "书名", "author": "作者", "added": "添加时间", "manual": "手动"][activeSortOrder] ?? "最近阅读")
     }
     private var totalTime: String {
         let minutes = Int(model.readingSeconds.values.reduce(0, +) / 60)
@@ -246,12 +251,14 @@ struct ShelfView: View {
     private var shelfWithGroupRemoval: some View {
         shelfWithBookRemoval
         .confirmationDialog("删除这个分组？", isPresented: showingGroupRemoval, titleVisibility: .visible, presenting: dissolvingGroup) { (path: String) in
-            Button("删除分组", role: .destructive) {
-                model.dissolveGroup(path)
+            Button("删除分组并移出书籍", role: .destructive) {
+                _ = model.applyRemoval(model.groupRemoval(path), keepingChildren: false)
                 dissolvingGroup = nil
             }
             Button("取消", role: .cancel) { dissolvingGroup = nil }
-        } message: { (_: String) in Text("书籍会保留，并移回上一级分组。") }
+        } message: { (path: String) in
+            Text("将移出 \(model.groupRemoval(path).originals.count) 项（含 \(model.groupRemoval(path).comics) 本漫画），展平 \(model.groupRemoval(path).subgroups) 个子分组。书籍保留并移回上一级，隐藏书籍不受影响。")
+        }
     }
 
     private var observedShelf: some View {
@@ -643,11 +650,11 @@ struct ShelfView: View {
     }
 
     @ViewBuilder private var sortChips: some View {
-        optionChip("最近阅读", selected: model.sortOrder == "recent", id: "shelf.sort.recent") { model.sortOrder = "recent" }
-        optionChip("书名", selected: model.sortOrder == "title", id: "shelf.sort.title") { model.sortOrder = "title" }
-        optionChip("作者", selected: model.sortOrder == "author", id: "shelf.sort.author") { model.sortOrder = "author" }
-        optionChip("添加时间", selected: model.sortOrder == "added", id: "shelf.sort.added") { model.sortOrder = "added" }
-        optionChip("手动排序", selected: model.sortOrder == "manual", id: "shelf.sort.manual") { model.sortOrder = "manual" }
+        optionChip("最近阅读", selected: activeSortOrder == "recent", id: "shelf.sort.recent") { applySortOrder("recent") }
+        optionChip("书名", selected: activeSortOrder == "title", id: "shelf.sort.title") { applySortOrder("title") }
+        optionChip("作者", selected: activeSortOrder == "author", id: "shelf.sort.author") { applySortOrder("author") }
+        optionChip("添加时间", selected: activeSortOrder == "added", id: "shelf.sort.added") { applySortOrder("added") }
+        optionChip("手动排序", selected: activeSortOrder == "manual", id: "shelf.sort.manual") { applySortOrder("manual") }
     }
 
     // MARK: 主入口：添加、搜索、整理
@@ -788,9 +795,9 @@ struct ShelfView: View {
         } else if kind == "comics" && isRoot && visibleKindEntries.isEmpty {
             EmptyState(title: "还没有漫画", detail: "导入 CBZ、CBT 或图片 ZIP 压缩包，会在这里以漫画模式阅读。",
                        actionTitle: "导入漫画") { showingSources = true }
-        } else if model.entries.isEmpty {
-            EmptyState(title: "从第一本书开始", detail: "支持 EPUB、TXT、PDF、MOBI、AZW3、CBZ、CBT 与听页备份，也可使用 WiFi 传书、WebDAV 或 OPDS。",
-                       actionTitle: "导入书籍") { showingSources = true }
+        } else if !model.visibleEntries.contains(where: { !$0.sample }) {
+            EmptyState(title: L("从第一本书开始"), detail: L("支持 EPUB、TXT、PDF、MOBI、AZW3、CBZ、CBT 与听页备份，也可使用 WiFi 传书、WebDAV 或 OPDS。"),
+                       actionTitle: L("导入书籍")) { showingSources = true }
         } else {
             EmptyState(title: isRoot ? "没有符合条件的书" : "这个分组是空的",
                        detail: isRoot ? "换个关键词，或调整筛选。" : "回到书库点右上角「整理」，选择书籍后通过「移动分组」移入这里。")
@@ -810,6 +817,7 @@ struct ShelfView: View {
                         }
                         detailLink(entry)
                     }
+                    .task(id: entry.id) { await model.loadCoverIfNeeded(entry.id) }
                 }
             }
             .padding(.vertical, 4)
@@ -836,6 +844,7 @@ struct ShelfView: View {
                         gridTile(entry)
                     }
                 }
+                .task(id: entry.id) { await model.loadCoverIfNeeded(entry.id) }
             }
         }
     }
@@ -924,6 +933,7 @@ struct ShelfView: View {
                     LazyVGrid(columns: [GridItem(.fixed(w), spacing: Theme.space2), GridItem(.fixed(w), spacing: Theme.space2)], spacing: Theme.space2) {
                         ForEach(books.prefix(4)) { book in
                             CoverView(title: book.title, color: book.color, image: Theme.jacket(model.covers[book.id], bookID: book.id), width: w)
+                                .task(id: book.id) { await model.loadCoverIfNeeded(book.id) }
                         }
                     }
                     .padding(Theme.space3)
@@ -1063,11 +1073,11 @@ struct ShelfView: View {
         guard timestamp.isFinite, timestamp > 0 else { return nil }
         let date = Date(timeIntervalSince1970: timestamp / 1_000)
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "今天读过" }
-        if calendar.isDateInYesterday(date) { return "昨天读过" }
+        if calendar.isDateInToday(date) { return L("今天读过") }
+        if calendar.isDateInYesterday(date) { return L("昨天读过") }
         let format: Date.FormatStyle = calendar.isDate(date, equalTo: Date(), toGranularity: .year)
             ? .dateTime.month().day() : .dateTime.year().month().day()
-        return "上次阅读 · " + date.formatted(format)
+        return L("上次阅读") + " · " + date.formatted(format.locale(Locale.app))
     }
 
     // MARK: 列表（书目长卷）
@@ -1159,6 +1169,7 @@ struct ShelfView: View {
                         .frame(minHeight: Theme.rowMinHeight)
                         .contentShape(Rectangle())
                     }
+                    .task(id: row.id) { await model.loadCoverIfNeeded(row.id) }
                 }
             }
         }
@@ -1173,7 +1184,7 @@ struct ShelfView: View {
         Button { model.open(entry) } label: {
             Label { Text(entry.started ? "继续阅读" : "开始阅读") } icon: { ThemeIcon(symbol: Icon.read) }
         }
-        if model.sortOrder == "manual" {
+        if activeSortOrder == "manual" {
             Section("手动排序") {
                 Button { ManualShelfOrder.move(entry.id, in: sorted, kind: kind, by: -1); model.objectWillChange.send() } label: { Label { Text("前移一位") } icon: { ThemeIcon(symbol: "arrow.up") } }
                 Button { ManualShelfOrder.move(entry.id, in: sorted, kind: kind, by: 1); model.objectWillChange.send() } label: { Label { Text("后移一位") } icon: { ThemeIcon(symbol: "arrow.down") } }

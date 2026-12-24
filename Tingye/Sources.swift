@@ -12,11 +12,11 @@ struct RemoteSource: Codable, Identifiable, Hashable, Sendable {
     var name: String
     var url: String
     var username: String = ""
-    var password: String { (try? Keychain.data("source." + id)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
     var baseURL: URL? { URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines)) }
     /// 基本认证头（WebDAV 与需要登录的 OPDS 共用）
-    var authorization: String? {
+    func authorization() throws -> String? {
         guard !username.isEmpty else { return nil }
+        let password = try SourceStore.password(for: id)
         return "Basic " + Data("\(username):\(password)".utf8).base64EncodedString()
     }
 
@@ -37,8 +37,9 @@ final class SourceHTTPClient: NSObject, URLSessionTaskDelegate, @unchecked Senda
         self.baseURL = baseURL; self.authorization = authorization
     }
 
-    convenience init(source: RemoteSource) {
-        self.init(baseURL: source.baseURL, authorization: source.authorization)
+    convenience init(source: RemoteSource) throws {
+        let header = try source.authorization()
+        self.init(baseURL: source.baseURL, authorization: header)
     }
 
     func authorized(_ request: URLRequest) -> URLRequest {
@@ -82,19 +83,22 @@ enum SourceStore {
         guard let data = UserDefaults.standard.data(forKey: key) else { return [] }
         return (try? JSONDecoder().decode([RemoteSource].self, from: data)) ?? []
     }
-    static func save(_ list: [RemoteSource]) {
-        if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: key) }
+    static func password(for id: String, read: (String) throws -> Data? = { try Keychain.data($0) }) throws -> String {
+        guard let data = try read("source." + id) else { return "" }
+        guard let password = String(data: data, encoding: .utf8) else { throw ReaderError.message("无法读取书源密码。") }
+        return password
     }
-    static func setPassword(_ password: String, for id: String) {
-        if password.isEmpty { try? Keychain.remove("source." + id) }
-        else { try? Keychain.save(Data(password.utf8), key: "source." + id) }
+    /// nil 表示未修改，空串才删除。凭据更新失败时不提交新地址或移除连接。
+    static func save(_ list: [RemoteSource], password: String?, for id: String,
+                     write: (Data, String) throws -> Void = { try Keychain.save($0, key: $1) },
+                     remove: (String) throws -> Void = { try Keychain.remove($0) }) throws {
+        let data = try JSONEncoder().encode(list)
+        if let password {
+            if password.isEmpty { try remove("source." + id) }
+            else { try write(Data(password.utf8), "source." + id) }
+        }
+        UserDefaults.standard.set(data, forKey: key)
     }
-}
-
-/// 可以直接导入的扩展名
-enum ImportableFile {
-    static let extensions: Set<String> = ["epub", "txt", "text", "pdf", "html", "htm", "xhtml", "md", "markdown", "docx", "json", "mobi", "azw3", "azw", "cbz", "cbt", "cbr", "cb7", "zip"]
-    static func accepts(_ name: String) -> Bool { extensions.contains((name as NSString).pathExtension.lowercased()) }
 }
 
 struct SourcesView: View {
@@ -104,6 +108,7 @@ struct SourcesView: View {
     @State private var sources = SourceStore.load()
     @State private var editing: RemoteSource?
     @State private var removing: RemoteSource?
+    @State private var removalFailed = false
     @State private var wifi = false
 
     var body: some View {
@@ -231,11 +236,15 @@ struct SourcesView: View {
         #endif
         .sheet(item: $editing) { source in
             SourceEditor(source: source) { saved, password in
-                if let i = sources.firstIndex(where: { $0.id == saved.id }) { sources[i] = saved } else { sources.append(saved) }
-                SourceStore.setPassword(password, for: saved.id)
-                SourceStore.save(sources)
+                var list = sources
+                if let i = list.firstIndex(where: { $0.id == saved.id }) { list[i] = saved } else { list.append(saved) }
+                try SourceStore.save(list, password: password, for: saved.id)
+                sources = list
             }
         }
+        .alert("未能移除连接", isPresented: $removalFailed) {
+            Button("知道了", role: .cancel) {}
+        } message: { Text("无法删除钥匙串中的密码，连接已保留。请解锁设备后重试。") }
         .confirmationDialog("移除书库连接？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("移除连接", role: .destructive) {
                 if let source = removing { remove(source) }
@@ -249,9 +258,11 @@ struct SourcesView: View {
     }
 
     private func remove(_ source: RemoteSource) {
-        sources.removeAll { $0.id == source.id }
-        SourceStore.setPassword("", for: source.id)
-        SourceStore.save(sources)
+        let list = sources.filter { $0.id != source.id }
+        do {
+            try SourceStore.save(list, password: "", for: source.id)
+            sources = list
+        } catch { removalFailed = true }
     }
 }
 
@@ -302,9 +313,12 @@ private struct SourceActionRow: View {
 
 private struct SourceEditor: View {
     @State var source: RemoteSource
-    let onSave: (RemoteSource, String) -> Void
+    let onSave: (RemoteSource, String?) throws -> Void
     @Environment(\.dismiss) var dismiss
     @State private var password = ""
+    @State private var originalPassword: String?
+    @State private var readFailed = false
+    @State private var saveFailed = false
     private var validAddress: Bool {
         RemoteSource.isValidAddress(source.url, kind: source.kind)
     }
@@ -342,7 +356,11 @@ private struct SourceEditor: View {
                             field("用户名") {
                                 TextField("选填", text: $source.username).textInputAutocapitalization(.never).autocorrectionDisabled()
                             }
-                            field("密码 / 应用密码") { SecureField("选填", text: $password) }
+                            field("密码 / 应用密码") { SecureField("选填", text: $password).disabled(originalPassword == nil) }
+                            if readFailed {
+                                EditorialNotice(title: "无法读取书源密码", detail: "请解锁设备后重试。原密码未更改。", kind: .failure)
+                                Button("重新读取密码") { loadPassword() }
+                            }
                         }
                     }
                     Text(source.kind == .smb ? "填写 smb:// 加 NAS 或电脑的局域网地址，共享文件夹在连接后选择。不填用户名则以访客登录。" : source.kind == .webdav ? "填写完整的 http:// 或 https:// 地址。坚果云请使用第三方应用管理中生成的应用密码。" : "填写完整的 http:// 或 https:// 书目地址。多数 OPDS 服务无需登录，开启登录的书库请填写账号。")
@@ -362,15 +380,29 @@ private struct SourceEditor: View {
                     Button("取消") { dismiss() }.buttonStyle(SecondaryButtonStyle())
                     Button("保存连接") {
                         if source.name.trimmingCharacters(in: .whitespaces).isEmpty { source.name = SMBAccess.target(source.url)?.host ?? source.baseURL?.host() ?? source.kind.rawValue.uppercased() }
-                        onSave(source, password); dismiss()
+                        guard let originalPassword else { return }
+                        do {
+                            try onSave(source, password.utf8.elementsEqual(originalPassword.utf8) ? nil : password)
+                            dismiss()
+                        } catch { saveFailed = true }
                     }
-                    .buttonStyle(PrimaryButtonStyle()).disabled(!validAddress)
+                    .buttonStyle(PrimaryButtonStyle()).disabled(!validAddress || originalPassword == nil)
                 }
                 .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space3)
                 .frame(maxWidth: Theme.pageWidth).frame(maxWidth: .infinity).background(Theme.bg)
             }
-            .onAppear { password = source.password }
+            .onAppear { if originalPassword == nil { loadPassword() } }
+            .alert("未能保存连接", isPresented: $saveFailed) {
+                Button("知道了", role: .cancel) {}
+            } message: { Text("请解锁设备后重试。已保留填写内容，原连接未更改。") }
         }
+    }
+    private func loadPassword() {
+        do {
+            password = try SourceStore.password(for: source.id)
+            originalPassword = password
+            readFailed = false
+        } catch { readFailed = true }
     }
     private func fieldSection(_ title: String) -> some View {
         SectionHeader(title: title)
@@ -681,7 +713,7 @@ struct OPDSBrowser: View {
         do {
             var request = URLRequest(url: target)
             request.timeoutInterval = 30
-            let client = SourceHTTPClient(source: source)
+            let client = try SourceHTTPClient(source: source)
             let (data, response) = try await client.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status == 401 { throw ReaderError.message("需要登录，请在书源里填写用户名和密码（401）。") }
@@ -722,7 +754,7 @@ struct OPDSEntry: Identifiable, Sendable {
     var links: [Link] = []
     /// 优先 EPUB，其次其他可导入格式
     var acquisition: Link? {
-        let candidates = links.filter { $0.rel.contains("acquisition") && ImportableFile.extensions.contains($0.fileExtension) }
+        let candidates = links.filter { $0.rel.contains("acquisition") && ImportableFile.formats[$0.fileExtension.lowercased()].map { $0.rejection == nil } == true }
         return candidates.first { $0.fileExtension == "epub" } ?? candidates.first
     }
     var navigation: URL? { links.first { $0.type.contains("atom+xml") || $0.type.contains("opds") || $0.rel == "subsection" }?.url }

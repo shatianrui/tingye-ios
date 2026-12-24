@@ -774,7 +774,7 @@ private struct SentenceProgressControl: View {
                 let index = Int((Double(bar * max(0, player.count - 1)) / Double(bars - 1)).rounded())
                 let length = player.sentenceLength(at: index)
                 let height = CGFloat(6 + min(28, length / 2))
-                Capsule().fill(Double(bar) / Double(bars - 1) <= progress ? tint : Theme.line)
+                Capsule().fill(Double(bar) / Double(bars - 1) <= progress ? tint : Theme.controlTrack)
                     .frame(maxWidth: 4).frame(height: height)
                     .frame(maxWidth: .infinity)
             }
@@ -793,7 +793,7 @@ private struct SentenceProgressControl: View {
                     if edition {
                         sentenceTrack(tint)
                     } else {
-                        ProgressLine(value: progress, track: Theme.surface2, tint: tint, height: Theme.progressHeight)
+                        ProgressLine(value: progress, track: Theme.controlTrack, tint: tint, height: Theme.progressHeight)
                             .accessibilityHidden(true)
                     }
                     Circle()
@@ -814,9 +814,11 @@ private struct SentenceProgressControl: View {
                         draft = min(max(0, Double(value.location.x / geo.size.width)), 1) * maxPosition
                     }
                     .onEnded { _ in
-                        guard scrubbing else { return }
-                        if originBook == player.book?.id && originChapter == player.chapter { player.seek(shown) }
-                        dragging = false
+                        // 无条件复位：拖动中即使已切到单句章或换书，也不留下 dragging 状态。
+                        let target = shown
+                        let sameContext = originBook == player.book?.id && originChapter == player.chapter
+                        dragging = false; originBook = nil
+                        if scrubbing, sameContext { player.seek(target) }
                     })
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("播放进度")
@@ -840,6 +842,9 @@ private struct SentenceProgressControl: View {
             .font(.caption).monospacedDigit().foregroundStyle(Theme.ink2)
 
         }
+        // 拖动中换书或自然跨章：丢弃旧草稿，松手不再沿用旧进度。
+        .onChange(of: player.book?.id) { _, _ in dragging = false; originBook = nil }
+        .onChange(of: player.chapter) { _, _ in dragging = false; originBook = nil }
     }
     private var estimate: some View {
         Text(player.estimatedRemainingLabel(from: shown)).foregroundStyle(Theme.ink3)
@@ -873,6 +878,7 @@ private struct ChapterProgressSlider: View {
         .disabled(player.chapterCount <= 1)
         .accessibilityLabel("章节进度")
         .accessibilityValue("第 \(player.chapter + 1) 章，共 \(max(1, player.chapterCount)) 章")
+        .onChange(of: player.book?.id) { _, _ in dragging = false; value = Double(player.chapter) }
     }
 }
 

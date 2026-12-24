@@ -19,6 +19,7 @@ struct BookDetailView: View {
     @State private var chapterTitles: [String] = []
     @State private var loadingPreview = true
     @State private var moving = false
+    @State private var resplitPlan: TXTResplitPlan?
     var entry: ShelfEntry? { model.entries.first { $0.id == entryID } }
 
     var body: some View {
@@ -63,7 +64,17 @@ struct BookDetailView: View {
             Button("仅删除本机", role: .destructive) { do { try model.removeLocal(entryID); dismiss() } catch { model.message = error.localizedDescription } }
             Button("删除本机和 iCloud", role: .destructive) { model.removeLocalAndICloud(entryID); dismiss() }
         } message: { Text("「仅删除本机」保留 iCloud 备份，之后可还原；「删除本机和 iCloud」会从所有 iCloud 备份快照与进度同步中移除这本书，无法恢复。") }
-        .sheet(item: $export) { ShareSheet(items: [$0.url]) }
+        .sheet(item: $export) { ShareSheet(items: [$0.url], onFinish: { $0.removeTemporaryFile() }) }
+        .confirmationDialog("按分章规则重新分章？", isPresented: Binding(get: { resplitPlan != nil }, set: { if !$0 { resplitPlan = nil } }), titleVisibility: .visible, presenting: resplitPlan) { plan in
+            Button("确认重新分章") {
+                do { try model.commitResplit(plan) } catch { model.message = error.localizedDescription }
+                resplitPlan = nil
+            }
+            .disabled(plan.unmapped > 0)
+            Button("取消", role: .cancel) { resplitPlan = nil }
+        } message: { plan in
+            Text(plan.summary + "\n章节：\(plan.oldChapterCount) → \(plan.newChapterCount)；迁移书签 \(plan.movedBookmarks) 个、划线 \(plan.movedHighlights) 条。" + (plan.unmapped > 0 ? "\n有 \(plan.unmapped) 处标注无法精确匹配，已禁止提交；请调整分章规则后重试。" : ""))
+        }
         .sheet(isPresented: $moving) {
             GroupPickerView(count: 1) { path in model.move([entryID], toGroup: path) }
                 .environmentObject(model).presentationDetents([.medium, .large])
@@ -97,6 +108,7 @@ struct BookDetailView: View {
          ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space4))
          : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.space5))) {
             CoverView(title: entry.title, color: entry.color, author: entry.author, image: Theme.jacket(model.covers[entry.id], bookID: entry.id), width: 104)
+                .task(id: entry.id) { await model.loadCoverIfNeeded(entry.id) }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.space3) {
                 Text(entry.title).font(Theme.display(28, relativeTo: .title)).foregroundStyle(Theme.ink)
@@ -300,23 +312,29 @@ struct BookDetailView: View {
     }
 
     private func manageSection(_ entry: ShelfEntry) -> some View {
-        Menu {
-            Button { showingIntro = true } label: { Label { Text("查看书籍简介") } icon: { ThemeIcon(symbol: Icon.info) } }
-            if entry.local {
-                Button { exportBook(entry) } label: { Label { Text("导出书籍备份") } icon: { ThemeIcon(symbol: Icon.share) } }
-            }
-            if !entry.sample {
-                if entry.local { Button { repair = true } label: { Label { Text("修复图文与封面") } icon: { ThemeIcon(symbol: Icon.repair) } } }
-                if entry.local && entry.format.uppercased() == "TXT" {
-                    Button { model.run("正在重新分章") { try await model.resplit(entryID) } } label: { Label { Text("按分章规则重新分章") } icon: { ThemeIcon(symbol: Icon.contents) } }
+        VStack(alignment: .leading, spacing: Theme.space2) {
+            Menu {
+                Button { showingIntro = true } label: { Label { Text("查看书籍简介") } icon: { ThemeIcon(symbol: Icon.info) } }
+                if entry.local {
+                    Button { exportBook(entry) } label: { Label { Text("导出书籍备份") } icon: { ThemeIcon(symbol: Icon.share) } }
+                    Button { exportFullBook(entry) } label: { Label { Text("完整备份这本书") } icon: { ThemeIcon(symbol: Icon.share) } }
                 }
-                Divider()
-                Button(role: .destructive) { removal = true } label: { Label { Text("移除书籍…") } icon: { ThemeIcon(symbol: Icon.delete) } }
+                if !entry.sample {
+                    if entry.local { Button { repair = true } label: { Label { Text("修复图文与封面") } icon: { ThemeIcon(symbol: Icon.repair) } } }
+                    if entry.local && entry.format.uppercased() == "TXT" {
+                        Button { model.run("正在预览重新分章") { resplitPlan = try await model.previewResplit(entryID) } } label: { Label { Text("按分章规则重新分章") } icon: { ThemeIcon(symbol: Icon.contents) } }
+                    }
+                    Divider()
+                    Button(role: .destructive) { removal = true } label: { Label { Text("移除书籍…") } icon: { ThemeIcon(symbol: Icon.delete) } }
+                }
+            } label: {
+                detailRow(icon: Icon.more, title: "更多操作", subtitle: "导出 · 修复 · 移除")
             }
-        } label: {
-            detailRow(icon: Icon.more, title: "更多操作", subtitle: "导出 · 修复 · 移除")
+            .accessibilityLabel("书籍简介、导出与管理")
+            Text("「导出书籍备份」的 .json 只含原书与阅读进度，不含书签、划线与听书位置；「完整备份这本书」另含书签、划线与听书位置，须经「备份与同步 → 从文件恢复」还原。备份全部书籍请用「备份与同步 → 导出整库」。")
+                .font(.caption).foregroundStyle(Theme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityLabel("书籍简介、导出与管理")
     }
 
     private func detailRow(icon: String, title: String, subtitle: String) -> some View {
@@ -344,9 +362,25 @@ struct BookDetailView: View {
     private func exportBook(_ row: ShelfEntry) {
         model.run("正在导出《\(row.title)》") { [model] in
             let book = try await model.loadBook(row.id)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(row.id + ".json")
+            let url = ExportedBook.temporaryURL(prefix: "TingyeBook")
             let packet = BackupPacket(book: book, progress: row.progress, epubAttachment: try model.disk?.backupAttachment(for: book))
             try await Task.detached(priority: .userInitiated) { try Integrity.encoder().encode(packet).write(to: url, options: .atomic) }.value
+            export = ExportedBook(url: url)
+        }
+    }
+
+    /// 完整备份单本书：与整库导出同一归档格式（原书、进度、书签、划线、听书位置），经「从文件恢复」还原。
+    private func exportFullBook(_ row: ShelfEntry) {
+        model.run("正在完整备份《\(row.title)》") { [model] in
+            let book = try await model.loadBook(row.id)
+            let attachment = try model.disk?.backupAttachment(for: book)
+            let item = ICloudArchive.Item(packet: BackupPacket(book: book, progress: row.progress), bookmarks: row.bookmarks, group: row.group, hidden: row.hidden, highlights: row.highlights, listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt, epubAttachment: attachment)
+            let owner = model.owner
+            let url = ExportedBook.temporaryURL(prefix: "TingyeBook")
+            try await Task.detached(priority: .userInitiated) {
+                let data = try Integrity.encoder().encode(ICloudArchive(owner: owner, books: [item]))
+                try data.write(to: url, options: .atomic)
+            }.value
             export = ExportedBook(url: url)
         }
     }
@@ -558,7 +592,7 @@ struct ProfileView: View {
                     .toolbar(.visible, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
             }
-            .sheet(item: $export) { ShareSheet(items: [$0.url]) }
+            .sheet(item: $export) { ShareSheet(items: [$0.url], onFinish: { $0.removeTemporaryFile() }) }
             .confirmationDialog("清除缓存？", isPresented: $clearingCache, titleVisibility: .visible) {
                 Button("清除封面、语音缓存与临时文件", role: .destructive) { clearCache() }
                 Button("取消", role: .cancel) { }
@@ -633,10 +667,10 @@ struct ProfileView: View {
     private func exportStats() {
         do {
             model.flushPendingSaves()
-            let payload = ReadingStatsExport(exportedAt: Date(), readingSeconds: model.readingSeconds, entries: model.visibleEntries.map { .init(id: $0.id, title: $0.title, author: $0.author, chapterCount: $0.chapterCount, percent: $0.percentText, progress: $0.progress) }, sessions: model.visibleSessions)
+            let payload = ReadingStatsExport(exportedAt: Date(), readingSeconds: model.visibleReadingSeconds, entries: model.visibleEntries.map { .init(id: $0.id, title: $0.title, author: $0.author, chapterCount: $0.chapterCount, percent: $0.percentText, progress: $0.progress) }, sessions: model.visibleSessions, archivedDays: model.visibleArchivedDays)
             let encoder = Integrity.encoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-reading-stats.json")
+            let url = ExportedBook.temporaryURL(prefix: "TingyeStats")
             try encoder.encode(payload).write(to: url, options: .atomic)
             export = ExportedBook(url: url)
         } catch { model.message = error.localizedDescription }
@@ -917,9 +951,9 @@ struct PrivacyPolicyView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.cardInset) {
                 Masthead(title: "你的阅读，属于你", subtitle: "了解书籍、语音服务、备份与本机隐私保护。", titleSize: 28)
-                policy("数据存储", "听页是纯本地应用,没有账号,也不连接听页服务器。书籍、阅读进度与阅读时长保存在本设备。iCloud Drive 备份由你手动触发,包含当前书架的书籍、资源、进度与书签,由 Apple 账号管理。开启「自动同步阅读进度」时,每本书读到的章节与句子序号(及更新时间、由书名、作者、格式与章数生成的匹配摘要)会通过 iCloud 在你的设备间同步,不含书籍内容,可随时关闭;同步时间由系统决定。")
+                policy("数据存储", "听页是纯本地应用,没有账号,也不连接听页服务器。书籍、阅读进度与阅读时长保存在本设备。iCloud Drive 备份由你手动触发,包含当前书架的书籍、资源、进度与书签,由 Apple 账号管理。开启「自动同步阅读进度」时,每本书读到的章节与句子序号(及更新时间、由书名、作者、格式与章数生成的匹配摘要)会通过 iCloud 在你的设备间同步,不含书籍正文,可随时关闭;同步时间由系统决定。")
                 policy("阅读统计", "阅读时长按日记录在本设备,仅用于统计图表展示,不会自动上传。")
-                policy("第三方服务", "系统声音完全离线朗读。启用云端朗读(智谱 GLM / MiniMax)时,应用使用你自己的 API Key 直接连接对应服务商,当前句子的文本会发送给服务商以合成语音;API Key 仅保存在本机钥匙串。")
+                policy("第三方服务", "系统声音完全离线朗读。启用云端朗读(智谱 GLM / MiniMax / Microsoft Azure / ElevenLabs / 自定义 TTS)时,应用使用你自己的 API Key 直接连接对应服务商,不经过听页服务器;当前句子的文本会发送给服务商以合成语音,为减少等待还会提前发送少量后续句子预合成。API Key 仅保存在本机钥匙串。")
                 policy("数据导出与删除", "你可以在「我」中导出全部阅读统计,或在「iCloud 备份与还原」中管理备份。移除书籍后,本机副本立即删除。")
             }
             .padding(.horizontal, Theme.inset)
@@ -959,4 +993,6 @@ struct ReadingStatsExport: Codable {
     typealias RowArray = [Row]
     /// 逐次阅读记录（1.14 起）
     var sessions: [ReadingSession]? = nil
+    /// 可见范围的按日归档明细；与 readingSeconds 同口径，旧版导出没有此字段。
+    var archivedDays: [ArchivedReadingDay]? = nil
 }

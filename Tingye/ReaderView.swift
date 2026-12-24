@@ -50,6 +50,11 @@ struct ReaderView: View {
     @State private var pendingMoreAction: (() -> Void)?
     /// 长按选中的句区间（划线 / 笔记 / 从这句听）
     @State private var selection: ReaderSelection?
+    /// TY-17：书内搜索命中的词（chapter.text 坐标），短暂高亮后自动清除。
+    @State private var searchHit: NSRange?
+    @State private var searchHitRevision = 0
+    /// TY-16：滚动模式眼前首字符（正文坐标）；字号等真正重排时用它找回原处，而不是退回句首。
+    @State private var scrollVisibleOffset: Int?
     @State private var noteTarget: Highlight?
     @AppStorage("reader.pageTurn") private var pageTurn = "slide"
     @AppStorage("reader.doublePage") private var automaticDouble = true
@@ -147,9 +152,14 @@ struct ReaderView: View {
                 Group {
                     if let pdf = document.pdf, !pdfTextMode {
                         ReaderPageWindow(bottomInset: chrome ? bottomInset : 36, pageID: book.id) {
-                            PDFReader(data: pdf, bookID: book.id, page: $chapter)
-                                .simultaneousGesture(TapGesture().onEnded { toggleChrome() })
-                                .onChange(of: chapter) { _, value in model.saveProgress(book.id, chapter: value, position: 0) }
+                            PDFReader(data: pdf, bookID: book.id, page: $chapter, onPageChange: { value in
+                                // TY-18：手动翻原版页时页码与页内句序号一起写入；书签与退出持久化不再读到旧句序号。
+                                chapter = value
+                                sentencePosition = 0
+                                pageIndex = 0
+                                persist()
+                            })
+                            .simultaneousGesture(TapGesture().onEnded { toggleChrome() })
                         }
                     } else if scrolling {
                         textContent.padding(.bottom, bottomInset)
@@ -251,6 +261,11 @@ struct ReaderView: View {
             model.readerJump = nil; following = false
             jump(chapter: target.chapter, position: target.position)
         }
+        .task(id: searchHitRevision) {
+            guard searchHit != nil else { return }
+            do { try await Task.sleep(for: .seconds(1.8)) } catch { return }
+            searchHit = nil
+        }
         .feedbackOverlay()
         .respectReducedMotion()
         .onAppear {
@@ -304,7 +319,19 @@ struct ReaderView: View {
                     NavigationStack {
                         ContentsView(book: book, chapters: chapters, currentChapter: chapter,
                                      listeningChapter: active ? player.chapter : nil, bookmarks: entry?.bookmarks ?? [],
-                                     initialMode: value == .notes ? 3 : 0, startsSearching: value == .search) { c, p in
+                                     initialMode: value == .notes ? 3 : 0, startsSearching: value == .search,
+                                     onTarget: { target in
+                            // TY-17：复用完整 LocatorTarget；搜索命中按字符范围定位并短暂高亮命中词。
+                            following = false
+                            let resolved = LocatorBridge.textTarget(target, in: book).0
+                            jump(chapter: resolved.chapter, position: resolved.position)
+                            if target.textRange != nil, let hit = resolved.textRange {
+                                searchHit = hit
+                                searchHitRevision += 1
+                                if ready { locate(hit.location) }
+                            }
+                            sheet = nil
+                        }) { c, p in
                             following = false; jump(chapter: c, position: p); sheet = nil
                         }
                     }
@@ -313,7 +340,7 @@ struct ReaderView: View {
                 }
             }.environmentObject(model).tint(Theme.accent)
         }
-        .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
+        .sheet(item: $shareItem) { item in ShareSheet(items: [item.url], onFinish: { $0.removeTemporaryFile() }) }
         .confirmationDialog("结束这次听书？", isPresented: $endingListening, titleVisibility: .visible) {
             Button("结束听书", role: .destructive) { player.stop(); following = false }
             Button("取消", role: .cancel) {}
@@ -367,8 +394,11 @@ struct ReaderView: View {
                     if !ready { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
                     else if current.text.isEmpty && displayBlocks.isEmpty { ContentUnavailableView("本章为插图", systemImage: Icon.illustration, description: Text("本章图片可在目录的「插图」中查看。")).contentShape(Rectangle()).onTapGesture { toggleChrome() } }
                     else if scrolling {
-                        ScrollingText(attributed: scrollAttributed ?? attributed, highlight: scrollConverted(highlightRange), color: sentenceHighlight, marks: scrollConvertedMarks, initialOffset: scrollConvertedOffset(currentOffset) ?? currentOffset, chapterID: "\(book.id)-\(chapter)-\(jumpRevision)", followOffset: active && following ? scrollConvertedOffset(highlightRange?.location) : nil, onSelect: { select(offset: scrollRestoredOffset($0)) }, onOverscroll: { delta in turn(delta) }) { offset in
-                            following = false; let position = Sentence.index(at: scrollRestoredOffset(offset), in: sentences)
+                        ScrollingText(attributed: scrollAttributed ?? attributed, highlight: scrollConverted(highlightRange), color: sentenceHighlight, marks: scrollMarksWithHit, initialOffset: scrollConvertedOffset(scrollAnchorOffset) ?? scrollAnchorOffset, chapterID: "\(book.id)-\(chapter)-\(jumpRevision)", followOffset: active && following ? scrollConvertedOffset(highlightRange?.location) : nil, onSelect: { select(offset: scrollRestoredOffset($0)) }, onOverscroll: { delta in turn(delta) }) { offset in
+                            following = false
+                            let restored = scrollRestoredOffset(offset)
+                            scrollVisibleOffset = restored
+                            let position = Sentence.index(at: restored, in: sentences)
                             if position != sentencePosition { sentencePosition = position }
                         }
                         .simultaneousGesture(TapGesture().onEnded { toggleChrome() })
@@ -568,6 +598,9 @@ struct ReaderView: View {
         }
         moreSectionHeader("书籍")
         moreRow(Icon.share, "导出备份", identifier: "reader.export") { shareBook() }
+        Text("备份只含原书与阅读进度，不含书签、摘记与听书位置。")
+            .font(.caption2).foregroundStyle(Theme.ink3)
+            .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 8)
     }
 
     /// 自动翻页子页：与主列表同一容器，选项行以主题强调色对勾标记当前值，选定后关面板。
@@ -726,11 +759,19 @@ struct ReaderView: View {
     private func pageText(_ index: Int) -> NSAttributedString {
         guard pages.indices.contains(index), case .text(let range) = pages[index], NSMaxRange(range) <= attributed.length else { return NSAttributedString(string: "") }
         let page = ReaderMark.apply(chapterMarks, to: NativeTypesetter.page(attributed, range: range), pageRange: range)
-        guard let sentence = highlightRange else { return page }
+        guard let sentence = highlightRange else { return withSearchHit(page, range: range) }
         let overlap = NSIntersectionRange(sentence, range)
-        guard overlap.length > 0 else { return page }
+        guard overlap.length > 0 else { return withSearchHit(page, range: range) }
         // 分页与滚动共用纸色解析后的跟读浅底。
-        return SpeechHighlight.apply(to: page, sentence: NSRange(location: overlap.location - range.location, length: overlap.length), color: sentenceHighlight)
+        let spoken = SpeechHighlight.apply(to: page, sentence: NSRange(location: overlap.location - range.location, length: overlap.length), color: sentenceHighlight)
+        return withSearchHit(spoken, range: range)
+    }
+    /// TY-17：搜索命中词的短暂高亮，叠在朗读句之上，保证命中词可见。
+    private func withSearchHit(_ page: NSAttributedString, range: NSRange) -> NSAttributedString {
+        guard let hit = searchHit else { return page }
+        let overlap = NSIntersectionRange(hit, range)
+        guard overlap.length > 0 else { return page }
+        return SpeechHighlight.apply(to: page, sentence: NSRange(location: overlap.location - range.location, length: overlap.length), color: UIColor(Theme.accent).withAlphaComponent(0.38))
     }
     // MARK: 滚动模式的块坐标换算（正文坐标 ↔ 附件增强串坐标；无块时恒等）
     private func scrollConverted(_ range: NSRange?) -> NSRange? { range.map { scrollMap?.augmentedRange($0) ?? $0 } }
@@ -739,11 +780,32 @@ struct ReaderView: View {
         guard let map = scrollMap else { return chapterMarks }
         return chapterMarks.map { ReaderMark(range: map.augmentedRange($0.range), color: $0.color, kind: $0.kind) }
     }
+    /// TY-17：滚动模式同样短暂高亮搜索命中词。
+    private var scrollMarksWithHit: [ReaderMark] {
+        var marks = scrollConvertedMarks
+        if let hit = searchHit, let converted = scrollConverted(hit) {
+            marks.append(ReaderMark(range: converted, color: "yellow", kind: "background"))
+        }
+        return marks
+    }
+    /// TY-16/17：滚动重排锚点——优先搜索命中词，其次眼前首字符，最后当前句首。
+    private var scrollAnchorOffset: Int {
+        if let hit = searchHit { return hit.location }
+        if let visible = scrollVisibleOffset { return min(visible, max(0, attributed.length - 1)) }
+        return currentOffset
+    }
     private func scrollRestoredOffset(_ offset: Int) -> Int { scrollMap?.textOffset(offset) ?? offset }
     private func rebuild(size: CGSize) async {
         let key = RebuildKey(chapter: chapter, size: size, prefs: prefs, automaticDouble: automaticDouble)
         // 覆盖层刷新或 task 重新挂载不应让当前页按句首重新定位。
         guard !ready || paginationKey != key else { return }
+        // TY-16：滚动模式菜单开合只改可见高度——不重建整章、不重设定位，眼前这一行保持稳定。
+        if scrolling, ready, let previous = paginationKey,
+           previous.chapter == chapter, previous.prefs == prefs,
+           previous.automaticDouble == automaticDouble, previous.size.width == size.width {
+            paginationKey = key
+            return
+        }
         // 真正改变字号/窗口时，以眼前页首字符重排；跨页长句的句首可能还在上一页。
         let preservesPageStart = ready && paginationKey?.chapter == chapter
             && paginationKey?.prefs.scrolling == false && !scrolling
@@ -775,9 +837,10 @@ struct ReaderView: View {
             result = ranges.map(ReaderPage.text)
         }
         guard !Task.isCancelled else { return }
-        let offset = active && following && player.chapter == chapter
-            ? (highlightRange?.location ?? currentOffset)
-            : (preservesPageStart ? pageStart(pageIndex) : currentOffset)
+        let offset: Int
+        if active && following && player.chapter == chapter { offset = highlightRange?.location ?? currentOffset }
+        else if let hit = searchHit { offset = hit.location }
+        else { offset = preservesPageStart ? pageStart(pageIndex) : currentOffset }
         doublePage = double; attributed = string; displayBlocks = blocks ?? []; pages = result
         locate(offset); paginationKey = key; ready = true
     }
@@ -798,7 +861,7 @@ struct ReaderView: View {
     }
     private func followSpeech() {
         guard following, active, scenePhase == .active else { return }
-        if chapter != player.chapter, chapters.indices.contains(player.chapter) { ready = false; chapter = player.chapter }
+        if chapter != player.chapter, chapters.indices.contains(player.chapter) { ready = false; scrollVisibleOffset = nil; chapter = player.chapter }
         sentencePosition = player.position
         if ready, !scrolling { locate(player.followOffset ?? currentOffset) }
         persist()
@@ -901,6 +964,7 @@ struct ReaderView: View {
     private func jump(chapter newChapter: Int, position: Int) {
         guard chapters.indices.contains(newChapter) else { return }
         let sameChapter = newChapter == chapter
+        scrollVisibleOffset = nil; searchHit = nil
         chapter = newChapter; sentencePosition = max(0, position); pageIndex = 0; jumpRevision += 1; persist()
         if sameChapter { locate(currentOffset) } else { ready = false }
     }
@@ -933,7 +997,8 @@ struct ReaderView: View {
     }
     private func shareBook() {
         do {
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(book.id + ".json")
+            // TY-07：单书导出只含原书与阅读进度（及 EPUB 附件），不含书签、摘记与听书位置；菜单已注明。
+            let url = ExportedBook.temporaryURL(prefix: book.id)
             try Integrity.encoder().encode(BackupPacket(book: book, progress: entry?.progress ?? .init(), epubAttachment: try model.disk?.backupAttachment(for: book))).write(to: url, options: .atomic)
             shareItem = ExportedBook(url: url)
         } catch { model.message = error.localizedDescription }

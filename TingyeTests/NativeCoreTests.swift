@@ -2567,7 +2567,7 @@ extension NativeCoreTests {
         }
     }
 
-    func testImportAcceptsBooksBeyondFormerSizeAndChapterLimits() async throws {
+    func testImportTXTWithFourMillionCharactersWithoutNewlines() async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: base) }
@@ -2577,10 +2577,18 @@ extension NativeCoreTests {
         try Data(text.utf8).write(to: textURL)
         let largeText = try await BookImporter.read(textURL).book
         XCTAssertEqual(largeText.chapters.reduce(0) { $0 + $1.text.utf16.count }, 4_000_001)
+    }
 
+    func testValidateBookWith3001Chapters() throws {
         let manyChapters = Book(title: "章节很多的书", format: "TXT", chapters: (0..<3001).map { Chapter(title: "第 \($0 + 1) 章", text: "正文") })
         XCTAssertNoThrow(try manyChapters.validated())
         XCTAssertEqual(manyChapters.chapters.count, 3001)
+    }
+
+    func testImportRejectsMalformedEPUBOver100MiBWithoutSizeError() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
 
         let oversized = base.appendingPathComponent("oversized.epub")
         XCTAssertTrue(FileManager.default.createFile(atPath: oversized.path, contents: nil))
@@ -2590,6 +2598,12 @@ extension NativeCoreTests {
         await assertImportThrows(oversized) { error in
             XCTAssertFalse(error.localizedDescription.contains("100 MB"), "损坏文件可以报错，但不能再触发旧的文件大小上限")
         }
+    }
+
+    func testImportPaddedPDFPreservesTextAndOriginalData() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
 
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 400, height: 600))
         var pdf = renderer.pdfData { context in
@@ -3285,3 +3299,117 @@ extension NativeCoreTests {
         XCTAssertEqual(decoded.books.first?.packet.book.id, "file-restore-1")
     }
 }
+
+// MARK: - TY-39/41/45 收尾：统计导出可见口径、临时导出清理
+
+extension NativeCoreTests {
+    /// 导出包携带可见范围日归档；旧版无 archivedDays/sessions 的导出仍可解码。
+    func testStatsExportCarriesArchivedDaysAndDecodesLegacyPayload() throws {
+        let day = AppModel.dayKey(Date())
+        let rows = [ArchivedReadingDay(day: day, bookID: "visible-book", listening: false, seconds: 600),
+                    ArchivedReadingDay(day: day, bookID: "visible-book", listening: true, seconds: 300)]
+        let payload = ReadingStatsExport(exportedAt: Date(), readingSeconds: [day: 900], entries: [], sessions: [], archivedDays: rows)
+        let data = try Integrity.encoder().encode(payload)
+        let decoded = try JSONDecoder().decode(ReadingStatsExport.self, from: data)
+        XCTAssertEqual(decoded.archivedDays?.count, 2)
+        XCTAssertEqual(decoded.archivedDays?.reduce(0) { $0 + $1.seconds }, 900)
+        XCTAssertEqual(decoded.readingSeconds[day], 900)
+
+        let legacy = Data(#"{"exportedAt":0,"readingSeconds":{"2026-01-01":60},"entries":[]}"#.utf8)
+        let old = try JSONDecoder().decode(ReadingStatsExport.self, from: legacy)
+        XCTAssertNil(old.archivedDays)
+        XCTAssertNil(old.sessions)
+    }
+
+    /// 两处统计导出共用口径：时长、会话、日归档都只含可见书目，隐藏书不泄露标题与 ID。
+    @MainActor func testStatsExportUsesVisibleScopeForSecondsSessionsAndArchives() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "tests.stats-export." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: base); defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: ProgressSync.enabledKey)
+        let disk = try LibraryDisk(owner: "stats-export", base: base)
+        let visible = Book(id: "visible-book", title: "公开的书", format: "TXT", chapters: [Chapter(title: "一", text: "一。二。")])
+        let hidden = Book(id: "hidden-book", title: "私密的书", format: "TXT", chapters: [Chapter(title: "一", text: "三。四。")])
+        try disk.write(visible); try disk.write(hidden)
+        try disk.saveCatalog([ShelfEntry(book: visible), ShelfEntry(book: hidden)])
+        let model = AppModel(disk: disk, progressSync: ProgressSync(store: MemoryKeyValueStore(), defaults: defaults, account: { false }))
+        model.setHidden(["hidden-book"], true)
+        let now = Date()
+        let day = AppModel.dayKey(now)
+        model.sessions = [
+            ReadingSession(bookID: "visible-book", title: "公开的书", start: now, end: now.addingTimeInterval(600), seconds: 600, listening: false),
+            ReadingSession(bookID: "hidden-book", title: "私密的书", start: now, end: now.addingTimeInterval(300), seconds: 300, listening: true)
+        ]
+        model.archivedReadingDays = [
+            ArchivedReadingDay(day: day, bookID: "visible-book", listening: false, seconds: 120),
+            ArchivedReadingDay(day: day, bookID: "hidden-book", listening: false, seconds: 999)
+        ]
+        model.hiddenUnlocked = false
+        XCTAssertEqual(model.visibleSessions.map(\.bookID), ["visible-book"])
+        XCTAssertEqual(model.visibleArchivedDays.map(\.bookID), ["visible-book"])
+        XCTAssertEqual(model.visibleReadingSeconds[day] ?? 0, 720, accuracy: 0.001)
+
+        let payload = ReadingStatsExport(exportedAt: now, readingSeconds: model.visibleReadingSeconds, entries: model.visibleEntries.map { .init(id: $0.id, title: $0.title, author: $0.author, chapterCount: $0.chapterCount, percent: $0.percentText, progress: $0.progress) }, sessions: model.visibleSessions, archivedDays: model.visibleArchivedDays)
+        let json = String(data: try Integrity.encoder().encode(payload), encoding: .utf8) ?? ""
+        XCTAssertFalse(json.contains("私密的书"), "导出不得泄露隐藏书名")
+        XCTAssertFalse(json.contains("hidden-book"), "导出不得泄露隐藏书 ID")
+
+        model.hiddenUnlocked = true
+        XCTAssertEqual(model.visibleSessions.count, 2, "解锁后恢复全量会话")
+        _ = try await model.beginLibraryRestore()
+    }
+
+    /// 临时导出路径唯一；分享结束只清理本应用生成的带标识 JSON，不误删其它文件。
+    func testExportedBookTemporaryURLIsUniqueAndCleanupOnlyTouchesOwnFile() throws {
+        let a = ExportedBook.temporaryURL(prefix: "TingyeStats")
+        let b = ExportedBook.temporaryURL(prefix: "TingyeStats")
+        XCTAssertNotEqual(a, b)
+        XCTAssertEqual(a.pathExtension, "json")
+        XCTAssertTrue(a.lastPathComponent.hasPrefix("TingyeStats-"))
+        try Data("{}".utf8).write(to: a)
+        ExportedBook(url: a).removeTemporaryFile()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: a.path))
+
+        let foreign = FileManager.default.temporaryDirectory.appendingPathComponent("a.json")
+        try Data("{}".utf8).write(to: foreign)
+        defer { try? FileManager.default.removeItem(at: foreign) }
+        ExportedBook(url: foreign).removeTemporaryFile()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.path), "短名无标识文件不应被清理")
+    }
+}
+
+
+// MARK: - 审查落地：iCloud 进度同步不得携带书籍正文（TY-06）
+extension NativeCoreTests {
+    func testCloudProgressPayloadNeverCarriesBookText() throws {
+        let locator = JSONValue.object([
+            "href": .string("chapter-0"),
+            "type": .string("text/plain"),
+            "text": .object(["highlight": .string("私密正文摘句"), "before": .string("前文"), "after": .string("后文")]),
+            "locations": .object(["position": .number(1)])
+        ])
+        // 投影只去掉正文摘句，保留匹配所需的资源路径与坐标。
+        let stripped = try XCTUnwrap(ProgressSync.cloudLocator(locator))
+        XCTAssertNil(stripped.object?["text"], "云端定位器不得含正文摘句")
+        XCTAssertEqual(stripped.object?["href"], .string("chapter-0"))
+        XCTAssertNotNil(stripped.object?["locations"])
+
+        var progress = ReadingProgress(chapter: 0, position: 0, updatedAt: 100)
+        progress.anchor = TextAnchor(quote: "私密原句", before: "前", after: "后")
+        progress.locator = locator
+        progress.locatorVersion = 1
+        progress.publicationRevision = "rev"
+        let payload = ProgressSync.payload(progress)
+        XCTAssertEqual(payload["c"] as? Int, 0)
+        XCTAssertEqual(payload["p"] as? Int, 0)
+        XCTAssertNil(payload["anchor"], "文本锚点只留本机，绝不写入云端")
+        if let encoded = payload["locator"] as? String {
+            let decoded = try JSONDecoder().decode(JSONValue.self, from: Data(encoded.utf8))
+            XCTAssertNil(decoded.object?["text"], "上传的定位器不得含正文摘句")
+            let serialized = String(data: try JSONSerialization.data(withJSONObject: payload), encoding: .utf8) ?? ""
+            XCTAssertFalse(serialized.contains("私密正文摘句") || serialized.contains("私密原句"))
+        }
+    }
+}
+

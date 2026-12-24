@@ -214,7 +214,7 @@ struct EditionIntro: View {
 }
 
 struct ThemePalette {
-    let bg, surface, surface2, surfaceSunken, ink, ink2, ink3, ink4, line, lineField: Color
+    let bg, surface, surface2, surfaceSunken, ink, ink2, ink3, ink4, line, lineField, controlTrack: Color
     let accent, accentSoft, clay, onClay, danger, dangerSoft: Color
 
     private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -225,6 +225,8 @@ struct ThemePalette {
                  accent: Color, accentSoft: Color, onAccent: Color, alwaysDark: Bool = false) {
         self.bg = bg; self.surface = surface; self.surface2 = surface2; self.surfaceSunken = surfaceSunken
         self.ink = ink; self.ink2 = ink2; self.ink3 = ink3; ink4 = ink3; self.line = line
+        // 功能性进度轨道：用已达文本对比度的 ink3，确保对 bg/surface/surface2 ≥3:1；装饰线仍用 line。
+        self.controlTrack = ink3
         let baseInk = UIColor(ink)
         self.lineField = Color(UIColor { traits in
             baseInk.resolvedColor(with: traits).withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.16 : 0.14)
@@ -375,6 +377,7 @@ enum Theme {
     static var ink3: Color { palette.ink3 }
     static var ink4: Color { palette.ink4 }
     static var line: Color { palette.line }
+    static var controlTrack: Color { palette.controlTrack }
     static var lineField: Color { palette.lineField }
     static var accent: Color { palette.accent }
     static var accentSoft: Color { palette.accentSoft }

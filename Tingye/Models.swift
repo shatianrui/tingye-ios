@@ -218,6 +218,21 @@ struct ShelfEntry: Codable, Identifiable, Sendable {
     var chapterCount: Int
     /// Local derived index; never added to the cross-platform BackupPacket.
     var sentenceCounts: [Int]?
+    /// 内容版本另存于本机目录，区分书名、作者、格式恰好相同的不同版本。旧目录按需补齐。
+    var contentIdentity: String?
+    static func identity(for book: Book) -> String? {
+        if let source = book.epubSource { return source.sha256.lowercased() }
+        // 不把 PDF、图片或封面再编码成大块 Data。没有可靠版本时沿用旧记录。
+        guard ["TXT", "TEXT", "MD", "MARKDOWN"].contains(book.format.uppercased()) else { return nil }
+        var hash = SHA256()
+        for chapter in book.chapters {
+            for part in [chapter.title, chapter.text] {
+                hash.update(data: Data("\(part.utf8.count):".utf8))
+                hash.update(data: Data(part.utf8))
+            }
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
     var progress: ReadingProgress
     /// 听书只更新这份本机位置；progress 始终是阅读与跨设备续读的位置。
     /// 旧目录没有此字段，首次听书沿用旧进度，不丢失历史位置。
@@ -245,6 +260,7 @@ struct ShelfEntry: Codable, Identifiable, Sendable {
     init(book: Book, progress: ReadingProgress = .init()) {
         id = book.id; title = book.title; author = book.author; format = book.format; color = book.color
         sample = book.sample; local = true; chapterCount = book.chapters.count; self.progress = progress; bookmarks = []
+        contentIdentity = Self.identity(for: book)
         sentenceCounts = book.chapters.map { Sentence.split($0.text).count }
         addedAt = ReadingProgress.now
         intro = [book.fields["description"]?.string, book.fields["intro"]?.string]
@@ -545,4 +561,217 @@ enum Locator {
 enum Integrity {
     static func sha256(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
     static func encoder() -> JSONEncoder { let e = JSONEncoder(); e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]; return e }
+}
+
+// MARK: - TXT 重新分章（TY-12）：先预览、后一次性事务提交
+
+/// 重新分章计划：previewResplit 只读计算生成，丢弃即取消，磁盘不落任何痕迹。
+/// unmapped > 0 时 commitResplit 必须抛错，绝不有损提交；提交用 prepareImport/commitImport
+/// 把新书与目录放进同一个事务，中途失败整体回滚。
+struct TXTResplitPlan: Identifiable, Sendable {
+    let id = UUID()
+    let bookID: String
+    /// 人话预览：规则 + 每章最大字数 + 旧章数 → 新章数 + 迁移统计。
+    let summary: String
+    let oldChapterCount: Int
+    let newChapterCount: Int
+    /// 精确迁移的书签 / 划线数量（含坐标恰好不变的）。
+    let movedBookmarks: Int
+    let movedHighlights: Int
+    /// 无法精确匹配的读听位置与标注总数（含跨章划线）；> 0 禁止提交。
+    let unmapped: Int
+    /// 新章节的书（chapters 与 nativeReadChapters 已更新），提交时整体 staged。
+    let replacement: Book
+    /// 迁移后的目录条目：书签 / 划线 / 读听位置 / 句数 / 内容版本全部落到新坐标。
+    let migrated: ShelfEntry
+    /// 预览时的条目快照：提交时做代际校验，预览后书被改动则拒绝。
+    let baseEntry: ShelfEntry
+    /// 旧章 → 新章（该章首句落点）；空章沿用相邻章，供预览与兜底。
+    let chapterMap: [Int: Int]
+    /// 无法匹配项的人话描述（限量，供报错展示）。
+    let unmappedDetails: [String]
+}
+
+/// 纯函数重建与对齐引擎：不碰磁盘、不碰主线程状态，可在后台任务与测试里直接调用。
+/// 思路：按旧版口径把章节拼回原文（记录被重新插入的标题），用当前规则切出新章，
+/// 再把「旧章句流」与「新章标题标记 + 句流」按原文顺序双指针对齐：
+/// 句子全文相等 → 精确映射；旧句成为新章标题 → 映射到该章开头；
+/// 重插标题（无论成为新标题还是落入正文）→ 跳过，不参与内容对齐，多次分章不累积标题；
+/// 任何对不上的句子（如超长段落被截断）之后的旧句全部视为未匹配，宁可报错不有损。
+enum TXTResplitter {
+    /// 与旧版 resplit 相同的拼回口径；insertedTitles 记录被重新插入的标题行。
+    static func reconstruct(_ book: Book) -> (source: String, insertedTitles: Set<String>) {
+        var inserted: Set<String> = []
+        var parts: [String] = []
+        for chapter in book.chapters {
+            if chapter.title == book.title || chapter.title == "卷首" {
+                parts.append(chapter.text)
+            } else {
+                parts.append(chapter.title + "\n" + chapter.text)
+                inserted.insert(key(chapter.title))
+            }
+        }
+        return (parts.joined(separator: "\n"), inserted)
+    }
+
+    /// 标题比较键：去首尾空白、去 Markdown # 前缀（与 splitByHeadings 的标题口径一致）。
+    private static func key(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"^#+\s*"#, with: "", options: .regularExpression)
+    }
+
+    static func makePlan(book: Book, entry: ShelfEntry, rule: NSRegularExpression?, maxLength: Int, customRule: Bool) throws -> TXTResplitPlan {
+        guard book.format.uppercased() == "TXT" else { throw ReaderError.message("只有 TXT 书籍可以重新分章。") }
+        let (source, insertedTitles) = reconstruct(book)
+        let chapters = BookImporter.splitText(source, title: book.title, rule: rule, maxLength: maxLength)
+        guard !chapters.isEmpty else { throw ReaderError.message("重新分章没有得到任何章节。") }
+
+        struct OldRef { let chapter: Int; let position: Int; let text: String }
+        struct NewRef { let chapter: Int; let position: Int; let text: String; let isTitle: Bool }
+        var oldStream: [OldRef] = []
+        var oldSentences: [[Sentence]] = []
+        for (c, chapter) in book.chapters.enumerated() {
+            let sentences = Sentence.split(chapter.text)
+            oldSentences.append(sentences)
+            for (i, sentence) in sentences.enumerated() { oldStream.append(OldRef(chapter: c, position: i, text: sentence.text)) }
+        }
+        var newStream: [NewRef] = []
+        var newSentences: [[Sentence]] = []
+        for (d, chapter) in chapters.enumerated() {
+            newStream.append(NewRef(chapter: d, position: 0, text: chapter.title, isTitle: true))
+            let sentences = Sentence.split(chapter.text)
+            newSentences.append(sentences)
+            for (j, sentence) in sentences.enumerated() { newStream.append(NewRef(chapter: d, position: j, text: sentence.text, isTitle: false)) }
+        }
+
+        var map: [Int: [Int: (chapter: Int, position: Int)]] = [:]
+        var sources: [Int: Set<Int>] = [:]
+        var i = 0, j = 0
+        while i < oldStream.count && j < newStream.count {
+            let old = oldStream[i], new = newStream[j]
+            if !new.isTitle && old.text == new.text {
+                map[old.chapter, default: [:]][old.position] = (new.chapter, new.position)
+                sources[new.chapter, default: []].insert(old.chapter)
+                i += 1; j += 1
+            } else if new.isTitle && key(old.text) == key(new.text) {
+                // 旧正文里的标题行成为新章标题：引用落到该章开头。
+                map[old.chapter, default: [:]][old.position] = (new.chapter, 0)
+                sources[new.chapter, default: []].insert(old.chapter)
+                i += 1; j += 1
+            } else if new.isTitle && (insertedTitles.contains(key(new.text)) || new.text == book.title || new.text == "卷首"
+                || new.text.range(of: #"^.*（\d+）$"#, options: .regularExpression) != nil) {
+                // 标题来自重插的旧标题或合成标题（卷首 / 书名 / 超长分块编号），不是旧正文内容。
+                j += 1
+            } else if !new.isTitle && insertedTitles.contains(key(new.text)) {
+                // 重插的标题行未匹配新规则而落入正文：跳过，避免污染内容对齐。
+                j += 1
+            } else {
+                // 无法精确对齐（例如超长段落被截断）：其后旧句全部按未匹配处理。
+                break
+            }
+        }
+
+        // 旧章 → 新章兜底映射：取该章首个有映射句子的落点；空章沿用前一章的落点。
+        var chapterMap: [Int: Int] = [:]
+        var last = 0
+        for c in book.chapters.indices {
+            if let first = map[c]?.min(by: { $0.key < $1.key })?.value.chapter {
+                last = first; chapterMap[c] = first
+            } else {
+                chapterMap[c] = min(last, chapters.count - 1)
+            }
+        }
+
+        var unmapped = 0
+        var unmappedDetails: [String] = []
+        func fail(_ text: String) {
+            unmapped += 1
+            if unmappedDetails.count < 8 { unmappedDetails.append(text) }
+        }
+        func locate(_ chapter: Int, _ position: Int, label: String) -> (chapter: Int, position: Int)? {
+            if let hit = map[chapter]?[position] { return hit }
+            if oldSentences.indices.contains(chapter), oldSentences[chapter].isEmpty { return (chapterMap[chapter] ?? 0, 0) }
+            fail("\(label)（第\(chapter + 1)章第\(position + 1)句）无法在新章节中精确匹配")
+            return nil
+        }
+        func move(_ value: ReadingProgress, label: String) -> ReadingProgress {
+            var next = value
+            guard let hit = locate(value.chapter, value.position, label: label) else {
+                next.chapter = min(max(0, value.chapter), chapters.count - 1)
+                next.position = max(0, value.position)
+                return next
+            }
+            next.chapter = hit.chapter; next.position = hit.position
+            next.anchor = Locator.anchor(in: newSentences[hit.chapter], at: hit.position) ?? value.anchor
+            return next
+        }
+
+        var migrated = entry
+        migrated.progress = move(entry.progress, label: "阅读位置")
+        if let listening = entry.listeningProgress { migrated.listeningProgress = move(listening, label: "听书位置") }
+        var movedBookmarks = 0
+        migrated.bookmarks = entry.bookmarks.map { mark in
+            var next = mark
+            guard let hit = locate(mark.chapter, mark.position, label: "书签「\(mark.excerpt.prefix(12))」") else {
+                next.chapter = min(max(0, mark.chapter), chapters.count - 1)
+                return next
+            }
+            next.chapter = hit.chapter; next.position = hit.position
+            next.anchor = Locator.anchor(in: newSentences[hit.chapter], at: hit.position) ?? mark.anchor
+            movedBookmarks += 1
+            return next
+        }
+        var movedHighlights = 0
+        if let highlights = entry.highlights {
+            migrated.highlights = highlights.map { item in
+                var next = item
+                guard item.end >= item.start, let head = map[item.chapter]?[item.start] else {
+                    fail("划线（第\(item.chapter + 1)章第\(item.start + 1)–\(item.end + 1)句）无法精确匹配")
+                    return next
+                }
+                // 整段每一句都必须连续落在同一新章，否则是跨章划线，拒绝有损提交。
+                var contiguous = true
+                for k in item.start...item.end {
+                    guard let hit = map[item.chapter]?[k], hit.chapter == head.chapter, hit.position == head.position + (k - item.start) else {
+                        contiguous = false; break
+                    }
+                }
+                guard contiguous else {
+                    fail("划线（第\(item.chapter + 1)章第\(item.start + 1)–\(item.end + 1)句）跨越新章节，无法整段保留")
+                    return next
+                }
+                next.chapter = head.chapter; next.start = head.position; next.end = head.position + (item.end - item.start)
+                next.anchor = Locator.anchor(in: newSentences[head.chapter], at: head.position) ?? item.anchor
+                movedHighlights += 1
+                return next
+            }
+        }
+
+        // 已读章标记不再整段清除：新章的全部句子都来自已读旧章时才标记已读，宁缺毋滥。
+        let marked = Set(book.fields["nativeReadChapters"]?.array?.compactMap(\.int) ?? [])
+        var replacement = book
+        replacement.fields["chapters"] = .array(chapters.map { .object($0.fields) })
+        if marked.isEmpty {
+            replacement.fields["nativeReadChapters"] = nil
+        } else {
+            let kept = chapters.indices.filter { d in
+                !newSentences[d].isEmpty && sources[d]?.allSatisfy { marked.contains($0) } == true
+            }
+            replacement.fields["nativeReadChapters"] = kept.isEmpty ? nil : .array(kept.map { .number(Double($0)) })
+        }
+
+        migrated.chapterCount = chapters.count
+        migrated.sentenceCounts = newSentences.map(\.count)
+        migrated.contentIdentity = ShelfEntry.identity(for: replacement)
+        // 与修书一致：保留锚点与旧定位器供后台迁移重定位，但撤销同版本权威。
+        migrated = LocatorMigration.invalidated(migrated)
+
+        let ruleText = customRule ? "自定义规则" : "内置规则"
+        var summary = "按\(ruleText)重新分章（每章最多 \(maxLength) 字）：\(book.chapters.count) 章 → \(chapters.count) 章；精确迁移书签 \(movedBookmarks) 个、划线 \(movedHighlights) 条"
+        if unmapped > 0 { summary += "；\(unmapped) 处位置或标注无法精确匹配，不可提交" }
+        return TXTResplitPlan(bookID: book.id, summary: summary, oldChapterCount: book.chapters.count,
+                              newChapterCount: chapters.count, movedBookmarks: movedBookmarks, movedHighlights: movedHighlights,
+                              unmapped: unmapped, replacement: replacement, migrated: migrated, baseEntry: entry,
+                              chapterMap: chapterMap, unmappedDetails: unmappedDetails)
+    }
 }

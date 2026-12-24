@@ -163,7 +163,7 @@ private struct ReaderProgressPanel: View {
                                      @ViewBuilder detail: () -> Detail) -> some View {
         HStack(spacing: 10) {
             ZStack {
-                Circle().stroke(Theme.line, lineWidth: 3)
+                Circle().stroke(Theme.controlTrack, lineWidth: 3)
                 Circle().trim(from: 0, to: CGFloat(value))
                     .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))

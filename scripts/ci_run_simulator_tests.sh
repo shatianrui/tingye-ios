@@ -523,6 +523,9 @@ case "$CMD" in
           testOriginalReaderKeepsTypographyAndContentsReachable \
           testMarginProfileAndReadingStatsRemainAvailable \
           testPDFReaderKeepsReadingToolsAndNotesReachable \
+          testPagedReaderChromeDoesNotReflowOrMoveReadingPosition \
+          testOriginalReaderChromeDoesNotResizeOrMoveItsColumn \
+          testPDFReaderChromeDoesNotResizeScaleOrMoveItsPage \
           testPlayerCanScrubSentencesAndKeepPaused \
           testPlayerToolsAreDirectAndPreservePausedState \
           testLandscapePlayerKeepsPlaybackVisible \

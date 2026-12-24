@@ -30768,6 +30768,1210 @@
           }
         }
       }
+    },
+    "今日还没开始读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reading yet today"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日はまだ読んでいません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日还没开始读"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天還沒開始讀"
+          }
+        }
+      }
+    },
+    "今日已读 %lld 小时 %lld 分钟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %lld h %lld min today"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本日 %lld 時間 %lld 分読了"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日已读 %lld 小时 %lld 分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日已讀 %lld 小時 %lld 分鐘"
+          }
+        }
+      }
+    },
+    "今日 %lld 分钟阅读目标已达成。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's %lld-minute reading goal reached."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本日の %lld 分の読書目標を達成しました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日 %lld 分钟阅读目标已达成。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日 %lld 分鐘閱讀目標已達成。"
+          }
+        }
+      }
+    },
+    "离 %lld 分钟的阅读目标还差一点。翻开书，或者合上眼睛听一段。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Almost at your %lld-minute reading goal. Open a book, or close your eyes and listen."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分の読書目標まであと少し。本を開くか、目を閉じて聞いてみましょう。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离 %lld 分钟的阅读目标还差一点。翻开书，或者合上眼睛听一段。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離 %lld 分鐘的閱讀目標還差一點。翻開書，或者閉上眼睛聽一段。"
+          }
+        }
+      }
+    },
+    "今天读过": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read today"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日読了"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天读过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天讀過"
+          }
+        }
+      }
+    },
+    "昨天读过": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read yesterday"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨日読了"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天读过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天讀過"
+          }
+        }
+      }
+    },
+    "上次阅读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last read"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の読書"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次阅读"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次閱讀"
+          }
+        }
+      }
+    },
+    "支持 EPUB、TXT、PDF、MOBI、AZW3、CBZ、CBT 与听页备份，也可使用 WiFi 传书、WebDAV 或 OPDS。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supports EPUB, TXT, PDF, MOBI, AZW3, CBZ, CBT and Tingye backups, plus WiFi transfer, WebDAV or OPDS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EPUB・TXT・PDF・MOBI・AZW3・CBZ・CBT と Tingye バックアップに対応。WiFi 転送・WebDAV・OPDS も利用できます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持 EPUB、TXT、PDF、MOBI、AZW3、CBZ、CBT 与听页备份，也可使用 WiFi 传书、WebDAV 或 OPDS。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支援 EPUB、TXT、PDF、MOBI、AZW3、CBZ、CBT 與聽頁備份，也可使用 WiFi 傳書、WebDAV 或 OPDS。"
+          }
+        }
+      }
+    },
+    "完整备份这本书": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full backup of this book"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この本を完全バックアップ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整备份这本书"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整備份這本書"
+          }
+        }
+      }
+    },
+    "确认重新分章": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm re-chaptering"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再分章を確認"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认重新分章"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認重新分章"
+          }
+        }
+      }
+    },
+    "按分章规则重新分章？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-chapter using the rules?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分章ルールで再分章しますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按分章规则重新分章？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按分章規則重新分章？"
+          }
+        }
+      }
+    },
+    "正在预览重新分章": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previewing re-chaptering"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再分章をプレビュー中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在预览重新分章"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在預覽重新分章"
+          }
+        }
+      }
+    },
+    "更多操作": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More actions"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その他の操作"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多操作"
+          }
+        }
+      }
+    },
+    "导出 · 修复 · 移除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export · Repair · Remove"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書き出し · 修復 · 削除"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 · 修复 · 移除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出 · 修復 · 移除"
+          }
+        }
+      }
+    },
+    "删除分组并移出书籍": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete group and move books out"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループを削除して本を移動"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除分组并移出书籍"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除分組並移出書籍"
+          }
+        }
+      }
+    },
+    "取消导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel import"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込みをキャンセル"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消导入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消匯入"
+          }
+        }
+      }
+    },
+    "导入已取消": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import cancelled"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込みをキャンセルしました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入已取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入已取消"
+          }
+        }
+      }
+    },
+    "请转为 CBZ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert to CBZ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CBZ に変換してください"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请转为 CBZ"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請轉為 CBZ"
+          }
+        }
+      }
+    },
+    "不支持此格式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported format"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非対応の形式"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持此格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支援此格式"
+          }
+        }
+      }
+    },
+    "不支持此文件格式。支持 EPUB、MOBI、AZW、AZW3、PRC、TXT、PDF、HTML、Markdown、DOCX、CBZ、图片 ZIP、CBT 和听页备份 JSON。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported file format. Supported: EPUB, MOBI, AZW, AZW3, PRC, TXT, PDF, HTML, Markdown, DOCX, CBZ, image ZIP, CBT and Tingye backup JSON."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非対応のファイル形式です。対応形式：EPUB・MOBI・AZW・AZW3・PRC・TXT・PDF・HTML・Markdown・DOCX・CBZ・画像 ZIP・CBT・Tingye バックアップ JSON。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持此文件格式。支持 EPUB、MOBI、AZW、AZW3、PRC、TXT、PDF、HTML、Markdown、DOCX、CBZ、图片 ZIP、CBT 和听页备份 JSON。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支援此檔案格式。支援 EPUB、MOBI、AZW、AZW3、PRC、TXT、PDF、HTML、Markdown、DOCX、CBZ、圖片 ZIP、CBT 與聽頁備份 JSON。"
+          }
+        }
+      }
+    },
+    "未能移除连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove connection"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続を削除できませんでした"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能移除连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能移除連線"
+          }
+        }
+      }
+    },
+    "无法删除钥匙串中的密码，连接已保留。请解锁设备后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the keychain password; the connection was kept. Unlock your device and try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーチェーンのパスワードを削除できず、接続は保持されました。デバイスのロックを解除して再試行してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法删除钥匙串中的密码，连接已保留。请解锁设备后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法刪除鑰匙圈中的密碼，連線已保留。請解鎖裝置後重試。"
+          }
+        }
+      }
+    },
+    "无法读取书源密码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read source password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ソースのパスワードを読み取れません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取书源密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取書源密碼"
+          }
+        }
+      }
+    },
+    "请解锁设备后重试。原密码未更改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock your device and try again. The original password is unchanged."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバイスのロックを解除して再試行してください。元のパスワードは変更されていません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请解锁设备后重试。原密码未更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請解鎖裝置後重試。原密碼未變更。"
+          }
+        }
+      }
+    },
+    "重新读取密码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを再読み込み"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新读取密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新讀取密碼"
+          }
+        }
+      }
+    },
+    "未能保存连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save connection"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続を保存できませんでした"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能保存连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能儲存連線"
+          }
+        }
+      }
+    },
+    "请解锁设备后重试。已保留填写内容，原连接未更改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock your device and try again. Your entries are kept; the original connection is unchanged."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバイスのロックを解除して再試行してください。入力内容は保持され、元の接続は変更されていません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请解锁设备后重试。已保留填写内容，原连接未更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請解鎖裝置後重試。已保留填寫內容，原連線未變更。"
+          }
+        }
+      }
+    },
+    "无法读取书源密码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the source password."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ソースのパスワードを読み取れません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取书源密码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取書源密碼。"
+          }
+        }
+      }
+    },
+    "书架目录需要恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library catalog needs recovery"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリ目録の復元が必要"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书架目录需要恢复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書庫目錄需要恢復"
+          }
+        }
+      }
+    },
+    "原书文件仍保留在设备里。可以先尝试扫描找回；若有 iCloud 或文件备份，建议到「备份与同步」还原，能一并恢复进度与书摘。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original book files are still on this device. Try scanning to recover them; if you have an iCloud or file backup, restoring from Backup & Sync also brings back progress and notes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元の本のファイルは端末に残っています。スキャンして復元を試せます。iCloud またはファイルのバックアップがあれば、「バックアップと同期」から復元すると進捗とメモも戻ります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原书文件仍保留在设备里。可以先尝试扫描找回；若有 iCloud 或文件备份，建议到「备份与同步」还原，能一并恢复进度与书摘。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原書檔案仍保留在裝置裡。可以先嘗試掃描找回；若有 iCloud 或檔案備份，建議到「備份與同步」還原，能一併恢復進度與書摘。"
+          }
+        }
+      }
+    },
+    "书架目录无法读取": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library catalog can't be read"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリ目録を読み取れません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书架目录无法读取"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書庫目錄無法讀取"
+          }
+        }
+      }
+    },
+    "为保护数据，已暂停普通写入。找回的书默认隐藏，需验证身份后查看。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal writes are paused to protect your data. Recovered books are hidden by default; verify your identity to view them."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データ保護のため通常の書き込みを停止しました。復元された本は既定で非表示で、本人確認後に表示できます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为保护数据，已暂停普通写入。找回的书默认隐藏，需验证身份后查看。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為保護資料，已暫停一般寫入。找回的書預設隱藏，需驗證身分後檢視。"
+          }
+        }
+      }
+    },
+    "扫描原书并找回书籍": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan originals and recover books"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元の本をスキャンして復元"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描原书并找回书籍"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描原書並找回書籍"
+          }
+        }
+      }
+    },
+    "分组已更改，请重新确认。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The group changed; please confirm again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グループが変更されました。再度確認してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组已更改，请重新确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分組已變更，請重新確認。"
+          }
+        }
+      }
+    },
+    "「导出书籍备份」的 .json 只含原书与阅读进度，不含书签、划线与听书位置；「完整备份这本书」另含书签、划线与听书位置，须经「备份与同步 → 从文件恢复」还原。备份全部书籍请用「备份与同步 → 导出整库」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Export book backup” (.json) contains only the original book and reading progress, not bookmarks, highlights or listening position. “Full backup of this book” also includes those and must be restored via Backup & Sync → Restore from file. To back up all books, use Backup & Sync → Export entire library."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「書籍バックアップを書き出し」の .json は元の本と読書進捗のみで、ブックマーク・ハイライト・再生位置は含みません。「この本を完全バックアップ」はそれらも含み、「バックアップと同期 → ファイルから復元」で復元します。全書籍のバックアップは「バックアップと同期 → ライブラリ全体を書き出し」を使ってください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「导出书籍备份」的 .json 只含原书与阅读进度，不含书签、划线与听书位置；「完整备份这本书」另含书签、划线与听书位置，须经「备份与同步 → 从文件恢复」还原。备份全部书籍请用「备份与同步 → 导出整库」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「匯出書籍備份」的 .json 只含原書與閱讀進度，不含書籤、劃線與聽書位置；「完整備份這本書」另含書籤、劃線與聽書位置，須經「備份與同步 → 從檔案恢復」還原。備份全部書籍請用「備份與同步 → 匯出整庫」。"
+          }
+        }
+      }
+    },
+    "正在取消，已保存的书籍会保留…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelling; saved books are kept…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル中。保存済みの本は保持されます…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在取消，已保存的书籍会保留…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在取消，已儲存的書籍會保留…"
+          }
+        }
+      }
+    },
+    "正在扫描原书并重建书架目录…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning originals and rebuilding the library catalog…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元の本をスキャンしてライブラリ目録を再構築中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在扫描原书并重建书架目录…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在掃描原書並重建書庫目錄…"
+          }
+        }
+      }
+    },
+    "书架目录需要恢复，请先前往备份与同步还原。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library catalog needs recovery. Restore from Backup & Sync first."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリ目録の復元が必要です。先に「バックアップと同期」から復元してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书架目录需要恢复，请先前往备份与同步还原。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書庫目錄需要恢復，請先前往備份與同步還原。"
+          }
+        }
+      }
+    },
+    "已在还原书库。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A library restore is already in progress."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリの復元はすでに進行中です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在还原书库。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在還原書庫。"
+          }
+        }
+      }
+    },
+    "这本书的相同版本已在书架，已跳过，不会覆盖原来的标注和进度。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This exact version is already on the shelf; skipped so existing notes and progress aren't overwritten."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このバージョンはすでに本棚にあるため、メモと進捗を上書きしないようスキップしました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这本书的相同版本已在书架，已跳过，不会覆盖原来的标注和进度。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這本書的相同版本已在書架，已跳過，不會覆盖原來的標註和進度。"
+          }
+        }
+      }
+    },
+    "书库文件类型异常，已停止操作。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unexpected library file type; operation stopped."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリファイルの種類が不正なため、操作を停止しました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书库文件类型异常，已停止操作。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書庫檔案類型異常，已停止操作。"
+          }
+        }
+      }
+    },
+    "书架目录标识异常。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library catalog identifiers are invalid."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリ目録の識別子が不正です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书架目录标识异常。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書庫目錄識別異常。"
+          }
+        }
+      }
+    },
+    "书架目录缺失，已保留原书。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library catalog is missing; original books are kept."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリ目録が見つかりません。元の本は保持されています。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书架目录缺失，已保留原书。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書庫目錄缺失，已保留原書。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

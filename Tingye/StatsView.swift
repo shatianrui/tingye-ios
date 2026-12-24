@@ -127,7 +127,7 @@ struct StatsView: View {
         .task { if UIReview.screen == "stats-goal" { editGoal() } }
         #endif
         .sheet(isPresented: $editingGoal) { goalEditor }
-        .sheet(item: $export) { ShareSheet(items: [$0.url]) }
+        .sheet(item: $export) { ShareSheet(items: [$0.url], onFinish: { $0.removeTemporaryFile() }) }
     }
 
     private var profileContent: some View {
@@ -563,10 +563,10 @@ struct StatsView: View {
     }
 
     private static let timeOnlyFormatter: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
+        let f = DateFormatter(); f.locale = Locale.app; f.setLocalizedDateFormatFromTemplate("Hm"); return f
     }()
     private static let dateAndTimeFormatter: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "M/d HH:mm"; return f
+        let f = DateFormatter(); f.locale = Locale.app; f.setLocalizedDateFormatFromTemplate("MdHm"); return f
     }()
 
     private func timeRange(_ session: ReadingSession) -> String {
@@ -627,10 +627,10 @@ struct StatsView: View {
     private func exportStats() {
         do {
             model.flushPendingSaves()
-            let payload = ReadingStatsExport(exportedAt: Date(), readingSeconds: model.readingSeconds, entries: model.visibleEntries.map { .init(id: $0.id, title: $0.title, author: $0.author, chapterCount: $0.chapterCount, percent: $0.percentText, progress: $0.progress) }, sessions: model.visibleSessions)
+            let payload = ReadingStatsExport(exportedAt: Date(), readingSeconds: model.visibleReadingSeconds, entries: model.visibleEntries.map { .init(id: $0.id, title: $0.title, author: $0.author, chapterCount: $0.chapterCount, percent: $0.percentText, progress: $0.progress) }, sessions: model.visibleSessions, archivedDays: model.visibleArchivedDays)
             let encoder = Integrity.encoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-reading-stats.json")
+            let url = ExportedBook.temporaryURL(prefix: "TingyeStats")
             try encoder.encode(payload).write(to: url, options: .atomic)
             export = ExportedBook(url: url)
         } catch { model.message = error.localizedDescription }
@@ -769,8 +769,8 @@ enum ReadingReminder {
         let calendar = Calendar.current
         for date in plannedDates(now: now, minutes: minutes, todayMet: todaySeconds >= Double(goalMinutes * 60), calendar: calendar) {
             let content = UNMutableNotificationContent()
-            content.title = "今天读一页？"
-            content.body = "离 \(goalMinutes) 分钟的阅读目标还差一点。翻开书，或者合上眼睛听一段。"
+            content.title = L("今天读一页？")
+            content.body = String(format: L("离 %lld 分钟的阅读目标还差一点。翻开书，或者合上眼睛听一段。"), goalMinutes)
             content.sound = .default
             let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
             let request = UNNotificationRequest(identifier: prefix + AppModel.dayKey(date),

@@ -65,6 +65,19 @@ extension ShelfEntry {
     var percentText: String { started ? ReaderProgress.percent(readFraction) : "未开卷" }
 }
 
+/// 验证与磁盘发布必须同一临界区；同 ID 换源/清库会先撤销旧令牌再清理磁盘。
+private final class LibraryIndexGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var tokens: [String: UUID] = [:]
+    func token(_ id: String) -> UUID? { lock.withLock { tokens[id] } }
+    func begin(_ ids: [String], token: UUID) { lock.withLock { for id in ids { tokens[id] = token } } }
+    func remove(_ id: String) { lock.withLock { tokens[id] = nil } }
+    func reset() { lock.withLock { tokens = [:] } }
+    func save(_ id: String, token: UUID, write: () -> Bool) -> Bool {
+        lock.withLock { tokens[id] == token && write() }
+    }
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     @Published var entries: [ShelfEntry] = []
@@ -72,6 +85,13 @@ final class AppModel: ObservableObject {
     @Published var message: String?
     @Published var notice: AppNotice?
     @Published private(set) var importReport: ImportReport?
+    @Published private(set) var importStage: String?
+    private var importCancelled = false
+    func cancelImport() {
+        guard importReport?.finished == false else { return }
+        importCancelled = true
+        importStage = "正在取消，已保存的书籍会保留…"
+    }
     private var noticeTask: Task<Void, Never>?
     private var listeningObserver: AnyCancellable?
     @Published var busy = false
@@ -80,7 +100,12 @@ final class AppModel: ObservableObject {
     /// 首页搜索交给书架处理，沿用同一套跨分组搜索，不建立第二份查询状态。
     @Published var shelfSearchRequested = false
     /// 书架排序方式:recent 最近阅读 / title 书名 / author 作者 / added 添加时间
-    @Published var sortOrder = "recent"
+    @Published var sortOrder = UserDefaults.standard.string(forKey: "shelf.sort.books") ?? "recent" {
+        didSet { UserDefaults.standard.set(sortOrder, forKey: "shelf.sort.books") }
+    }
+    @Published var comicSortOrder = UserDefaults.standard.string(forKey: "shelf.sort.comics") ?? "recent" {
+        didSet { UserDefaults.standard.set(comicSortOrder, forKey: "shelf.sort.comics") }
+    }
     @Published var selectedBook: Book?
     @Published var showingPlayer = false
     /// 当前真正显示正文的书；展开全屏听书页时暂时清空。
@@ -96,17 +121,20 @@ final class AppModel: ObservableObject {
     @Published var readingSeconds: [String: Double] = [:]
     /// 逐次阅读 / 听书记录（统计页的时段与排行），按书库保存在本机
     @Published var sessions: [ReadingSession] = []
+    var archivedReadingDays: [ArchivedReadingDay] = []
     /// 隐藏模式：用面容 ID / 密码验证后，本次运行期间显示隐藏的书
     @Published var hiddenUnlocked = false
     /// 书架用的轻量索引：封面缩略图与分类在后台读取，不把整本书留在内存里。
     @Published private(set) var covers: [String: UIImage] = [:]
     @Published private(set) var categories: [String: String] = [:]
-    private var indexed: Set<String> = []
+    private let indexGate = LibraryIndexGate()
+    private var coverLoads: [String: Task<Void, Never>] = [:]
+    private var requestedCovers: [String] = []
     private var cacheOrder: [String] = []
     private var coverOrder: [String] = []
     static let maxCachedCovers = 160
     nonisolated(unsafe) private var memoryWarningObserver: NSObjectProtocol?
-    private static let dayFormatter: DateFormatter = { let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
+    private static let dayFormatter: DateFormatter = { let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .autoupdatingCurrent; f.dateFormat = "yyyy-MM-dd"; return f }()
     static func dayKey(_ date: Date) -> String { dayFormatter.string(from: date) }
     /// 连续阅读天数：每天至少 `minimum` 秒（读或听）算一天。今天还没读时从昨天往回数，不让连续记录在当天清零。
     static func readingStreak(_ seconds: [String: Double], today: Date = Date(), minimum: Double = 60, calendar: Calendar = .current) -> (current: Int, longest: Int) {
@@ -141,6 +169,8 @@ final class AppModel: ObservableObject {
     var sessionsDirty = false
     /// 还原替换书库期间暂停目录和书籍写入。
     @Published var restoringLibrary = false
+    /// 目录缺失/损坏时进入只读恢复态：原书保留，禁止普通写入，允许从备份还原或扫描找回。
+    @Published var libraryNeedsRecovery = false
     var activeBookWrites = 0
     private var publicationWrites: Set<String> = []
     private var libraryGeneration = UUID()
@@ -168,8 +198,13 @@ final class AppModel: ObservableObject {
     let owner: String
     var lastBook: ShelfEntry? { entries.filter(\.local).max { $0.progress.updatedAt < $1.progress.updatedAt } }
     var lastListenableBook: ShelfEntry? {
-        visibleEntries.lazy.filter { $0.local && !$0.isComic }
-            .max { readingRecency(for: $0) < readingRecency(for: $1) }
+        let candidates = visibleEntries.filter {
+            $0.local && !$0.isComic && ($0.sentenceCounts?.contains(where: { $0 > 0 }) ?? true)
+        }
+        if let active = player.book?.id, let row = candidates.first(where: { $0.id == active }) { return row }
+        if let heard = candidates.filter({ $0.listeningProgress != nil || $0.hasListened == true })
+            .max(by: { ($0.listeningProgress?.updatedAt ?? 0) < ($1.listeningProgress?.updatedAt ?? 0) }) { return heard }
+        return candidates.max { readingRecency(for: $0) < readingRecency(for: $1) }
     }
     var lastReadingBook: ShelfEntry? {
         visibleEntries.filter { $0.local && ($0.started || $0.lastReadAt != nil) }
@@ -224,7 +259,6 @@ final class AppModel: ObservableObject {
         var removedCovers = false
         for key in Array(nextCovers.keys) where !protected.contains(key) {
             nextCovers[key] = nil
-            indexed.remove(key)
             removedCovers = true
         }
         if removedCovers {
@@ -233,12 +267,21 @@ final class AppModel: ObservableObject {
         }
     }
     func loadLibrary() throws {
+        libraryNeedsRecovery = false
         try requireWritableLibrary()
         flushPendingSaves()
         player.stop(); selectedBook = nil
         invalidateLibraryCache()
         let next = try LibraryDisk(owner: owner)
-        var rows = try next.catalog()
+        if let warning = next.migrationWarning { message = warning }
+        var rows: [ShelfEntry]
+        do { rows = try next.catalog() }
+        catch {
+            disk = next
+            libraryNeedsRecovery = true
+            message = "书架目录无法读取，原书已保留。请到「备份与同步」从备份还原，或在「空间整理」尝试找回书籍。" + error.localizedDescription
+            return
+        }
         let migrationMarker = next.root.appendingPathComponent("legacy-migration-v1.complete")
         var shouldMigrate = !FileManager.default.fileExists(atPath: migrationMarker.path)
         var legacyRows: [String: [String: JSONValue]] = [:]
@@ -269,6 +312,23 @@ final class AppModel: ObservableObject {
         loadSessions()
         indexLibrary()
         scheduleIdleLocatorMigration()
+    }
+    /// 目录损坏/缺失时的显式找回：扫描原书重建目录。找回的书默认隐藏，避免把未知隐私状态的书直接公开。
+    func recoverLibraryFromDisk() async {
+        guard let disk, libraryNeedsRecovery, !busy else { return }
+        busy = true; activity = "正在扫描原书并重建书架目录…"; activeBookWrites += 1
+        defer { busy = false; activity = ""; activeBookWrites -= 1 }
+        let current = entries
+        do {
+            let rows = try await Task.detached(priority: .userInitiated) { try disk.recoverCatalog(existing: current) }.value
+            entries = rows
+            libraryNeedsRecovery = false
+            readingSeconds = UserDefaults.standard.dictionary(forKey: "reading.seconds." + owner) as? [String: Double] ?? [:]
+            loadSessions()
+            invalidateLibraryCache()
+            indexLibrary()
+            notify("已找回 \(rows.count) 本书。为保护隐私，找回的书默认隐藏，可在「隐私与保护」验证后查看；无法读取的原书已保留。")
+        } catch { message = "找回失败，原书未改动：" + error.localizedDescription }
     }
     func notify(_ text: String, importResults: Bool = false) {
         noticeTask?.cancel()
@@ -381,6 +441,17 @@ final class AppModel: ObservableObject {
             cache[cacheOrder.remove(at: index)] = nil
         }
     }
+    func rebuildIndex() async throws -> (success: Int, failed: Int) {
+        try requireWritableLibrary()
+        guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
+        invalidateLibraryCache()
+        try disk.clearIndex()
+        let generation = libraryGeneration, result = IndexResult()
+        let count = entries.filter(\.local).count
+        if let task = startIndexing(result) { await task.value }
+        guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
+        return (result.saved, max(0, count - result.saved))
+    }
     /// 只丢弃封面缩略图与分类索引并在后台重建；不重载书架，正在听的书不受影响。
     func clearIndexCache() {
         guard !restoringLibrary else { return }
@@ -392,14 +463,18 @@ final class AppModel: ObservableObject {
         for task in locatorTasks.values { task.cancel() }; locatorTasks = [:]; locatorTaskTokens = [:]
         locatorMigration.reset()
         for task in indexTasks.values { task.cancel() }
-        cache = [:]; cacheOrder = []; covers = [:]; coverOrder = []; categories = [:]; indexed = []
+        indexGate.reset()
+        for task in coverLoads.values { task.cancel() }
+        coverLoads = [:]; requestedCovers = []
+        cache = [:]; cacheOrder = []; covers = [:]; coverOrder = []; categories = [:]
     }
     func requireWritableLibrary() throws {
+        guard !libraryNeedsRecovery else { throw ReaderError.message("书库目录需要恢复，请先前往备份与同步还原。") }
         guard !restoringLibrary else { throw ReaderError.message("正在还原书库，请完成后重试。") }
     }
     /// 提交旧目录后，取消并等候全部后台索引任务，避免它们写入替换后的书库。
     func beginLibraryRestore() async throws -> [ShelfEntry] {
-        try requireWritableLibrary()
+        guard !restoringLibrary else { throw ReaderError.message("已在还原书库。") }
         guard activeBookWrites == 0 else { throw ReaderError.message("书籍正在保存，请完成后重试还原。") }
         player.stop()
         try commitCatalogSave()
@@ -417,6 +492,11 @@ final class AppModel: ObservableObject {
     func endLibraryRestore(_ restored: [ShelfEntry]?) {
         if let restored {
             entries = restored
+            if libraryNeedsRecovery {
+                readingSeconds = UserDefaults.standard.dictionary(forKey: "reading.seconds." + owner) as? [String: Double] ?? [:]
+                loadSessions()
+                libraryNeedsRecovery = false
+            }
             readiumPublicationStore = nil
         }
         restoringLibrary = false
@@ -427,20 +507,66 @@ final class AppModel: ObservableObject {
     private func forget(_ id: String) {
         anchorSentenceCache = nil; cache[id] = nil; cacheOrder.removeAll { $0 == id }
         covers[id] = nil; coverOrder.removeAll { $0 == id }; categories[id] = nil
-        indexed.remove(id); disk?.removeIndex(id)
+        indexGate.remove(id); disk?.removeIndex(id)
+        coverLoads.removeValue(forKey: id)?.cancel(); requestedCovers.removeAll { $0 == id }
+        locatorTasks[id]?.cancel(); locatorTaskTokens[id] = nil; locatorTasks[id] = nil
+        // 内容已替换/删除：内存与磁盘的旧迁移回执一并作废，避免进度路径误判「已迁移」（TY-31）。
+        locatorMigration.forget(id); disk?.removeLocatorReceipt(id)
         if let store = readiumPublicationStore { Task { try? await store.invalidate(id) } }
         SpotlightIndex.remove(bookIDs: [id])
     }
 
+    /// 只读缩略图；同一本书的并发请求共享读取，不触发正文解码或 Spotlight 更新。
+    func loadCoverIfNeeded(_ id: String) async {
+        guard !restoringLibrary, !Task.isCancelled, let disk, let token = indexGate.token(id) else { return }
+        requestedCovers.removeAll { $0 == id }; requestedCovers.append(id)
+        if requestedCovers.count > 32 { requestedCovers.removeFirst() }
+        if covers[id] != nil {
+            coverOrder.removeAll { $0 == id }; coverOrder.append(id)
+            return
+        }
+        if let task = coverLoads[id] { await task.value; return }
+        let task = Task { [weak self] in
+            let image = await Task.detached(priority: .userInitiated) {
+                disk.cachedIndex(id)?.1.flatMap(UIImage.init(data:))
+            }.value
+            guard let self, !Task.isCancelled, self.indexGate.token(id) == token else { return }
+            self.coverLoads[id] = nil
+            guard let image, self.covers[id] == nil else { return }
+            var next = self.covers
+            next[id] = image; self.coverOrder.append(id)
+            self.trimCovers(&next)
+            self.covers = next
+        }
+        coverLoads[id] = task
+        await task.value
+    }
+
+    private func trimCovers(_ images: inout [String: UIImage]) {
+        let protected = Set([selectedBook?.id, player.book?.id].compactMap { $0 })
+        let recent = Set(requestedCovers)
+        func cost(_ image: UIImage?) -> Int {
+            guard let cg = image?.cgImage else { return 240 * 343 * 4 }
+            return cg.bytesPerRow * cg.height
+        }
+        var bytes = images.values.reduce(0) { $0 + cost($1) }
+        while coverOrder.count > Self.maxCachedCovers || bytes > 48 * 1024 * 1024 {
+            guard let index = coverOrder.firstIndex(where: { !protected.contains($0) && !recent.contains($0) })
+                ?? coverOrder.firstIndex(where: { !protected.contains($0) }) else { break }
+            bytes -= cost(images.removeValue(forKey: coverOrder.remove(at: index)))
+        }
+    }
+    private final class IndexResult { var saved = 0 }
     private struct IndexBatchItem: @unchecked Sendable {
         let id: String
         let category: String?
         let cover: UIImage?
         let counts: [Int]?
         let intro: String?
+        var saved = true
     }
 
-    private func applyIndexBatch(_ batch: [IndexBatchItem], generation: UUID, captured: String) {
+    private func applyIndexBatch(_ batch: [IndexBatchItem], generation: UUID, captured: String, token: UUID, result: IndexResult?) {
         guard !batch.isEmpty, !restoringLibrary, libraryGeneration == generation, owner == captured else { return }
         var nextEntries = entries
         var entriesChanged = false
@@ -448,9 +574,10 @@ final class AppModel: ObservableObject {
         var categoriesChanged = false
         var nextCovers = covers
         var coversChanged = false
-        let protected = Set([selectedBook?.id, player.book?.id].compactMap { $0 })
-
-        for item in batch where indexed.contains(item.id) {
+        var batchIDs = Set<String>()
+        for item in batch where indexGate.token(item.id) == token {
+            if item.saved { result?.saved += 1 }
+            batchIDs.insert(item.id)
             if let counts = item.counts,
                let i = nextEntries.firstIndex(where: { $0.id == item.id }),
                nextEntries[i].sentenceCounts != counts || (nextEntries[i].intro == nil && item.intro != nil) {
@@ -470,20 +597,13 @@ final class AppModel: ObservableObject {
                 coversChanged = true
             }
         }
-        // 只裁剪内存封面缩略图，不移出 indexed，避免超过 maxCachedCovers 的书库反复重索引与反复刷新 Spotlight。
-        while coverOrder.count > Self.maxCachedCovers,
-              let evictIndex = coverOrder.firstIndex(where: { !protected.contains($0) }) {
-            let evicted = coverOrder.remove(at: evictIndex)
-            nextCovers[evicted] = nil
-            coversChanged = true
-        }
+        if coversChanged { trimCovers(&nextCovers) }
         if entriesChanged {
             entries = nextEntries
             scheduleCatalogSave()
         }
         if categoriesChanged { categories = nextCategories }
         if coversChanged { covers = nextCovers }
-        let batchIDs = Set(batch.map(\.id))
         let spotlightEntries = entries.filter { batchIDs.contains($0.id) }
         if !spotlightEntries.isEmpty {
             SpotlightIndex.sync(entries: spotlightEntries)
@@ -491,18 +611,22 @@ final class AppModel: ObservableObject {
     }
 
     /// 在后台为尚未索引的本机书籍读取分类与封面缩略图，按批次合并提交主线程状态以减少大书库重绘。
-    func indexLibrary() {
-        guard !restoringLibrary, let disk else { return }
+    func indexLibrary() { _ = startIndexing(nil) }
+    private func startIndexing(_ result: IndexResult?) -> Task<Void, Never>? {
+        guard !restoringLibrary, let disk else { return nil }
+        let gate = indexGate
         // 按最近阅读时间从旧到新处理，使最近常读的书籍最后写入 LRU 封面缓存并优先保留。
         let ids = entries
-            .filter { $0.local && !indexed.contains($0.id) }
+            .filter { $0.local && gate.token($0.id) == nil }
             .sorted { readingRecency(for: $0) < readingRecency(for: $1) }
             .map(\.id)
-        guard !ids.isEmpty else { return }
-        indexed.formUnion(ids)
+        guard !ids.isEmpty else { return nil }
         let captured = owner, generation = libraryGeneration, taskID = UUID()
+        gate.begin(ids, token: taskID)
+        // 导入和修复已经读取正文、建立句数索引，缩略图不必再解码一次整书。
+        let available = cache.filter { gate.token($0.key) == taskID }
         // 句数索引已在书架目录里、且有缩略图缓存的书，直接读缓存，不必解码整本书。
-        let counted = Set(entries.filter { $0.sentenceCounts != nil }.map(\.id))
+        let counted = Set(entries.filter { $0.sentenceCounts?.count == $0.chapterCount }.map(\.id))
         let batchSize = 24
         indexTasks[taskID] = Task.detached(priority: .utility) { [weak self] in
             var pending: [IndexBatchItem] = []
@@ -513,9 +637,9 @@ final class AppModel: ObservableObject {
                     let cover = data.flatMap(UIImage.init(data:))
                     pending.append(IndexBatchItem(id: id, category: meta.category, cover: cover, counts: nil, intro: nil))
                 } else {
-                    guard let book = try? disk.read(id) else { continue }
+                    guard let book = available[id] ?? (try? disk.read(id)) else { continue }
                     guard !Task.isCancelled else { break }
-                    let counts = book.chapters.map { Sentence.split($0.text).count }
+                    let counts = counted.contains(id) ? nil : book.chapters.map { Sentence.split($0.text).count }
                     let category = book.fields["category"]?.string
                     let intro = [book.fields["description"]?.string, book.fields["intro"]?.string]
                         .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -523,29 +647,32 @@ final class AppModel: ObservableObject {
                     let cover = book.coverData.flatMap(UIImage.init(data:))?.preparingThumbnail(of: CGSize(width: 240, height: 343))
                     let coverData = cover?.jpegData(compressionQuality: 0.85)
                     guard !Task.isCancelled else { break }
-                    disk.saveIndex(id, category: category, cover: coverData)
+                    let saved = gate.save(id, token: taskID) {
+                        disk.saveIndex(id, category: category, cover: coverData)
+                    }
                     guard !Task.isCancelled else { break }
-                    pending.append(IndexBatchItem(id: id, category: category, cover: cover, counts: counts, intro: intro))
+                    pending.append(IndexBatchItem(id: id, category: category, cover: cover, counts: counts, intro: intro, saved: saved))
                 }
                 if pending.count >= batchSize {
                     let chunk = pending
                     pending.removeAll(keepingCapacity: true)
                     await MainActor.run { [weak self] in
-                        self?.applyIndexBatch(chunk, generation: generation, captured: captured)
+                        self?.applyIndexBatch(chunk, generation: generation, captured: captured, token: taskID, result: result)
                     }
                 }
             }
             if !pending.isEmpty && !Task.isCancelled {
                 let chunk = pending
                 await MainActor.run { [weak self] in
-                    self?.applyIndexBatch(chunk, generation: generation, captured: captured)
+                    self?.applyIndexBatch(chunk, generation: generation, captured: captured, token: taskID, result: result)
                 }
             }
             await MainActor.run { [weak self] in self?.indexTasks[taskID] = nil }
         }
+        return indexTasks[taskID]
     }
     /// 写入新导入的书籍。编码、校验与逐章分句在后台进行，大书导入不阻塞界面。
-    func add(_ input: Book, progress: ReadingProgress = .init(), source: EPUBSourceStaging? = nil) async throws {
+    func add(_ input: Book, progress: ReadingProgress = .init(), source: EPUBSourceStaging? = nil, skipExactDuplicate: Bool = false) async throws {
         try requireWritableLibrary()
         activeBookWrites += 1; defer { activeBookWrites -= 1 }
         guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
@@ -561,6 +688,15 @@ final class AppModel: ObservableObject {
         var entry = await Task.detached(priority: .userInitiated) { ShelfEntry(book: book, progress: progress) }.value
         try Task.checkCancellation(); try checkOwner(captured)
         guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
+        if skipExactDuplicate {
+            guard !importCancelled else { throw CancellationError() }
+            if let version = entry.contentIdentity, visibleEntries.contains(where: {
+                $0.id != book.id && $0.local && $0.title == entry.title && $0.author == entry.author
+                    && $0.format == entry.format && $0.contentIdentity == version
+            }) {
+                throw ReaderError.message("这本书的相同版本已在书架，已跳过，不会覆盖原来的标注和进度。")
+            }
+        }
         // 同 ID 书被替换（构建 142）：此前新条目会把旧书的书签、划线与听书位置一并清掉。
         // 现在带锚点的标注按新书内容重定位后保留；导入自带进度（备份 JSON，updatedAt > 0）
         // 优先，否则沿用旧阅读进度（同样重定位）；无锚点旧标注原样保留，不钳制写入。
@@ -641,7 +777,7 @@ final class AppModel: ObservableObject {
         entries[i].progress = progress
         if sync.push(entries[i]) { sync.recordCommit(1) }
         scheduleCatalogSave()
-        if locator == nil { scheduleLocatorMigration(id) }
+        if locator == nil { scheduleLocatorMigration(id, progressOnly: true) }
     }
     /// 听书进度独立存盘，不推送到 iCloud 的阅读位置，也不改变最近阅读排序。
     func saveListeningProgress(_ id: String, chapter: Int, position: Int) {
@@ -658,7 +794,7 @@ final class AppModel: ObservableObject {
         // 朗读进行中每换一句都会触发此回调；避免每句都重读整本 JSON 与重新打开 EPUB 计算 SHA-256，
         // 统一推迟到暂停/停止时由 playbackObserver 补齐听书定位器。
         if !(player.playing && player.book?.id == id) {
-            scheduleLocatorMigration(id)
+            scheduleLocatorMigration(id, progressOnly: true)
         }
     }
     func bookmark(_ id: String, chapter: Int, position: Int, excerpt: String, locator: JSONValue? = nil, revision: String? = nil, generation: UUID? = nil) {
@@ -684,6 +820,7 @@ final class AppModel: ObservableObject {
         // Roll back catalog, Book and source together if any part of deletion fails.
         try disk?.remove(id, catalog: next)
         catalogSaveTask?.cancel(); catalogDirty = false
+        if entries.first(where: { $0.id == id })?.isHidden == true { eraseSessions(for: id) }
         entries = next; forget(id)
         if player.book?.id == id { player.stop() }
     }
@@ -757,23 +894,33 @@ final class AppModel: ObservableObject {
         try requireWritableLibrary()
         guard !urls.isEmpty else { return }
         guard importReport?.finished != false else { throw ReaderError.message("已有导入任务，请等待完成后重试。") }
+        importCancelled = false
+        defer { importStage = nil; importCancelled = false }
         importReport = ImportReport(items: urls.map { ImportItem(name: $0.lastPathComponent) })
         // 解析中的导入也属于写入事务，防止旧文件在还原完成后才继续提交。
         activeBookWrites += 1; defer { activeBookWrites -= 1 }
         let captured = owner, generation = libraryGeneration
         var failures: [String] = []
         for (index, url) in urls.enumerated() {
+            if importCancelled || Task.isCancelled {
+                for remaining in index..<urls.count { importReport?.items[remaining].state = .failed("导入已取消") }
+                throw CancellationError()
+            }
             importReport?.items[index].state = .importing
+            importStage = "正在解析第 \(index + 1) / \(urls.count) 本"
             do {
                 let secured = url.startAccessingSecurityScopedResource(); defer { if secured { url.stopAccessingSecurityScopedResource() } }
                 let imported = try await Task.detached(priority: .userInitiated) { try await BookImporter.readCoordinated(url) }.value
                 try checkOwner(captured)
                 guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
                 try Task.checkCancellation()
-                try await add(imported.book, progress: imported.progress, source: imported.source)
+                guard !importCancelled else { throw CancellationError() }
+                importStage = "正在保存第 \(index + 1) / \(urls.count) 本"
+                try await add(imported.book, progress: imported.progress, source: imported.source,
+                              skipExactDuplicate: url.pathExtension.lowercased() != "json")
                 importReport?.items[index].state = .imported(imported.book.id)
             } catch {
-                let reason = error is DecodingError ? "文件内容无法解析，可能已损坏或不是有效的听页备份。请重新下载原文件后再导入。" : error.localizedDescription
+                let reason = error is CancellationError ? "导入已取消" : error is DecodingError ? "文件内容无法解析，可能已损坏或不是有效的听页备份。请重新下载原文件后再导入。" : error.localizedDescription
                 importReport?.items[index].state = .failed(reason)
                 failures.append(url.lastPathComponent + "：" + reason)
             }
@@ -896,50 +1043,61 @@ final class AppModel: ObservableObject {
         if player.book?.id == id { player.stop() }
         notify("书籍内容与封面已修复，书籍标识、书签和阅读进度已保留。")
     }
-    /// 用当前「TXT 分章规则」重新分章：把现有章节拼回原文再切分，阅读进度按字数映射到新章节开头。
-    func resplit(_ id: String) async throws {
+    /// TY-12 重新分章·预览：只读计算，不写盘；丢弃返回的计划即取消。
+    /// 无法精确匹配的读听位置 / 书签 / 划线计入 plan.unmapped（> 0 时 commitResplit 拒绝提交）；
+    /// 非 TXT、书不在架或正在保存时直接抛错。
+    func previewResplit(_ id: String) async throws -> TXTResplitPlan {
         try requireWritableLibrary()
-        activeBookWrites += 1; defer { activeBookWrites -= 1 }
-        guard publicationWrites.insert(id).inserted else { throw ReaderError.message("这本书正在保存，请稍后重试。") }
-        defer { publicationWrites.remove(id) }
-        guard let row = entries.first(where: { $0.id == id }), row.format.uppercased() == "TXT" else {
+        guard let row = entries.first(where: { $0.id == id }), row.local, row.format.uppercased() == "TXT" else {
             throw ReaderError.message("只有 TXT 书籍可以重新分章。")
         }
+        guard !publicationWrites.contains(id) else { throw ReaderError.message("这本书正在保存，请稍后重试。") }
         let old = try await loadBook(id)
+        let captured = owner, generation = libraryGeneration
         let rule = TxtChapterRules.activeRegex(), maxLength = TxtChapterRules.maxLength
-        let (value, counts, newChapter, newListeningChapter) = try await Task.detached(priority: .userInitiated) { [disk] () -> (Book, [Int], Int, Int?) in
-            let source = old.chapters.map { $0.title == old.title || $0.title == "卷首" ? $0.text : $0.title + "\n" + $0.text }.joined(separator: "\n")
-            var next = old
-            next.fields["chapters"] = .array(BookImporter.splitText(source, title: old.title, rule: rule, maxLength: maxLength).map { .object($0.fields) })
-            next.fields["nativeReadChapters"] = nil
-            func mappedChapter(_ progress: ReadingProgress) -> Int {
-                let offset = old.chapters.prefix(max(0, progress.chapter)).reduce(0) { $0 + $1.text.count }
-                var total = 0, target = 0
-                for (index, chapter) in next.chapters.enumerated() {
-                    if total + chapter.text.count > offset { target = index; break }
-                    total += chapter.text.count; target = index
-                }
-                return target
-            }
-            try disk?.write(next)
-            return (next, next.chapters.map { Sentence.split($0.text).count }, mappedChapter(row.progress), row.listeningProgress.map(mappedChapter))
+        let customRule = UserDefaults.standard.string(forKey: TxtChapterRules.activeKey) != nil
+        let plan = try await Task.detached(priority: .userInitiated) {
+            try TXTResplitter.makePlan(book: old, entry: row, rule: rule, maxLength: maxLength, customRule: customRule)
         }.value
-        forget(id); remember(value); indexLibrary()
-        if let index = entries.firstIndex(where: { $0.id == id }) {
-            var next = entries
-            next[index].chapterCount = value.chapters.count
-            next[index].sentenceCounts = counts
-            if let newListeningChapter, var listening = row.listeningProgress {
-                listening.chapter = newListeningChapter; listening.position = 0
-                next[index].listeningProgress = listening
-            }
-            try disk?.saveCatalog(next)
-            catalogSaveTask?.cancel(); catalogDirty = false
-            entries = next
+        try Task.checkCancellation(); try checkOwner(captured)
+        guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
+        return plan
+    }
+    /// TY-12 重新分章·提交：新书与目录走同一个 prepareImport/commitImport 事务，中途失败整体回滚。
+    /// unmapped > 0、或预览后书被改动（代际校验）时抛错，绝不有损提交。
+    func commitResplit(_ plan: TXTResplitPlan) throws {
+        guard plan.unmapped == 0 else {
+            let detail = plan.unmappedDetails.prefix(3).joined(separator: "；")
+            throw ReaderError.message("有 \(plan.unmapped) 处位置或标注无法精确匹配，未提交重新分章。" + (detail.isEmpty ? "" : "：" + detail))
         }
-        if player.book?.id == id { player.stop() }
-        saveProgress(id, chapter: newChapter, position: 0)
-        notify("已重新分为 \(value.chapters.count) 章，阅读位置移到相近章节开头。")
+        try requireWritableLibrary()
+        guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
+        guard !publicationWrites.contains(plan.bookID) else { throw ReaderError.message("这本书正在保存，请稍后重试。") }
+        guard let index = entries.firstIndex(where: { $0.id == plan.bookID }) else {
+            throw ReaderError.message("书籍已不在书架，请重新预览。")
+        }
+        let current = entries[index]
+        guard current.local, current.chapterCount == plan.oldChapterCount,
+              current.contentIdentity == plan.baseEntry.contentIdentity,
+              try LocatorMigration.token(current) == LocatorMigration.token(plan.baseEntry) else {
+            throw ReaderError.message("预览后书签或进度已变化，请重新预览后再提交。")
+        }
+        var next = entries
+        next[index] = plan.migrated
+        let prepared = try disk.prepareImport(plan.replacement, source: nil)
+        try disk.commitImport(prepared, catalog: next)
+        catalogSaveTask?.cancel(); catalogDirty = false
+        entries = next
+        forget(plan.bookID); remember(plan.replacement)
+        publicationGeneration[plan.bookID] = UUID()
+        if player.book?.id == plan.bookID { player.stop() }
+        if selectedBook?.id == plan.bookID { selectedBook = plan.replacement }
+        indexLibrary(); scheduleLocatorMigration(plan.bookID)
+        notify("已重新分为 \(plan.newChapterCount) 章，书签、划线与读听位置已随内容迁移。")
+    }
+    /// 旧入口兼容：预览 + 立即提交；无法精确匹配时抛错，不再按章首粗略映射、不再清除已读章标记。
+    func resplit(_ id: String) async throws {
+        try commitResplit(await previewResplit(id))
     }
     /// 阅读页关闭（已保存最终位置）后，合并阅读期间被搁置的远端进度。
     func readerClosed(_ id: String) {
@@ -964,11 +1122,7 @@ final class AppModel: ObservableObject {
     /// 记一段阅读或听书时间：按日累计（统计图表），并合并进这本书的当前阅读记录。
     func recordReading(seconds: Double, bookID: String? = nil, title: String = "", listening: Bool = false) {
         guard seconds > 0, seconds <= 30 else { return }
-        let before = readingSeconds[Self.dayKey(Date())] ?? 0
-        readingSeconds[Self.dayKey(Date()), default: 0] += seconds
-        GeneralSettings.celebrateIfGoalReached(before: before, after: before + seconds, model: self)
-        if let bookID { appendSession(seconds: seconds, bookID: bookID, title: title, listening: listening) }
-        else { scheduleSessionsSave() }
+        recordActivity(seconds: seconds, bookID: bookID, title: title, listening: listening)
     }
 
 }
@@ -997,8 +1151,10 @@ extension AppModel {
     /// Cancelling never writes a partial book; invoking again retries every unresolved reference.
     func locatorMigrationReceipt(_ id: String) -> LocatorMigrationReceipt? {
         if let receipt = locatorMigration.receipts[id] { return receipt }
-        guard let disk else { return nil }
-        return try? disk.locatorReceipt(id)
+        guard let disk, let receipt = try? disk.locatorReceipt(id) else { return nil }
+        // 读盘一次即缓存：普通翻页的 progressOnly 短路不再逐页读盘（TY-31）。
+        locatorMigration.committed(receipt)
+        return receipt
     }
     func migrateLocators(_ id: String) async {
         scheduleLocatorMigration(id)
@@ -1042,8 +1198,10 @@ extension AppModel {
             }
         }
     }
-    func scheduleLocatorMigration(_ id: String) {
+    func scheduleLocatorMigration(_ id: String, progressOnly: Bool = false) {
         guard !restoringLibrary, let disk, entries.contains(where: { $0.id == id && $0.local }) else { return }
+        // 普通翻页/逐句进度只更新坐标；已完成迁移的书不必再整本重读、重写目录。
+        if progressOnly, locatorMigrationReceipt(id) != nil { return }
         locatorTasks[id]?.cancel()
         let generation = libraryGeneration, captured = owner, token = UUID()
         locatorTaskTokens[id] = token

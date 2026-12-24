@@ -15,11 +15,12 @@ enum SMBAccess {
     static func client(_ source: RemoteSource) async throws -> SMBClient {
         guard let target = target(source.url) else { throw ReaderError.message("SMB 地址无效，请填写 smb://主机地址。") }
         let client = SMBClient(host: target.host, port: target.port)
+        let user = source.username.trimmingCharacters(in: .whitespaces)
+        let password = user.isEmpty ? "" : try SourceStore.password(for: source.id)
         do {
-            let user = source.username.trimmingCharacters(in: .whitespaces)
-            try await client.login(username: user.isEmpty ? "guest" : user, password: user.isEmpty ? "" : source.password)
+            try await client.login(username: user.isEmpty ? "guest" : user, password: password)
         } catch {
-            throw ReaderError.message("无法登录 SMB 服务器：\(error.localizedDescription)。请检查地址、账号与密码，并确认设备在同一局域网。")
+            throw ReaderError.message("无法登录 SMB 服务器。请检查地址、账号与密码，并确认设备在同一局域网。")
         }
         return client
     }

@@ -34,6 +34,8 @@ struct PDFReader: UIViewRepresentable {
     let data: Data
     let bookID: String
     @Binding var page: Int
+    /// TY-18：仅用户驱动的翻页（滚动/轻扫）回调；程序化 go(to:) 与绑定一致，不触发。
+    var onPageChange: ((Int) -> Void)? = nil
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> PDFView {
 #if DEBUG
@@ -59,7 +61,10 @@ struct PDFReader: UIViewRepresentable {
         context.coordinator.observer = NotificationCenter.default.addObserver(forName: .PDFViewPageChanged, object: view, queue: .main) { [weak coordinator = context.coordinator] _ in
             guard let coordinator, let current = view.currentPage, let doc = view.document else { return }
             let index = doc.index(for: current)
-            if coordinator.parent.page != index { coordinator.parent.page = index }
+            if coordinator.parent.page != index {
+                coordinator.parent.page = index
+                coordinator.parent.onPageChange?(index)
+            }
         }
         context.coordinator.scaleObserver = NotificationCenter.default.addObserver(forName: Notification.Name("PDFViewScaleChangedNotification"), object: view, queue: .main) { [weak coordinator = context.coordinator] _ in
             guard let coordinator, view.scaleFactor > 0 else { return }

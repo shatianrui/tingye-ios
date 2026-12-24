@@ -1532,9 +1532,14 @@ final class DesignFlowTests: XCTestCase {
         }, "必须实际进入横屏布局，且播放与跳句键均可见可点", timeout: 30)
         screenshot(app, "功能键-横屏固定播放控制", wholeScreen: true)
         toggle.tap()
-        waitForReadingCondition({ toggle.exists && toggle.label.contains("暂停朗读") }, "横屏播放键应能开始播放")
+        // 系统语音首次准备可能较慢；放宽等待但不放宽断言，失败时留截图便于定位。
+        let started = waitForUICondition(timeout: 30) { toggle.exists && toggle.label.contains("暂停朗读") }
+        if !started { screenshot(app, "横屏-未能开始播放", wholeScreen: true) }
+        XCTAssertTrue(started, "横屏播放键应能开始播放")
         toggle.tap()
-        waitForReadingCondition({ toggle.exists && toggle.label.contains("继续朗读") }, "横屏播放键应能暂停")
+        let paused = waitForUICondition(timeout: 30) { toggle.exists && toggle.label.contains("继续朗读") }
+        if !paused { screenshot(app, "横屏-未能暂停", wholeScreen: true) }
+        XCTAssertTrue(paused, "横屏播放键应能暂停")
     }
 }
 

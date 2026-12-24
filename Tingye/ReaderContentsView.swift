@@ -203,9 +203,8 @@ struct ContentsView: View {
         guard let matchOffset else { openTarget(.init(chapter: index, position: 0)); return }
         let sentences = Sentence.split(chapter.text)
         let position = Sentence.index(at: matchOffset, in: sentences)
-        let range: NSRange?
-        if book.format.uppercased() == "EPUB" { range = ReaderSearch.hitRange(in: chapter, query: query, offset: matchOffset) }
-        else { range = NSRange(location: matchOffset, length: max(1, min(query.utf16.count, chapter.text.utf16.count - matchOffset))) }
+        // TY-17：统一按字符复核精确命中范围；标题命中无正文范围，不做词级装饰。
+        let range = ReaderSearch.hitRange(in: chapter, query: query, offset: matchOffset)
         openTarget(.init(chapter: index, position: position, textRange: range, anchor: Locator.anchor(in: sentences, at: position)))
     }
     private func openTarget(_ target: LocatorTarget) {
@@ -302,7 +301,7 @@ struct ChapterScrubber: View {
             let knobCenter = scale.center(for: dragging ? draft : Double(chapter))
             let filled = reversed ? width - knobCenter : knobCenter
             ZStack(alignment: .leading) {
-                ProgressLine(value: width > 0 ? Double(filled / width) : 0, track: Theme.line, height: 3)
+                ProgressLine(value: width > 0 ? Double(filled / width) : 0, track: Theme.controlTrack, height: 3)
                     .scaleEffect(x: reversed ? -1 : 1, y: 1)
                     .accessibilityHidden(true)
                 Circle().fill(Theme.accent)
@@ -347,8 +346,13 @@ struct ChapterScrubber: View {
         .accessibilityValue("第 \(shown + 1) \(unit)，共 \(count) \(unit)")
         .accessibilityIdentifier("reader.chapter-progress")
         .accessibilityAdjustableAction { direction in
-            if direction == .increment { onCommit(min(count - 1, chapter + 1)) }
-            else if direction == .decrement { onCommit(max(0, chapter - 1)) }
+            // TY-20：与触摸拖动同一守卫——首末章边界只播报，不提交钳制值，避免把本章重置到第 0 句。
+            let target = direction == .increment ? chapter + 1 : chapter - 1
+            guard (0..<count).contains(target), target != chapter else {
+                UIAccessibility.post(notification: .announcement, argument: target < 0 ? "已经是第一\(unit)" : "已经是最后一\(unit)")
+                return
+            }
+            onCommit(target)
         }
     }
 

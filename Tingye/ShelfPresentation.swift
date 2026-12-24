@@ -7,16 +7,13 @@ extension ShelfView {
 
     private static let studyDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M月d日"
+        formatter.locale = Locale.app
+        formatter.setLocalizedDateFormatFromTemplate("MMMdEEE")
         return formatter
     }()
 
     var todayDateText: String {
-        let now = Date()
-        let weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
-        let weekday = weekdays[max(0, min(6, Calendar.current.component(.weekday, from: now) - 1))]
-        return "\(Self.studyDateFormatter.string(from: now)) · \(weekday)"
+        Self.studyDateFormatter.string(from: Date())
     }
 
     /// 今日已读口径与统计同源：visibleSessions 中 start 落在今日的 seconds 汇总。
@@ -24,8 +21,8 @@ extension ShelfView {
         let calendar = Calendar.current
         let seconds = model.visibleSessions.filter { calendar.isDateInToday($0.start) }.reduce(0) { $0 + $1.seconds }
         let minutes = Int(seconds / 60)
-        guard minutes > 0 else { return "今日还没开始读" }
-        return minutes >= 60 ? "今日已读 \(minutes / 60) 小时 \(minutes % 60) 分钟" : "今日已读 \(minutes) 分钟"
+        guard minutes > 0 else { return L("今日还没开始读") }
+        return minutes >= 60 ? String(format: L("今日已读 %lld 小时 %lld 分钟"), minutes / 60, minutes % 60) : String(format: L("今日已读 %lld 分钟"), minutes)
     }
 
     /// 正在读大卡选书，与 StudyRootView 启动自动打开同一口径：最近在读优先，
@@ -134,6 +131,7 @@ extension ShelfView {
                         BookCoverView(title: book.title, color: book.color, image: nil, width: 114)
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity).tag(book.id)
+                    .task(id: book.id) { await model.loadCoverIfNeeded(book.id) }
             }
         }.tabViewStyle(.page(indexDisplayMode: .never)).accessibilityHidden(true)
         let arrows = HStack {

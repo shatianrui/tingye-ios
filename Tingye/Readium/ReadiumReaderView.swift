@@ -401,7 +401,12 @@ struct ReadiumReaderView: View {
         return ReaderBottomMenu(progress: mapped ? readingProgress : nil) {
             if mapped && readingCounts.count > 1 {
                 ChapterScrubber(chapter: chapter, count: readingCounts.count, isPDF: false,
-                                onStep: { jumpTo(chapter: chapter + $0, position: 0) },
+                                onStep: { delta in
+                                    // TY-20：边界步进不触发跳转，避免把本章重读到第 0 句。
+                                    let target = chapter + delta
+                                    guard readingCounts.indices.contains(target) else { return }
+                                    jumpTo(chapter: target, position: 0)
+                                },
                                 onCommit: { jumpTo(chapter: $0, position: 0) })
             }
         } actions: {
@@ -650,7 +655,16 @@ struct ReadiumReaderView: View {
                 guard locationGeneration == token, session.bridge === bridge else { return }
                 mappedChapter = result.status != .unresolved
                 currentTitle = locator.title
-                guard mappedChapter else { ready = true; updateVisibility(); return }
+                guard mappedChapter else {
+                    // TY-15：无映射插页不覆盖上一个可靠坐标，但已确认的跳转预期必须在此释放，
+                    // 否则后续正文翻页会被旧请求过滤，位置不再保存。
+                    pendingSearch = nil
+                    expectedLocation = nil; expectedChapter = nil; expectedOriginal = nil
+                    if let pendingJump, let jump = model.readerJump, jump.id == book.id,
+                       jump.chapter == pendingJump.chapter, jump.position == pendingJump.position { model.readerJump = nil }
+                    pendingJump = nil
+                    ready = true; updateVisibility(); return
+                }
                 chapter = result.target.chapter; position = result.target.position
                 originalLocation = result.locator
                 if let pendingSearch { showSearch(pendingSearch); self.pendingSearch = nil }

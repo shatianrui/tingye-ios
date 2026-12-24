@@ -10,6 +10,15 @@ struct StorageView: View {
 
     var body: some View {
         SettingsPage(title: "给书库留出空间", detail: "原书与摘记妥善保留，可重建的缓存单独整理。") {
+            if model.libraryNeedsRecovery {
+                SettingsGroup(title: "书架目录需要恢复", footer: "原书文件仍保留在设备里。可以先尝试扫描找回；若有 iCloud 或文件备份，建议到「备份与同步」还原，能一并恢复进度与书摘。") {
+                    EditorialNotice(title: "书架目录无法读取", detail: "为保护数据，已暂停普通写入。找回的书默认隐藏，需验证身份后查看。", kind: .failure)
+                    HairlineRow(showsDivider: false) {
+                        TextButton("扫描原书并找回书籍") { Task { await model.recoverLibraryFromDisk(); rescan() } }
+                            .disabled(model.busy).accessibilityIdentifier("storage.recoverLibrary")
+                    }
+                }
+            }
             SettingsGroup(title: "总占用") {
                 StatBlock(value: StorageUsage.format(usage.reduce(0) { $0 + $1.bytes }), label: "总占用", size: 34)
                 if scanning {

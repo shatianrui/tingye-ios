@@ -25,8 +25,33 @@ extension AppModel {
     }
     static func visibleSessions(_ sessions: [ReadingSession], entries: [ShelfEntry], hiddenUnlocked: Bool) -> [ReadingSession] {
         guard !hiddenUnlocked else { return sessions }
-        let hiddenIDs = Set(entries.filter(\.isHidden).map(\.id))
-        return sessions.filter { !hiddenIDs.contains($0.bookID) }
+        let ids = Set(entries.lazy.filter { !$0.isHidden }.map(\.id))
+        return sessions.filter { ids.contains($0.bookID) }
+    }
+
+    var visibleArchivedDays: [ArchivedReadingDay] {
+        guard !hiddenUnlocked, !archivedReadingDays.isEmpty else { return archivedReadingDays }
+        let ids = Set(visibleEntries.map(\.id))
+        return archivedReadingDays.filter { ids.contains($0.bookID) }
+    }
+
+    /// 日汇总和明细共用可见范围。没有书籍归属的历史差额无法判断隐私，仅解锁后计为未分类。
+    var visibleReadingSeconds: [String: Double] {
+        var totals: [String: Double] = [:]
+        for row in visibleArchivedDays { totals[row.day, default: 0] += row.seconds }
+        // 同一天的连续记录共用一个日键，避免对每条记录都调用 DateFormatter。
+        let calendar = Calendar.current
+        var day: DateInterval?
+        var key = ""
+        for row in visibleSessions {
+            if day?.includesReading(row.start) != true {
+                day = calendar.dateInterval(of: .day, for: row.start)
+                key = Self.dayKey(row.start)
+            }
+            totals[key, default: 0] += row.seconds
+        }
+        if hiddenUnlocked { totals.merge(readingSeconds, uniquingKeysWith: max) }
+        return totals
     }
 
     // MARK: 分组（多级，路径以「/」分隔）
@@ -37,7 +62,7 @@ extension AppModel {
         for entry in visibleEntries {
             guard let group = entry.group, !group.isEmpty else { continue }
             let parts = group.split(separator: "/").map(String.init)
-            for depth in 1...parts.count { paths.insert(parts.prefix(depth).joined(separator: "/")) }
+            for index in parts.indices { paths.insert(parts.prefix(index + 1).joined(separator: "/")) }
         }
         return paths.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
@@ -70,11 +95,54 @@ extension AppModel {
         }
     }
 
-    /// 删除分组：书仍留在书库里，只是不再归入该分组（与 PureLibro 一致）
-    func dissolveGroup(_ path: String) {
-        let ids = Set(books(inGroup: path).map(\.id))
-        let parent = path.split(separator: "/").dropLast().joined(separator: "/")
-        updateEntries(ids) { $0.group = parent.isEmpty ? nil : parent }
+    /// 预览与执行使用同一批条目，不依赖当前书架类型。隐藏书即使已解锁也不移动。
+    struct GroupRemoval: Equatable {
+        let path: String
+        let originals: [String: String]
+        let comics: Int
+        let subgroups: Int
+
+        func destination(for original: String, keepingChildren: Bool) -> String? {
+            let parent = path.split(separator: "/").dropLast().joined(separator: "/")
+            let suffix = keepingChildren ? String(original.dropFirst(path.count + 1)) : ""
+            let joined = [parent, suffix].filter { !$0.isEmpty }.joined(separator: "/")
+            return joined.isEmpty ? nil : joined
+        }
+    }
+
+    func groupRemoval(_ path: String) -> GroupRemoval {
+        var originals = [String: String](), children = Set<String>()
+        var comics = 0
+        for entry in books(inGroup: path) where !entry.isHidden {
+            guard let group = entry.group else { continue }
+            originals[entry.id] = group
+            if entry.isComic { comics += 1 }
+            var child = path
+            for name in group.dropFirst(path.count).split(separator: "/") {
+                child += "/" + name
+                children.insert(child)
+            }
+        }
+        return GroupRemoval(path: path, originals: originals, comics: comics, subgroups: children.count)
+    }
+
+    func applyRemoval(_ plan: GroupRemoval, keepingChildren: Bool, undo: Bool = false) -> Bool {
+        let ids = Set(plan.originals.keys)
+        guard !ids.isEmpty, !restoringLibrary else { return false }
+        let destinations = plan.originals.mapValues { plan.destination(for: $0, keepingChildren: keepingChildren) }
+        func matches(_ entry: ShelfEntry, moved: Bool) -> Bool {
+            !entry.isHidden && entry.group == (moved ? (destinations[entry.id] ?? nil) : plan.originals[entry.id])
+        }
+        let current = entries.filter { ids.contains($0.id) }
+        guard current.count == ids.count, current.allSatisfy({ matches($0, moved: undo) }),
+              undo || groupRemoval(plan.path) == plan else {
+            message = L("分组已更改，请重新确认。")
+            return false
+        }
+        updateEntries(ids) { entry in
+            entry.group = undo ? plan.originals[entry.id] : (destinations[entry.id] ?? nil)
+        }
+        return entries.filter { ids.contains($0.id) }.allSatisfy { matches($0, moved: !undo) }
     }
 
     nonisolated static func normalizedGroup(_ raw: String) -> String {
@@ -106,10 +174,24 @@ extension AppModel {
         if highlight.anchor == nil {
             highlight.anchor = locatorAnchor(bookID: bookID, chapter: highlight.chapter, position: highlight.start)
         }
+        // TY-14：同句两处不相交的划线必须共存。同一内容版本优先按精确字符范围判重叠；
+        // 无法确定精确范围时保留旧标注，不按整句区间自动删（带笔记的项永不自动删）。
+        func preciseRange(_ item: Highlight) -> NSRange? {
+            guard let raw = item.locator?.object?["locations"]?.object?["tingyeRange"] else { return nil }
+            return LocatorBridge.parseRange(raw, length: Int.max)
+        }
+        let newRange = preciseRange(highlight)
         updateEntries([bookID]) { entry in
             var list = entry.highlights ?? []
-            // 同一章里与新划线重叠的旧划线合并为新的一条
-            list.removeAll { $0.chapter == highlight.chapter && $0.start <= highlight.end && highlight.start <= $0.end && $0.note == nil }
+            list.removeAll { old in
+                guard old.chapter == highlight.chapter, old.note == nil else { return false }
+                if let a = preciseRange(old), let b = newRange,
+                   old.publicationRevision == highlight.publicationRevision {
+                    return a.location < NSMaxRange(b) && b.location < NSMaxRange(a)
+                }
+                // 无精确定位（旧数据 / TXT）：无法确定就保留，不自动删；改色/删除走更新与移除入口。
+                return false
+            }
             list.append(highlight)
             entry.highlights = list.sorted { ($0.chapter, $0.start) < ($1.chapter, $1.start) }
         }
@@ -136,35 +218,83 @@ extension AppModel {
 
     private var sessionsKey: String { "reading.sessions." + owner }
 
+    private var archiveKey: String { "reading.days." + owner }
+
     func loadSessions() {
-        guard let data = UserDefaults.standard.data(forKey: sessionsKey),
-              let value = try? JSONDecoder().decode([ReadingSession].self, from: data) else { sessions = []; return }
-        sessions = value
+        let defaults = UserDefaults.standard
+        archivedReadingDays = defaults.data(forKey: archiveKey).flatMap {
+            try? JSONDecoder().decode([ArchivedReadingDay].self, from: $0)
+        } ?? []
+        sessions = defaults.data(forKey: sessionsKey).flatMap {
+            try? JSONDecoder().decode([ReadingSession].self, from: $0)
+        } ?? []
     }
 
-    /// 同一本书、同一种方式（读 / 听）在 3 分钟内的连续活动合并为一条记录；最多保留最近 3000 条。
-    func appendSession(seconds: Double, bookID: String, title: String, listening: Bool) {
-        let now = Date()
+    /// 一次采样只取一个结束时间；按本地零点切片（一天不一定有 86400 秒）。
+    func recordActivity(seconds: Double, bookID: String?, title: String, listening: Bool, now: Date = Date()) {
+        guard seconds > 0, seconds <= 30 else { return }
+        let midnight = Calendar.current.startOfDay(for: now)
+        let today = min(seconds, now.timeIntervalSince(midnight))
+        if seconds > today {
+            appendSession(seconds: seconds - today, bookID: bookID, title: title, listening: listening, end: midnight)
+        }
+        guard today > 0 else { return }
+        appendSession(seconds: today, bookID: bookID, title: title, listening: listening, end: now)
+        guard let bookID, visibleEntries.contains(where: { $0.id == bookID }) else { return }
+        let after = visibleReadingSeconds[Self.dayKey(now)] ?? 0
+        GeneralSettings.celebrateIfGoalReached(before: after - today, after: after, model: self)
+    }
+
+    /// 当天 3 分钟内的同书、同方式活动合并；明细淘汰前保留不含书名的日汇总。
+    private func appendSession(seconds: Double, bookID: String?, title: String, listening: Bool, end: Date) {
+        let start = end.addingTimeInterval(-seconds)
+        readingSeconds[Self.dayKey(start), default: 0] += seconds
+        defer { scheduleSessionsSave() }
+        guard let bookID else { return }
         var list = sessions
-        if let last = list.last, last.bookID == bookID, last.listening == listening, now.timeIntervalSince(last.end) < 180,
-           Calendar.current.isDate(last.start, inSameDayAs: now) {
-            list[list.count - 1].end = now
+        if let last = list.last, last.bookID == bookID, last.listening == listening,
+           end >= last.end, end.timeIntervalSince(last.end) < 180,
+           Calendar.current.isDate(last.start, inSameDayAs: start) {
+            list[list.count - 1].end = end
             list[list.count - 1].seconds += seconds
         } else {
             let name = title.isEmpty ? (entries.first { $0.id == bookID }?.title ?? "") : title
-            list.append(ReadingSession(bookID: bookID, title: name, start: now.addingTimeInterval(-seconds), end: now, seconds: seconds, listening: listening))
+            list.append(ReadingSession(bookID: bookID, title: name, start: start, end: end, seconds: seconds, listening: listening))
         }
-        if list.count > 3000 { list.removeFirst(list.count - 3000) }
+        while list.count > 3000 {
+            let old = list.removeFirst()
+            let day = Self.dayKey(old.start)
+            if let i = archivedReadingDays.lastIndex(where: { $0.day == day && $0.bookID == old.bookID && $0.listening == old.listening }) {
+                archivedReadingDays[i].seconds += old.seconds
+                archivedReadingDays[i].count += 1
+            } else {
+                archivedReadingDays.append(.init(day: day, bookID: old.bookID, listening: old.listening, seconds: old.seconds))
+            }
+        }
         sessions = list
-        scheduleSessionsSave()
+    }
+
+    func eraseSessions(for id: String) {
+        var removed: [String: Double] = [:]
+        for row in sessions where row.bookID == id { removed[Self.dayKey(row.start), default: 0] += row.seconds }
+        for row in archivedReadingDays where row.bookID == id { removed[row.day, default: 0] += row.seconds }
+        for (day, seconds) in removed {
+            let left = (readingSeconds[day] ?? 0) - seconds
+            readingSeconds[day] = left > 0 ? left : nil
+        }
+        archivedReadingDays.removeAll { $0.bookID == id }
+        sessions.removeAll { $0.bookID == id }
+        sessionsDirty = true
+        flushSessionsSave()
     }
 
     func scheduleSessionsSave() {
         sessionsDirty = true
-        sessionsSaveTask?.cancel()
-        // 阅读统计每 5 秒上报一次；将落盘防抖拉长至 30 秒，退后台/暂停/导出时会通过 flushSessionsSave 立即落盘。
+        // 首次变脏后不重置截止时间；加上最长 5 秒采样延迟，正常运行最多约 30 秒。
+        guard sessionsSaveTask == nil else { return }
         sessionsSaveTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            do { try await Task.sleep(for: .seconds(25)) } catch { return }
+            guard !Task.isCancelled else { return }
             self?.flushSessionsSave()
         }
     }
@@ -173,12 +303,25 @@ extension AppModel {
         sessionsSaveTask?.cancel()
         sessionsSaveTask = nil
         guard sessionsDirty else { return }
-        sessionsDirty = false
+        let encoder = JSONEncoder()
+        guard let data = try? encoder.encode(sessions), let days = try? encoder.encode(archivedReadingDays) else { return }
         UserDefaults.standard.set(readingSeconds, forKey: "reading.seconds." + owner)
-        if let data = try? JSONEncoder().encode(sessions) {
-            UserDefaults.standard.set(data, forKey: sessionsKey)
-        }
+        UserDefaults.standard.set(days, forKey: archiveKey)
+        UserDefaults.standard.set(data, forKey: sessionsKey)
+        sessionsDirty = false
     }
+}
+
+struct ArchivedReadingDay: Codable, Sendable {
+    let day: String
+    let bookID: String
+    let listening: Bool
+    var seconds: Double
+    var count = 1
+}
+
+extension DateInterval {
+    func includesReading(_ date: Date) -> Bool { start <= date && date < end }
 }
 
 // MARK: - 隐私锁

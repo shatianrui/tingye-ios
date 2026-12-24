@@ -25,18 +25,11 @@ final class ComicArchive {
     }
 
     static func open(url: URL) throws -> ComicArchive {
+        if let reason = ImportableFile.format(url.lastPathComponent).rejection { throw ReaderError.message(reason) }
         switch url.pathExtension.lowercased() {
         case "cbt":
             let tar = try TarArchive(url: url)
             return ComicArchive(backend: .tar(tar), filePaths: tar.entries.map(\.path))
-        case "cbr":
-            // abbeycode/UnrarKit 仅有 CocoaPods / Carthage 分发、无 SPM 支持，
-            // 与本工程全量 SPM 的依赖方式不兼容，故暂不接入（详见导入格式报告）。
-            throw ReaderError.message("暂不支持 CBR（RAR）漫画包，请先转换为 CBZ 后重新导入。")
-        case "cb7":
-            // PLzmaSDK 虽有官方 SPM 包，但本轮未在可编译环境完成接入验证，
-            // 先留接口：识别格式并给出明确报错（详见导入格式报告）。
-            throw ReaderError.message("暂不支持 CB7（7z）漫画包，请先转换为 CBZ 后重新导入。")
         default:
             let zip = try SafeArchive(url: url)
             return ComicArchive(backend: .zip(zip), filePaths: zip.archive.filter { $0.type == .file }.map(\.path))

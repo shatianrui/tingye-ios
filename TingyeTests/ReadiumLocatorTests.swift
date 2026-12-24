@@ -273,3 +273,81 @@ final class ReadiumLocatorTests: XCTestCase {
         XCTAssertEqual(restored.target.position, Sentence.index(at: offset, in: Sentence.split(text)))
     }
 }
+
+// MARK: - TY-14 / TY-17 阅读器审查回归（新增追加用例，不改动上方既有用例）
+
+@MainActor
+final class ReaderAuditLocatorTests: XCTestCase {
+    private func isolatedModel() throws -> AppModel {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("reader-audit-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let disk = try LibraryDisk(owner: "reader-audit", base: root)
+        let suite = "ReaderAuditLocatorTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(false, forKey: ProgressSync.enabledKey)
+        let model = AppModel(disk: disk, progressSync: ProgressSync(store: MemoryKeyValueStore(), defaults: defaults, account: { false }))
+        addTeardownBlock { @MainActor in
+            defer {
+                defaults.removePersistentDomain(forName: suite)
+                try? FileManager.default.removeItem(at: root)
+            }
+            // 等索引 / 迁移等后台任务收尾后再删临时目录。
+            _ = try await model.beginLibraryRestore()
+        }
+        return model
+    }
+    private func wordHighlight(_ word: String, in text: String, revision: String) -> Highlight {
+        let range = (text as NSString).range(of: word)
+        let locator: Tingye.JSONValue = .object(["locations": .object(["tingyeRange": .object([
+            "start": .number(Double(range.location)), "end": .number(Double(NSMaxRange(range)))
+        ])])])
+        return Highlight(chapter: 0, start: 0, end: 0, text: word, anchor: .init(quote: word),
+                         locator: locator, locatorVersion: LocatorBridge.version, publicationRevision: revision)
+    }
+    func testTY14TwoWordsInOneSentenceCoexistAndOnlyPreciseOverlapReplaces() throws {
+        let model = try isolatedModel()
+        let text = "第一个词与第二个词在同一句。"
+        let book = LocatorTestSupport.book([text])
+        model.entries = [ShelfEntry(book: book)]
+        let first = wordHighlight("第一个词", in: text, revision: "rev-1")
+        let second = wordHighlight("第二个词", in: text, revision: "rev-1")
+        model.addHighlight(book.id, first)
+        model.addHighlight(book.id, second)
+        XCTAssertEqual(model.entries.first?.notes.count, 2, "同句两处不相交划线必须共存")
+        var noted = first; noted.note = "保留"
+        model.updateHighlight(book.id, noted)
+        let overlap = wordHighlight("词与第二个", in: text, revision: "rev-1")
+        model.addHighlight(book.id, overlap)
+        let after = try XCTUnwrap(model.entries.first?.notes)
+        XCTAssertEqual(after.count, 2, "只替换真正重叠的旧划线")
+        XCTAssertTrue(after.contains { $0.note == "保留" }, "带笔记的项不被自动删除")
+        XCTAssertFalse(after.contains { $0.id == second.id })
+        // 内容版本不同则无法比较范围：保留，不合并。
+        model.addHighlight(book.id, wordHighlight("第二个词", in: text, revision: "rev-2"))
+        XCTAssertEqual(model.entries.first?.notes.count, 3)
+    }
+    func testTY14LegacyHighlightsWithoutPreciseRangeAreKept() throws {
+        let model = try isolatedModel()
+        let book = LocatorTestSupport.book(["同句。同句。"])
+        model.entries = [ShelfEntry(book: book)]
+        model.addHighlight(book.id, Highlight(chapter: 0, start: 0, end: 0, text: "同句。", anchor: .init(quote: "同句。"), color: "green", style: "underline"))
+        model.addHighlight(book.id, Highlight(chapter: 0, start: 0, end: 0, text: "同句。", anchor: .init(quote: "同句。"), color: "blue", style: "wavy"))
+        XCTAssertEqual(model.entries.first?.notes.count, 2, "无法确定精确范围时保留，不按整句区间删")
+    }
+    func testTY17SearchHitsResolveToTheWordNotTheSentence() throws {
+        let text = "关键词出现一次，同一个长句里关键词又出现一次。"
+        let chapter = Chapter(title: "第1章", text: text)
+        let hits = ReaderSearch.matches(in: [chapter], query: "关键词")
+        XCTAssertEqual(hits.count, 2)
+        XCTAssertNotEqual(hits[0].offset, hits[1].offset)
+        let sentences = Sentence.split(text)
+        XCTAssertEqual(Sentence.index(at: hits[0].offset, in: sentences), Sentence.index(at: hits[1].offset, in: sentences), "两次命中落在同一句")
+        for hit in hits {
+            let range = try XCTUnwrap(ReaderSearch.hitRange(in: chapter, query: "关键词", offset: hit.offset))
+            XCTAssertEqual(range.location, hit.offset)
+            XCTAssertEqual((text as NSString).substring(with: range), "关键词")
+        }
+        XCTAssertNil(ReaderSearch.hitRange(in: chapter, query: "关键词", offset: 1), "非命中位置不造出词级范围")
+    }
+}

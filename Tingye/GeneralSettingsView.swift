@@ -19,12 +19,12 @@ enum GeneralSettings {
         guard goalNoticeEnabled else { return }
         let goal = Double((UserDefaults.standard.object(forKey: "goal.dailyMinutes") as? Int ?? 30) * 60)
         guard before < goal, after >= goal else { return }
-        let text = "今日 \(Int(goal / 60)) 分钟阅读目标已达成。"
+        let text = String(format: L("今日 %lld 分钟阅读目标已达成。"), Int(goal / 60))
         if UIApplication.shared.applicationState == .active {
             model.notify(text)
         } else {
             let content = UNMutableNotificationContent()
-            content.title = "目标达成"; content.body = text; content.sound = .default
+            content.title = L("目标达成"); content.body = text; content.sound = .default
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "tingye.goal." + AppModel.dayKey(Date()), content: content, trigger: nil))
         }
         // 达标后撤掉今天剩下的每日提醒。

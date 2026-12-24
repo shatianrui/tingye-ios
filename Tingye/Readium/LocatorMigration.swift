@@ -19,6 +19,9 @@ final class LocatorMigration: ObservableObject {
     private(set) var receipts: [String: LocatorMigrationReceipt] = [:]
     func set(_ state: State, for id: String) { states[id] = state }
     func reset() { states = [:]; receipts = [:] }
+    /// 内容被替换/删除（修书、重新分章、同 ID 换源、移除）：作废该书的状态与回执，
+    /// 避免普通进度的 progressOnly 短路凭旧回执误判「已迁移」（TY-31）。
+    func forget(_ id: String) { states[id] = nil; receipts[id] = nil }
     /// Equality token excludes shelf metadata, includes all four reference arrays and their business data.
     static func token(_ entry: ShelfEntry) throws -> Data {
         struct References: Encodable {
@@ -144,5 +147,10 @@ extension LibraryDisk {
         let directory = root.appendingPathComponent("LocatorMigration", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Integrity.encoder().encode(receipt).write(to: directory.appendingPathComponent(receipt.bookID + "-receipt.json"), options: .atomic)
+    }
+    /// 书籍内容被替换/删除时作废旧回执；下次迁移成功会写入新回执。
+    func removeLocatorReceipt(_ id: String) {
+        guard Book.validID(id) else { return }
+        try? FileManager.default.removeItem(at: root.appendingPathComponent("LocatorMigration/" + id + "-receipt.json"))
     }
 }
