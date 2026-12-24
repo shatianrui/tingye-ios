@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844">
+  <rect width="390" height="844" fill="#FBF7EE"/>
+  <text x="30" y="37" font-family="-apple-system,'PingFang SC',sans-serif" font-size="14" font-weight="700" fill="#3A362F">9:41</text>
+  <text x="296" y="37" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11" font-weight="600" fill="#3A362F">5G</text>
+  <g transform="translate(318,27)" stroke="#3A362F" stroke-width="1.6" fill="none" stroke-linecap="round">
+    <path d="M2 6a8 8 0 0 1 12 0M4.5 9a5 5 0 0 1 7 0M7 12a2 2 0 0 1 2 0"/><circle cx="8" cy="14" r="1.1" fill="#3A362F" stroke="none"/>
+  </g>
+  <rect x="342" y="27" width="24" height="12" rx="3.5" fill="none" stroke="#3A362F" stroke-width="1.4" opacity=".5"/>
+  <rect x="344" y="29" width="16" height="8" rx="2" fill="#3A362F"/>
+  <rect x="367.5" y="30.5" width="2.5" height="5" rx="1.2" fill="#3A362F" opacity=".5"/>
+  <!-- reader chrome -->
+  <text x="30" y="80" font-family="-apple-system,'PingFang SC',sans-serif" font-size="14" fill="#8A8175">‹</text>
+  <text x="52" y="80" font-family="-apple-system,'PingFang SC',sans-serif" font-size="12.5" fill="#8A8175">故乡</text>
+  <text x="318" y="80" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13" fill="#8A8175">Aa</text>
+  <text x="360" y="80" text-anchor="end" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13" letter-spacing="1.5" fill="#8A8175">•••</text>
+  <line x1="30" y1="96" x2="360" y2="96" stroke="#EAE2D2"/>
+  <!-- chapter title -->
+  <text x="195" y="152" text-anchor="middle" font-family="'Songti SC','STSong','SimSun',serif" font-size="21" letter-spacing="4" fill="#292724">第一章 · 归乡</text>
+  <rect x="175" y="166" width="40" height="2" fill="#98432E"/>
+  <!-- body -->
+  <g font-family="'Songti SC','STSong','SimSun',serif" font-size="16.5" fill="#3A362F">
+    <text x="36" y="212">　　我冒了严寒，回到相隔二千余里，</text>
+    <text x="36" y="246">别了二十余年的故乡去。</text>
+    <text x="36" y="294">　　时候既然是深冬；渐近故乡时，天气</text>
+    <text x="36" y="328">又阴晦了，冷风吹进船舱中，呜呜的响，</text>
+    <text x="36" y="362">从篷隙向外一望，苍黄的天底下，</text>
+    <text x="36" y="396">远近横着几个萧索的荒村。</text>
+  </g>
+  <!-- highlighted sentence -->
+  <rect x="28" y="416" width="334" height="70" rx="10" fill="#F1E3DB"/>
+  <g font-family="'Songti SC','STSong','SimSun',serif" font-size="16.5" fill="#7A3524">
+    <text x="40" y="450">阿！这不是我二十年来时时记得的</text>
+    <text x="40" y="484">故乡？</text>
+  </g>
+  <g font-family="'Songti SC','STSong','SimSun',serif" font-size="16.5" fill="#3A362F">
+    <text x="36" y="532">　　我的心禁不住悲凉起来了。</text>
+  </g>
+  <!-- footer -->
+  <line x1="30" y1="768" x2="360" y2="768" stroke="#EAE2D2"/>
+  <text x="30" y="794" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11" fill="#8A8175">第一章 · 归乡</text>
+  <text x="360" y="794" text-anchor="end" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11" fill="#8A8175">12 / 36</text>
+  <rect x="0" y="838" width="390" height="6" fill="#EAE2D2"/>
+  <rect x="0" y="838" width="130" height="6" fill="#98432E"/>
+</svg>
