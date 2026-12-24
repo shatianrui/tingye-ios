@@ -232,8 +232,8 @@ extension ImportPipelineTests {
         XCTAssertNotNil(storedPDF.fields["originalFiles"])
         XCTAssertEqual(storedPDF.fields["pdf"]?.string, "tingye-file:original.pdf")
         XCTAssertEqual(try Data(contentsOf: disk.publicationDirectory(legacyPDF.id).appendingPathComponent("original.pdf")), pdfBytes)
-        XCTAssertFalse(String(decoding: Data(contentsOf: disk.file(legacyPDF.id)), as: UTF8.self).contains(pdfBytes.base64EncodedString()))
-        XCTAssertFalse(String(decoding: Data(contentsOf: disk.file(legacyPDF.id)), as: UTF8.self).contains(base.path))
+        XCTAssertFalse(String(decoding: try Data(contentsOf: disk.file(legacyPDF.id)), as: UTF8.self).contains(pdfBytes.base64EncodedString()))
+        XCTAssertFalse(String(decoding: try Data(contentsOf: disk.file(legacyPDF.id)), as: UTF8.self).contains(base.path))
         // 普通阅读状态写回不能把兼容水合的 Base64 再塞回 JSON，也不能丢原件。
         openedPDF.fields["nativeReadChapters"] = .array([.number(0)])
         try disk.write(openedPDF)
