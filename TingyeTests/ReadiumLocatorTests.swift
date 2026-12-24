@@ -299,9 +299,12 @@ final class ReaderAuditLocatorTests: XCTestCase {
     }
     private func wordHighlight(_ word: String, in text: String, revision: String) -> Highlight {
         let range = (text as NSString).range(of: word)
-        let locator: Tingye.JSONValue = .object(["locations": .object(["tingyeRange": .object([
-            "start": .number(Double(range.location)), "end": .number(Double(NSMaxRange(range)))
-        ])])])
+        let locator: Tingye.JSONValue = .object([
+            "href": .string("tingye://book/ty14/chapter/0"), "type": .string("text/plain"),
+            "locations": .object(["tingyeRange": .object([
+                "start": .number(Double(range.location)), "end": .number(Double(NSMaxRange(range)))
+            ])])
+        ])
         return Highlight(chapter: 0, start: 0, end: 0, text: word, anchor: .init(quote: word),
                          locator: locator, locatorVersion: LocatorBridge.version, publicationRevision: revision)
     }

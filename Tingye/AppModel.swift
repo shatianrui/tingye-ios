@@ -672,7 +672,7 @@ final class AppModel: ObservableObject {
         return indexTasks[taskID]
     }
     /// 写入新导入的书籍。编码、校验与逐章分句在后台进行，大书导入不阻塞界面。
-    func add(_ input: Book, progress: ReadingProgress = .init(), source: EPUBSourceStaging? = nil, skipExactDuplicate: Bool = false) async throws {
+    func add(_ input: Book, progress: ReadingProgress = .init(), source: EPUBSourceStaging? = nil) async throws {
         try requireWritableLibrary()
         activeBookWrites += 1; defer { activeBookWrites -= 1 }
         guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
@@ -688,15 +688,6 @@ final class AppModel: ObservableObject {
         var entry = await Task.detached(priority: .userInitiated) { ShelfEntry(book: book, progress: progress) }.value
         try Task.checkCancellation(); try checkOwner(captured)
         guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
-        if skipExactDuplicate {
-            guard !importCancelled else { throw CancellationError() }
-            if let version = entry.contentIdentity, visibleEntries.contains(where: {
-                $0.id != book.id && $0.local && $0.title == entry.title && $0.author == entry.author
-                    && $0.format == entry.format && $0.contentIdentity == version
-            }) {
-                throw ReaderError.message("这本书的相同版本已在书架，已跳过，不会覆盖原来的标注和进度。")
-            }
-        }
         // 同 ID 书被替换（构建 142）：此前新条目会把旧书的书签、划线与听书位置一并清掉。
         // 现在带锚点的标注按新书内容重定位后保留；导入自带进度（备份 JSON，updatedAt > 0）
         // 优先，否则沿用旧阅读进度（同样重定位）；无锚点旧标注原样保留，不钳制写入。
@@ -916,8 +907,7 @@ final class AppModel: ObservableObject {
                 try Task.checkCancellation()
                 guard !importCancelled else { throw CancellationError() }
                 importStage = "正在保存第 \(index + 1) / \(urls.count) 本"
-                try await add(imported.book, progress: imported.progress, source: imported.source,
-                              skipExactDuplicate: url.pathExtension.lowercased() != "json")
+                try await add(imported.book, progress: imported.progress, source: imported.source)
                 importReport?.items[index].state = .imported(imported.book.id)
             } catch {
                 let reason = error is CancellationError ? "导入已取消" : error is DecodingError ? "文件内容无法解析，可能已损坏或不是有效的听页备份。请重新下载原文件后再导入。" : error.localizedDescription

@@ -3184,7 +3184,7 @@ extension NativeCoreTests {
         XCTAssertNil(TingyeIntentRouter.takePending())
     }
 
-    func testLibraryDiskMigratesLegacyDocumentsContainerAndCleansStaleRestoreDirs() throws {
+    func testLibraryDiskMigratesLegacyDocumentsContainerAndPreservesRestoreSiblings() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-migrate-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let legacyBase = root.appendingPathComponent("Documents", isDirectory: true)
@@ -3209,7 +3209,8 @@ extension NativeCoreTests {
         let entries = try migratedDisk.catalog()
         XCTAssertEqual(entries.map(\.id), ["migrated-book"])
         XCTAssertEqual(try migratedDisk.read("migrated-book").title, "迁移测试")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: targetBase.appendingPathComponent("TingyeNative/restore-stale").path))
+        // restore-* 可能是合法账号书库，迁移不得按名字删除；应原样保留。
+        XCTAssertTrue(FileManager.default.fileExists(atPath: targetBase.appendingPathComponent("TingyeNative/restore-stale").path))
     }
 
     func testStorageUsageCountsIndexUnderCoversNotLibrary() throws {

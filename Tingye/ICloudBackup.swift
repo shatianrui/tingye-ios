@@ -254,6 +254,8 @@ extension LibraryDisk {
         let stagingOwner = root.lastPathComponent
         let staging = transaction.appendingPathComponent("TingyeNative", isDirectory: true).appendingPathComponent(stagingOwner, isDirectory: true)
         let rollback = root.appendingPathExtension("restore-backup")
+        // copyItem 需要目标父目录已存在；staging 位于 transaction/TingyeNative/<owner>。
+        try fm.createDirectory(at: staging.deletingLastPathComponent(), withIntermediateDirectories: true)
         try fm.copyItem(at: root, to: staging)
         let stageDisk = try LibraryDisk(owner: stagingOwner, base: transaction)
         var next = entries
