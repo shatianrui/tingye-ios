@@ -4,11 +4,11 @@
 
 ## 界面主题
 
-在「设置 → 外观」选择 4 套基础主题（赤陶书刊、苔庭、铅字、夜航）与 4 套精品主题（青瓷、取色、日报、夜听）。除始终深色的夜航外，其余主题均支持日间与夜间配色。旧主题设置会迁移；已保存的正文纸色、字体和书库布局仍独立生效。
+在「设置 → 外观」选择 4 套基础主题（赤陶书刊、苔庭、铅字、夜航）与 4 套精品主题（青瓷、取色、日报、夜听）。**夜航与夜听始终使用深色**；其余主题支持日间与夜间配色。旧主题设置会迁移；已保存的正文纸色、字体和书库布局仍独立生效。
 
 主题应用到书库与详情、文字／EPUB／PDF／漫画阅读工具、播放与声音设置、摘记和专注、统计、导入和远程书源、WiFi 上传网页、备份恢复、隐私和应用锁。系统文件选择、分享、身份验证与音频输出使用原生界面。真实封面与原书插图使用原色。
 
-当前开发版本为 **1.26.0（143）· Anthropic-inspired 全界面重设计（未发布、未完成 iOS 验收）**；版本号以 `Tingye.xcodeproj/project.pbxproj` 的 `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` 为准，本文件其他版本数字均为各历史版本的发布记录。
+当前内部 TestFlight 已上传 **1.26.0 · Build 210**，归档、上传及加入内部组成功。营销版本为 **1.26.0**；工程内 `CURRENT_PROJECT_VERSION` 是源码基线 **197**，上传工作流依据 App Store Connect 已用编号选择实际构建号，二者不可混用。上传成功不等于真机安装或完整 UI 验收成功，后续结果以对应提交的 Actions 日志和结果包为准。
 
 以下为历史签名上传记录（不是本次重设计的构建或验证结果）：**1.24.0（123）· 悬浮阅读菜单**。iOS / iPadOS 与 Mac Catalyst 均已收到 `Upload succeeded` / `EXPORT SUCCEEDED`，退出码 0。iOS TestFlight 已显示 **1.24.0 Build 123** 与「安装」（54.2 MB），确认当前测试账号可安装；Mac TestFlight 已显示 **1.24.0 Build 123** 与「更新」（60.6 MB），确认当前测试账号可更新。详见[123 发布证据](docs/testflight-123.json)和[发布历史](docs/RELEASE_HISTORY.md)。
 
@@ -25,7 +25,7 @@
 - [本地导入回归、源码失败模式、测试与 provider 待验收矩阵](docs/LOCAL-IMPORT-REGRESSION.md)
 - [无签名构建、来源 SHA 和发布门槛](docs/UNSIGNED-IPA.md)
 
-**当前仅本地实现与 Linux 静态检查；未编译、未运行 iOS 测试、未 build IPA、未发布。** 原有 174 单元/28 UI 回归均保留，新增 8 单元/2 UI；不能把新增测试源码或语法检查当成运行通过。导入修改缓解源码中识别的失败模式，真机回归仍待完成。
+**测试与发布状态必须按提交区分。** Build 210 已上传不代表后续工作区改动已经通过测试。`Tests` 默认运行 smoke，定时任务运行 full；内部 TestFlight 发布候选要求单元测试与 full UI 均成功。新增测试源码或静态检查不等于模拟器、真机或提供方验收通过。
 
 ## 历史发布摘录
 
@@ -125,6 +125,19 @@ xcodebuild -project Tingye.xcodeproj -scheme Tingye -configuration Debug \
 - 历史版本 **1.24.0（122）** 当时完成 **112 核心 + 23 UI = 135 项测试**，**1.24.0（121）** 当时完成 **100 核心 + 20 项 UI 回归**；两版均完成双端 Release 归档与包检查，分别见 [122 验收记录](docs/VALIDATION-122.md)和 [121 验收记录](docs/VALIDATION-121.md)。历史验收与未覆盖项目保留在[验收清单](docs/ACCEPTANCE.md)。模拟器与离线测试不能代替真实语音、蓝牙、来电和跨设备 iCloud 验收。
 
 `create-project.rb` 是工程重建辅助脚本，日常开发无需执行；重建后仍须审查签名、资源及 Xcode 构建配置差异。发布版本和构建号只有在准备实际归档时才递增。
+
+## 当前数据、恢复与交付检查
+
+- 本机书库位于 `Documents/TingyeNative/<owner>/Books`。恢复先校验、确认和暂存，再替换对应书籍；失败保留现有书库。旧目录、旧备份及缺少新增可选字段的快照继续可解码。隐私统计导出仅含当前可见书目与同口径日归档，不含隐藏书名或 ID，临时导出文件在分享结束后清理。
+- UI smoke 包含 TXT、原书、PDF 阅读菜单布局，以及章节导航和听书结束确认；full 运行全部 UI 测试。实际 profile 写入 `TestResults/ui-profile.txt`；断言失败不重试，仅有的启动环境重试保留两次日志与结果包。
+- 两个 IPA 工作流生成 `sizes.json` / `sizes.md`，记录实际完整 IPA、未压缩 App 内容及每个内置字体大小；TestFlight 保留 Xcode 实际生成的 App Thinning 报告，未生成则明确记录，不估算下载量或节省量。
+- 暂不裁字形或子集化内置字体：离线任意文本、旧字体偏好与 OFL 修改版/保留字体名义务需要先验证。无签名 `--slim-fonts` 只是移除两个可选 LXGW 文件并使用既有回退，不是 TestFlight 子集化，不声称实测节省。
+- `.gitignore` 排除签名目录、证书、私钥、描述文件和 keychain，但正常 `.entitlements` 源码仍跟踪；CI 在测试前检查已跟踪签名文件。
+
+```sh
+node scripts/test-release-hygiene.js
+python3 scripts/report-bundle-sizes.py --ipa path/to/Tingye.ipa --output build/BundleSizes/sizes.json
+```
 
 ## 主要文件
 

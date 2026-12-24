@@ -164,3 +164,178 @@ extension ImportPipelineTests {
         XCTAssertFalse(player.followClockActive, "暂停后应取消跟读时钟")
     }
 }
+
+
+// MARK: - 目录写入协调（TY-48）
+@MainActor
+final class CatalogWriteCoordinatorTests: XCTestCase {
+    func testCatalogWritesOwnDebounceCommitAndFailureState() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "catalog-writer", base: base)
+        let book = Book(title: "目录", format: "TXT", chapters: [Chapter(title: "一", text: "正文")])
+        let rows = [ShelfEntry(book: book)]
+        var writes = 0
+        var errors: [String] = []
+        func coordinator(write: @escaping @Sendable (LibraryDisk, [ShelfEntry]) throws -> Void) -> CatalogWriteCoordinator {
+            CatalogWriteCoordinator(snapshot: { rows }, disk: { disk }, write: write, onFailure: { errors.append($0.localizedDescription) })
+        }
+        let writer = coordinator { disk, rows in writes += 1; try disk.saveCatalog(rows) }
+        writer.commit()
+        XCTAssertEqual(writes, 0, "没有变更时不应写目录")
+        writer.schedule()
+        writer.schedule()
+        writer.commit()
+        writer.commit()
+        XCTAssertEqual(writes, 1, "同一次提交不得重复写盘")
+        XCTAssertEqual(writer.revision, 2)
+        XCTAssertFalse(writer.isDirty)
+        XCTAssertEqual(try disk.catalog().map(\.id), [book.id])
+
+        writer.schedule(after: .zero)
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(10))
+            if !writer.isDirty { break }
+        }
+        XCTAssertEqual(writes, 2, "普通防抖写盘完成后只提交一次")
+        XCTAssertFalse(writer.isDirty)
+
+        let failing = coordinator { _, _ in throw ReaderError.message("磁盘已满") }
+        failing.commit()
+        failing.schedule(after: .zero)
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(10))
+            if !errors.isEmpty { break }
+        }
+        XCTAssertEqual(errors.last, "磁盘已满")
+        XCTAssertTrue(failing.isDirty, "写盘失败不能假装已保存")
+    }
+}
+
+
+// MARK: - TY-33 原件外置、旧库迁移与备份兼容
+
+extension ImportPipelineTests {
+    func testOriginalPDFAndComicFilesSurviveReadWriteAndBackupWithoutBase64JSON() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "originals", base: base)
+        let pdfBytes = Data([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a])
+        let legacyPDF = Book(id: "pdf-original", title: "PDF", format: "PDF", chapters: [Chapter(title: "第 1 页", text: "正文")], extras: ["pdf": .string(pdfBytes.base64EncodedString())])
+        // 模拟上一版已经落盘的整书 JSON；首次 read 自动迁移，而不是要求用户重导。
+        try Integrity.encoder().encode(legacyPDF).write(to: disk.file(legacyPDF.id), options: .atomic)
+        var openedPDF = try disk.read(legacyPDF.id)
+        XCTAssertEqual(openedPDF.pdf, pdfBytes, "ReaderDocument/PDFReader 的旧 Book API 必须继续可用")
+        var changedPDF = legacyPDF; changedPDF.fields["pdf"] = .string(Data("replacement".utf8).base64EncodedString())
+        XCTAssertNotEqual(try LocatorBridge.logicalRevision(for: openedPDF), try LocatorBridge.logicalRevision(for: changedPDF), "换源 revision 必须跟随原件内容，而非相对路径占位符")
+        var storedPDF = try JSONDecoder().decode(Book.self, from: Data(contentsOf: disk.file(legacyPDF.id)))
+        XCTAssertNotNil(storedPDF.fields["originalFiles"])
+        XCTAssertEqual(storedPDF.fields["pdf"]?.string, "tingye-file:original.pdf")
+        XCTAssertEqual(try Data(contentsOf: disk.publicationDirectory(legacyPDF.id).appendingPathComponent("original.pdf")), pdfBytes)
+        XCTAssertFalse(String(decoding: Data(contentsOf: disk.file(legacyPDF.id)), as: UTF8.self).contains(pdfBytes.base64EncodedString()))
+        XCTAssertFalse(String(decoding: Data(contentsOf: disk.file(legacyPDF.id)), as: UTF8.self).contains(base.path))
+        // 普通阅读状态写回不能把兼容水合的 Base64 再塞回 JSON，也不能丢原件。
+        openedPDF.fields["nativeReadChapters"] = .array([.number(0)])
+        try disk.write(openedPDF)
+        storedPDF = try JSONDecoder().decode(Book.self, from: Data(contentsOf: disk.file(legacyPDF.id)))
+        XCTAssertEqual(storedPDF.fields["pdf"]?.string, "tingye-file:original.pdf")
+        XCTAssertEqual(try disk.read(legacyPDF.id).pdf, pdfBytes)
+        // 新备份仍携带完整 Book，恢复入口不依赖原设备绝对路径；入库后再次外置。
+        let packetURL = base.appendingPathComponent("pdf-backup.json")
+        try Integrity.encoder().encode(BackupPacket(book: try disk.read(legacyPDF.id), progress: .init())).write(to: packetURL, options: .atomic)
+        let restored = try await BookImporter.read(packetURL)
+        let restoredDisk = try LibraryDisk(owner: "restored", base: base)
+        try restoredDisk.commitImport(restoredDisk.prepareImport(restored.book, source: restored.source))
+        XCTAssertEqual(try restoredDisk.read(legacyPDF.id).pdf, pdfBytes)
+        XCTAssertEqual(try JSONDecoder().decode(Book.self, from: Data(contentsOf: restoredDisk.file(legacyPDF.id))).fields["pdf"]?.string, "tingye-file:original.pdf")
+
+        let page0 = Data([0x89, 0x50, 0x4e, 0x47, 0x01]), page1 = Data([0xff, 0xd8, 0xff, 0x02])
+        let resources: [String: JSONValue] = ["p0": .string("data:image/png;base64," + page0.base64EncodedString()), "p1": .string("data:image/jpeg;base64," + page1.base64EncodedString())]
+        let chapters = [0, 1].map { Chapter(title: "第 \($0 + 1) 页", text: "", extras: ["nativeImages": .array([.string("tingye-resource:p\($0)")])]) }
+        let comic = Book(id: "comic-original", title: "漫画", format: "CBZ", chapters: chapters, extras: ["resources": .object(resources), "cover": .string("tingye-resource:p0"), "comic": .bool(true)])
+        try disk.commitImport(disk.prepareImport(comic, source: nil))
+        let storedComic = try JSONDecoder().decode(Book.self, from: Data(contentsOf: disk.file(comic.id)))
+        XCTAssertEqual(storedComic.resourceMap["p0"]?.string, "tingye-file:p0")
+        XCTAssertNotNil(storedComic.fields["originalFiles"])
+        XCTAssertEqual(try Data(contentsOf: disk.publicationDirectory(comic.id).appendingPathComponent("pages/p0.png")), page0)
+        XCTAssertEqual(try Data(contentsOf: disk.publicationDirectory(comic.id).appendingPathComponent("pages/p1.jpg")), page1)
+        let openedComic = try disk.read(comic.id)
+        XCTAssertEqual(openedComic.resourceData("tingye-resource:p0"), page0)
+        XCTAssertEqual(openedComic.resourceData("tingye-resource:p1"), page1)
+        XCTAssertEqual(openedComic.coverData, page0, "封面索引与 ComicReaderView 无需改接口")
+    }
+}
+
+// MARK: - TY-32/36 后台分享与 WiFi 幂等、取消回归
+
+extension ImportPipelineTests {
+    func testWiFiRetryNeverRestartsActiveOrCompletedJob() {
+        var store = WiFiTransferJobStore()
+        let id = UUID().uuidString
+        guard case .started = store.begin(id: id, name: "大书.epub") else { return XCTFail("首次上传应开始") }
+        store.update(id: id, phase: .parsing)
+        guard case .existing(let parsing) = store.begin(id: id, name: "大书.epub") else {
+            return XCTFail("解析中重试必须查询原任务，不得再次导入")
+        }
+        XCTAssertEqual(parsing.phase, .parsing)
+        store.update(id: id, phase: .saving)
+        guard case .existing(let saving) = store.begin(id: id, name: "大书.epub") else {
+            return XCTFail("入库中重试必须返回原任务")
+        }
+        XCTAssertEqual(saving.phase, .saving)
+        store.finish(id: id, message: "✓ 大书.epub", succeeded: true)
+        guard case .existing(let completed) = store.begin(id: id, name: "大书.epub") else {
+            return XCTFail("完成后重试应返回成功结果")
+        }
+        XCTAssertEqual(completed.phase, .completed)
+        XCTAssertEqual(completed.message, "✓ 大书.epub")
+    }
+
+    func testWiFiCancellationFinishesConnectionAndThenAllowsRetry() {
+        var store = WiFiTransferJobStore()
+        let id = UUID().uuidString
+        _ = store.begin(id: id, name: "慢书.txt")
+        store.cancel(id: id)
+        XCTAssertEqual(store.jobs[id]?.phase, .cancelling)
+        store.disconnected(id: id)
+        XCTAssertEqual(store.jobs[id]?.phase, .cancelled)
+        guard case .started = store.begin(id: id, name: "慢书.txt") else { return XCTFail("取消完成后应允许手动重试") }
+        store.update(id: id, phase: .parsing)
+        store.cancel(id: id)
+        store.disconnected(id: id)
+        XCTAssertEqual(store.jobs[id]?.phase, .cancelling, "解析中断线必须等旧导入收尾，不能提前允许重试")
+        XCTAssertTrue(store.jobs[id]?.importing == true)
+        guard case .existing = store.begin(id: id, name: "慢书.txt") else { return XCTFail("旧导入收尾前不得开始同 ID 新任务") }
+        store.finish(id: id, message: "✗ 导入已取消", succeeded: false)
+        XCTAssertEqual(store.jobs[id]?.phase, .cancelled)
+        store.update(id: id, phase: .saving)
+        XCTAssertEqual(store.jobs[id]?.phase, .cancelled, "取消后的迟到阶段不能复活任务")
+    }
+
+    func testWiFiStatusAndCancelRoutesStayBehindSameToken() {
+        let token = "abc234"
+        XCTAssertEqual(TransferRoute.resolve("/\(token)/status?id=task", token: token), .status)
+        XCTAssertEqual(TransferRoute.resolve("/\(token)/cancel", token: token), .cancel)
+        XCTAssertEqual(TransferRoute.resolve("/wrong/status?id=task", token: token), .forbidden)
+        XCTAssertEqual(TransferRoute.resolve("/status", token: token), .forbidden)
+        XCTAssertEqual(TransferRoute.resolve("/\(token)/upload", token: token), .upload)
+    }
+
+    func testReaderBookExportRunsInDetachedTaskAndUsesTemporaryCleanup() async throws {
+        let book = Book(id: "reader-export", title: "后台导出", format: "TXT",
+                        chapters: [.init(title: "第一章", text: "正文")])
+        let progress = ReadingProgress(chapter: 0, position: 1, updatedAt: 42)
+        let url = try await Task.detached(priority: .userInitiated) {
+            try ReaderBookExport.write(book: book, progress: progress, disk: nil)
+        }.value
+        let exported = ExportedBook(url: url)
+        defer { exported.removeTemporaryFile() }
+        let packet = try JSONDecoder().decode(BackupPacket.self, from: Data(contentsOf: url))
+        XCTAssertEqual(packet.book, book)
+        XCTAssertEqual(packet.progress, progress)
+        XCTAssertNil(packet.epubAttachment)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        exported.removeTemporaryFile()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+}

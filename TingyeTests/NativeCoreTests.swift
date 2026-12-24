@@ -3414,3 +3414,209 @@ extension NativeCoreTests {
     }
 }
 
+
+
+// MARK: - 审查收尾：读完、隐私、统计边界、排序与分组撤销（TY-21/39/40/42/43）
+@MainActor extension NativeCoreTests {
+    private func makeAuditFixture(_ books: [Book]) throws -> (model: AppModel, base: URL, defaults: UserDefaults, suite: String) {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "tests.audit." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(false, forKey: ProgressSync.enabledKey)
+        let disk = try LibraryDisk(owner: "audit", base: base)
+        for book in books { try disk.write(book) }
+        try disk.saveCatalog(books.map { ShelfEntry(book: $0) })
+        let model = AppModel(disk: disk, progressSync: ProgressSync(store: MemoryKeyValueStore(), defaults: defaults, account: { false }))
+        return (model, base, defaults, suite)
+    }
+
+    private func auditBook(_ id: String, format: String = "TXT") -> Book {
+        Book(id: id, title: id, format: format, chapters: [Chapter(title: "一", text: "正文。")])
+    }
+
+    func testFinishedStateIsExplicitReversibleAndLegacyProgressIsNotMigrated() async throws {
+        let book = auditBook("single-page")
+        let fixture = try makeAuditFixture([book])
+        defer { try? FileManager.default.removeItem(at: fixture.base); fixture.defaults.removePersistentDomain(forName: fixture.suite) }
+        fixture.model.entries[0].progress = ReadingProgress(chapter: 0, position: 0, updatedAt: 100)
+        fixture.model.entries[0].sentenceCounts = [1]
+        XCTAssertEqual(fixture.model.entries[0].readFraction, 1, accuracy: 0.001)
+        XCTAssertNil(fixture.model.entries[0].finishedAt, "单页或 99.5% 旧进度不得自动算读完")
+
+        let progress = fixture.model.entries[0].progress
+        fixture.model.setFinished(["single-page"], true)
+        XCTAssertNotNil(fixture.model.entries[0].finishedAt)
+        XCTAssertEqual(fixture.model.entries[0].progress, progress, "标记读完不得改写阅读位置")
+        fixture.model.setFinished(["single-page"], false)
+        XCTAssertNil(fixture.model.entries[0].finishedAt)
+        XCTAssertEqual(fixture.model.entries[0].progress, progress)
+
+        fixture.model.entries[0].finishedAt = Date(timeIntervalSince1970: 123)
+        let data = try JSONEncoder().encode(fixture.model.entries[0])
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["finishedAt"] = nil
+        let legacy = try JSONDecoder().decode(ShelfEntry.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertNil(legacy.finishedAt, "旧目录缺少 finishedAt 时应保持未标记")
+        _ = try await fixture.model.beginLibraryRestore()
+    }
+
+    func testPrivateSearchAndMiniPlayerNeverExposeHiddenTermsOrTitles() {
+        let publicTerms = "公开词"
+        XCTAssertEqual(ShelfSearchPrivacy.rememberedSearches(publicTerms, term: "私密书名", hiddenUnlocked: true), publicTerms)
+        XCTAssertEqual(ShelfSearchPrivacy.rememberedSearches(publicTerms, term: " 新公开词 ", hiddenUnlocked: false), "新公开词\n公开词")
+        XCTAssertEqual(ShelfSearchPrivacy.rememberedSearches(publicTerms, term: "  ", hiddenUnlocked: false), publicTerms)
+
+        var hidden = ShelfEntry(book: auditBook("secret"))
+        hidden.hidden = true
+        XCTAssertTrue(MiniPlayerPrivacy.isPrivate(entry: hidden, hiddenUnlocked: false))
+        XCTAssertFalse(MiniPlayerPrivacy.isPrivate(entry: hidden, hiddenUnlocked: true))
+        XCTAssertTrue(MiniPlayerPrivacy.isPrivate(entry: nil, hiddenUnlocked: false), "目录缺项时也必须保守脱敏")
+        XCTAssertEqual(MiniPlayerPrivacy.title(hidden.title, isPrivate: true), "私密书籍")
+        XCTAssertEqual(MiniPlayerPrivacy.title(hidden.title, isPrivate: false), hidden.title)
+    }
+
+    func testHiddenHistoryDisappearsOnRelockAndHiddenDeletionErasesIt() async throws {
+        let visible = auditBook("visible"), hidden = auditBook("secret")
+        let fixture = try makeAuditFixture([visible, hidden])
+        defer { try? FileManager.default.removeItem(at: fixture.base); fixture.defaults.removePersistentDomain(forName: fixture.suite) }
+        fixture.model.setHidden(["secret"], true)
+        let now = Date()
+        fixture.model.sessions = [
+            ReadingSession(bookID: "visible", title: visible.title, start: now, end: now.addingTimeInterval(10), seconds: 10, listening: false),
+            ReadingSession(bookID: "secret", title: "绝密标题", start: now, end: now.addingTimeInterval(10), seconds: 10, listening: false)
+        ]
+        fixture.model.hiddenUnlocked = true
+        XCTAssertEqual(fixture.model.visibleSessions.count, 2)
+        fixture.model.hiddenUnlocked = false
+        XCTAssertEqual(fixture.model.visibleSessions.map(\.bookID), ["visible"])
+        XCTAssertFalse(fixture.model.visibleSessions.map(\.title).contains("绝密标题"))
+
+        fixture.model.hiddenUnlocked = true
+        try fixture.model.removeLocal("secret")
+        XCTAssertTrue(fixture.model.sessions.allSatisfy { $0.bookID != "secret" })
+        XCTAssertTrue(fixture.model.visibleSessions.allSatisfy { $0.bookID == "visible" }, "删除后即使仍处于解锁态也不能复活隐藏历史")
+        _ = try await fixture.model.beginLibraryRestore()
+    }
+
+    func testReadingIntervalExcludesExactEndAndCrossMidnightActivityIsSplit() async throws {
+        let book = auditBook("midnight")
+        let fixture = try makeAuditFixture([book])
+        defer { try? FileManager.default.removeItem(at: fixture.base); fixture.defaults.removePersistentDomain(forName: fixture.suite) }
+        let calendar = Calendar.current
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())))
+        let now = tomorrow.addingTimeInterval(10)
+        let yesterdayKey = AppModel.dayKey(tomorrow.addingTimeInterval(-1))
+        let todayKey = AppModel.dayKey(now)
+
+        let day = try XCTUnwrap(calendar.dateInterval(of: .day, for: now))
+        XCTAssertTrue(day.includesReading(day.start))
+        XCTAssertTrue(day.includesReading(day.end.addingTimeInterval(-0.001)))
+        XCTAssertFalse(day.includesReading(day.end), "次日零点不得重复计入上一日")
+
+        fixture.model.recordActivity(seconds: 20, bookID: book.id, title: book.title, listening: false, now: now)
+        XCTAssertEqual(fixture.model.readingSeconds[yesterdayKey] ?? 0, 10, accuracy: 0.001)
+        XCTAssertEqual(fixture.model.readingSeconds[todayKey] ?? 0, 10, accuracy: 0.001)
+        XCTAssertEqual(fixture.model.visibleReadingSeconds[yesterdayKey] ?? 0, 10, accuracy: 0.001)
+        XCTAssertEqual(fixture.model.visibleReadingSeconds[todayKey] ?? 0, 10, accuracy: 0.001)
+        XCTAssertEqual(fixture.model.sessions.count, 2)
+        XCTAssertEqual(fixture.model.sessions[0].end, tomorrow)
+        XCTAssertEqual(fixture.model.sessions[1].start, tomorrow)
+
+        for identifier in [Calendar.Identifier.gregorian, .chinese] {
+            var other = Calendar(identifier: identifier)
+            other.timeZone = calendar.timeZone
+            let interval = try XCTUnwrap(other.dateInterval(of: .day, for: now))
+            XCTAssertTrue(interval.includesReading(interval.start))
+            XCTAssertFalse(interval.includesReading(interval.end))
+        }
+
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let monthDate = try XCTUnwrap(utc.date(from: DateComponents(year: 2024, month: 1, day: 31, hour: 12)))
+        let month = try XCTUnwrap(utc.dateInterval(of: .month, for: monthDate))
+        XCTAssertEqual(utc.component(.month, from: month.end), 2)
+        XCTAssertEqual(utc.component(.day, from: month.end), 1)
+        XCTAssertFalse(month.includesReading(month.end))
+        let yearDate = try XCTUnwrap(utc.date(from: DateComponents(year: 2024, month: 12, day: 31, hour: 12)))
+        let year = try XCTUnwrap(utc.dateInterval(of: .year, for: yearDate))
+        XCTAssertEqual(utc.component(.year, from: year.end), 2025)
+        XCTAssertEqual(utc.component(.month, from: year.end), 1)
+        XCTAssertEqual(utc.component(.day, from: year.end), 1)
+        XCTAssertFalse(year.includesReading(year.end))
+
+        var daylight = Calendar(identifier: .gregorian)
+        daylight.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        for (monthNumber, dayNumber) in [(3, 10), (11, 3)] {
+            let date = try XCTUnwrap(daylight.date(from: DateComponents(year: 2024, month: monthNumber, day: dayNumber, hour: 12)))
+            let interval = try XCTUnwrap(daylight.dateInterval(of: .day, for: date))
+            XCTAssertTrue(interval.includesReading(interval.start))
+            XCTAssertFalse(interval.includesReading(interval.end), "夏令时切换日仍必须左闭右开")
+            XCTAssertEqual(interval.end, daylight.dateInterval(of: .day, for: interval.end)?.start)
+        }
+        _ = try await fixture.model.beginLibraryRestore()
+    }
+
+    func testShelfProgressSortIsExplicitAndBookComicChoicesPersistSeparately() async throws {
+        let old = ShelfEntry(book: auditBook("old-90"), progress: ReadingProgress(chapter: 0, position: 89, updatedAt: 100))
+        let recent = ShelfEntry(book: auditBook("new-5"), progress: ReadingProgress(chapter: 0, position: 4, updatedAt: 200))
+        var highProgress = old, lowProgress = recent
+        highProgress.sentenceCounts = [100]; lowProgress.sentenceCounts = [100]
+        let rows = [highProgress, lowProgress]
+        let recency: (ShelfEntry) -> Double = { $0.progress.updatedAt }
+        XCTAssertEqual(ShelfSorting.sorted(rows, order: "recent", kind: "books", recency: recency).map(\.id), ["new-5", "old-90"])
+        XCTAssertEqual(ShelfSorting.sorted(rows, order: "progress", kind: "books", recency: recency).map(\.id), ["old-90", "new-5"])
+
+        let fixture = try makeAuditFixture([])
+        defer { try? FileManager.default.removeItem(at: fixture.base); fixture.defaults.removePersistentDomain(forName: fixture.suite) }
+        let defaults = UserDefaults.standard
+        let oldBooks = defaults.object(forKey: "shelf.sort.books"), oldComics = defaults.object(forKey: "shelf.sort.comics")
+        defer {
+            if let oldBooks { defaults.set(oldBooks, forKey: "shelf.sort.books") } else { defaults.removeObject(forKey: "shelf.sort.books") }
+            if let oldComics { defaults.set(oldComics, forKey: "shelf.sort.comics") } else { defaults.removeObject(forKey: "shelf.sort.comics") }
+        }
+        fixture.model.sortOrder = "progress"
+        fixture.model.comicSortOrder = "title"
+        XCTAssertEqual(defaults.string(forKey: "shelf.sort.books"), "progress")
+        XCTAssertEqual(defaults.string(forKey: "shelf.sort.comics"), "title")
+        fixture.model.sortOrder = "recent"
+        fixture.model.comicSortOrder = "progress"
+        XCTAssertEqual(defaults.string(forKey: "shelf.sort.books"), "recent")
+        XCTAssertEqual(defaults.string(forKey: "shelf.sort.comics"), "progress")
+        _ = try await fixture.model.beginLibraryRestore()
+    }
+
+    func testGroupRemovalFlattenOrKeepChildrenAndUndoPreserveHiddenBooks() async throws {
+        let direct = auditBook("direct"), nested = auditBook("nested"), comic = auditBook("comic", format: "CBZ"), hidden = auditBook("hidden")
+        let fixture = try makeAuditFixture([direct, nested, comic, hidden])
+        defer { try? FileManager.default.removeItem(at: fixture.base); fixture.defaults.removePersistentDomain(forName: fixture.suite) }
+        fixture.model.updateEntries(["direct"]) { $0.group = "A/B" }
+        fixture.model.updateEntries(["nested"]) { $0.group = "A/B/C/D" }
+        fixture.model.updateEntries(["comic"]) { $0.group = "A/B/C" }
+        fixture.model.updateEntries(["hidden"]) { $0.group = "A/B/H"; $0.hidden = true }
+
+        let plan = fixture.model.groupRemoval("A/B")
+        XCTAssertEqual(plan.originals.count, 3)
+        XCTAssertEqual(plan.comics, 1)
+        XCTAssertEqual(plan.subgroups, 2)
+        XCTAssertTrue(fixture.model.applyRemoval(plan, keepingChildren: true))
+        XCTAssertEqual(fixture.model.entries.first { $0.id == "direct" }?.group, "A")
+        XCTAssertEqual(fixture.model.entries.first { $0.id == "nested" }?.group, "A/C/D")
+        XCTAssertEqual(fixture.model.entries.first { $0.id == "comic" }?.group, "A/C")
+        XCTAssertEqual(fixture.model.entries.first { $0.id == "hidden" }?.group, "A/B/H")
+        XCTAssertTrue(fixture.model.entries.first { $0.id == "hidden" }?.isHidden == true)
+        XCTAssertTrue(fixture.model.applyRemoval(plan, keepingChildren: true, undo: true))
+        XCTAssertEqual(fixture.model.entries.first { $0.id == "nested" }?.group, "A/B/C/D")
+        XCTAssertEqual(fixture.model.entries.first { $0.id == "hidden" }?.group, "A/B/H")
+
+        XCTAssertTrue(fixture.model.applyRemoval(plan, keepingChildren: false))
+        for id in ["direct", "nested", "comic"] {
+            XCTAssertEqual(fixture.model.entries.first { $0.id == id }?.group, "A")
+        }
+        XCTAssertEqual(fixture.model.entries.first { $0.id == "hidden" }?.group, "A/B/H")
+        XCTAssertTrue(fixture.model.applyRemoval(plan, keepingChildren: false, undo: true))
+        for (id, group) in plan.originals {
+            XCTAssertEqual(fixture.model.entries.first { $0.id == id }?.group, group)
+        }
+        _ = try await fixture.model.beginLibraryRestore()
+    }
+}

@@ -42,6 +42,8 @@ struct ReaderView: View {
     @State private var doublePage = false
     @State private var dayPaper: String?
     @State private var shareItem: ExportedBook?
+    @State private var shareInProgress = false
+    @State private var shareExportTask: Task<Void, Never>?
     /// 「更多」工具面板（自制 popover，替代系统 Menu 以便跟随阅读纸面配色）；子页为自动翻页选项。
     @State private var morePresented = false
     @State private var moreShowsAutoTurn = false
@@ -293,7 +295,11 @@ struct ReaderView: View {
         .onChange(of: player.chapter) { _, _ in followSpeech() }
         // 逐字进度单独订阅：只在需要翻页时改动页码，不让整页（含悬浮面板）随每个字重算。
         .onReceive(player.followPublisher.removeDuplicates()) { _ in if !scrolling { followSpeech() } }
-        .onDisappear { model.setReadingSurface(book.id, visible: false); persist(); model.readerClosed(book.id) }
+        .onDisappear {
+            model.setReadingSurface(book.id, visible: false); persist(); model.readerClosed(book.id)
+            shareExportTask?.cancel(); shareExportTask = nil
+            shareItem?.removeTemporaryFile(); shareItem = nil
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { followSpeech() } else { persist() }
         }
@@ -597,7 +603,7 @@ struct ReaderView: View {
             moreRow(Icon.autoTurn, "自动翻页", trailing: autoTurn == 0 ? "关闭" : "每 \(autoTurn) 秒", closesPanel: false) { moreShowsAutoTurn = true }
         }
         moreSectionHeader("书籍")
-        moreRow(Icon.share, "导出备份", identifier: "reader.export") { shareBook() }
+        moreRow(Icon.share, shareInProgress ? "正在准备备份…" : "导出备份", identifier: "reader.export") { shareBook() }
         Text("备份只含原书与阅读进度，不含书签、摘记与听书位置。")
             .font(.caption2).foregroundStyle(Theme.ink3)
             .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 8)
@@ -996,12 +1002,47 @@ struct ReaderView: View {
         }
     }
     private func shareBook() {
+        guard !shareInProgress else { return }
+        shareInProgress = true
+        // 快照离开主线程后再读附件、编码和写盘；失败或页面关闭后的完成结果都会清理临时文件。
+        let snapshot = book, progress = entry?.progress ?? .init(), disk = model.disk
+        shareExportTask = Task { @MainActor in
+            do {
+                let url = try await Task.detached(priority: .userInitiated) {
+                    try ReaderBookExport.write(book: snapshot, progress: progress, disk: disk)
+                }.value
+                do { try Task.checkCancellation() }
+                catch {
+                    ExportedBook(url: url).removeTemporaryFile()
+                    throw error
+                }
+                shareItem = ExportedBook(url: url)
+            } catch is CancellationError {
+                shareItem?.removeTemporaryFile(); shareItem = nil
+            } catch { model.message = error.localizedDescription }
+            shareInProgress = false
+            shareExportTask = nil
+        }
+    }
+}
+
+/// 单书分享的纯文件操作。调用方从 detached task 调用，避免大 EPUB 附件和 JSON 编码阻塞主线程。
+enum ReaderBookExport {
+    nonisolated static func write(book: Book, progress: ReadingProgress, disk: LibraryDisk?) throws -> URL {
+        let exported = ExportedBook(url: ExportedBook.temporaryURL(prefix: book.id))
         do {
-            // TY-07：单书导出只含原书与阅读进度（及 EPUB 附件），不含书签、摘记与听书位置；菜单已注明。
-            let url = ExportedBook.temporaryURL(prefix: book.id)
-            try Integrity.encoder().encode(BackupPacket(book: book, progress: entry?.progress ?? .init(), epubAttachment: try model.disk?.backupAttachment(for: book))).write(to: url, options: .atomic)
-            shareItem = ExportedBook(url: url)
-        } catch { model.message = error.localizedDescription }
+            try Task.checkCancellation()
+            // TY-07：只含原书与阅读进度（及 EPUB 附件），不含书签、摘记与听书位置。
+            let attachment = try disk?.backupAttachment(for: book)
+            try Task.checkCancellation()
+            let data = try Integrity.encoder().encode(BackupPacket(book: book, progress: progress, epubAttachment: attachment))
+            try Task.checkCancellation()
+            try data.write(to: exported.url, options: .atomic)
+            return exported.url
+        } catch {
+            exported.removeTemporaryFile()
+            throw error
+        }
     }
 }
 private struct RebuildKey: Equatable { let chapter: Int; let size: CGSize; let prefs: ReaderPreferences; let automaticDouble: Bool }

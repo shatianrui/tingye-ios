@@ -62,6 +62,27 @@ struct ICloudArchive: Codable, Sendable {
     }
 }
 
+/// 确认页只持有轻量目录和归档位置；新分书格式绝不把 Book/附件数组留在待确认状态。
+struct PendingRestore: Sendable {
+    enum Content: Sendable { case stream(url: URL, temporary: Bool), legacy(ICloudArchive) }
+    let owner: String
+    let createdAt: Date
+    let bookIDs: [String]
+    let content: Content
+    var bookCount: Int { bookIDs.count }
+    var isLegacy: Bool { if case .legacy = content { return true }; return false }
+    init(archive: ICloudArchive) {
+        owner = archive.owner; createdAt = archive.createdAt; bookIDs = archive.books.map { $0.packet.book.id }
+        content = .legacy(archive)
+    }
+    init(owner: String, createdAt: Date, bookIDs: [String], content: Content) {
+        self.owner = owner; self.createdAt = createdAt; self.bookIDs = bookIDs; self.content = content
+    }
+    func cleanupTemporary() {
+        if case .stream(let url, true) = content { try? FileManager.default.removeItem(at: url) }
+    }
+}
+
 struct ICloudBackupStore: Sendable {
     static let containerID = "iCloud.com.shatianrui.wereader"
     enum DownloadState: Equatable, Sendable { case ready, downloading, failed(String) }
@@ -87,18 +108,193 @@ struct ICloudBackupStore: Sendable {
         return try (json as NSData).compressed(using: .lzfse) as Data
     }
 
+    /// v2 文件清单 + 逐书独立压缩记录。正文不再同时生成整库 JSON 与整库压缩 Data。
+    /// 旧单文件 JSON / LZFSE 仍由 decodeArchive 读取；v1 归档的 Codable 版本保持不变。
+    static let streamMagic = Data("TINGYE-BOOKS-2\n".utf8)
+    private struct StreamHeader: Codable {
+        var format = "tingye-icloud-stream"
+        var version = 2
+        var owner: String
+        var createdAt: Date
+        var bookIDs: [String]
+    }
+    private static func lengthData(_ value: UInt64) -> Data {
+        var little = value.littleEndian
+        return Data(bytes: &little, count: MemoryLayout<UInt64>.size)
+    }
+    private static func uint64(_ data: Data) -> UInt64? {
+        guard data.count == 8 else { return nil }
+        return data.withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) }.littleEndian
+    }
+    private final class StreamWriter {
+        let handle: FileHandle
+        init(url: URL, owner: String, createdAt: Date, ids: [String]) throws {
+            guard !ids.isEmpty, Set(ids).count == ids.count, ids.allSatisfy(Book.validID) else {
+                throw ReaderError.message("备份目录为空或书籍标识无效。")
+            }
+            FileManager.default.createFile(atPath: url.path, contents: nil)
+            handle = try FileHandle(forWritingTo: url)
+            try handle.write(contentsOf: ICloudBackupStore.streamMagic)
+            let header = try Integrity.encoder().encode(StreamHeader(owner: owner, createdAt: createdAt, bookIDs: ids))
+            try handle.write(contentsOf: ICloudBackupStore.lengthData(UInt64(header.count)))
+            try handle.write(contentsOf: header)
+        }
+        func append(_ item: ICloudArchive.Item) throws {
+            _ = try item.validated()
+            let json = try Integrity.encoder().encode(item)
+            let payload = try (json as NSData).compressed(using: .lzfse) as Data
+            try handle.write(contentsOf: ICloudBackupStore.lengthData(UInt64(payload.count)))
+            try handle.write(contentsOf: payload)
+        }
+        func finish() throws { try handle.synchronize(); try handle.close() }
+        func close() { try? handle.close() }
+    }
+    static func requireSpace(at url: URL, bytes: Int64) throws {
+        let parent = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let values = try parent.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        if let available = values.volumeAvailableCapacityForImportantUsage, Int64(available) < bytes {
+            throw ReaderError.message("可用空间不足：本次备份至少需要约 \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))，请清理空间后重试；尚未生成备份文件。")
+        }
+    }
+    private static func directoryBytes(_ root: URL) -> Int64 {
+        guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in files {
+            if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize { total += Int64(size) }
+        }
+        return total
+    }
+    /// 本地导出与 iCloud 快照共用：预估空间、同目录临时文件、逐书校验/压缩、最后原子发布。
+    private static func stream(owner: String, rows: [ShelfEntry], disk: LibraryDisk, destination: URL,
+                               progress: ICloudProgress? = nil) throws -> URL {
+        guard !rows.isEmpty else { throw ReaderError.message("没有可备份的本机书籍。") }
+        let estimate = max(1_048_576, directoryBytes(disk.root) + 1_048_576)
+        try requireSpace(at: destination, bytes: estimate)
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString).tmp")
+        let writer = try StreamWriter(url: temporary, owner: owner, createdAt: Date(), ids: rows.map(\.id))
+        var published = false
+        defer { writer.close(); if !published { try? FileManager.default.removeItem(at: temporary) } }
+        progress?(0, rows.count)
+        for (index, row) in rows.enumerated() {
+            try Task.checkCancellation()
+            let book = try disk.read(row.id)
+            let attachment = try disk.backupAttachment(for: book)
+            try writer.append(.init(packet: .init(book: book, progress: row.progress), bookmarks: row.bookmarks,
+                                    group: row.group, hidden: row.hidden, highlights: row.highlights,
+                                    listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt,
+                                    epubAttachment: attachment))
+            progress?(index + 1, rows.count)
+        }
+        try Task.checkCancellation()
+        try writer.finish()
+        if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+        try FileManager.default.moveItem(at: temporary, to: destination)
+        published = true
+        return destination
+    }
+    func save(owner: String, rows: [ShelfEntry], disk: LibraryDisk, progress: ICloudProgress? = nil) throws -> URL {
+        let directory = try directory(owner: owner)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString).\(Self.compressedExtension)")
+        return try Self.stream(owner: owner, rows: rows, disk: disk, destination: url, progress: progress)
+    }
+    static func export(owner: String, rows: [ShelfEntry], disk: LibraryDisk, destination: URL, progress: ICloudProgress? = nil) throws -> URL {
+        try stream(owner: owner, rows: rows, disk: disk, destination: destination, progress: progress)
+    }
+    /// 顺序游标：任一时刻只解码一本书；next() 完成后调用方可立即释放该 Item。
+    final class StreamCursor {
+        private let handle: FileHandle
+        let owner: String
+        let createdAt: Date
+        let bookIDs: [String]
+        private var index = 0
+        init(url: URL) throws {
+            handle = try FileHandle(forReadingFrom: url)
+            do {
+                guard try Self.readExact(handle, count: ICloudBackupStore.streamMagic.count) == ICloudBackupStore.streamMagic else { throw ReaderError.message("分书备份文件头无效。") }
+                guard let length = ICloudBackupStore.uint64(try Self.readExact(handle, count: 8)), length <= 16 * 1024 * 1024 else { throw ReaderError.message("分书备份清单无效。") }
+                let header = try JSONDecoder().decode(ICloudBackupStore.StreamHeader.self, from: Self.readExact(handle, count: Int(length)))
+                guard header.format == "tingye-icloud-stream", header.version == 2, Book.validID(header.owner),
+                      !header.bookIDs.isEmpty, Set(header.bookIDs).count == header.bookIDs.count else { throw ReaderError.message("分书备份版本、账号或清单无效。") }
+                owner = header.owner; createdAt = header.createdAt; bookIDs = header.bookIDs
+            } catch { try? handle.close(); throw error }
+        }
+        private static func readExact(_ handle: FileHandle, count: Int) throws -> Data {
+            guard count >= 0, let data = try handle.read(upToCount: count), data.count == count else {
+                throw ReaderError.message("分书备份不完整，可能已损坏，本机书架未更改。")
+            }
+            return data
+        }
+        func next() throws -> ICloudArchive.Item? {
+            guard index < bookIDs.count else {
+                guard try handle.read(upToCount: 1)?.isEmpty != false else { throw ReaderError.message("分书备份含未登记的多余数据。") }
+                return nil
+            }
+            guard let length = ICloudBackupStore.uint64(try Self.readExact(handle, count: 8)), length > 0, length <= 2 * 1024 * 1024 * 1024 else { throw ReaderError.message("分书备份记录大小无效。") }
+            let compressed = try Self.readExact(handle, count: Int(length))
+            let json = try (compressed as NSData).decompressed(using: .lzfse) as Data
+            let item = try JSONDecoder().decode(ICloudArchive.Item.self, from: json).validated()
+            guard item.packet.book.id == bookIDs[index] else { throw ReaderError.message("分书备份清单与书籍记录不一致。") }
+            index += 1
+            return item
+        }
+        func close() { try? handle.close() }
+        deinit { close() }
+    }
+    static func isStream(_ url: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
+        return try handle.read(upToCount: streamMagic.count) == streamMagic
+    }
+    private static func decodeStream(_ url: URL) throws -> ICloudArchive {
+        let cursor = try StreamCursor(url: url); defer { cursor.close() }
+        var books: [ICloudArchive.Item] = []; books.reserveCapacity(cursor.bookIDs.count)
+        while let item = try cursor.next() { books.append(item) }
+        return ICloudArchive(owner: cursor.owner, createdAt: cursor.createdAt, books: books)
+    }
+    /// 确认前逐书校验但不保留 Item；旧 JSON 因格式限制保留兼容物化路径。
+    static func pendingArchive(at url: URL, owner expected: String?, temporary: Bool = false,
+                               progress: ICloudProgress? = nil) throws -> PendingRestore {
+        if try isStream(url) {
+            let cursor = try StreamCursor(url: url); defer { cursor.close() }
+            guard expected == nil || cursor.owner == expected else { throw ReaderError.message("iCloud 备份账号或目录无效，本机书架未更改。") }
+            progress?(0, cursor.bookIDs.count)
+            var completed = 0
+            while let item = try cursor.next() {
+                _ = try item.validated(); completed += 1; progress?(completed, cursor.bookIDs.count)
+                try Task.checkCancellation()
+            }
+            return PendingRestore(owner: cursor.owner, createdAt: cursor.createdAt, bookIDs: cursor.bookIDs,
+                                  content: .stream(url: url, temporary: temporary))
+        }
+        let decoded = try decodeArchive(Data(contentsOf: url), url: url)
+        let archive = try decoded.validatedHeader(owner: decoded.owner)
+        if let expected { _ = try archive.validatedHeader(owner: expected) }
+        progress?(0, archive.books.count)
+        for (index, item) in archive.books.enumerated() { _ = try item.validated(); progress?(index + 1, archive.books.count) }
+        return PendingRestore(archive: archive)
+    }
     static func decodeArchive(_ raw: Data, url: URL) throws -> ICloudArchive {
+        if raw.starts(with: streamMagic) {
+            let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(compressedExtension)
+            try raw.write(to: temporary, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            return try decodeArchive(contentsOf: temporary)
+        }
         let payload: Data
         if url.pathExtension.lowercased() == compressedExtension {
-            do {
-                payload = try (raw as NSData).decompressed(using: .lzfse) as Data
-            } catch {
-                throw ReaderError.message("iCloud 备份文件无法解析，可能已损坏，本机书架未更改。")
-            }
-        } else {
-            payload = raw
-        }
+            do { payload = try (raw as NSData).decompressed(using: .lzfse) as Data }
+            catch { throw ReaderError.message("iCloud 备份文件无法解析，可能已损坏，本机书架未更改。") }
+        } else { payload = raw }
         return try JSONDecoder().decode(ICloudArchive.self, from: payload)
+    }
+    static func decodeArchive(contentsOf url: URL) throws -> ICloudArchive {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let prefix = try handle.read(upToCount: streamMagic.count) ?? Data()
+        try handle.seek(toOffset: 0)
+        if prefix == streamMagic { return try decodeStream(url) }
+        return try decodeArchive(Data(contentsOf: url), url: url)
     }
 
     func save(_ archive: ICloudArchive) throws -> URL {
@@ -107,12 +303,17 @@ struct ICloudBackupStore: Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         // Immutable snapshots avoid overwriting a newer backup made on another device.
         let url = directory.appendingPathComponent("\(Int(archive.createdAt.timeIntervalSince1970 * 1000))-\(UUID().uuidString).\(Self.compressedExtension)")
-        let data = try Self.encodeArchive(archive, compressed: true)
+        let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).tmp")
+        let writer = try StreamWriter(url: temporary, owner: archive.owner, createdAt: archive.createdAt, ids: archive.books.map { $0.packet.book.id })
+        var published = false
+        defer { writer.close(); if !published { try? FileManager.default.removeItem(at: temporary) } }
+        for item in archive.books { try writer.append(item) }
+        try writer.finish()
         var coordinationError: NSError?, writeError: Error?
         NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &coordinationError) { target in
-            do { try data.write(to: target, options: .atomic) } catch { writeError = error }
-        }
+            do { try FileManager.default.moveItem(at: temporary, to: target) } catch { writeError = error } }
         if let error = coordinationError ?? writeError { throw error }
+        published = true
         return url
     }
     /// 新到旧排序。尚未下载的占位文件（`.名称.tybackup.icloud` / 旧版 `.名称.json.icloud`）按真实文件名列出。
@@ -220,15 +421,26 @@ struct ICloudBackupStore: Sendable {
         guard try downloadState(url, owner: owner, request: false) == .ready else {
             throw ReaderError.message("备份尚未从 iCloud 下载完成，请稍后重试。")
         }
-        var coordinationError: NSError?, result: Result<Data, Error>?
+        var coordinationError: NSError?, result: Result<ICloudArchive, Error>?
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { target in
-            result = Result { try Data(contentsOf: target) }
+            result = Result { try Self.decodeArchive(contentsOf: target) }
         }
         if let error = coordinationError { throw error }
         guard let result else { throw ReaderError.message("无法读取 iCloud 备份。") }
-        do { return try Self.decodeArchive(result.get(), url: url).validatedHeader(owner: owner) }
+        do { return try result.get().validatedHeader(owner: owner) }
         catch is DecodingError { throw ReaderError.message("iCloud 备份文件无法解析，可能已损坏，本机书架未更改。") }
         catch let error as CocoaError where error.code == .fileReadCorruptFile { throw ReaderError.message("iCloud 备份文件无法解析，可能已损坏，本机书架未更改。") }
+    }
+    func prepare(_ url: URL, owner: String, progress: ICloudProgress? = nil) throws -> PendingRestore {
+        let url = try checked(url, owner: owner)
+        guard try downloadState(url, owner: owner, request: false) == .ready else { throw ReaderError.message("备份尚未从 iCloud 下载完成，请稍后重试。") }
+        var coordinationError: NSError?, result: Result<PendingRestore, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { target in
+            result = Result { try Self.pendingArchive(at: target, owner: owner, progress: progress) }
+        }
+        if let error = coordinationError { throw error }
+        guard let result else { throw ReaderError.message("无法读取 iCloud 备份。") }
+        return try result.get()
     }
     func read(_ url: URL, owner: String, progress: ICloudProgress? = nil) throws -> ICloudArchive {
         try decode(url, owner: owner).validated(owner: owner, progress: progress)
@@ -236,15 +448,34 @@ struct ICloudBackupStore: Sendable {
 }
 
 extension LibraryDisk {
-    /// Validate and stage the full merged library before replacing any existing files.
-    /// `progress` 在每本书暂存后报告；`willReplace` 在替换本机书库前调用。
+    /// 旧单文件归档兼容入口；新分书归档走 PendingRestore，不在内存保留全量 Item。
     func restore(_ archive: ICloudArchive, owner: String, entries: [ShelfEntry], progress: ICloudProgress? = nil, willReplace: (@Sendable () -> Void)? = nil) async throws -> [ShelfEntry] {
-        // 存档 owner 是来源账号（可能来自旧账号目录），按存档自身校验；内容还原进当前书库。
+        try Task.checkCancellation(); _ = try archive.validated(owner: archive.owner)
+        var index = 0
+        return try await restoreItems(owner: archive.owner, bookIDs: archive.books.map { $0.packet.book.id }, entries: entries, progress: progress, willReplace: willReplace) {
+            guard index < archive.books.count else { return nil }
+            defer { index += 1 }
+            return archive.books[index]
+        }
+    }
+    func restore(_ pending: PendingRestore, owner: String, entries: [ShelfEntry], progress: ICloudProgress? = nil, willReplace: (@Sendable () -> Void)? = nil) async throws -> [ShelfEntry] {
+        switch pending.content {
+        case .legacy(let archive): return try await restore(archive, owner: owner, entries: entries, progress: progress, willReplace: willReplace)
+        case .stream(let url, _):
+            let cursor = try ICloudBackupStore.StreamCursor(url: url); defer { cursor.close() }
+            guard cursor.owner == pending.owner, cursor.createdAt == pending.createdAt, cursor.bookIDs == pending.bookIDs else {
+                throw ReaderError.message("备份在确认后发生变化，请重新读取；本机书架未更改。")
+            }
+            return try await restoreItems(owner: pending.owner, bookIDs: pending.bookIDs, entries: entries, progress: progress, willReplace: willReplace) {
+                try cursor.next()
+            }
+        }
+    }
+    /// 逐条读取 → 校验 → 导入暂存；完成一本后立即释放其 Book 和附件，再读取下一条。
+    private func restoreItems(owner: String, bookIDs: [String], entries: [ShelfEntry], progress: ICloudProgress?,
+                              willReplace: (@Sendable () -> Void)?, nextItem: () throws -> ICloudArchive.Item?) async throws -> [ShelfEntry] {
         try Task.checkCancellation()
-        _ = try archive.validated(owner: archive.owner)
         let fm = FileManager.default, parent = root.deletingLastPathComponent()
-        // 还原事务放进 root 同级的 .restore-transactions/<uuid>/TingyeNative/<owner>，
-        // 只按本次 UUID 命名与清理；绝不按 restore- 前缀扫描或删除兄弟目录（那可能是合法账号书库）。
         let transactions = parent.appendingPathComponent(".restore-transactions", isDirectory: true)
         Self.cleanAbandonedTransactions(in: transactions)
         let transaction = transactions.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -254,13 +485,13 @@ extension LibraryDisk {
         let stagingOwner = root.lastPathComponent
         let staging = transaction.appendingPathComponent("TingyeNative", isDirectory: true).appendingPathComponent(stagingOwner, isDirectory: true)
         let rollback = root.appendingPathExtension("restore-backup")
-        // copyItem 需要目标父目录已存在；staging 位于 transaction/TingyeNative/<owner>。
         try fm.createDirectory(at: staging.deletingLastPathComponent(), withIntermediateDirectories: true)
         try fm.copyItem(at: root, to: staging)
         let stageDisk = try LibraryDisk(owner: stagingOwner, base: transaction)
         var next = entries
-        progress?(0, archive.books.count)
-        for (index, item) in archive.books.enumerated() {
+        progress?(0, bookIDs.count)
+        var completed = 0
+        while let item = try nextItem() {
             try Task.checkCancellation()
             var packet = item.packet
             packet.epubAttachment = item.epubAttachment ?? packet.epubAttachment
@@ -275,19 +506,17 @@ extension LibraryDisk {
             row.listeningProgress = item.listeningProgress; row.lastReadAt = item.lastReadAt
             row.hasListened = item.listeningProgress != nil
             row = LocatorMigration.invalidated(row)
-            if let i = next.firstIndex(where: { $0.id == book.id }) { row.addedAt = next[i].addedAt }
             if let i = next.firstIndex(where: { $0.id == book.id }) {
-                row.cloudRevision = next[i].cloudRevision; row.backupAt = next[i].backupAt
+                row.addedAt = next[i].addedAt; row.cloudRevision = next[i].cloudRevision; row.backupAt = next[i].backupAt
                 next[i] = row
             } else { next.append(row) }
-            // 同标识书籍的资源、封面和分类也可能变化，暂存目录不能沿用旧索引。
             for ext in ["json", "jpg"] {
                 let indexURL = staging.appendingPathComponent("Index/\(book.id).\(ext)")
                 if fm.fileExists(atPath: indexURL.path) { try fm.removeItem(at: indexURL) }
             }
-            progress?(index + 1, archive.books.count)
+            completed += 1; progress?(completed, bookIDs.count)
         }
-        // 旧目录可能损坏或缺失：先移除暂存副本里的旧目录文件，再统一写入新目录与快照。
+        guard completed == bookIDs.count else { throw ReaderError.message("备份书籍数量与清单不一致，本机书架未更改。") }
         let stagedCatalog = staging.appendingPathComponent("catalog.json")
         if fm.fileExists(atPath: stagedCatalog.path) { try fm.removeItem(at: stagedCatalog) }
         try stageDisk.saveCatalog(next)
@@ -500,69 +729,57 @@ extension AppModel {
         }
     }
 
-    func backupToICloud() {
-        runICloud(.backup, .connecting, detail: "正在定位你的 iCloud Drive 容器…") { [self] id in
+    /// includeHidden 只能由视图在明确提示范围并通过设备身份验证后传入 true。
+    func backupToICloud(includeHidden: Bool = false) {
+        runICloud(.backup, .connecting, detail: includeHidden ? "范围：整库，明确包含隐藏书。正在定位 iCloud Drive…" : "范围：仅非隐藏书。正在定位 iCloud Drive…") { [self] id in
             guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
-            let captured = owner, rows = entries.filter { $0.local }
-            guard !rows.isEmpty else { throw ReaderError.message("没有可备份的本机书籍。") }
+            let captured = owner, rows = entries.filter { $0.local && (includeHidden || !$0.isHidden) }
+            guard !rows.isEmpty else { throw ReaderError.message("所选范围内没有可备份的本机书籍。") }
             let store = try await Task.detached(priority: .utility) { try ICloudBackupStore.connected() }.value
             try Task.checkCancellation()
-            step(id, .readingLocal, completed: 0, total: rows.count, detail: "读取书籍内容、资源、进度与书签。")
-            var items: [ICloudArchive.Item] = []
-            for (index, row) in rows.enumerated() {
-                let (book, attachment): (Book, EPUBBackupAttachment?)
-                do {
-                    (book, attachment) = try await Task.detached(priority: .utility) {
-                        let book = try disk.read(row.id)
-                        let attachment = try disk.backupAttachment(for: book)
-                        return (book, attachment)
-                    }.value
-                }
-                catch { throw ReaderError.message("读取《\(row.title)》失败，未写入备份：\(error.localizedDescription)") }
-                try Task.checkCancellation()
-                items.append(ICloudArchive.Item(packet: BackupPacket(book: book, progress: row.progress), bookmarks: row.bookmarks, group: row.group, hidden: row.hidden, highlights: row.highlights, listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt, epubAttachment: attachment))
-                step(id, .readingLocal, completed: index + 1, total: rows.count)
-            }
-            step(id, .writing, detail: "正在把 \(items.count) 本书写入一份新快照（单个文件，无法细分进度）。")
-            let url = try await Task.detached(priority: .utility) { try store.save(ICloudArchive(owner: captured, books: items)) }.value
+            step(id, .readingLocal, completed: 0, total: rows.count, detail: "逐本读取、校验并压缩；不会生成整库 JSON 副本。")
+            let progress = reporter(id, .readingLocal)
+            let url = try await Task.detached(priority: .utility) {
+                try store.save(owner: captured, rows: rows, disk: disk, progress: progress)
+            }.value
             watchUpload(url)
-            return "已把 \(items.count) 本书及进度、书签写入本机 iCloud Drive 文件夹。上传由系统在后台进行，见下方上传状态。"
+            return "已把所选范围的 \(rows.count) 本书及进度、书签逐书写入新快照。上传由系统在后台进行，见下方上传状态。"
         }
     }
 
-    /// 本地导出整库：与 iCloud 备份共用同一份归档构建（逐本组装 ICloudArchive.Item）与编码，
-    /// 只写本机临时文件，不触碰 iCloud 容器；文件经系统分享面板保存或发送。
-    func makeLibraryExportFile() async throws -> URL {
+    enum LibraryExportFormat: Sendable { case stream, legacyJSON }
+    /// 本地整库导出与 iCloud 共用分书流式格式。默认旧 JSON 仅为既有调用源码兼容；界面显式选择 stream。
+    func makeLibraryExportFile(includeHidden: Bool = false, format: LibraryExportFormat = .legacyJSON) async throws -> URL {
         try requireWritableLibrary()
         guard !busy else { throw ReaderError.message("请等待当前任务完成后再导出。") }
         guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
-        let rows = entries.filter { $0.local }
-        guard !rows.isEmpty else { throw ReaderError.message("没有可导出的本机书籍。") }
-        busy = true; activity = "正在生成本机整库导出…"; activeBookWrites += 1
+        let rows = entries.filter { $0.local && (includeHidden || !$0.isHidden) }
+        guard !rows.isEmpty else { throw ReaderError.message("所选范围内没有可导出的本机书籍。") }
+        busy = true; activity = "正在逐书生成本机导出…"; activeBookWrites += 1
         defer { busy = false; activity = ""; activeBookWrites -= 1 }
-        var items: [ICloudArchive.Item] = []
-        for row in rows {
-            let (book, attachment): (Book, EPUBBackupAttachment?)
-            do {
-                (book, attachment) = try await Task.detached(priority: .utility) {
-                    let book = try disk.read(row.id)
-                    let attachment = try disk.backupAttachment(for: book)
-                    return (book, attachment)
-                }.value
-            }
-            catch { throw ReaderError.message("读取《\(row.title)》失败，未生成导出：\(error.localizedDescription)") }
-            items.append(ICloudArchive.Item(packet: BackupPacket(book: book, progress: row.progress), bookmarks: row.bookmarks, group: row.group, hidden: row.hidden, highlights: row.highlights, listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt, epubAttachment: attachment))
-        }
-        // 全库 JSON 编码与写盘是最重的一步，移出主线程（与 backupToICloud 的 detached 模式一致）；
-        // 归档构建、格式与内容不变。owner 先在主线程取值，避免在 detached 中读模型状态。
         let capturedOwner = owner
-        return try await Task.detached(priority: .utility) {
-            let data = try Integrity.encoder().encode(ICloudArchive(owner: capturedOwner, books: items))
-            // 唯一临时路径：不同导出互不覆盖；分享结束后由 ShareSheet 的 onFinish 清理。
-            let url = ExportedBook.temporaryURL(prefix: "TingyeLibrary")
-            try data.write(to: url, options: .atomic)
-            return url
-        }.value
+        // 保持既有临时文件清理约定（扩展名 json）；内容格式由魔数识别，不依赖扩展名。
+        let destination = ExportedBook.temporaryURL(prefix: "TingyeLibrary")
+        do {
+            return try await Task.detached(priority: .utility) {
+                if format == .stream {
+                    return try ICloudBackupStore.export(owner: capturedOwner, rows: rows, disk: disk, destination: destination)
+                }
+                var items: [ICloudArchive.Item] = []
+                for row in rows {
+                    let book = try disk.read(row.id), attachment = try disk.backupAttachment(for: book)
+                    items.append(.init(packet: .init(book: book, progress: row.progress), bookmarks: row.bookmarks,
+                                       group: row.group, hidden: row.hidden, highlights: row.highlights,
+                                       listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt,
+                                       epubAttachment: attachment))
+                }
+                try Integrity.encoder().encode(ICloudArchive(owner: capturedOwner, books: items)).write(to: destination, options: .atomic)
+                return destination
+            }.value
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
     }
 
     func refreshUploadStatus() { if let url = backupUpload?.url { watchUpload(url) } }
@@ -597,111 +814,99 @@ extension AppModel {
             let store = try await Task.detached(priority: .utility) { try ICloudBackupStore.connected() }.value
             try Task.checkCancellation()
             step(id, .finding, detail: "在 iCloud Drive「听页/Backups」中查找最新快照。")
-            // 设备可能以 guest 运行，而其他设备在登录账号目录下备份：始终取全部账号目录中最新的一份，
-            // 避免当前账号目录里的旧快照遮住其他目录中更新的备份。
             guard let (sourceOwner, url) = try await Task.detached(priority: .utility, operation: { try store.latestSnapshotAcrossOwners() }).value else {
                 throw ReaderError.message("当前书架没有 iCloud 备份。如刚换设备，iCloud Drive 可能尚未同步完文件列表，请稍后重试。")
             }
-            try Task.checkCancellation()
             var waited = 0
             while true {
-                let request = waited == 0
-                let state = try await Task.detached(priority: .utility) { try store.downloadState(url, owner: sourceOwner, request: request) }.value
+                let state = try await Task.detached(priority: .utility) { try store.downloadState(url, owner: sourceOwner, request: waited == 0) }.value
                 try Task.checkCancellation()
                 if state == .ready { break }
                 if case .failed(let reason) = state { throw ReaderError.message("iCloud 下载备份失败：\(reason)。请检查网络后重试。") }
-                if waited >= Self.downloadWaitSeconds {
-                    throw ReaderError.message("已等待约 \(Self.downloadWaitSeconds / 60) 分钟，备份仍未下载完成。系统会在后台继续下载，请保持联网后重试。")
-                }
-                if waited == 0 { step(id, .downloading, detail: "iCloud 正在把备份下载到本机，耗时取决于网络与备份大小。可以离开此页面。") }
-                try await Task.sleep(for: .seconds(1))
-                waited += 1
+                if waited >= Self.downloadWaitSeconds { throw ReaderError.message("备份仍未下载完成，请保持联网后重试。") }
+                if waited == 0 { step(id, .downloading, detail: "iCloud 正在下载备份，可以离开此页面。") }
+                try await Task.sleep(for: .seconds(1)); waited += 1
             }
-            step(id, .reading, detail: "解析备份文件。")
-            let archive = try await Task.detached(priority: .utility) { try store.decode(url, owner: sourceOwner) }.value
+            step(id, .reading, detail: "读取轻量备份清单。")
+            step(id, .validating, detail: "逐本读取并校验；新格式不会在内存保留全库书籍。")
+            let validation = reporter(id, .validating)
+            let pending = try await Task.detached(priority: .utility) {
+                try store.prepare(url, owner: sourceOwner, progress: validation)
+            }.value
             try Task.checkCancellation()
-            let total = archive.books.count
-            step(id, .validating, completed: 0, total: total, detail: "逐本校验章节、资源与书签。")
-            for (index, item) in archive.books.enumerated() {
-                _ = try await Task.detached(priority: .utility) { try item.validated() }.value
-                try Task.checkCancellation()
-                step(id, .validating, completed: index + 1, total: total)
-            }
-            pendingRestore = archive
+            pendingRestore = pending
             let provenance = sourceOwner == captured ? "" : "该备份来自旧账号目录，还原后归入当前书架。"
-            step(id, .confirming, detail: "来源：iCloud Drive。备份有效：\(archive.createdAt.formatted()) · \(total) 本书。\(provenance)确认后才会改动本机书架。")
+            step(id, .confirming, detail: "来源：iCloud Drive。备份有效：\(pending.createdAt.formatted()) · \(pending.bookCount) 本书。\(provenance)确认后才会改动本机书架。")
             return nil
         }
     }
-    /// 本地文件恢复：与 iCloud 恢复共用「解码 → 逐本校验 → pendingRestore → 确认弹窗 → restoreICloud」
-    /// 的后半程，只有归档数据的来源不同（文件选择器而非 iCloud 容器）。
-    /// 归档按其自身 owner 做自洽校验（格式 / 版本 / 书目标识唯一 / 非空），与 restoreICloud
-    /// 还原时对存档的校验口径一致：本地导出的归档可能来自另一台设备或旧账号目录，
-    /// 还原后统一归入当前书架。选完文件不会直接覆盖，必须走既有确认弹窗。
+    /// 新格式先复制到应用临时目录，确认期间不再依赖安全作用域；取消、失败和完成都会清理。
     func prepareRestoreFromFile(_ url: URL) {
-        runICloud(.restore, .reading, detail: "正在解析所选备份文件…", source: .file(url)) { [self] id in
+        runICloud(.restore, .reading, detail: "正在读取所选备份的轻量清单…", source: .file(url)) { [self] id in
             pendingRestore = nil
-            let archive = try await Task.detached(priority: .utility) {
+            step(id, .validating, detail: "逐本校验；旧 JSON 使用兼容解码，大型书库建议改用新版分书导出。")
+            let validation = reporter(id, .validating)
+            let pending = try await Task.detached(priority: .utility) {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                let data = try Data(contentsOf: url)
-                let decoded: ICloudArchive
-                do { decoded = try ICloudBackupStore.decodeArchive(data, url: url) }
-                catch is DecodingError { throw ReaderError.message("所选文件无法解析，可能不是听页的备份文件或已损坏，本机书架未更改。") }
-                catch let error as CocoaError where error.code == .fileReadCorruptFile {
+                do {
+                    if try ICloudBackupStore.isStream(url) {
+                        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("TingyeRestore-\(UUID().uuidString).tybackup")
+                        try FileManager.default.copyItem(at: url, to: temporary)
+                        do { return try ICloudBackupStore.pendingArchive(at: temporary, owner: nil, temporary: true, progress: validation) }
+                        catch { try? FileManager.default.removeItem(at: temporary); throw error }
+                    }
+                    return try ICloudBackupStore.pendingArchive(at: url, owner: nil, progress: validation)
+                } catch is DecodingError {
+                    throw ReaderError.message("所选文件无法解析，可能不是听页的备份文件或已损坏，本机书架未更改。")
+                } catch let error as CocoaError where error.code == .fileReadCorruptFile {
                     throw ReaderError.message("所选文件无法解析，可能不是听页的备份文件或已损坏，本机书架未更改。")
                 }
-                return try decoded.validatedHeader(owner: decoded.owner)
             }.value
-            try Task.checkCancellation()
-            let total = archive.books.count
-            step(id, .validating, completed: 0, total: total, detail: "逐本校验章节、资源与书签。")
-            for (index, item) in archive.books.enumerated() {
-                _ = try await Task.detached(priority: .utility) { try item.validated() }.value
-                try Task.checkCancellation()
-                step(id, .validating, completed: index + 1, total: total)
-            }
-            pendingRestore = archive
-            step(id, .confirming, detail: "来源：本机文件「\(url.lastPathComponent)」。备份有效：\(archive.createdAt.formatted()) · \(total) 本书。确认后才会改动本机书架。")
+            do { try Task.checkCancellation() } catch { pending.cleanupTemporary(); throw error }
+            pendingRestore = pending
+            step(id, .confirming, detail: "来源：本机文件「\(url.lastPathComponent)」。备份有效：\(pending.createdAt.formatted()) · \(pending.bookCount) 本书。确认后才会改动本机书架。")
             return nil
         }
     }
     func cancelPendingRestore() {
-        guard pendingRestore != nil else { return }
-        pendingRestore = nil
+        guard let pending = pendingRestore else { return }
+        pending.cleanupTemporary(); pendingRestore = nil
         if let value = icloud, value.stage == .confirming { step(value.id, .cancelled, detail: "未还原，本机书架未更改。") }
     }
-    func restoreICloud(_ archive: ICloudArchive) {
+    enum RestoreProgressPolicy: Equatable { case useBackup, keepNewest }
+    func restoreICloud(_ archive: ICloudArchive, progressPolicy: RestoreProgressPolicy = .useBackup) {
+        restoreICloud(PendingRestore(archive: archive), progressPolicy: progressPolicy)
+    }
+    func restoreICloud(_ pending: PendingRestore, progressPolicy: RestoreProgressPolicy = .useBackup) {
         pendingRestore = nil
         let source = icloud?.restoreSource ?? .icloud
         if let value = icloud, value.stage == .confirming { icloud = nil }
-        runICloud(.restore, .restoring, detail: "先在临时目录写入全部书籍，成功后才替换本机书库。", source: source) { [self] id in
+        runICloud(.restore, .restoring, detail: "逐本读取并在临时目录暂存，成功后才替换本机书库。", source: source) { [self] id in
+            defer { pending.cleanupTemporary() }
             guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
             let captured = owner
-            // 存档的 owner 是来源账号（可能是旧账号目录），只校验存档自洽；书籍还原进当前书架。
-            _ = try archive.validatedHeader(owner: archive.owner)
             let rows = try await beginLibraryRestore()
             var restored: [ShelfEntry]?
             defer { endLibraryRestore(restored) }
-            step(id, .restoring, completed: 0, total: archive.books.count)
+            step(id, .restoring, completed: 0, total: pending.bookCount)
             let progress = reporter(id, .restoring)
             let replacing: @Sendable () -> Void = { [weak self] in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.step(id, .replacing, detail: "正在替换本机书库。") } }
             }
             do {
                 restored = try await Task.detached(priority: .userInitiated) {
-                    try await disk.restore(archive, owner: captured, entries: rows, progress: progress, willReplace: replacing)
+                    try await disk.restore(pending, owner: captured, entries: rows, progress: progress, willReplace: replacing)
                 }.value
             } catch { throw ReaderError.message("\(error.localizedDescription)\n还原未完成，本机书架保持原样。") }
             step(id, .reloading, detail: "重新载入书架。")
-            // 还原后保护受影响书的本机位置：endLibraryRestore 会立即触发同步，
-            // 不能让较新的云端位置马上覆盖用户刚选择的备份位置。
-            sync.protectRestoredPositions(archive.books.map { $0.packet.book.id })
-            // defer 接纳事务返回的目录，避免 loadLibrary 的旧目录 flush 覆盖恢复结果。
-            let note = sync.enabled ? "若 iCloud 上有更新的位置，这些书会先保留备份位置，继续阅读后再同步。" : ""
-            return "已还原 \(archive.books.count) 本书的内容、进度与书签，其余书籍保留。" + note
+            if progressPolicy == .useBackup { sync.protectRestoredPositions(pending.bookIDs) }
+            else { sync.releaseRestoredPositions(pending.bookIDs) }
+            let note = sync.enabled && progressPolicy == .useBackup ? "若 iCloud 上有更新的位置，这些书会先保留备份位置，继续阅读后再同步。" : ""
+            return "已还原 \(pending.bookCount) 本书的内容、进度与书签，其余书籍保留。" + note
         }
     }
+
 }
 
 /// 进度同步使用的键值存储接口；测试可注入内存实现。
@@ -729,6 +934,8 @@ final class ProgressSync: ObservableObject {
     /// 新旧键共用此前缀，变化通知与容量裁剪同时覆盖两者。
     private static let prefix = "progress."
     private static let fingerprintPrefix = "progress.v2."
+    private static let identityPrefix = "progress.v3.content."
+    private static let tombstonePrefix = "progress.tombstone."
     private static let limit = 900
     static let unavailableMessage = "无法访问 iCloud 键值存储（可能未登录 Apple 账号、iCloud 已关闭或签名缺少权限）。阅读位置仍保存在本机。"
     struct Summary: Equatable { var title: String; var symbol: String; var detail: String; var problem: Bool }
@@ -759,9 +966,20 @@ final class ProgressSync: ObservableObject {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
     }
 
-    static func key(_ entry: ShelfEntry) -> String {
-        let source = [entry.title, entry.author, entry.format].map(normalized).joined(separator: "\u{1}")
-        return fingerprintPrefix + digest(source)
+    /// 旧指纹 API 保持源码与既有测试兼容；实际同步优先使用 syncKey。
+    static func key(_ entry: ShelfEntry) -> String { oldFingerprintKey(entry) }
+    static func syncKey(_ entry: ShelfEntry) -> String {
+        if let identity = entry.contentIdentity?.lowercased(), identity.count == 64, identity.allSatisfy(\.isHexDigit) {
+            return identityPrefix + digest("content\u{1}" + identity)
+        }
+        return oldFingerprintKey(entry)
+    }
+    private static func oldFingerprintKey(_ entry: ShelfEntry) -> String {
+        fingerprintPrefix + digest([entry.title, entry.author, entry.format].map(normalized).joined(separator: "\u{1}"))
+    }
+    private static func tombstoneKeys(_ entry: ShelfEntry) -> [String] {
+        let bases = [syncKey(entry), legacyKey(entry), oldFingerprintKey(entry)]
+        return Array(Set(bases.map { tombstonePrefix + $0 })).sorted()
     }
     /// build 61 及更早版本使用的键（含章数、不做规范化）。
     static func legacyKey(_ entry: ShelfEntry) -> String {
@@ -861,6 +1079,11 @@ final class ProgressSync: ObservableObject {
         for id in ids { next[id] = now + Self.restoreProtectionDuration }
         restoreProtected = next
     }
+    func releaseRestoredPositions(_ ids: [String]) {
+        var next = restoreProtected
+        for id in ids { next.removeValue(forKey: id) }
+        restoreProtected = next
+    }
     /// 仍在保护期内的书；顺带清理过期记录。
     func restoreProtectedIDs(now: Double = ReadingProgress.now) -> Set<String> {
         let current = restoreProtected
@@ -872,10 +1095,14 @@ final class ProgressSync: ObservableObject {
     private var pushes = 0
     @discardableResult func push(_ entry: ShelfEntry) -> Bool {
         guard enabled, entry.local, entry.progress.updatedAt > 0 else { return false }
+        // 墓碑独立于进度键：旧客户端即使重写旧键，也无法覆盖它。主动继续阅读会产生更新的时间戳。
+        let deletion = Self.tombstoneKeys(entry).compactMap { tombstone(key: $0) }.max() ?? 0
+        guard entry.progress.updatedAt > deletion else { return false }
         if let old = remote(entry), old.updatedAt >= entry.progress.updatedAt { return false }
         let value = Self.payload(entry.progress)
-        // 新键供本版本匹配，旧键让仍在用旧版本的设备继续收到进度。
-        store.set(value, forKey: Self.key(entry))
+        // 新内容键供本版本匹配；旧键只用于兼容旧客户端，不在有内容标识时读回。
+        store.set(value, forKey: Self.syncKey(entry))
+        if entry.contentIdentity != nil { store.set(value, forKey: Self.oldFingerprintKey(entry)) }
         store.set(value, forKey: Self.legacyKey(entry))
         observe(entry.progress.updatedAt)
         // 朗读时每句都会推送进度；清理要遍历整个键值存储，每 50 次推送做一次即可（上限 1024 键，余量充足）。
@@ -887,10 +1114,21 @@ final class ProgressSync: ObservableObject {
         guard count > 0 else { return }
         lastCommit = Date(); lastCommitCount = count
     }
-    /// 删除书籍时清除该书的远端进度（新旧两个键）。
-    func removeProgress(_ entry: ShelfEntry) {
-        store.removeObject(forKey: Self.key(entry))
+    /// 删除写入带协议版本与混合逻辑时间的独立墓碑，再清除进度；prune 永不提前清理墓碑。
+    func removeProgress(_ entry: ShelfEntry, now: Double = ReadingProgress.now) {
+        let time = stamp(now: now)
+        let value: [String: Any] = ["deleted": true, "v": 1, "t": time]
+        for key in Self.tombstoneKeys(entry) { store.set(value, forKey: key) }
+        store.removeObject(forKey: Self.syncKey(entry))
+        store.removeObject(forKey: Self.oldFingerprintKey(entry))
         store.removeObject(forKey: Self.legacyKey(entry))
+    }
+    private func tombstone(key: String) -> Double? {
+        guard let value = store.dictionary(forKey: key), value["deleted"] as? Bool == true,
+              let version = (value["v"] as? NSNumber)?.intValue, version == 1,
+              let time = (value["t"] as? NSNumber)?.doubleValue, time.isFinite, time >= 0 else { return nil }
+        observe(time)
+        return time
     }
     /// 记录一次合并检查。没有收到推送但读到较新的远端进度时，也视为收到更新。
     func recordMerge(applied: Int, kept: Int) {
@@ -904,8 +1142,9 @@ final class ProgressSync: ObservableObject {
     }
     func recordFailure(_ text: String) { lastError = text }
     /// 远端比本机更新且位置不同时返回远端进度。
-    func newer(than entry: ShelfEntry) -> ReadingProgress? {
-        guard enabled, entry.local, let value = remote(entry), value.updatedAt > entry.progress.updatedAt,
+    func newer(than entry: ShelfEntry) -> ReadingProgress? { newer(than: entry, allowLegacyFingerprint: true) }
+    private func newer(than entry: ShelfEntry, allowLegacyFingerprint: Bool) -> ReadingProgress? {
+        guard enabled, entry.local, let value = remote(entry, allowLegacyFingerprint: allowLegacyFingerprint), value.updatedAt > entry.progress.updatedAt,
               value.chapter >= 0, value.chapter < max(1, entry.chapterCount), value.position >= 0,
               Self.differs(value, entry.progress) else { return nil }
         return value
@@ -918,10 +1157,12 @@ final class ProgressSync: ObservableObject {
         return Summary(title: "已开启", symbol: Icon.cloudSynced, detail: "同步由系统在后台进行，到达时间取决于网络与 iCloud，不保证即时。", problem: false)
     }
     /// 新旧两个键中较新的一条；读到的时间戳计入混合逻辑时钟。
-    private func remote(_ entry: ShelfEntry) -> ReadingProgress? {
-        let values = [Self.key(entry), Self.legacyKey(entry)].compactMap(remote(key:))
+    private func remote(_ entry: ShelfEntry, allowLegacyFingerprint: Bool = true) -> ReadingProgress? {
+        let keys = [Self.syncKey(entry), Self.legacyKey(entry)] + (allowLegacyFingerprint ? [Self.oldFingerprintKey(entry)] : [])
+        let values = Array(Set(keys)).compactMap(remote(key:))
         values.forEach { observe($0.updatedAt) }
-        return values.max { a, b in
+        let deletion = Self.tombstoneKeys(entry).compactMap { tombstone(key: $0) }.max() ?? 0
+        return values.filter { $0.updatedAt > deletion }.max { a, b in
             if a.updatedAt == b.updatedAt { return a.locator == nil && b.locator != nil }
             return a.updatedAt < b.updatedAt
         }
@@ -944,8 +1185,11 @@ final class ProgressSync: ObservableObject {
     /// 合并远端阅读进度。`protected` 中正在阅读的书保留本机位置，稍后再合并。
     func merge(_ entries: [ShelfEntry], protected: Set<String>) -> (entries: [ShelfEntry], applied: [String], kept: Int) {
         var next = entries, applied: [String] = [], kept = 0
+        // 旧同名指纹只在书架中唯一时可信；同名多版本绝不通过旧键互相迁移。
+        let fingerprintCounts = Dictionary(entries.map { Self.oldFingerprintKey($0) }.map { ($0, 1) }, uniquingKeysWith: +)
         for i in next.indices {
-            guard let value = newer(than: next[i]) else { continue }
+            let uniqueLegacy = fingerprintCounts[Self.oldFingerprintKey(next[i])] == 1
+            guard let value = newer(than: next[i], allowLegacyFingerprint: uniqueLegacy) else { continue }
             if protected.contains(next[i].id) { kept += 1; continue }
             next[i].progress = value; applied.append(next[i].id)
         }
@@ -1000,7 +1244,7 @@ final class ProgressSync: ObservableObject {
         let rows = values.compactMap { key, value -> (String, Double, Int)? in
             let size = key.utf8.count + ((try? PropertyListSerialization.data(fromPropertyList: value, format: .binary, options: 0).count) ?? 64)
             total += size
-            guard key.hasPrefix(Self.prefix) else { return nil }
+            guard key.hasPrefix(Self.prefix), !key.hasPrefix(Self.tombstonePrefix) else { return nil }
             return (key, ((value as? [String: Any])?["t"] as? NSNumber)?.doubleValue ?? 0, size)
         }
         var count = rows.count
@@ -1038,7 +1282,27 @@ struct ICloudBackupView: View {
     @AppStorage(ProgressSync.enabledKey) private var syncProgress = true
     @State private var export: ExportedBook?
     @State private var importingRestore = false
+    private enum BackupAction { case icloud, file }
+    @State private var backupAction: BackupAction?
+    @State private var authorizingBackup = false
     private var localBookCount: Int { model.entries.filter(\.local).count }
+    private var hiddenBookCount: Int { model.entries.filter { $0.local && $0.isHidden }.count }
+    private func beginBackup(_ action: BackupAction, includeHidden: Bool) {
+        guard !authorizingBackup else { return }
+        Task {
+            authorizingBackup = true; defer { authorizingBackup = false }
+            if includeHidden {
+                // 认证取消、失败或任务取消时，在任何读取与临时文件创建之前返回。
+                guard await PrivacyLock.authenticate(reason: "导出包含隐藏书的整库备份"), !Task.isCancelled else { return }
+            }
+            switch action {
+            case .icloud: model.backupToICloud(includeHidden: includeHidden)
+            case .file:
+                do { export = ExportedBook(url: try await model.makeLibraryExportFile(includeHidden: includeHidden, format: .stream)) }
+                catch { model.message = error.localizedDescription }
+            }
+        }
+    }
     private var restoreSourceText: String {
         switch model.icloud?.restoreSource ?? .icloud {
         case .icloud: return "iCloud Drive"
@@ -1060,12 +1324,7 @@ struct ICloudBackupView: View {
             SettingsGroup(title: "保存当前书库", footer: "把整库导成一个文件（与 iCloud 备份相同的归档格式），可存到「文件」或发到其他设备留存。") {
                 HairlineRow(title: "本机可备份书籍", value: "\(localBookCount) 本", symbol: Icon.shelf)
                 HairlineRow(showsDivider: false) {
-                    TextButton("导出整库到文件") {
-                        Task {
-                            do { export = ExportedBook(url: try await model.makeLibraryExportFile()) }
-                            catch { model.message = error.localizedDescription }
-                        }
-                    }
+                    TextButton("导出整库到文件") { backupAction = .file }
                     .disabled(model.busy || localBookCount == 0)
                     .accessibilityIdentifier("icloud.exportLibrary")
                 }
@@ -1115,7 +1374,7 @@ struct ICloudBackupView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
-            Button("立即备份到 iCloud") { model.backupToICloud() }
+            Button("立即备份到 iCloud") { backupAction = .icloud }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(model.busy || localBookCount == 0)
                 .accessibilityIdentifier("icloud.backup")
@@ -1123,6 +1382,19 @@ struct ICloudBackupView: View {
                 .frame(maxWidth: Theme.pageWidth).frame(maxWidth: .infinity).background(Theme.bg)
         }
         .sheet(item: $export) { ShareSheet(items: [$0.url], onFinish: { $0.removeTemporaryFile() }) }
+        .confirmationDialog("明确备份范围", isPresented: Binding(get: { backupAction != nil }, set: { if !$0 { backupAction = nil } }), titleVisibility: .visible) {
+            Button("仅非隐藏书（\(localBookCount - hiddenBookCount) 本）") {
+                if let action = backupAction { beginBackup(action, includeHidden: false) }
+            }
+            if hiddenBookCount > 0 {
+                Button("整库含隐藏书（\(localBookCount) 本），验证身份") {
+                    if let action = backupAction { beginBackup(action, includeHidden: true) }
+                }
+            }
+            Button("取消", role: .cancel) { backupAction = nil }
+        } message: {
+            Text(hiddenBookCount > 0 ? "选择含隐藏书时会先验证设备身份；取消或验证失败不会读取或生成备份。普通备份不会包含 \(hiddenBookCount) 本隐藏书。" : "当前 \(localBookCount) 本均为非隐藏书。备份包含原文、进度、书签与书摘。")
+        }
         .fileImporter(isPresented: $importingRestore, allowedContentTypes: [UTType.json, .data], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls): if let url = urls.first { model.prepareRestoreFromFile(url) }
@@ -1139,15 +1411,19 @@ struct ICloudBackupView: View {
             }
         }
         .confirmationDialog("还原备份并替换对应书籍？", isPresented: Binding(get: { model.pendingRestore != nil }, set: { if !$0 { model.cancelPendingRestore() } }), titleVisibility: .visible) {
-            Button("确认还原并替换对应书籍", role: .destructive) {
+            Button("使用备份位置（继续阅读前不受较新云位置覆盖）", role: .destructive) {
                 guard let archive = model.pendingRestore else { return }
-                model.restoreICloud(archive)
+                model.restoreICloud(archive, progressPolicy: .useBackup)
+            }
+            Button("保留各设备较新位置", role: .destructive) {
+                guard let archive = model.pendingRestore else { return }
+                model.restoreICloud(archive, progressPolicy: .keepNewest)
             }
             Button("取消，保留本机书库", role: .cancel) { model.cancelPendingRestore() }
         } message: {
             if let pending = model.pendingRestore {
-                let conflict = syncProgress ? "\n若 iCloud 同步中有更新的位置，还原后这些书会先保留备份位置，继续阅读后再同步。" : ""
-                Text("来源：\(restoreSourceText)\n备份日期：\(pending.createdAt.formatted())\n包含 \(pending.books.count) 本书。还原将替换相同标识书籍的内容、进度、书签与书摘笔记，其余书籍保留。" + conflict)
+                let conflict = syncProgress ? "\n请选择进度策略：「使用备份位置」会保护到继续阅读；「保留各设备较新位置」会立即按时间戳合并。" : "\n同步当前关闭，将使用备份中的位置。"
+                Text("来源：\(restoreSourceText)\n备份日期：\(pending.createdAt.formatted())\n包含 \(pending.bookCount) 本书。还原将替换相同标识书籍的内容、进度、书签与书摘笔记，其余书籍保留。" + conflict)
             }
         }
     }

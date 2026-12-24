@@ -653,6 +653,7 @@ struct MiniPlayer: View {
         if let entry = residentEntry {
             restingDock(entry)
         } else if let book = player.book {
+            let privateContent = MiniPlayerPrivacy.isPrivate(entry: model.entries.first { $0.id == book.id }, hiddenUnlocked: model.hiddenUnlocked)
             let activeTheme = AppThemeDirection.current
             let stage = activeTheme == .soundField
             let floating = activeTheme == .swissGrid
@@ -663,21 +664,24 @@ struct MiniPlayer: View {
             let dockShape = RoundedRectangle(cornerRadius: dockRadius, style: .continuous)
             VStack(spacing: 0) {
                 layout {
-                    Button { model.showingPlayer = true } label: {
+                    Button { if !privateContent { model.showingPlayer = true } } label: {
                         HStack(spacing: 12) {
-                            if activeTheme.collectionIndex != nil {
+                            if privateContent {
+                                ThemeIcon(symbol: Icon.hiddenBadge, size: 20).foregroundStyle(dockInk)
+                                    .frame(width: 30, height: 30)
+                            } else if activeTheme.collectionIndex != nil {
                                 ThemeSpectrumGlyph(active: player.playing && !player.buffering, color: dockAccent, secondary: dockInk)
                                     .scaleEffect(1.35).frame(width: 30)
                             } else {
                                 BookCoverView(title: book.title, color: book.color, image: model.covers[book.id], width: 26)
                             }
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(book.title)
+                                Text(MiniPlayerPrivacy.title(book.title, isPrivate: privateContent))
                                     .font(Theme.display(16, relativeTo: .subheadline))
                                     .foregroundStyle(dockInk)
                                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                                 HStack(spacing: 6) {
-                                    Text(subtitle)
+                                    Text(subtitle(isPrivate: privateContent))
                                         .font(activeTheme == .swissGrid || activeTheme == .soundField ? .caption2.monospacedDigit() : .caption2)
                                         .monospacedDigit()
                                         .foregroundStyle(floating ? Theme.onClay : Theme.ink2)
@@ -691,11 +695,11 @@ struct MiniPlayer: View {
                         .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("展开听书页：\(book.title)，\(subtitle)")
+                    .accessibilityLabel(privateContent ? "私密书籍，\(subtitle(isPrivate: true))" : "展开听书页：\(book.title)，\(subtitle(isPrivate: false))")
                     .accessibilityValue(player.progress.formatted(.percent.precision(.fractionLength(0))))
                     .accessibilityIdentifier("miniPlayer.open")
 
-                    if let entry = model.entries.first(where: { $0.id == book.id }) {
+                    if !privateContent, let entry = model.entries.first(where: { $0.id == book.id }) {
                         let returnRadius: CGFloat = circularPlay ? 17 : min(10, Theme.buttonRadius)
                         Button { Haptics.light(); model.open(entry, chapter: player.chapter, position: player.position) } label: {
                             ThemeIcon(symbol: Icon.read, size: 15)
@@ -797,7 +801,8 @@ struct MiniPlayer: View {
         .overlay(alignment: .top) { Rectangle().fill(Theme.accent).frame(height: 2).accessibilityHidden(true) }
     }
 
-    private var subtitle: String {
+    private func subtitle(isPrivate: Bool) -> String {
+        if isPrivate { return "\(player.playing ? "正在听" : "已暂停") · 私密内容" }
         if player.error != nil { return "朗读出错 · 轻点打开重试" }
         if player.buffering { return "正在合成语音…" }
         return "\(player.playing ? "正在听" : "已暂停") · \(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)"
@@ -914,4 +919,13 @@ private final class RoutePickerView: AVRoutePickerView {
 struct LibraryNavigationHiddenKey: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+
+enum MiniPlayerPrivacy {
+    /// 找不到目录项时也按私密处理，避免删除 / 重载目录的间隙闪出书名。
+    static func isPrivate(entry: ShelfEntry?, hiddenUnlocked: Bool) -> Bool {
+        !hiddenUnlocked && entry?.isHidden != false
+    }
+    static func title(_ title: String, isPrivate: Bool) -> String { isPrivate ? "私密书籍" : title }
 }

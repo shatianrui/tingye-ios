@@ -143,7 +143,7 @@ private struct ReaderProgressPanel: View {
             meter("全书", symbol: Icon.read, value: progress.whole, tint: Theme.accent, id: "reader.bookPercent") {
                 HStack(spacing: 3) {
                     Text(progress.ordinal).accessibilityIdentifier("reader.currentChapter")
-                    Text(progress.unit)
+                    Text(L(progress.unit))
                 }
             }
             if let within = progress.within {
@@ -173,10 +173,10 @@ private struct ReaderProgressPanel: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(title).font(.caption.weight(.medium)).foregroundStyle(Theme.ink2)
+                    Text(L(title)).font(.caption.weight(.medium)).foregroundStyle(Theme.ink2)
                         .accessibilityHidden(true)
                     Text(ReaderProgress.percent(value)).font(.headline)
-                        .accessibilityLabel(title + " " + ReaderProgress.percent(value))
+                        .accessibilityLabel(L(title) + " " + ReaderProgress.percent(value))
                         .accessibilityIdentifier(id)
                 }
                 detail().font(.caption).foregroundStyle(Theme.ink3)
@@ -250,7 +250,7 @@ struct ReaderMenuActions: View {
     }
     private var searchButton: some View {
         Button(action: search) { ReaderMenuLabel(icon: Icon.search, title: "搜索") }
-            .accessibilityLabel("书内搜索").accessibilityIdentifier("reader.search")
+            .accessibilityLabel(L("书内搜索")).accessibilityIdentifier("reader.search")
     }
     private var listenButton: some View {
         Button(action: listen) {
@@ -262,7 +262,7 @@ struct ReaderMenuActions: View {
     }
     private var notesButton: some View {
         Button(action: notes) { ReaderMenuLabel(icon: Icon.excerpt, title: "摘记") }
-            .accessibilityLabel("查看本书摘记").accessibilityIdentifier("reader.notes")
+            .accessibilityLabel(L("查看本书摘记")).accessibilityIdentifier("reader.notes")
     }
     private var preferencesButton: some View {
         Button(action: preferences) { ReaderMenuLabel(icon: Icon.typography, title: "排版") }
@@ -277,11 +277,11 @@ struct ReaderProgressFooter: View {
     var detail: String?
 
     private var summary: String {
-        let book = "全书 " + ReaderProgress.percent(progress.whole)
+        let book = String(format: L("全书 %@"), ReaderProgress.percent(progress.whole))
         if let within = progress.within {
-            return book + "   本章 " + ReaderProgress.percent(within)
+            return book + "   " + String(format: L("本章 %@"), ReaderProgress.percent(within))
         }
-        return book + "   " + progress.ordinal + " " + progress.unit
+        return book + "   " + progress.ordinal + " " + L(progress.unit)
     }
 
     var body: some View {
@@ -328,7 +328,7 @@ struct ReaderStatusLine: View {
                     Text("·").accessibilityHidden(true)
                     Image(systemName: Self.batterySymbol(level: batteryLevel)).accessibilityHidden(true)
                     Text("\(Int((batteryLevel * 100).rounded()))%")
-                    if batteryState == .charging || batteryState == .full { Text("充电中") }
+                    if batteryState == .charging || batteryState == .full { Text(L("充电中")) }
                 }
             }
             .font(.caption2)

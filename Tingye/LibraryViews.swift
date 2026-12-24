@@ -115,7 +115,7 @@ struct BookDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(entry.author.isEmpty ? "佚名" : entry.author) · \(entry.format) · \(max(1, entry.chapterCount)) \(chapterUnit(entry))")
                     .font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3)
-                Text(entry.local ? (entry.started ? (entry.readFraction >= 0.995 ? "已读完" : "阅读中 · " + entry.percentText) : "待读") : "iCloud 藏书")
+                Text(entry.local ? (entry.isFinished ? "已读完" : entry.started ? "阅读中 · " + entry.percentText : "待读") : "iCloud 藏书")
                     .font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.clayDeep)
                 if entry.local && entry.started {
                     Text("读至第 \(entry.progress.chapter + 1) \(chapterUnit(entry))")
@@ -162,6 +162,14 @@ struct BookDetailView: View {
             VStack(spacing: Theme.space2) {
                 PrimaryButton("打开") { Haptics.light(); model.open(entry) }
                 .accessibilityIdentifier("detail.reading")
+                Button { model.setFinished([entryID], !entry.isFinished) } label: {
+                    Label { Text(entry.isFinished ? "撤销读完" : "标记为读完") } icon: { ThemeIcon(symbol: Icon.markRead) }
+                        .font(Theme.sans(15)).foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityIdentifier("detail.toggleFinished")
                 if !entry.isComic {
                     Button { Haptics.light(); model.listen(entryID) } label: {
                         Label { Text(model.player.book?.id == entryID && model.player.playing ? "打开听书" : "听这本书") } icon: { ThemeIcon(symbol: Icon.listen) }
@@ -363,8 +371,11 @@ struct BookDetailView: View {
         model.run("正在导出《\(row.title)》") { [model] in
             let book = try await model.loadBook(row.id)
             let url = ExportedBook.temporaryURL(prefix: "TingyeBook")
-            let packet = BackupPacket(book: book, progress: row.progress, epubAttachment: try model.disk?.backupAttachment(for: book))
-            try await Task.detached(priority: .userInitiated) { try Integrity.encoder().encode(packet).write(to: url, options: .atomic) }.value
+            let disk = model.disk
+            try await Task.detached(priority: .userInitiated) {
+                let packet = BackupPacket(book: book, progress: row.progress, epubAttachment: try disk?.backupAttachment(for: book))
+                try Integrity.encoder().encode(packet).write(to: url, options: .atomic)
+            }.value
             export = ExportedBook(url: url)
         }
     }
@@ -373,11 +384,12 @@ struct BookDetailView: View {
     private func exportFullBook(_ row: ShelfEntry) {
         model.run("正在完整备份《\(row.title)》") { [model] in
             let book = try await model.loadBook(row.id)
-            let attachment = try model.disk?.backupAttachment(for: book)
-            let item = ICloudArchive.Item(packet: BackupPacket(book: book, progress: row.progress), bookmarks: row.bookmarks, group: row.group, hidden: row.hidden, highlights: row.highlights, listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt, epubAttachment: attachment)
+            let disk = model.disk
             let owner = model.owner
             let url = ExportedBook.temporaryURL(prefix: "TingyeBook")
             try await Task.detached(priority: .userInitiated) {
+                let attachment = try disk?.backupAttachment(for: book)
+                let item = ICloudArchive.Item(packet: BackupPacket(book: book, progress: row.progress), bookmarks: row.bookmarks, group: row.group, hidden: row.hidden, highlights: row.highlights, listeningProgress: row.listeningProgress, lastReadAt: row.lastReadAt, epubAttachment: attachment)
                 let data = try Integrity.encoder().encode(ICloudArchive(owner: owner, books: [item]))
                 try data.write(to: url, options: .atomic)
             }.value
@@ -665,15 +677,19 @@ struct ProfileView: View {
     }
 
     private func exportStats() {
-        do {
-            model.flushPendingSaves()
-            let payload = ReadingStatsExport(exportedAt: Date(), readingSeconds: model.visibleReadingSeconds, entries: model.visibleEntries.map { .init(id: $0.id, title: $0.title, author: $0.author, chapterCount: $0.chapterCount, percent: $0.percentText, progress: $0.progress) }, sessions: model.visibleSessions, archivedDays: model.visibleArchivedDays)
-            let encoder = Integrity.encoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]
+        model.flushPendingSaves()
+        let seconds = model.visibleReadingSeconds, rows = model.visibleEntries
+        let sessions = model.visibleSessions, archived = model.visibleArchivedDays
+        model.run("正在导出阅读数据") { [model] in
             let url = ExportedBook.temporaryURL(prefix: "TingyeStats")
-            try encoder.encode(payload).write(to: url, options: .atomic)
+            try await Task.detached(priority: .userInitiated) {
+                let payload = ReadingStatsExport(exportedAt: Date(), readingSeconds: seconds, entries: rows.map { .init(id: $0.id, title: $0.title, author: $0.author, chapterCount: $0.chapterCount, percent: $0.percentText, progress: $0.progress) }, sessions: sessions, archivedDays: archived)
+                let encoder = Integrity.encoder()
+                encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes, .prettyPrinted]
+                try encoder.encode(payload).write(to: url, options: .atomic)
+            }.value
             export = ExportedBook(url: url)
-        } catch { model.message = error.localizedDescription }
+        }
     }
 
     private func clearCache() {

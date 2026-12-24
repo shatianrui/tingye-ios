@@ -125,6 +125,16 @@ jobs:
           ./scripts/build-unsigned-ipa.sh $ARGS
           ls -lh build/Tingye-unsigned.ipa
 
+      - name: Measure complete IPA and bundled fonts
+        run: |
+          set -euo pipefail
+          mkdir -p build/BundleSizes
+          python3 scripts/report-bundle-sizes.py \
+            --ipa build/Tingye-unsigned.ipa \
+            --app build/Tingye-unsigned.xcarchive/Products/Applications/Tingye.app \
+            --output build/BundleSizes/sizes.json
+          cat build/BundleSizes/sizes.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Generate SHA-256
         run: |
           cd build
@@ -140,6 +150,7 @@ jobs:
             build/Tingye-unsigned.ipa
             build/Tingye-unsigned.ipa.sha256
             build/Tingye-build-provenance.json
+            build/BundleSizes/
           if-no-files-found: error
           retention-days: 30
 

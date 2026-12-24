@@ -77,7 +77,8 @@ enum BookImporter {
             // copy of the whole document next to `data` (which is only kept for the base64 payload).
             guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else { throw ReaderError.message("PDF 无法读取或已加密。") }
             let chapters = PDFLayoutExtractor.chapters(from: document)
-            return Imported(book: try Book(title: title, format: "PDF", chapters: chapters, extras: ["pdf": .string(data.base64EncodedString())]).validated())
+            let source = try EPUBSourceStaging(copying: url)
+            return Imported(book: try Book(title: title, format: "PDF", chapters: chapters, extras: ["pdf": .string(data.base64EncodedString())]).validated(), source: source)
         }
         if format == .json {
             if let packet = try? JSONDecoder().decode(BackupPacket.self, from: data) {

@@ -32,6 +32,8 @@ on:
           - smoke
           - full
         default: smoke
+  schedule:
+    - cron: '23 18 * * *'
   pull_request:
   # 这条集成分支没有拉取请求权限，也不能 workflow_dispatch。
   # 推送到下面两个分支时直接跑测试，合入 main 后这条过滤不会匹配 main。
@@ -67,6 +69,9 @@ jobs:
           sparse-checkout: |
             /*
             !Design/
+
+      - name: Reject tracked signing material
+        run: python3 scripts/check-signing-files.py
 
       - &cache_spm
         name: Cache SwiftPM source packages
@@ -190,8 +195,9 @@ jobs:
 
       - name: Run TingyeUITests
         env:
-          UI_PROFILE: ${{ inputs.ui_profile || 'smoke' }}
+          UI_PROFILE: ${{ (github.event_name == 'schedule' && 'full') || (inputs.ui_profile || 'smoke') }}
         run: |
+          printf 'profile=%s\n' "$UI_PROFILE" > TestResults/ui-profile.txt
           bash scripts/ci_run_simulator_tests.sh test \
             --udid "${{ steps.build_and_sim.outputs.udid }}" \
             --suite TingyeUITests \

@@ -8,5 +8,19 @@ xcuserdata/
 .DS_Store
 .trae-html-share-packages/
 
+# Local signing material (CI injects secrets into runner temp directories).
+# Keep normal source entitlements tracked; only certificate/profile/key stores are ignored.
+.signing/
+signing/
+tingye-signing/
+*.p12
+*.pfx
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+
 # Local source-validation scripts
 __pycache__/

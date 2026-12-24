@@ -34,9 +34,16 @@ struct StorageView: View {
             SettingsGroup(footer: "书架上的封面、分类显示不对或书籍消失时，可以修复书库索引；书籍文件本身不会改动。") {
                 HairlineRow(showsDivider: false) {
                     TextButton("修复书库索引") {
-                        model.clearIndexCache()
-                        model.notify("已重建封面与分类索引。")
-                        rescan()
+                        Task {
+                            do {
+                                let result = try await model.rebuildIndex()
+                                if result.failed == 0 { model.notify("已重建 \(result.success) 本书的封面与分类索引。") }
+                                else { model.message = "索引已重建 \(result.success) 本，\(result.failed) 本失败。原书与阅读进度未改动，请稍后重试失败项。" }
+                                rescan()
+                            } catch is CancellationError {
+                                model.message = "索引重建已取消，原有书籍和进度未改动。"
+                            } catch { model.message = error.localizedDescription }
+                        }
                     }
                 }
             }
@@ -129,7 +136,7 @@ struct StorageView: View {
             do {
                 if kind == .derived { try await model.publicationStore().clearCache() }
                 else { await Task.detached(priority: .utility) { StorageUsage.clear(kind) }.value }
-                if kind == .covers { model.clearIndexCache() }
+                if kind == .covers { _ = try await model.rebuildIndex() }
                 model.notify(kind == .derived ? "已清理当前书库的 EPUB 派生缓存。" : "已清理\(kind.title)。")
                 rescan()
             } catch { model.message = error.localizedDescription }
@@ -146,8 +153,8 @@ struct StorageView: View {
                     if kind == .derived { try await model.publicationStore().clearCache() }
                     else { await Task.detached(priority: .utility) { StorageUsage.clear(kind) }.value }
                 }
-                model.clearIndexCache()
-                model.notify("已清理全部缓存。")
+                let result = try await model.rebuildIndex()
+                model.notify(result.failed == 0 ? "已清理全部缓存，并重建 \(result.success) 本书的索引。" : "已清理缓存；索引重建 \(result.success) 本、失败 \(result.failed) 本，可在本页重试。")
                 rescan()
             } catch { model.message = error.localizedDescription }
         }

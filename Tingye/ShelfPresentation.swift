@@ -61,7 +61,7 @@ extension ShelfView {
                     reelArrow("上一本", Icon.back, enabled: index > 0, showsLabel: !typeSize.isAccessibilitySize) {
                         projectedID = books[index - 1].id
                     }
-                    Text(theme == .swissGrid ? "按进度 · \(index + 1) / \(books.count)" : "正在阅读 · \(index + 1) / \(books.count)")
+                    Text(theme == .swissGrid ? "\(activeSortOrder == "progress" ? "按进度" : "最近阅读") · \(index + 1) / \(books.count)" : "正在阅读 · \(index + 1) / \(books.count)")
                         .font(theme == .paperEdit ? Theme.serif(13, relativeTo: .caption) : .caption.monospacedDigit())
                         .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity).multilineTextAlignment(.center)
@@ -237,10 +237,10 @@ extension ShelfView {
     @ViewBuilder
     private func heroProgress(_ entry: ShelfEntry) -> some View {
         ProgressLine(value: entry.started ? entry.readFraction : 0)
-        if !entry.started {
+        if entry.finishedAt != nil {
+            Text("已读完 · \(entry.percentText)").font(.caption).foregroundStyle(Theme.accent)
+        } else if !entry.started {
             Text("还没开始读").font(.caption).foregroundStyle(Theme.ink3)
-        } else if entry.readFraction >= 0.995 {
-            Text("已读完").font(.caption).foregroundStyle(Theme.accent)
         } else {
             HStack(spacing: Theme.space2) {
                 Text(entry.percentText)

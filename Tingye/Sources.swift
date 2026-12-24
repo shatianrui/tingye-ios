@@ -887,6 +887,13 @@ struct WiFiTransferView: View {
                         .frame(height: Theme.hairline)
                         .accessibilityHidden(true)
                 }
+                if let activeStatus = server.activeStatus {
+                    PaperCard {
+                        HStack { ProgressView(); Text(activeStatus).font(Theme.sans(13)); Spacer() }
+                        SecondaryButton("取消当前传书") { server.cancelActiveUpload() }
+                            .accessibilityIdentifier("wifi.cancel")
+                    }
+                }
                 if server.received.isEmpty {
                     Text("还没有收到文件。\n从电脑选择文件，接收后会自动加入书库。")
                         .font(.caption).foregroundStyle(Theme.ink2)
@@ -924,7 +931,16 @@ struct WiFiTransferView: View {
         .background(Theme.bg)
         .onAppear {
             if !holdingAwake { ScreenAwake.hold(true); holdingAwake = true }
-            server.onFile = { url in
+            server.onCancel = { model.cancelImport() }
+            server.onFile = { url, updateStage in
+                // AppModel 已区分解析和保存；观察它的公开阶段并同步给本页与网页。
+                let observer = Task { @MainActor in
+                    while !Task.isCancelled {
+                        if model.importStage?.hasPrefix("正在保存") == true { updateStage(.saving) }
+                        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                    }
+                }
+                defer { observer.cancel() }
                 do {
                     try await model.importFiles([url])
                     return "✓ " + url.lastPathComponent
@@ -947,19 +963,74 @@ struct WiFiTransferView: View {
     }
 }
 
-/// 极简 HTTP 服务：GET /<口令> 返回上传页；POST /<口令>/upload 以原始请求体接收单个文件（文件名在 X-File-Name 头）。
-/// 口令每次开启随机生成并显示在地址里，同一局域网里不知道地址的人无法上传。
+enum WiFiTransferPhase: String, Codable, Sendable {
+    case receiving, parsing, saving, cancelling, completed, failed, cancelled
+    var active: Bool { switch self { case .receiving, .parsing, .saving, .cancelling: true; default: false } }
+    var title: String {
+        switch self {
+        case .receiving: "正在传输"; case .parsing: "正在解析"; case .saving: "正在入库"
+        case .cancelling: "正在取消"; case .completed: "已加入书架"; case .failed: "失败"; case .cancelled: "已取消"
+        }
+    }
+}
+struct WiFiTransferJob: Codable, Equatable, Sendable {
+    let id: String, name: String
+    var phase: WiFiTransferPhase
+    var message: String?
+    var importing = false
+}
+enum WiFiTransferBegin: Sendable {
+    case started, existing(WiFiTransferJob), busy
+}
+/// 会话内的幂等记录：同一标识在解析/入库中只返回状态，不再次调用导入。
+struct WiFiTransferJobStore {
+    private(set) var jobs: [String: WiFiTransferJob] = [:]
+    mutating func begin(id: String, name: String) -> WiFiTransferBegin {
+        if let job = jobs[id], job.phase.active || job.phase == .completed { return .existing(job) }
+        jobs[id] = WiFiTransferJob(id: id, name: name, phase: .receiving, message: nil)
+        return .started
+    }
+    mutating func update(id: String, phase: WiFiTransferPhase) {
+        guard var job = jobs[id], job.phase.active else { return }
+        if phase == .parsing || phase == .saving { job.importing = true }
+        job.phase = phase; jobs[id] = job
+    }
+    mutating func finish(id: String, message: String, succeeded: Bool) {
+        guard var job = jobs[id] else { return }
+        if job.phase == .cancelling, !succeeded { job.phase = .cancelled }
+        else { job.phase = succeeded ? .completed : .failed }
+        job.importing = false
+        job.message = message; jobs[id] = job
+    }
+    mutating func cancel(id: String) {
+        guard var job = jobs[id], job.phase.active else { return }
+        job.phase = .cancelling; jobs[id] = job
+    }
+    mutating func disconnected(id: String) {
+        guard var job = jobs[id], !job.importing, job.phase == .receiving || job.phase == .cancelling else { return }
+        job.phase = job.phase == .cancelling ? .cancelled : .failed
+        job.message = job.phase == .cancelled ? "已取消" : "连接中断，请重试"; jobs[id] = job
+    }
+    mutating func removeAll() { jobs.removeAll() }
+}
+
+/// 极简 HTTP 服务：口令路径下提供上传页、上传、状态查询与取消；请求体流式写入临时文件。
+/// 口令每次开启随机生成并显示在地址里，同一局域网里不知道地址的人无法上传或查询任务。
 @MainActor
 final class WiFiTransferServer: ObservableObject {
     @Published private(set) var address: String?
     @Published private(set) var running = false
     @Published private(set) var error: String?
     @Published private(set) var received: [String] = []
-    var onFile: ((URL) async -> String)?
+    @Published private(set) var activeStatus: String?
+    var onFile: ((URL, @escaping (WiFiTransferPhase) -> Void) async -> String)?
+    var onCancel: (() -> Void)?
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "tingye.wifi-transfer")
     private var activeConnections: [ObjectIdentifier: TransferConnection] = [:]
     private var activeUpload: ObjectIdentifier?
+    private var connectionJobs: [ObjectIdentifier: String] = [:]
+    private var jobs = WiFiTransferJobStore()
     private var expectedHost: String?
     private var usingFallbackPort = false
     private var failedAuthAttempts = 0
@@ -981,6 +1052,7 @@ final class WiFiTransferServer: ObservableObject {
         failedAuthAttempts = 0
         authLockedUntil = nil
         token = Self.makeToken()
+        jobs.removeAll(); activeStatus = nil
         startListener(port: NWEndpoint.Port(rawValue: 8080) ?? .any)
     }
 
@@ -1011,6 +1083,7 @@ final class WiFiTransferServer: ObservableObject {
     }
 
     func stop() {
+        if activeUpload != nil { onCancel?() }
         listener?.cancel(); listener = nil
         for session in activeConnections.values { session.cancel() }
         activeConnections.removeAll()
@@ -1076,27 +1149,57 @@ final class WiFiTransferServer: ObservableObject {
                     self.authLockedUntil = Date().addingTimeInterval(30)
                 }
             },
-            beginUpload: { [weak self] id in
-                guard let self, self.running, self.activeUpload == nil else { return false }
-                self.activeUpload = id
-                return true
+            beginUpload: { [weak self] id, transferID, name in
+                guard let self, self.running else { return .busy }
+                if let job = self.jobs.jobs[transferID], job.phase.active || job.phase == .completed { return .existing(job) }
+                guard self.activeUpload == nil else { return .busy }
+                self.activeUpload = id; self.connectionJobs[id] = transferID
+                let result = self.jobs.begin(id: transferID, name: name)
+                self.refreshStatus(); return result
             },
             endUpload: { [weak self] id in
-                if self?.activeUpload == id { self?.activeUpload = nil }
+                guard let self, self.activeUpload == id else { return }
+                let importing = self.connectionJobs[id].flatMap { self.jobs.jobs[$0] }?.importing == true
+                if !importing { self.activeUpload = nil }
             },
             onClose: { [weak self] id in
                 self?.activeConnections[id] = nil
-                if self?.activeUpload == id { self?.activeUpload = nil }
+                if let transferID = self?.connectionJobs[id] { self?.jobs.disconnected(id: transferID) }
+                let importing = self?.connectionJobs[id].flatMap { self?.jobs.jobs[$0] }?.importing == true
+                if self?.activeUpload == id, !importing { self?.activeUpload = nil }
+                self?.refreshStatus()
             },
-            onFile: { [weak self] url in
+            status: { [weak self] transferID in self?.jobs.jobs[transferID] },
+            cancelUpload: { [weak self] transferID in self?.cancelUpload(transferID) },
+            onFile: { [weak self] url, transferID in
                 guard let self, self.running else { return "✗ 传书服务已关闭" }
-                let line = await self.onFile?(url) ?? ""
-                self.received.append(line)
+                self.jobs.update(id: transferID, phase: .parsing); self.refreshStatus()
+                let line = await self.onFile?(url, { [weak self] phase in
+                    self?.jobs.update(id: transferID, phase: phase); self?.refreshStatus()
+                }) ?? ""
+                self.jobs.finish(id: transferID, message: line, succeeded: line.hasPrefix("✓"))
+                self.received.append(line); self.refreshStatus()
                 return line
             }
         )
         activeConnections[ObjectIdentifier(session)] = session
         session.start()
+    }
+
+    private func refreshStatus() {
+        guard let activeUpload, let id = connectionJobs[activeUpload], let job = jobs.jobs[id] else { activeStatus = nil; return }
+        activeStatus = job.name + "：" + job.phase.title
+    }
+    private func cancelUpload(_ id: String) -> WiFiTransferJob? {
+        jobs.cancel(id: id)
+        if let activeUpload, connectionJobs[activeUpload] == id {
+            onCancel?(); activeConnections[activeUpload]?.cancel()
+        }
+        refreshStatus(); return jobs.jobs[id]
+    }
+    func cancelActiveUpload() {
+        guard let activeUpload, let id = connectionJobs[activeUpload] else { return }
+        _ = cancelUpload(id)
     }
 
     /// 局域网 IPv4 地址：优先取 en0（WiFi），热点或有线网卡连接时回退到 en* / bridge*
@@ -1123,7 +1226,7 @@ final class WiFiTransferServer: ObservableObject {
 }
 
 enum TransferRoute: Equatable {
-    case page, upload, forbidden
+    case page, upload, status, cancel, forbidden
 
     private static func constantTimeEqual(_ lhs: String, _ rhs: String) -> Bool {
         let a = Array(lhs.utf8), b = Array(rhs.utf8)
@@ -1140,6 +1243,8 @@ enum TransferRoute: Equatable {
         guard !token.isEmpty else { return .forbidden }
         if constantTimeEqual(trimmed, "/" + token) { return .page }
         if constantTimeEqual(trimmed, "/" + token + "/upload") { return .upload }
+        if constantTimeEqual(trimmed, "/" + token + "/status") { return .status }
+        if constantTimeEqual(trimmed, "/" + token + "/cancel") { return .cancel }
         return .forbidden
     }
 
@@ -1175,10 +1280,12 @@ private final class TransferConnection: @unchecked Sendable {
     let expectedHost: String?
     let checkAuthAllowed: @MainActor () -> Bool
     let recordAuthFailure: @MainActor () -> Void
-    let beginUpload: @MainActor (ObjectIdentifier) -> Bool
+    let beginUpload: @MainActor (ObjectIdentifier, String, String) -> WiFiTransferBegin
     let endUpload: @MainActor (ObjectIdentifier) -> Void
     let onClose: @MainActor (ObjectIdentifier) -> Void
-    let onFile: @MainActor (URL) async -> String
+    let status: @MainActor (String) -> WiFiTransferJob?
+    let cancelUpload: @MainActor (String) -> WiFiTransferJob?
+    let onFile: @MainActor (URL, String) async -> String
     private var header = Data()
     private var file: FileHandle?
     private var fileURL: URL?
@@ -1187,6 +1294,7 @@ private final class TransferConnection: @unchecked Sendable {
     private var timeoutWorkItem: DispatchWorkItem?
     private var closed = false
     private var ownsUploadSlot = false
+    private var transferID = ""
 
     init(
         connection: NWConnection,
@@ -1195,10 +1303,12 @@ private final class TransferConnection: @unchecked Sendable {
         expectedHost: String?,
         checkAuthAllowed: @escaping @MainActor () -> Bool,
         recordAuthFailure: @escaping @MainActor () -> Void,
-        beginUpload: @escaping @MainActor (ObjectIdentifier) -> Bool,
+        beginUpload: @escaping @MainActor (ObjectIdentifier, String, String) -> WiFiTransferBegin,
         endUpload: @escaping @MainActor (ObjectIdentifier) -> Void,
         onClose: @escaping @MainActor (ObjectIdentifier) -> Void,
-        onFile: @escaping @MainActor (URL) async -> String
+        status: @escaping @MainActor (String) -> WiFiTransferJob?,
+        cancelUpload: @escaping @MainActor (String) -> WiFiTransferJob?,
+        onFile: @escaping @MainActor (URL, String) async -> String
     ) {
         self.connection = connection
         self.queue = queue
@@ -1209,6 +1319,8 @@ private final class TransferConnection: @unchecked Sendable {
         self.beginUpload = beginUpload
         self.endUpload = endUpload
         self.onClose = onClose
+        self.status = status
+        self.cancelUpload = cancelUpload
         self.onFile = onFile
     }
 
@@ -1317,7 +1429,35 @@ private final class TransferConnection: @unchecked Sendable {
             }
             return
         }
-        if method == "GET", route == .page {
+        if method == "GET", route == .status {
+            guard let id = Self.queryValue("id", in: path), UUID(uuidString: id) != nil else {
+                respond(400, type: "text/plain; charset=utf-8", body: Data("任务标识无效".utf8)); return
+            }
+            Task { @MainActor in
+                guard self.checkAuthAllowed() else {
+                    self.queue.async { self.respond(429, type: "text/plain; charset=utf-8", body: Data("尝试次数过多，请稍后再试。".utf8)) }; return
+                }
+                let job = self.status(id)
+                self.queue.async {
+                    if let job { self.respondJSON(200, job: job) }
+                    else { self.respond(404, type: "text/plain; charset=utf-8", body: Data("任务不存在".utf8)) }
+                }
+            }
+        } else if method == "POST", route == .cancel {
+            guard let id = headers["x-transfer-id"], UUID(uuidString: id) != nil else {
+                respond(400, type: "text/plain; charset=utf-8", body: Data("任务标识无效".utf8)); return
+            }
+            Task { @MainActor in
+                guard self.checkAuthAllowed() else {
+                    self.queue.async { self.respond(429, type: "text/plain; charset=utf-8", body: Data("尝试次数过多，请稍后再试。".utf8)) }; return
+                }
+                let job = self.cancelUpload(id)
+                self.queue.async {
+                    if let job { self.respondJSON(200, job: job) }
+                    else { self.respond(404, type: "text/plain; charset=utf-8", body: Data("任务不存在".utf8)) }
+                }
+            }
+        } else if method == "GET", route == .page {
             Task { @MainActor in
                 guard self.checkAuthAllowed() else {
                     self.queue.async { self.respond(429, type: "text/plain; charset=utf-8", body: Data("尝试次数过多，请稍后再试。".utf8)) }
@@ -1335,22 +1475,24 @@ private final class TransferConnection: @unchecked Sendable {
             guard length <= Self.maxUploadBytes else { respond(413, type: "text/plain; charset=utf-8", body: Data("文件超过 512 MB 上传上限".utf8)); return }
             guard ImportableFile.accepts(name) else { respond(415, type: "text/plain; charset=utf-8", body: Data("不支持的格式：\(name)".utf8)); return }
             let id = ObjectIdentifier(self)
+            let transferID = headers["x-transfer-id"]?.lowercased() ?? UUID().uuidString.lowercased()
+            guard UUID(uuidString: transferID) != nil else { respond(400, type: "text/plain; charset=utf-8", body: Data("任务标识无效".utf8)); return }
             Task { @MainActor in
                 guard self.checkAuthAllowed() else {
                     self.queue.async { self.respond(429, type: "text/plain; charset=utf-8", body: Data("尝试次数过多，请稍后再试。".utf8)) }
                     return
                 }
-                guard self.beginUpload(id) else {
+                switch self.beginUpload(id, transferID, name) {
+                case .existing(let job):
+                    self.queue.async { self.respondJSON(202, job: job) }
+                case .busy:
                     self.queue.async { self.respond(429, type: "text/plain; charset=utf-8", body: Data("已有文件正在传输，请等待当前文件完成。".utf8)) }
-                    return
-                }
-                self.queue.async {
-                    guard !self.closed else {
-                        Task { @MainActor in self.endUpload(id) }
-                        return
+                case .started:
+                    self.queue.async {
+                        guard !self.closed else { Task { @MainActor in self.endUpload(id) }; return }
+                        self.transferID = transferID; self.ownsUploadSlot = true
+                        self.beginFileWrite(name: name, length: length, initialBody: body)
                     }
-                    self.ownsUploadSlot = true
-                    self.beginFileWrite(name: name, length: length, initialBody: body)
                 }
             }
         } else {
@@ -1402,7 +1544,7 @@ private final class TransferConnection: @unchecked Sendable {
             timeoutWorkItem?.cancel(); timeoutWorkItem = nil
             let id = ObjectIdentifier(self)
             Task { @MainActor in
-                let line = await self.onFile(url)
+                let line = await self.onFile(url, self.transferID)
                 try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
                 self.endUpload(id)
                 let ok = line.hasPrefix("✓")
@@ -1422,6 +1564,18 @@ private final class TransferConnection: @unchecked Sendable {
         }
     }
 
+    private static func queryValue(_ name: String, in path: String) -> String? {
+        guard let query = path.split(separator: "?", maxSplits: 1).dropFirst().first else { return nil }
+        for pair in query.split(separator: "&") {
+            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            if parts.count == 2, parts[0] == name { return parts[1].removingPercentEncoding }
+        }
+        return nil
+    }
+    private func respondJSON(_ status: Int, job: WiFiTransferJob) {
+        let data = (try? JSONEncoder().encode(job)) ?? Data("{}".utf8)
+        respond(status, type: "application/json; charset=utf-8", body: data)
+    }
     private func respond(_ status: Int, type: String, body: Data) {
         guard !closed else { return }
         if status >= 400 {
@@ -1431,7 +1585,7 @@ private final class TransferConnection: @unchecked Sendable {
                 fileURL = nil
             }
         }
-        let reason = [200: "OK", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 413: "Payload Too Large", 415: "Unsupported Media Type", 422: "Unprocessable", 429: "Too Many Requests", 500: "Internal Server Error"][status] ?? "OK"
+        let reason = [200: "OK", 202: "Accepted", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 413: "Payload Too Large", 415: "Unsupported Media Type", 422: "Unprocessable", 429: "Too Many Requests", 500: "Internal Server Error"][status] ?? "OK"
         var head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
         if status == 200 && type.hasPrefix("text/html") { head = head.replacingOccurrences(of: "Cache-Control: no-store", with: "Cache-Control: no-cache") }
         resetTimeout(seconds: 10)
@@ -1531,18 +1685,29 @@ private final class TransferConnection: @unchecked Sendable {
     <h3 class="queue-title">传输队列</h3><ul id="list" aria-live="polite" aria-label="传书进度"></ul><button type="button" id="clear" class="secondary" hidden>清除已完成记录</button><p class="footnote">失败文件可单独重试 · 清除记录只移除已完成项<br>也支持 DOCX、Markdown、HTML 和听页备份。单个文件上限 512 MB。</p></main>
     <script>
     const drop=document.getElementById('drop'),list=document.getElementById('list'),pick=document.getElementById('pick'),clear=document.getElementById('clear');
-    const queue=[];let active=false;
+    const queue=[],idleLimit=30000;let active=false;
+    const base=location.pathname.replace(/\/$/,''),pause=ms=>new Promise(r=>setTimeout(r,ms));
+    const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
     document.getElementById('choose').onclick=()=>pick.click();
     drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
     drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');send([...e.dataTransfer.files])};pick.onchange=()=>{send([...pick.files]);pick.value=''};
     clear.onclick=()=>{list.querySelectorAll('li[data-done="true"]').forEach(li=>li.remove());clear.hidden=true};
-    function send(files){for(const f of files){const li=document.createElement('li');li.innerHTML='<div style="flex:1"><div></div><div class="bar"><i></i></div></div><div class="result"><span>等待传输</span><button class="secondary" type="button" hidden>重试</button></div>';li.querySelector('div div').textContent=f.name;list.append(li);const retry=li.querySelector('button');retry.onclick=()=>{retry.hidden=true;li.querySelector('span').textContent='等待重试';queue.push([f,li]);drain()};queue.push([f,li])}drain()}
-    async function drain(){if(active)return;active=true;while(queue.length){const [f,li]=queue.shift();await up(f,li)}active=false}
-    function up(f,li){return new Promise(r=>{const x=new XMLHttpRequest(),status=li.querySelector('span'),retry=li.querySelector('button');status.textContent='传输中';status.className='';li.querySelector('i').style.width='0%';x.open('POST',location.pathname.replace(/\\/$/,'')+'/upload');x.timeout=180000;x.setRequestHeader('X-File-Name',encodeURIComponent(f.name));
-    const fail=message=>{status.textContent=message;status.className='err';retry.hidden=false;r()};
-    x.upload.onprogress=e=>{if(e.lengthComputable){li.querySelector('i').style.width=(e.loaded/e.total*100)+'%';if(e.loaded===e.total)status.textContent='正在加入书架'}};
-    x.onload=()=>{if(x.status===200){status.textContent='已加入书架';status.className='ok';li.dataset.done='true';clear.hidden=false;r()}else fail(x.responseText||'传输失败')};
-    x.onerror=()=>fail('连接中断，请确认手机仍在传书页');x.ontimeout=()=>fail('传输超时，请检查手机是否已收到后再重试');x.send(f)})}
+    function send(files){for(const f of files){const li=document.createElement('li');li.innerHTML='<div style="flex:1"><div></div><div class="bar"><i></i></div></div><div class="result"><span>等待传输</span><button class="secondary retry" type="button" hidden>重试</button><button class="secondary cancel" type="button">取消</button></div>';li.querySelector('div div').textContent=f.name;list.append(li);const item={f,li,id:uuid(),xhr:null,timer:null,settled:false,cancelled:false,watching:false,resolve:null};li.querySelector('.retry').onclick=()=>retryItem(item);li.querySelector('.cancel').onclick=()=>cancelItem(item);queue.push(item)}drain()}
+    function retryItem(item){if(!item.settled)return;item.cancelled=false;item.li.dataset.done='false';item.li.querySelector('.retry').hidden=true;item.li.querySelector('.cancel').hidden=false;item.li.querySelector('span').textContent='正在查询上次结果';queue.push(item);drain()}
+    async function cancelItem(item){if(item.settled)return;item.cancelled=true;item.xhr?.abort();fail(item,'已取消');try{await fetch(base+'/cancel',{method:'POST',headers:{'X-Transfer-ID':item.id},cache:'no-store'})}catch{}}
+    async function drain(){if(active)return;active=true;while(queue.length){const item=queue.shift();if(!item.cancelled)await up(item)}active=false}
+    function touch(item){clearTimeout(item.timer);item.timer=setTimeout(()=>{if(!item.settled){item.xhr?.abort();fail(item,'30 秒无传输或状态响应，请重试')}},idleLimit)}
+    function settle(item){if(item.settled)return false;item.settled=true;clearTimeout(item.timer);item.li.querySelector('.cancel').hidden=true;const done=item.resolve;item.resolve=null;done?.();return true}
+    function succeed(item){if(!settle(item))return;item.li.dataset.done='true';const status=item.li.querySelector('span');status.textContent='已加入书架';status.className='ok';clear.hidden=false}
+    function fail(item,message){if(!settle(item))return;item.li.dataset.done='true';const status=item.li.querySelector('span');status.textContent=message;status.className='err';item.li.querySelector('.retry').hidden=false;clear.hidden=false}
+    async function query(item){const r=await fetch(base+'/status?id='+encodeURIComponent(item.id),{cache:'no-store'});if(r.status===404)return null;if(!r.ok)throw Error('status');return r.json()}
+    function showJob(item,job){const labels={receiving:'正在传输',parsing:'正在解析',saving:'正在入库',cancelling:'正在取消'};if(labels[job.phase])item.li.querySelector('span').textContent=labels[job.phase]}
+    async function watch(item){if(item.watching||item.settled)return;item.watching=true;try{while(!item.settled&&!item.cancelled){try{const job=await query(item);touch(item);if(!job){fail(item,'未找到上传任务，请重试');return}showJob(item,job);if(job.phase==='completed'){succeed(item);return}if(job.phase==='failed'||job.phase==='cancelled'){fail(item,job.message||'传输未完成，请重试');return}}catch{fail(item,'状态查询中断，请重试');return}await pause(1500)}}finally{item.watching=false}}
+    async function up(item){item.settled=false;item.resolve=null;item.li.querySelector('.cancel').hidden=false;item.li.querySelector('.retry').hidden=true;try{const old=await query(item);if(old){showJob(item,old);if(old.phase==='completed'){succeed(item);return}if(['receiving','parsing','saving','cancelling'].includes(old.phase)){await watch(item);return}}else{item.li.querySelector('span').textContent='传输中'}}catch{fail(item,'无法确认上次结果，未重复提交');return}await post(item)}
+    function post(item){return new Promise(resolve=>{item.resolve=resolve;const x=new XMLHttpRequest();item.xhr=x;const status=item.li.querySelector('span');status.textContent='传输中';status.className='';item.li.querySelector('i').style.width='0%';x.open('POST',base+'/upload');x.timeout=0;x.setRequestHeader('X-File-Name',encodeURIComponent(item.f.name));x.setRequestHeader('X-Transfer-ID',item.id);touch(item);
+    x.upload.onprogress=e=>{touch(item);if(e.lengthComputable){item.li.querySelector('i').style.width=(e.loaded/e.total*100)+'%';if(e.loaded===e.total){status.textContent='正在解析';watch(item)}}};
+    x.onload=()=>{touch(item);if(x.status===200){succeed(item)}else if(x.status===202){watch(item)}else{try{const job=JSON.parse(x.responseText);if(job.phase){showJob(item,job);watch(item);return}}catch{}fail(item,x.responseText||'传输失败')}};
+    x.onerror=()=>{if(item.settled)return;query(item).then(job=>{if(job){showJob(item,job);watch(item)}else fail(item,'连接中断，请重试')}).catch(()=>fail(item,'连接中断，请重试'))};x.send(item.f)})}
     </script></body></html>
     """
     }

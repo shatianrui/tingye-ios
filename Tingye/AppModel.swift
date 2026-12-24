@@ -12,9 +12,9 @@ struct ReaderProgress {
     private let length: Int
 
     var ordinal: String { "\(number) / \(count)" }
-    var sentence: String? { length > 0 ? "\(current) / \(length) 句" : nil }
+    var sentence: String? { length > 0 ? "\(current) / \(length) \(L("句"))" : nil }
 
-    init(chapter: Int, count: Int, position: Int, counts: [Int]?, currentCount: Int = 0) {
+    init(chapter: Int, count: Int, position: Int, counts: [Int]?, currentCount: Int = 0, precomputed: SentenceCountIndex? = nil) {
         self.count = max(0, count)
         let index = min(max(0, chapter), max(1, count) - 1)
         number = count > 0 ? index + 1 : 0
@@ -24,12 +24,18 @@ struct ReaderProgress {
         current = min(max(0, position), max(1, length) - 1) + 1
         within = length > 0 ? Double(current) / Double(length) : nil
         if let indexed {
-            var before = 0.0, total = 0.0
-            for (i, n) in indexed.enumerated() {
-                if i == index { before = total }
-                total += Double(max(1, n))
+            if let precomputed, precomputed.cumulative.count == count + 1 {
+                let before = precomputed.cumulative[index]
+                let total = precomputed.cumulative[count]
+                whole = total > 0 ? (Double(before + current) / Double(total)) : 0
+            } else {
+                var before = 0.0, total = 0.0
+                for (i, n) in indexed.enumerated() {
+                    if i == index { before = total }
+                    total += Double(max(1, n))
+                }
+                whole = (before + Double(current)) / total
             }
-            whole = (before + Double(current)) / total
         } else {
             whole = count > 0 ? (Double(index) + (within ?? 0)) / Double(count) : 0
         }
@@ -60,7 +66,7 @@ extension ShelfEntry {
             return ReaderProgress(page: progress.chapter, count: chapterCount).whole
         }
         return ReaderProgress(chapter: progress.chapter, count: chapterCount, position: progress.position,
-                              counts: sentenceCounts).whole
+                              counts: sentenceCounts, precomputed: sentenceCountIndex).whole
     }
     var percentText: String { started ? ReaderProgress.percent(readFraction) : "未开卷" }
 }
@@ -80,7 +86,9 @@ private final class LibraryIndexGate: @unchecked Sendable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var entries: [ShelfEntry] = []
+    @Published var entries: [ShelfEntry] = [] {
+        didSet { catalogWrites.entriesChanged() }
+    }
     /// 需要处理的错误；普通成功使用 notice，不再要求点确认。
     @Published var message: String?
     @Published var notice: AppNotice?
@@ -157,14 +165,21 @@ final class AppModel: ObservableObject {
     let sync: ProgressSync
     /// 手动 iCloud 备份 / 还原的当前阶段；存于模型中，离开再进入页面仍可看到。
     @Published var icloud: ICloudTransfer?
-    @Published var pendingRestore: ICloudArchive?
+    @Published var pendingRestore: PendingRestore?
     @Published var backupUpload: ICloudUploadStatus?
     var icloudTask: Task<Void, Never>?
     var uploadTask: Task<Void, Never>?
     private var openTask: Task<Void, Never>?
     private var openActivityToken: UUID?
-    private var catalogSaveTask: Task<Void, Never>?
-    private var catalogDirty = false
+    private lazy var catalogWrites = CatalogWriteCoordinator(snapshot: { [weak self] in
+        self?.entries ?? []
+    }, disk: { [weak self] in
+        self?.disk
+    }, write: { disk, entries in
+        try disk.saveCatalog(entries)
+    }, onFailure: { [weak self] error in
+        self?.message = "阅读位置保存失败：" + error.localizedDescription
+    })
     var sessionsSaveTask: Task<Void, Never>?
     var sessionsDirty = false
     /// 还原替换书库期间暂停目录和书籍写入。
@@ -219,7 +234,11 @@ final class AppModel: ObservableObject {
         sync = progressSync ?? ProgressSync()
         do {
             if let suppliedDisk {
-                disk = suppliedDisk; entries = try suppliedDisk.catalog(); indexLibrary(); scheduleIdleLocatorMigration()
+                disk = suppliedDisk
+                var rows = try suppliedDisk.catalog()
+                for index in rows.indices { rows[index].rebuildSentenceCountIndexIfNeeded() }
+                entries = rows
+                indexLibrary(); scheduleIdleLocatorMigration()
             } else { try loadLibrary() }
         } catch { message = error.localizedDescription }
         player.onProgress = { [weak self] id, chapter, position in self?.saveListeningProgress(id, chapter: chapter, position: position) }
@@ -289,6 +308,7 @@ final class AppModel: ObservableObject {
             do { legacyRows = try LegacyCatalog.entries(owner: owner) }
             catch { shouldMigrate = false; message = "旧版书架目录暂时无法读取，原文件已保留：" + error.localizedDescription }
         }
+        let originalCatalogData = try Integrity.encoder().encode(rows)
         // 纯本地版不再有云端目录；移除旧版残留的"仅云端"条目。
         rows.removeAll { !$0.local }
         // The old client's book JSON is protocol-compatible; leave originals intact.
@@ -304,7 +324,10 @@ final class AppModel: ObservableObject {
             }
         }
         for book in Samples.books where !rows.contains(where: { $0.id == book.id }) { try next.write(book); rows.append(LegacyCatalog.row(book: book, metadata: legacyRows[book.id])) }
-        try next.saveCatalog(rows)
+        for index in rows.indices { rows[index].rebuildSentenceCountIndexIfNeeded() }
+        // 已迁移且目录没有变化时，冷启动不再编码并覆盖全库目录及其镜像。
+        let catalogChanged = try Integrity.encoder().encode(rows) != originalCatalogData
+        if shouldMigrate || catalogChanged { try next.saveCatalog(rows) }
         if shouldMigrate { try Data("complete".utf8).write(to: migrationMarker, options: .atomic) }
         readiumPublicationStore = nil
         disk = next; entries = rows
@@ -321,6 +344,7 @@ final class AppModel: ObservableObject {
         let current = entries
         do {
             let rows = try await Task.detached(priority: .userInitiated) { try disk.recoverCatalog(existing: current) }.value
+            for index in rows.indices { rows[index].rebuildSentenceCountIndexIfNeeded() }
             entries = rows
             libraryNeedsRecovery = false
             readingSeconds = UserDefaults.standard.dictionary(forKey: "reading.seconds." + owner) as? [String: Double] ?? [:]
@@ -343,6 +367,22 @@ final class AppModel: ObservableObject {
             if self?.notice?.id == next.id { self?.notice = nil }
         }
     }
+    /// 读完是显式用户状态，不从进度百分比推断；设置 nil 即撤销，旧目录保持兼容。
+    func setFinished(_ ids: Set<String>, _ finished: Bool, at: Date = Date()) {
+        guard !restoringLibrary, !ids.isEmpty else { return }
+        var next = entries, changed = false
+        for index in next.indices where ids.contains(next[index].id) {
+            let value = finished ? at : nil
+            if next[index].finishedAt != value { next[index].finishedAt = value; changed = true }
+        }
+        guard changed else { return }
+        do {
+            try disk?.saveCatalog(next)
+            entries = next
+            catalogWrites.markCommitted()
+        } catch { message = "读完状态保存失败：" + error.localizedDescription }
+    }
+
     func recordActivity(_ activity: ReadingActivity, for id: String) {
         guard !restoringLibrary, let index = entries.firstIndex(where: { $0.id == id }) else { return }
         if activity == .reading {
@@ -491,7 +531,9 @@ final class AppModel: ObservableObject {
     /// 成功时接纳事务返回的目录；失败时继续使用原来的内存和磁盘书库。
     func endLibraryRestore(_ restored: [ShelfEntry]?) {
         if let restored {
-            entries = restored
+            var rows = restored
+            for index in rows.indices { rows[index].rebuildSentenceCountIndexIfNeeded() }
+            entries = rows
             if libraryNeedsRecovery {
                 readingSeconds = UserDefaults.standard.dictionary(forKey: "reading.seconds." + owner) as? [String: Double] ?? [:]
                 loadSessions()
@@ -698,6 +740,7 @@ final class AppModel: ObservableObject {
             entry.lastReadAt = replaced.lastReadAt
             entry.lastActivity = replaced.lastActivity
             entry.hasListened = replaced.hasListened
+            entry.finishedAt = replaced.finishedAt
             if book.format.uppercased() == "EPUB" {
                 entry.bookmarks = replaced.bookmarks; entry.highlights = replaced.highlights
                 entry.listeningProgress = replaced.listeningProgress
@@ -713,7 +756,7 @@ final class AppModel: ObservableObject {
         var updated = entries.filter { $0.id != book.id }
         updated.insert(entry, at: 0)
         try disk.commitImport(prepared, catalog: updated)
-        catalogSaveTask?.cancel(); catalogDirty = false
+        catalogWrites.markCommitted()
         entries = updated; forget(book.id); remember(book)
         if player.book?.id == book.id { player.stop() }
         publicationGeneration[book.id] = UUID()
@@ -722,20 +765,11 @@ final class AppModel: ObservableObject {
     }
     func scheduleCatalogSave() {
         guard !restoringLibrary else { return }
-        catalogDirty = true
-        catalogSaveTask?.cancel()
-        catalogSaveTask = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
-            self?.flushCatalogSave()
-        }
+        catalogWrites.schedule()
     }
     private func commitCatalogSave() throws {
         guard !restoringLibrary else { return }
-        catalogSaveTask?.cancel()
-        catalogSaveTask = nil
-        guard catalogDirty, let disk else { return }
-        try disk.saveCatalog(entries)
-        catalogDirty = false
+        catalogWrites.commit()
     }
     private func flushCatalogSave() {
         do { try commitCatalogSave() }
@@ -799,7 +833,7 @@ final class AppModel: ObservableObject {
                                                   locator: locator, locatorVersion: locator == nil ? nil : LocatorBridge.version, publicationRevision: revision)) }
         do {
             try disk?.saveCatalog(next)
-            catalogSaveTask?.cancel(); catalogDirty = false
+            catalogWrites.markCommitted()
             entries = next; scheduleLocatorMigration(id)
         } catch { message = error.localizedDescription }
     }
@@ -810,7 +844,7 @@ final class AppModel: ObservableObject {
         next.removeAll { $0.id == id }
         // Roll back catalog, Book and source together if any part of deletion fails.
         try disk?.remove(id, catalog: next)
-        catalogSaveTask?.cancel(); catalogDirty = false
+        catalogWrites.markCommitted()
         if entries.first(where: { $0.id == id })?.isHidden == true { eraseSessions(for: id) }
         entries = next; forget(id)
         if player.book?.id == id { player.stop() }
@@ -881,6 +915,30 @@ final class AppModel: ObservableObject {
         }
         if let report = importReport { notify(report.summary, importResults: true) }
     }
+    /// 原始文件重复导入才短路；听页备份必须继续走同 ID 替换、进度与标注保留语义。
+    /// 旧目录只检查同名同作者同格式且缺身份的候选，不为一次导入扫描整座书库。
+    private func existingVersion(of book: Book, source: EPUBSourceStaging?) async -> ShelfEntry? {
+        guard let identity = source?.sha256.lowercased() ?? ShelfEntry.identity(for: book) else { return nil }
+        if let match = entries.first(where: {
+            $0.local && $0.contentIdentity == identity && $0.format.caseInsensitiveCompare(book.format) == .orderedSame
+        }) { return match }
+        guard let disk else { return nil }
+        let candidates = entries.filter {
+            $0.local && $0.contentIdentity == nil && $0.title == book.title && $0.author == book.author
+                && $0.format.caseInsensitiveCompare(book.format) == .orderedSame
+        }
+        for candidate in candidates {
+            let id = candidate.id
+            guard let stored = try? await Task.detached(priority: .utility) { try disk.read(id) }.value,
+                  ShelfEntry.identity(for: stored) == identity else { continue }
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { continue }
+            entries[index].contentIdentity = identity
+            scheduleCatalogSave()
+            return entries[index]
+        }
+        return nil
+    }
+
     func importFiles(_ urls: [URL]) async throws {
         try requireWritableLibrary()
         guard !urls.isEmpty else { return }
@@ -906,6 +964,13 @@ final class AppModel: ObservableObject {
                 guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
                 try Task.checkCancellation()
                 guard !importCancelled else { throw CancellationError() }
+                if url.pathExtension.lowercased() != "json",
+                   let existing = await existingVersion(of: imported.book, source: imported.source) {
+                    importReport?.items[index].state = .imported(existing.id)
+                    importReport?.items[index].skippedExistingID = existing.id
+                    importStage = "《\(existing.title)》已在书架，跳过相同文件"
+                    continue
+                }
                 importStage = "正在保存第 \(index + 1) / \(urls.count) 本"
                 try await add(imported.book, progress: imported.progress, source: imported.source)
                 importReport?.items[index].state = .imported(imported.book.id)
@@ -1023,7 +1088,7 @@ final class AppModel: ObservableObject {
             }
             next[index] = LocatorMigration.invalidated(next[index])
             try disk.commitImport(prepared, catalog: next)
-            catalogSaveTask?.cancel(); catalogDirty = false
+            catalogWrites.markCommitted()
             entries = next
             forget(id); remember(value)
             publicationGeneration[id] = UUID()
@@ -1076,7 +1141,7 @@ final class AppModel: ObservableObject {
         next[index] = plan.migrated
         let prepared = try disk.prepareImport(plan.replacement, source: nil)
         try disk.commitImport(prepared, catalog: next)
-        catalogSaveTask?.cancel(); catalogDirty = false
+        catalogWrites.markCommitted()
         entries = next
         forget(plan.bookID); remember(plan.replacement)
         publicationGeneration[plan.bookID] = UUID()

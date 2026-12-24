@@ -442,3 +442,141 @@ extension LocatorMigrationTests {
         XCTAssertEqual(try Data(contentsOf: disk.root.appendingPathComponent("catalog.json")), beforeCatalog)
     }
 }
+
+
+// MARK: - TY-11 / TY-21 / TY-38（新增用例，不改变既有测试）
+
+extension LocatorMigrationTests {
+    func testIdenticalRawImportSkipsAndBackfillsLegacyIdentityButDifferentContentStaysSeparate() async throws {
+        let base = try LocatorTestSupport.temporary(self)
+        let disk = try LibraryDisk(owner: "identity-" + UUID().uuidString, base: base)
+        let model = try isolatedModel(disk: disk)
+        model.cancelAllLocatorMigrations()
+        let url = base.appendingPathComponent("同一份原稿.txt")
+        try Data("第一段原文。第二段原文。".utf8).write(to: url)
+
+        try await model.importFiles([url])
+        XCTAssertEqual(model.entries.count, 1)
+        let existingID = try XCTUnwrap(model.entries.first?.id)
+        let original = try Data(contentsOf: disk.file(existingID))
+        try await model.importFiles([url])
+        XCTAssertEqual(model.entries.count, 1)
+        XCTAssertEqual(model.importReport?.items[0].skippedExistingID, existingID)
+        XCTAssertEqual(model.importReport?.successes, 1, "跳过仍是一项成功处理的文件，兼容旧导入报告契约")
+        XCTAssertTrue(model.importReport?.summary.contains("跳过 1 个相同文件") == true)
+        XCTAssertEqual(try Data(contentsOf: disk.file(existingID)), original, "重复导入不得重写原书")
+
+        // 旧目录没有身份：导入时仅读取同名候选，命中后补身份并落盘。
+        model.entries[0].contentIdentity = nil
+        try disk.saveCatalog(model.entries)
+        try await model.importFiles([url])
+        XCTAssertEqual(model.entries.count, 1)
+        XCTAssertEqual(model.importReport?.items[0].skippedExistingID, existingID)
+        model.flushPendingSaves()
+        let expectedIdentity = try XCTUnwrap(ShelfEntry.identity(for: disk.read(existingID)))
+        XCTAssertEqual(try disk.catalog()[0].contentIdentity, expectedIdentity)
+
+        try Data("同名但内容已经不同。".utf8).write(to: url)
+        try await model.importFiles([url])
+        XCTAssertEqual(model.entries.count, 2, "同名不同版本必须各自保留")
+        XCTAssertEqual(Set(model.entries.map(\.id)).count, 2)
+        XCTAssertNil(model.importReport?.items[0].skippedExistingID)
+    }
+
+    func testFinishedStateIsExplicitPersistentUndoableAndIndependentOfFullProgress() async throws {
+        let base = try LocatorTestSupport.temporary(self)
+        let disk = try LibraryDisk(owner: "finished-" + UUID().uuidString, base: base)
+        let book = LocatorTestSupport.book(["第一句。第二句。"], format: "TXT")
+        let model = try isolatedModel(disk: disk)
+        model.cancelAllLocatorMigrations()
+        try await model.add(book)
+        model.saveProgress(book.id, chapter: 0, position: 1)
+        model.flushPendingSaves()
+        XCTAssertEqual(model.entries[0].readFraction, 1)
+        XCTAssertFalse(model.entries[0].isFinished, "100% 位置也不能自动迁移成读完")
+
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        model.setFinished([book.id], true, at: date)
+        XCTAssertEqual(model.entries[0].finishedAt, date)
+        XCTAssertTrue(model.entries[0].isFinished)
+        XCTAssertEqual(try disk.catalog()[0].finishedAt, date)
+
+        // 同 ID 内容替换保留显式状态；普通进度变化也不会撤销它。
+        try await model.add(book)
+        model.saveProgress(book.id, chapter: 0, position: 0)
+        XCTAssertEqual(model.entries[0].finishedAt, date)
+        model.setFinished([book.id], false)
+        XCTAssertNil(model.entries[0].finishedAt)
+        XCTAssertNil(try disk.catalog()[0].finishedAt)
+
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Integrity.encoder().encode(model.entries[0])) as? [String: Any])
+        object.removeValue(forKey: "finishedAt")
+        let legacy = try JSONDecoder().decode(ShelfEntry.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertNil(legacy.finishedAt)
+        XCTAssertFalse(legacy.isFinished)
+    }
+
+    func testSentenceCountPrefixMatchesLegacyMathRoundtripsWithoutPersistingCacheAndInvalidates() throws {
+        let counts = [2, 0, 6]
+        let index = SentenceCountIndex(counts: counts)
+        XCTAssertEqual(index.cumulative, [0, 2, 3, 9])
+        for chapter in counts.indices {
+            for position in 0..<3 {
+                let old = ReaderProgress(chapter: chapter, count: counts.count, position: position, counts: counts)
+                let cached = ReaderProgress(chapter: chapter, count: counts.count, position: position, counts: counts, precomputed: index)
+                XCTAssertEqual(cached.whole, old.whole, accuracy: 0.000_000_1)
+                XCTAssertEqual(cached.within, old.within)
+            }
+        }
+
+        let book = Book(id: "prefix", title: "累计句数", format: "TXT", chapters: [
+            Chapter(title: "一", text: "甲。乙。"), Chapter(title: "插图", text: ""), Chapter(title: "三", text: "一。二。三。四。五。六。"),
+        ])
+        var row = ShelfEntry(book: book, progress: .init(chapter: 2, position: 0, updatedAt: 1))
+        XCTAssertEqual(row.sentenceCountIndex, index)
+        let expected = row.readFraction
+        let data = try Integrity.encoder().encode(row)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNil(object["sentenceCountIndex"], "派生缓存不得写进目录或备份")
+        var decoded = try JSONDecoder().decode(ShelfEntry.self, from: data)
+        XCTAssertNil(decoded.sentenceCountIndex)
+        XCTAssertEqual(decoded.readFraction, expected, accuracy: 0.000_000_1, "无缓存旧目录仍按旧算法正确解码")
+        decoded.rebuildSentenceCountIndexIfNeeded()
+        XCTAssertEqual(decoded.sentenceCountIndex, index)
+        XCTAssertEqual(decoded.readFraction, expected, accuracy: 0.000_000_1)
+
+        decoded.sentenceCounts = [1, 4]
+        XCTAssertEqual(decoded.sentenceCountIndex?.cumulative, [0, 1, 5], "内容句数版本变化必须替换累计表")
+        let many = Array(repeating: 1, count: 3_001)
+        let large = SentenceCountIndex(counts: many)
+        XCTAssertEqual(large.cumulative.count, 3_002)
+        XCTAssertEqual(large.cumulative.last, 3_001)
+        let last = ReaderProgress(chapter: 3_000, count: 3_001, position: 0, counts: many, precomputed: large)
+        XCTAssertEqual(last.whole, 1)
+    }
+}
+
+
+extension LocatorMigrationTests {
+    func testDebouncedCatalogWriteEncodesAndSavesOffMainActor() async throws {
+        let base = try LocatorTestSupport.temporary(self)
+        let disk = try LibraryDisk(owner: "background-catalog-" + UUID().uuidString, base: base)
+        let book = LocatorTestSupport.book(["后台保存。"], format: "TXT")
+        let row = ShelfEntry(book: book, progress: .init(chapter: 0, position: 0, updatedAt: 10))
+        final class WriteExpectation: @unchecked Sendable {
+            let value: XCTestExpectation
+            init(_ value: XCTestExpectation) { self.value = value }
+        }
+        let wrote = WriteExpectation(expectation(description: "catalog saved on a background thread"))
+        let coordinator = CatalogWriteCoordinator(snapshot: { [row] in [row] }, disk: { disk }, write: { disk, rows in
+            XCTAssertFalse(Thread.isMainThread, "目录编码与 IO 不得占用 MainActor")
+            try disk.saveCatalog(rows)
+            wrote.value.fulfill()
+        }, onFailure: { error in XCTFail("后台目录保存失败：\(error.localizedDescription)") })
+        coordinator.schedule(after: .zero)
+        await fulfillment(of: [wrote.value], timeout: 3)
+        for _ in 0..<100 where coordinator.isDirty { await Task.yield() }
+        XCTAssertEqual(try disk.catalog()[0].progress, row.progress)
+        XCTAssertFalse(coordinator.isDirty)
+    }
+}

@@ -5,7 +5,7 @@ name: Internal TestFlight
 # 运行：Actions → Internal TestFlight → Run workflow，选择 main 或其它已包含本文件的分支。
 # 推送 testflight-* 标签会自动运行，构建该标签指向的提交。普通分支推送不会上传。
 #
-# 常规上传要求全量单元测试与核心 UI 测试都成功。全量 UI 回归可从 Tests 手动运行。
+# 常规上传要求全量单元测试与全量 UI 回归都成功；结果包、测试日志与包体报告随运行保留。
 # existing_build_number 只用于把 altool 已上传的构建补加入 TRSha，无需重新归档或上传。
 #
 # 仓库 Secrets（只使用名字，本文件没有密钥内容）：
@@ -142,10 +142,11 @@ jobs:
           # Helper retries once (fresh simulator) only on prepare-time runner
           # crashes (XCTWaiter StallHandling / Instruments lockdown), never on
           # assertion failures. Both attempts' logs/bundles stay in TestResults/.
+          printf 'profile=full\n' > TestResults/ui-profile.txt
           bash scripts/ci_run_simulator_tests.sh test \
             --udid "${{ steps.sim.outputs.udid }}" \
             --suite TingyeUITests \
-            --ui-profile smoke \
+            --ui-profile full \
             --result-bundle TestResults/TingyeUITests.xcresult \
             --log TestResults/ui-tests.log
 
@@ -448,6 +449,30 @@ jobs:
           mkdir -p "$unpacked"
           unzip -q "$ipa" -d "$unpacked"
           python3 scripts/asc_testflight.py verify-signed-app --app "$unpacked/Payload/Tingye.app"
+
+      - name: Measure complete IPA and bundled fonts
+        if: ${{ !inputs.existing_build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p TestResults/BundleSizes
+          python3 scripts/report-bundle-sizes.py \
+            --ipa "$TINGYE_IPA" \
+            --app "$ARCHIVE_PATH/Products/Applications/Tingye.app" \
+            --export-dir "$EXPORT_DIR" \
+            --output TestResults/BundleSizes/sizes.json
+          cat TestResults/BundleSizes/sizes.md >> "$GITHUB_STEP_SUMMARY"
+          # App Store exports do not always emit thinning reports. Preserve any
+          # report Xcode actually emitted; never invent size savings.
+          find "$EXPORT_DIR" -type f -iname '*thinning*' \
+            -exec cp {} TestResults/BundleSizes/ \;
+
+      - name: Upload signed bundle size report
+        if: ${{ !inputs.existing_build_number }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-bundle-sizes
+          path: TestResults/BundleSizes/
+          if-no-files-found: error
 
       - name: Upload IPA to App Store Connect
         if: ${{ !inputs.existing_build_number }}

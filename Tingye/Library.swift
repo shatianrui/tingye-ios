@@ -400,3 +400,84 @@ struct AppLockGate: ViewModifier {
         }
     }
 }
+
+
+// MARK: - 目录写入职责（TY-48）
+/// 书架目录只有一个协调者：防抖、代次、失败提示与提交状态在这里统一，
+/// 阅读进度、分组、备份恢复不再各自维护一套 save task / dirty 标记。
+/// 不改变 catalog.json 格式；未来替换存储引擎只需改 write 闭包。
+@MainActor
+final class CatalogWriteCoordinator {
+    private(set) var revision = 0
+    private(set) var isDirty = false
+    private var pending: Task<Void, Never>?
+    private let snapshot: () -> [ShelfEntry]
+    private let disk: () -> LibraryDisk?
+    private let write: @Sendable (LibraryDisk, [ShelfEntry]) throws -> Void
+    private let onFailure: (Error) -> Void
+
+    init(snapshot: @escaping () -> [ShelfEntry], disk: @escaping () -> LibraryDisk?,
+         write: @escaping @Sendable (LibraryDisk, [ShelfEntry]) throws -> Void,
+         onFailure: @escaping (Error) -> Void) {
+        self.snapshot = snapshot; self.disk = disk; self.write = write; self.onFailure = onFailure
+    }
+
+    /// 任何直接 entries 替换（包括其它扩展文件）都推进代次；在飞写盘完成后会据此修正旧快照。
+    func entriesChanged() { revision += 1 }
+
+    func schedule(after delay: Duration = .milliseconds(1200)) {
+        revision += 1
+        isDirty = true
+        pending?.cancel()
+        pending = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            let revision = self.revision, entries = self.snapshot(), disk = self.disk(), write = self.write
+            do {
+                if let disk {
+                    // 编码与文件 IO 都只持有不可变值快照，不访问 MainActor 上的 entries。
+                    try await Task.detached(priority: .utility) { try write(disk, entries) }.value
+                }
+                self.backgroundFinished(revision)
+            } catch {
+                self.backgroundFailed(error, revision: revision)
+            }
+        }
+    }
+
+    private func backgroundFinished(_ writtenRevision: Int) {
+        guard revision == writtenRevision else {
+            // markCommitted 或更新快照发生在后台写盘期间：旧写可能最后完成，立即用当前快照修正，
+            // 不让取消中的后台任务覆盖导入/还原或更新的阅读位置。
+            schedule(after: .zero)
+            return
+        }
+        isDirty = false
+        pending = nil
+    }
+
+    private func backgroundFailed(_ error: Error, revision writtenRevision: Int) {
+        guard revision == writtenRevision else { schedule(after: .zero); return }
+        pending = nil
+        // 保留 dirty，显式 flush 或下一次修改可以重试；错误一定回到主线程可见。
+        onFailure(error)
+    }
+
+    /// 生命周期和测试的同步兜底；普通防抖保存使用上面的后台路径。
+    func commit() {
+        pending?.cancel(); pending = nil
+        guard isDirty, let disk = disk() else { return }
+        let writtenRevision = revision, entries = snapshot()
+        do {
+            try write(disk, entries)
+            if revision == writtenRevision { isDirty = false }
+        } catch { onFailure(error) }
+    }
+
+    /// 已与其它事务（原书、导入、还原）原子提交的目录：撤销旧防抖，不能回写旧快照。
+    func markCommitted() {
+        revision += 1
+        isDirty = false
+        pending?.cancel(); pending = nil
+    }
+}

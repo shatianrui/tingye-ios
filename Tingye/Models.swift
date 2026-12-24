@@ -207,6 +207,18 @@ struct Bookmark: Codable, Identifiable, Sendable {
     var publicationRevision: String? = nil
     var date = Date()
 }
+/// 每版章节句数的累计表。只在句数索引构建/变化时计算，书架每行读取为 O(1)。
+struct SentenceCountIndex: Codable, Equatable, Sendable {
+    /// 长度始终为章数 + 1；cumulative[i] 是前 i 章的加权句数（空章占一格）。
+    let cumulative: [Int]
+    init(counts: [Int]) {
+        var values = [0]
+        values.reserveCapacity(counts.count + 1)
+        for count in counts { values.append(values[values.count - 1] + max(1, count)) }
+        cumulative = values
+    }
+}
+
 struct ShelfEntry: Codable, Identifiable, Sendable {
     var id: String
     var title: String
@@ -217,7 +229,17 @@ struct ShelfEntry: Codable, Identifiable, Sendable {
     var local: Bool
     var chapterCount: Int
     /// Local derived index; never added to the cross-platform BackupPacket.
-    var sentenceCounts: [Int]?
+    var sentenceCounts: [Int]? {
+        didSet { sentenceCountIndex = sentenceCounts.map(SentenceCountIndex.init(counts:)) }
+    }
+    /// sentenceCounts 的派生缓存；旧目录缺省时由 AppModel 一次性补齐，不走每行重算。
+    var sentenceCountIndex: SentenceCountIndex? = nil
+    // 派生累计表不写入目录/备份，避免每章句数被重复保存；启动时从 sentenceCounts 线性重建一次。
+    private enum CodingKeys: String, CodingKey {
+        case id, title, author, format, color, sample, local, chapterCount, sentenceCounts, contentIdentity
+        case progress, finishedAt, listeningProgress, lastReadAt, snapshotRevision, cloudRevision, backupAt
+        case bookmarks, group, hidden, highlights, addedAt, lastActivity, hasListened, intro
+    }
     /// 内容版本另存于本机目录，区分书名、作者、格式恰好相同的不同版本。旧目录按需补齐。
     var contentIdentity: String?
     static func identity(for book: Book) -> String? {
@@ -234,6 +256,10 @@ struct ShelfEntry: Codable, Identifiable, Sendable {
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
     var progress: ReadingProgress
+    /// 仅由用户显式完成/撤销维护；百分比到 99.5% 不自动写成读完。
+    /// 可选解码兼容旧目录与旧备份，旧数据一律保持 nil。
+    var finishedAt: Date?
+    var isFinished: Bool { finishedAt != nil }
     /// 听书只更新这份本机位置；progress 始终是阅读与跨设备续读的位置。
     /// 旧目录没有此字段，首次听书沿用旧进度，不丢失历史位置。
     var listeningProgress: ReadingProgress?
@@ -261,7 +287,9 @@ struct ShelfEntry: Codable, Identifiable, Sendable {
         id = book.id; title = book.title; author = book.author; format = book.format; color = book.color
         sample = book.sample; local = true; chapterCount = book.chapters.count; self.progress = progress; bookmarks = []
         contentIdentity = Self.identity(for: book)
-        sentenceCounts = book.chapters.map { Sentence.split($0.text).count }
+        let counts = book.chapters.map { Sentence.split($0.text).count }
+        sentenceCounts = counts
+        sentenceCountIndex = SentenceCountIndex(counts: counts)
         addedAt = ReadingProgress.now
         intro = [book.fields["description"]?.string, book.fields["intro"]?.string]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -272,6 +300,12 @@ struct ShelfEntry: Codable, Identifiable, Sendable {
     /// 漫画：CBZ / CBT 等图片压缩包导入的书，在书库「漫画」页显示，以图片翻页阅读
     /// （CBR / CB7 已登记识别，解码接入后导入的书同样按此归类）
     var isComic: Bool { ["CBZ", "CBT", "CBR", "CB7"].contains(format.uppercased()) }
+    /// 旧目录首次进入内存时调用；不在冷启动阶段逐本读原书。
+    mutating func rebuildSentenceCountIndexIfNeeded() {
+        if sentenceCountIndex?.cumulative.count != (sentenceCounts.map { $0.count + 1 }) {
+            sentenceCountIndex = sentenceCounts.map(SentenceCountIndex.init(counts:))
+        }
+    }
 }
 
 enum ReadingActivity: String, Codable, Sendable { case reading, listening }
@@ -304,6 +338,8 @@ struct ImportItem: Identifiable {
     let id = UUID()
     let name: String
     var state: State = .waiting
+    /// 仍沿用 imported 状态兼容既有结果 UI；报告会明确说明没有重复写书。
+    var skippedExistingID: String?
 }
 struct ImportReport: Identifiable {
     let id = UUID()
@@ -311,10 +347,16 @@ struct ImportReport: Identifiable {
     var completed: Int { items.filter { $0.state.finished }.count }
     var successes: Int { items.filter { if case .imported = $0.state { true } else { false } }.count }
     var failures: Int { items.filter { if case .failed = $0.state { true } else { false } }.count }
+    var skipped: Int { items.filter { $0.skippedExistingID != nil }.count }
     var finished: Bool { !items.isEmpty && completed == items.count }
     var summary: String {
         if !finished { return "正在导入 \(completed) / \(items.count) 个文件" }
-        return failures == 0 ? "已导入 \(successes) 个文件" : "已导入 \(successes) 个，\(failures) 个失败"
+        if skipped == 0 { return failures == 0 ? "已导入 \(successes) 个文件" : "已导入 \(successes) 个，\(failures) 个失败" }
+        let added = successes - skipped
+        var parts = ["已导入 \(added) 个"]
+        if skipped > 0 { parts.append("跳过 \(skipped) 个相同文件（已在书架）") }
+        if failures > 0 { parts.append("\(failures) 个失败") }
+        return parts.joined(separator: "，")
     }
 }
 

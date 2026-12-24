@@ -526,6 +526,8 @@ case "$CMD" in
           testPagedReaderChromeDoesNotReflowOrMoveReadingPosition \
           testOriginalReaderChromeDoesNotResizeOrMoveItsColumn \
           testPDFReaderChromeDoesNotResizeScaleOrMoveItsPage \
+          testReaderKeepsActionSlotsAndChapterNavigationDoesNotSeekAudio \
+          testMiniPlayerOnlyExpandsAndTogglesAndEndNeedsConfirmation \
           testPlayerCanScrubSentencesAndKeepPaused \
           testPlayerToolsAreDirectAndPreservePausedState \
           testLandscapePlayerKeepsPlaybackVisible \

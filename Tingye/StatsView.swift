@@ -52,21 +52,21 @@ struct StatsView: View {
         guard let component = period.component,
               let anchor = calendar.date(byAdding: component, value: offset, to: Date()),
               let value = calendar.dateInterval(of: component, for: anchor) else {
-            let first = model.readingSeconds.keys.sorted().first.flatMap(Self.date(fromKey:)) ?? Date()
+            let first = model.visibleReadingSeconds.keys.sorted().first.flatMap(Self.date(fromKey:)) ?? Date()
             return DateInterval(start: calendar.startOfDay(for: first), end: Date())
         }
         return value
     }
     private var dayTotals: [(date: Date, seconds: Double)] {
-        model.readingSeconds.compactMap { key, seconds in Self.date(fromKey: key).map { ($0, seconds) } }
-            .filter { interval.contains($0.0) }
+        model.visibleReadingSeconds.compactMap { key, seconds in Self.date(fromKey: key).map { ($0, seconds) } }
+            .filter { interval.includesReading($0.0) }
             .sorted { $0.0 < $1.0 }
     }
     private var totalSeconds: Double { dayTotals.reduce(0) { $0 + $1.seconds } }
-    private var periodSessions: [ReadingSession] { model.visibleSessions.filter { interval.contains($0.start) } }
+    private var periodSessions: [ReadingSession] { model.visibleSessions.filter { interval.includesReading($0.start) } }
     /// 「我的」页眉摘要口径：累计阅读为 readingSeconds 全量汇总（与书库既有总时长同一来源）。
     private var totalReadingText: String {
-        let minutes = Int(model.readingSeconds.values.reduce(0, +) / 60)
+        let minutes = Int(model.visibleReadingSeconds.values.reduce(0, +) / 60)
         return minutes >= 60 ? "\(minutes / 60) 小时" : "\(minutes) 分钟"
     }
 
@@ -160,7 +160,7 @@ struct StatsView: View {
                 .accessibilityIdentifier("profile.settings")
             }
             if Theme.direction.collectionIndex != nil {
-                let today = model.readingSeconds[AppModel.dayKey(Date())] ?? 0
+                let today = model.visibleReadingSeconds[AppModel.dayKey(Date())] ?? 0
                 EditionIntro(title: Self.preciseDuration(today), detail: L("今日阅读") + " · " + L("每日目标") + " \(goalMinutes) " + L("分钟"))
                 ProgressLine(value: min(1, today / Double(max(1, goalMinutes) * 60))).accessibilityHidden(true)
             }
@@ -189,12 +189,12 @@ struct StatsView: View {
 
     private var monthlyFootprint: some View {
         let currentMonth = calendar.dateInterval(of: .month, for: Date())
-        let seconds = model.readingSeconds.reduce(0.0) { total, item in
-            guard let date = Self.date(fromKey: item.key), currentMonth?.contains(date) == true else { return total }
+        let seconds = model.visibleReadingSeconds.reduce(0.0) { total, item in
+            guard let date = Self.date(fromKey: item.key), currentMonth?.includesReading(date) == true else { return total }
             return total + item.value
         }
-        let finished = model.visibleEntries.filter { $0.started && $0.readFraction >= 0.995 }.count
-        let streak = AppModel.readingStreak(model.readingSeconds).current
+        let finished = model.visibleEntries.filter { $0.finishedAt != nil }.count
+        let streak = AppModel.readingStreak(model.visibleReadingSeconds).current
         return Button { showingStats = true } label: {
             VStack(alignment: .leading, spacing: Theme.space4) {
                 HStack(spacing: 7) {
@@ -226,7 +226,7 @@ struct StatsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 StatBlock(value: totalReadingText, label: "累计时长")
                     .frame(maxWidth: .infinity, alignment: .leading)
-                StatBlock(value: "\(AppModel.readingStreak(model.readingSeconds).current)", label: "连续天数")
+                StatBlock(value: "\(AppModel.readingStreak(model.visibleReadingSeconds).current)", label: "连续天数")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -341,7 +341,7 @@ struct StatsView: View {
 
     private var overview: some View {
         let ids = Set(periodSessions.map(\.bookID))
-        let finished = model.visibleEntries.filter { $0.started && $0.readFraction >= 0.995 }.count
+        let finished = model.visibleEntries.filter { $0.finishedAt != nil }.count
         return VStack(alignment: .leading, spacing: Theme.space4) {
             SectionTitle(title: "阅读概览")
             Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 18) {
@@ -356,7 +356,7 @@ struct StatsView: View {
                 }
                 RowDivider().gridCellColumns(2)
                 GridRow {
-                    let streak = AppModel.readingStreak(model.readingSeconds)
+                    let streak = AppModel.readingStreak(model.visibleReadingSeconds)
                     metric("连续阅读", streak.current, "天", icon: Icon.autoTurn)
                         .accessibilityIdentifier("stats.streak")
                     metric("最长连续", streak.longest, "天", icon: Icon.markRead)
@@ -382,7 +382,7 @@ struct StatsView: View {
     // MARK: 阅读目标
 
     private var goalCard: some View {
-        let today = model.readingSeconds[AppModel.dayKey(Date())] ?? 0
+        let today = model.visibleReadingSeconds[AppModel.dayKey(Date())] ?? 0
         let fraction = min(1, today / Double(max(1, goalMinutes) * 60))
         return VStack(alignment: .leading, spacing: Theme.space3) {
             HStack {
@@ -415,7 +415,7 @@ struct StatsView: View {
         reminderMinutes = (comps.hour ?? 21) * 60 + (comps.minute ?? 0)
         reminderEnabled = reminderDraft
         let (enabled, minutes, goal) = (reminderDraft, reminderMinutes, goalDraft)
-        let today = model.readingSeconds[AppModel.dayKey(Date())] ?? 0
+        let today = model.visibleReadingSeconds[AppModel.dayKey(Date())] ?? 0
         Task {
             let granted = await ReadingReminder.reschedule(enabled: enabled, minutes: minutes, goalMinutes: goal, todaySeconds: today)
             if enabled && !granted { reminderDenied = true; reminderEnabled = false; reminderDraft = false }
@@ -476,8 +476,8 @@ struct StatsView: View {
     private var chart: some View {
         let unit: Calendar.Component = period == .year || period == .all ? .month : .day
         let displayed = period == .day ? calendar.dateInterval(of: .weekOfYear, for: interval.start) ?? interval : interval
-        let totals = model.readingSeconds.compactMap { key, seconds in Self.date(fromKey: key).map { (date: $0, seconds: seconds) } }
-            .filter { displayed.contains($0.date) }
+        let totals = model.visibleReadingSeconds.compactMap { key, seconds in Self.date(fromKey: key).map { (date: $0, seconds: seconds) } }
+            .filter { displayed.includesReading($0.date) }
         let points: [(date: Date, minutes: Double)] = {
             var grouped: [Date: Double] = [:]
             for item in totals {
@@ -787,7 +787,7 @@ enum ReadingReminder {
         guard defaults.bool(forKey: enabledKey) else { return }
         let minutes = defaults.object(forKey: minutesKey) as? Int ?? defaultMinutes
         let goal = defaults.object(forKey: "goal.dailyMinutes") as? Int ?? 30
-        let today = model.readingSeconds[AppModel.dayKey(Date())] ?? 0
+        let today = model.visibleReadingSeconds[AppModel.dayKey(Date())] ?? 0
         Task { await reschedule(enabled: true, minutes: minutes, goalMinutes: goal, todaySeconds: today) }
     }
 }

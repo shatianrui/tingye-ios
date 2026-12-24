@@ -7,6 +7,7 @@ struct ShelfView: View {
     var group: String? = nil
     @EnvironmentObject var model: AppModel
     @Environment(\.dynamicTypeSize) var typeSize
+    @Environment(\.scenePhase) private var scenePhase
     @State var projectedID: String?
     @State private var query = ""
     @State private var filter = "全部"
@@ -26,6 +27,7 @@ struct ShelfView: View {
     @State private var moveSelection: Set<String> = []
     @State private var removalSelection: Set<String> = []
     @State private var dissolvingGroup: String?
+    @State private var undoRemoval: RemovalUndo?
     @State private var renaming: String?
     @State private var renameText = ""
     @State private var removing = false
@@ -69,7 +71,7 @@ struct ShelfView: View {
     private var categories: [String] { Set(visibleKindEntries.map { model.category($0) }).sorted() }
     private var filtered: [ShelfEntry] { (showingGroups && isRoot && !searching && !editing ? [] : pool).filter { entry in
         (searchText.isEmpty || (entry.title + entry.author + model.category(entry) + (entry.group ?? "")).localizedCaseInsensitiveContains(searchText)) &&
-        (filter == "全部" || (filter == "在读" ? entry.started && entry.readFraction < 0.995 : filter == "读完" ? entry.started && entry.readFraction >= 0.995 : !entry.started)) &&
+        (filter == "全部" || (filter == "在读" ? entry.started && entry.finishedAt == nil : filter == "读完" ? entry.finishedAt != nil : !entry.started && entry.finishedAt == nil)) &&
         (category == nil || model.category(entry) == category)
     } }
     /// 书籍与漫画分别记忆排序（均已持久化）：漫画用 comicSortOrder，其余用 sortOrder。
@@ -78,28 +80,17 @@ struct ShelfView: View {
         if kind == "comics" { model.comicSortOrder = value } else { model.sortOrder = value }
     }
     private var sorted: [ShelfEntry] {
-        let base: [ShelfEntry] = switch activeSortOrder {
-        case "title": filtered.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        case "author": filtered.sorted { $0.author.localizedStandardCompare($1.author) == .orderedAscending }
-        case "added": filtered.sorted { ($0.addedAt ?? 0) > ($1.addedAt ?? 0) }
-        case "manual": ManualShelfOrder.sorted(filtered, kind: kind)
-        default: filtered.sorted { model.readingRecency(for: $0) > model.readingRecency(for: $1) }
-        }
-        guard Theme.direction == .swissGrid, !["title", "author", "added", "manual"].contains(activeSortOrder) else { return base }
-        return base.sorted {
-            if $0.readFraction != $1.readFraction { return $0.readFraction > $1.readFraction }
-            return $0.title.localizedStandardCompare($1.title) == .orderedAscending
-        }
+        ShelfSorting.sorted(filtered, order: activeSortOrder, kind: kind, recency: model.readingRecency)
     }
     private var folders: [String] {
         guard !editing, searchText.isEmpty, !hasFilters, !isRoot || showingGroups else { return [] }
         return model.subgroups(of: group).filter { path in model.books(inGroup: path).contains { kind == "comics" ? $0.isComic : !$0.isComic } }
     }
     private var sortLabel: String {
-        L(["title": "书名", "author": "作者", "added": "添加时间", "manual": "手动"][activeSortOrder] ?? "最近阅读")
+        L(["title": "书名", "author": "作者", "added": "添加时间", "manual": "手动", "progress": "阅读进度"][activeSortOrder] ?? "最近阅读")
     }
     private var totalTime: String {
-        let minutes = Int(model.readingSeconds.values.reduce(0, +) / 60)
+        let minutes = Int(model.visibleReadingSeconds.values.reduce(0, +) / 60)
         return minutes >= 60 ? "\(minutes / 60) 小时 \(minutes % 60) 分钟" : "\(minutes) 分钟"
     }
     private var title: String { group.map { String($0.split(separator: "/").last ?? "") } ?? "书库" }
@@ -251,18 +242,35 @@ struct ShelfView: View {
     private var shelfWithGroupRemoval: some View {
         shelfWithBookRemoval
         .confirmationDialog("删除这个分组？", isPresented: showingGroupRemoval, titleVisibility: .visible, presenting: dissolvingGroup) { (path: String) in
-            Button("删除分组并移出书籍", role: .destructive) {
-                _ = model.applyRemoval(model.groupRemoval(path), keepingChildren: false)
-                dissolvingGroup = nil
-            }
+            Button("展平并移出书籍", role: .destructive) { dissolveGroup(path, keepingChildren: false) }
+            Button("保留子组结构") { dissolveGroup(path, keepingChildren: true) }
             Button("取消", role: .cancel) { dissolvingGroup = nil }
         } message: { (path: String) in
-            Text("将移出 \(model.groupRemoval(path).originals.count) 项（含 \(model.groupRemoval(path).comics) 本漫画），展平 \(model.groupRemoval(path).subgroups) 个子分组。书籍保留并移回上一级，隐藏书籍不受影响。")
+            Text("共 \(model.groupRemoval(path).originals.count) 项（含 \(model.groupRemoval(path).comics) 本漫画）、\(model.groupRemoval(path).subgroups) 个子分组。展平会全部移回上一级；保留子组会维持相对层级。隐藏书籍不受影响。")
         }
     }
 
     private var observedShelf: some View {
         shelfWithGroupRemoval
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let undoRemoval {
+                HStack(spacing: Theme.space3) {
+                    Text(undoRemoval.keepingChildren ? "分组已解散，子组已保留" : "分组已展平")
+                        .font(.caption).foregroundStyle(Theme.ink2)
+                    Spacer()
+                    Button("撤销") {
+                        if model.applyRemoval(undoRemoval.plan, keepingChildren: undoRemoval.keepingChildren, undo: true) {
+                            self.undoRemoval = nil
+                        }
+                    }
+                    .accessibilityIdentifier("shelf.group.undoRemoval")
+                    Button { self.undoRemoval = nil } label: { ThemeIcon(symbol: Icon.close) }
+                        .accessibilityLabel("关闭撤销提示")
+                }
+                .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space2)
+                .background(Theme.surface)
+            }
+        }
         .onChange(of: removing) { _, presented in if !presented { removalSelection = [] } }
         .onChange(of: query) { _, _ in selection = [] }
         .onChange(of: searching) { _, presented in if !presented { searchFocused = false } }
@@ -282,6 +290,12 @@ struct ShelfView: View {
         }
         .onAppear(perform: consumeSearchRequest)
         .onChange(of: model.shelfSearchRequested) { _, _ in consumeSearchRequest() }
+        .onChange(of: model.hiddenUnlocked) { _, unlocked in
+            if !unlocked { securePrivateSearch(clearHistory: true) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { securePrivateSearch(clearHistory: model.hiddenUnlocked) }
+        }
     }
 
     private var showingRename: Binding<Bool> {
@@ -651,6 +665,7 @@ struct ShelfView: View {
 
     @ViewBuilder private var sortChips: some View {
         optionChip("最近阅读", selected: activeSortOrder == "recent", id: "shelf.sort.recent") { applySortOrder("recent") }
+        optionChip("阅读进度", selected: activeSortOrder == "progress", id: "shelf.sort.progress") { applySortOrder("progress") }
         optionChip("书名", selected: activeSortOrder == "title", id: "shelf.sort.title") { applySortOrder("title") }
         optionChip("作者", selected: activeSortOrder == "author", id: "shelf.sort.author") { applySortOrder("author") }
         optionChip("添加时间", selected: activeSortOrder == "added", id: "shelf.sort.added") { applySortOrder("added") }
@@ -775,10 +790,7 @@ struct ShelfView: View {
     }
 
     private func rememberSearch() {
-        let term = searchText
-        guard !term.isEmpty else { return }
-        let previous = savedSearches.split(separator: "\n").map(String.init).filter { $0 != term }
-        savedSearches = ([term] + previous).prefix(6).joined(separator: "\n")
+        savedSearches = ShelfSearchPrivacy.rememberedSearches(savedSearches, term: searchText, hiddenUnlocked: model.hiddenUnlocked)
     }
 
     // MARK: 空态
@@ -1041,10 +1053,10 @@ struct ShelfView: View {
     private func listProgress(_ entry: ShelfEntry) -> some View {
         if !entry.local {
             Text("iCloud 藏书").font(Theme.sans(13)).foregroundStyle(Theme.ink3)
+        } else if entry.finishedAt != nil {
+            Text("已读完").font(Theme.sans(13)).foregroundStyle(Theme.clayDeep)
         } else if !entry.started {
             Text("未读").font(Theme.sans(13)).foregroundStyle(Theme.ink3)
-        } else if entry.readFraction >= 0.995 {
-            Text("读完").font(Theme.sans(13)).foregroundStyle(Theme.clayDeep)
         } else {
             SealDot(text: "在读")
         }
@@ -1061,8 +1073,8 @@ struct ShelfView: View {
     /// 阅读位置与最近时间来自阅读记录；播放、暂停和跳句不会改变这里的展示。
     private func readingSummary(_ entry: ShelfEntry) -> String {
         guard entry.local else { return "iCloud 藏书" }
+        if entry.finishedAt != nil { return "已读完 · 全书进度 \(entry.percentText)" }
         guard entry.started else { return "待读" }
-        if entry.readFraction >= 0.995 { return "已读完" }
         let unit = entry.isComic ? "页" : "章"
         let chapter = min(max(1, entry.progress.chapter + 1), max(1, entry.chapterCount))
         return "已读 \(entry.percentText) · 第 \(chapter) / \(max(1, entry.chapterCount)) \(unit)"
@@ -1201,6 +1213,10 @@ struct ShelfView: View {
             }
         }
         Divider()
+        Button { model.setFinished([entry.id], entry.finishedAt == nil) } label: {
+            Label { Text(entry.finishedAt == nil ? "标为读完" : "取消读完") } icon: { ThemeIcon(symbol: Icon.markRead) }
+        }
+        .accessibilityIdentifier("book.finished." + entry.id)
         Button { moveSelection = [entry.id]; moving = true } label: { Label { Text("移动分组 / 新建分组") } icon: { ThemeIcon(symbol: Icon.folder) } }
         Button { model.setHidden([entry.id], !entry.isHidden) } label: {
             Label { Text(entry.isHidden ? "取消隐藏" : "隐藏") } icon: { ThemeIcon(symbol: Icon.visibilityAction(currentlyVisible: !entry.isHidden)) }
@@ -1290,6 +1306,22 @@ struct ShelfView: View {
         }
     }
 
+    private func securePrivateSearch(clearHistory: Bool) {
+        query = ""
+        searching = false
+        searchFocused = false
+        selection = []
+        if clearHistory { savedSearches = "" }
+    }
+
+    private func dissolveGroup(_ path: String, keepingChildren: Bool) {
+        let plan = model.groupRemoval(path)
+        if model.applyRemoval(plan, keepingChildren: keepingChildren) {
+            undoRemoval = RemovalUndo(plan: plan, keepingChildren: keepingChildren)
+        }
+        dissolvingGroup = nil
+    }
+
     private func removeSelectedBooks(_ ids: Set<String>) {
         var failures: [String] = []
         var failedIDs: Set<String> = []
@@ -1306,4 +1338,38 @@ struct ShelfView: View {
         }
     }
 
+}
+
+
+/// 书架排序与主题解耦：日报主题只改变呈现，只有显式选择 progress 才按进度排列。
+enum ShelfSorting {
+    static func sorted(_ entries: [ShelfEntry], order: String, kind: String,
+                       recency: (ShelfEntry) -> Double) -> [ShelfEntry] {
+        switch order {
+        case "title": entries.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case "author": entries.sorted { $0.author.localizedStandardCompare($1.author) == .orderedAscending }
+        case "added": entries.sorted { ($0.addedAt ?? 0) > ($1.addedAt ?? 0) }
+        case "manual": ManualShelfOrder.sorted(entries, kind: kind)
+        case "progress": entries.sorted {
+            if $0.readFraction != $1.readFraction { return $0.readFraction > $1.readFraction }
+            return $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        }
+        default: entries.sorted { recency($0) > recency($1) }
+        }
+    }
+}
+
+enum ShelfSearchPrivacy {
+    static func rememberedSearches(_ saved: String, term rawTerm: String, hiddenUnlocked: Bool) -> String {
+        let term = rawTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 解锁私密书后，整次搜索会话都按私密处理，避免公开词与私密结果关联后落盘。
+        guard !term.isEmpty, !hiddenUnlocked else { return saved }
+        let previous = saved.split(separator: "\n").map(String.init).filter { $0 != term }
+        return ([term] + previous).prefix(6).joined(separator: "\n")
+    }
+}
+
+private struct RemovalUndo {
+    let plan: AppModel.GroupRemoval
+    let keepingChildren: Bool
 }

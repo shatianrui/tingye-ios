@@ -448,3 +448,135 @@ extension ReadiumBackupSourceTests {
         XCTAssertEqual(model.entries.first?.progress.position, 9)
     }
 }
+
+// MARK: - 审查落实：TY-05 隐藏范围 / TY-09 冲突选择 / TY-10 墓碑 / TY-11 内容键 / TY-34 分书归档
+
+extension ReadiumBackupSourceTests {
+    func testContentIdentitySeparatesSameMetadataAndNeverReadsOldFingerprintForIdentifiedBook() throws {
+        let store = MemoryKeyValueStore(), (sync, defaults, suite) = try syncSuite(store)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let a = Book(id: "version-a", title: "同名", author: "同作者", format: "TXT", chapters: [Chapter(title: "一", text: "版本甲")])
+        let b = Book(id: "version-b", title: "同名", author: "同作者", format: "TXT", chapters: [Chapter(title: "一", text: "版本乙")])
+        var first = ShelfEntry(book: a, progress: .init(chapter: 0, position: 0, updatedAt: 100))
+        let second = ShelfEntry(book: b, progress: .init(chapter: 0, position: 0, updatedAt: 100))
+        XCTAssertNotNil(first.contentIdentity); XCTAssertNotEqual(ProgressSync.syncKey(first), ProgressSync.syncKey(second))
+        var old = first; old.contentIdentity = nil
+        XCTAssertNotEqual(ProgressSync.syncKey(first), ProgressSync.syncKey(old), "有可靠内容标识时不得降级同名旧键")
+        // 模拟旧版本按同名指纹写入另一版本的位置；新版本不得读回。
+        store.values[ProgressSync.key(old)] = ["c": 0, "p": 99, "t": 900.0]
+        let safe = sync.merge([first, second], protected: [])
+        XCTAssertTrue(safe.applied.isEmpty, "同名多版本不得通过旧键互串")
+        first.progress.position = 1; first.progress.updatedAt = 1000
+        XCTAssertTrue(sync.push(first))
+        XCTAssertNotNil(store.dictionary(forKey: ProgressSync.syncKey(first)))
+        // 无内容标识的历史目录仍走旧指纹，兼容旧库。
+        old.progress.updatedAt = 1100
+        XCTAssertTrue(sync.push(old)); XCTAssertNotNil(store.dictionary(forKey: ProgressSync.key(old)))
+    }
+
+    func testDeletionTombstoneRejectsOfflineOldDeviceAndSurvivesPruneUntilReadingResumes() throws {
+        let store = MemoryKeyValueStore(), (sync, defaults, suite) = try syncSuite(store)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let book = Book(id: "deleted-book", title: "删除", author: "作者", format: "TXT", chapters: [Chapter(title: "一", text: "内容")])
+        var entry = ShelfEntry(book: book, progress: .init(chapter: 0, position: 3, updatedAt: 100))
+        sync.removeProgress(entry, now: 500)
+        // 旧客户端只重写它认识的进度键，独立墓碑仍在；离线旧进度既不能拉回也不能推回。
+        store.values[ProgressSync.legacyKey(entry)] = ["c": 0, "p": 3, "t": 100.0]
+        XCTAssertNil(sync.newer(than: entry)); XCTAssertFalse(sync.push(entry))
+        let tombstones = store.values.filter { $0.key.hasPrefix("progress.tombstone.") }
+        XCTAssertFalse(tombstones.isEmpty)
+        for (key, raw) in tombstones {
+            let value = try XCTUnwrap(raw as? [String: Any])
+            XCTAssertEqual(value["deleted"] as? Bool, true); XCTAssertEqual(value["v"] as? Int, 1)
+            XCTAssertEqual(value["t"] as? Double, 500)
+        }
+        // 主动继续阅读产生新时间，允许重新同步；首次 push 会触发 prune，墓碑不得被清掉。
+        entry.progress = try XCTUnwrap(sync.update(entry, chapter: 0, position: 4, now: 700))
+        XCTAssertTrue(sync.push(entry))
+        XCTAssertEqual(Set(store.values.filter { $0.key.hasPrefix("progress.tombstone.") }.keys), Set(tombstones.keys))
+        XCTAssertNotNil(store.dictionary(forKey: ProgressSync.key(entry)))
+    }
+
+    func testStreamExportRoundTripAndLegacyJSONAndCompressedDecoding() async throws {
+        let disk = try ReadiumUnit4Support.disk(self), book = try commit(try await imported(), to: disk)
+        let model = try ReadiumUnit4Support.model(self, disk)
+        let url = try await model.makeLibraryExportFile(format: .stream)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let raw = try Data(contentsOf: url)
+        XCTAssertTrue(raw.starts(with: ICloudBackupStore.streamMagic))
+        let decoded = try ICloudBackupStore.decodeArchive(contentsOf: url).validated(owner: model.owner)
+        XCTAssertEqual(decoded.books.map { $0.packet.book.id }, [book.id])
+        XCTAssertEqual(decoded.books.first?.epubAttachment?.sha256, book.epubSource?.sha256)
+        // 旧版单文件 JSON 与整包 LZFSE 均可继续读取。
+        let legacy = ICloudArchive(owner: "legacy", books: [.init(packet: .init(book: book, progress: .init()), bookmarks: [])])
+        let json = try Integrity.encoder().encode(legacy)
+        XCTAssertEqual(try ICloudBackupStore.decodeArchive(json, url: disk.root.appendingPathComponent("old.json")).books.count, 1)
+        let compressed = try (json as NSData).compressed(using: .lzfse) as Data
+        XCTAssertEqual(try ICloudBackupStore.decodeArchive(compressed, url: disk.root.appendingPathComponent("old.tybackup")).books.count, 1)
+        // 截断的分书记录必须失败，不得当作少书的成功备份。
+        let truncated = raw.prefix(raw.count - 1)
+        XCTAssertThrowsError(try ICloudBackupStore.decodeArchive(truncated, url: url))
+    }
+
+    func testHiddenBookExcludedWithoutScopeAndIncludedOnlyForExplicitAuthorizedScope() async throws {
+        let disk = try ReadiumUnit4Support.disk(self), book = try commit(try await imported(), to: disk)
+        let model = try ReadiumUnit4Support.model(self, disk)
+        model.setHidden([book.id], true)
+        let temp = FileManager.default.temporaryDirectory
+        func exports() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: temp.path).filter { $0.hasPrefix("TingyeLibrary-") }
+        }
+        let before = try exports()
+        do { _ = try await model.makeLibraryExportFile(includeHidden: false, format: .stream); XCTFail("普通范围不应静默带出隐藏书") }
+        catch { XCTAssertTrue(error.localizedDescription.contains("所选范围")) }
+        XCTAssertEqual(try exports(), before, "失败或取消不得遗留含隐藏书的临时文件")
+        let url = try await model.makeLibraryExportFile(includeHidden: true, format: .stream)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let archive = try ICloudBackupStore.decodeArchive(contentsOf: url)
+        XCTAssertEqual(archive.books.count, 1); XCTAssertEqual(archive.books.first?.hidden, true)
+    }
+
+    func testKeepNewestRestorePolicyAppliesNewerCloudImmediately() async throws {
+        let disk = try ReadiumUnit4Support.disk(self), book = try commit(try await imported(), to: disk)
+        let store = MemoryKeyValueStore(), (sync, defaults, suite) = try syncSuite(store)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = AppModel(disk: disk, progressSync: sync)
+        addTeardownBlock { @MainActor in
+            _ = try await model.beginLibraryRestore(); try await model.publicationStore().clearCache()
+        }
+        let entry = try XCTUnwrap(model.entries.first { $0.id == book.id })
+        store.values[ProgressSync.key(entry)] = ["c": 0, "p": 5, "t": 900.0]
+        let attachment = try XCTUnwrap(disk.backupAttachment(for: book))
+        let archive = ICloudArchive(owner: "backup", books: [.init(packet: .init(book: book, progress: .init(chapter: 0, position: 1, updatedAt: 42)), bookmarks: [], epubAttachment: attachment)])
+        model.restoreICloud(archive, progressPolicy: .keepNewest)
+        try await waitUntil(timeout: 60) { model.icloud?.stage == .done }
+        XCTAssertEqual(model.entries.first?.progress.position, 5)
+        XCTAssertFalse(sync.restoreProtectedIDs().contains(book.id))
+    }
+}
+
+extension ReadiumBackupSourceTests {
+    func testStreamPendingRestoreKeepsOnlyMetadataAndRestoresAfterOriginalFileIsRemoved() async throws {
+        let disk = try ReadiumUnit4Support.disk(self), book = try commit(try await imported(), to: disk)
+        let model = try ReadiumUnit4Support.model(self, disk)
+        let exported = try await model.makeLibraryExportFile(format: .stream)
+        model.prepareRestoreFromFile(exported)
+        try await waitUntil(timeout: 60) { model.icloud?.stage == .confirming && !model.busy }
+        let pending = try XCTUnwrap(model.pendingRestore)
+        XCTAssertEqual(pending.bookIDs, [book.id]); XCTAssertEqual(pending.bookCount, 1); XCTAssertFalse(pending.isLegacy)
+        let temporary: URL
+        switch pending.content {
+        case .stream(let url, let isTemporary):
+            temporary = url; XCTAssertTrue(isTemporary); XCTAssertNotEqual(url, exported)
+        case .legacy: XCTFail("新分书归档不得物化为 legacy 全量 books"); return
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: temporary.path))
+        // 证明后续恢复只依赖应用持有的流式副本，而不是重新读取原导出或全量 archive。
+        try FileManager.default.removeItem(at: exported)
+        model.restoreICloud(pending)
+        try await waitUntil(timeout: 60) { model.icloud?.stage == .done }
+        XCTAssertEqual(try disk.catalog().map(\.id), [book.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path), "完成后应清理待确认流式副本")
+        XCTAssertNil(model.pendingRestore)
+    }
+}

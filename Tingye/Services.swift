@@ -768,6 +768,33 @@ struct LibraryDisk: Sendable {
 
     let root: URL
     let migrationWarning: String?
+
+    /// PDF / 漫画的二进制只以书库内相对路径登记；Book 的旧 Base64 API 在 read 时重建。
+    struct OriginalFile: Codable, Equatable, Sendable { var relativePath: String; var sha256: String; var mime: String }
+    struct OriginalManifest: Codable, Equatable, Sendable { var version: Int; var pdf: OriginalFile?; var resources: [String: OriginalFile] }
+    private static let originalManifestField = "originalFiles"
+    private static let originalMarker = "tingye-file:"
+    private static func originalManifest(in book: Book) throws -> OriginalManifest? {
+        guard let raw = book.fields[originalManifestField] else { return nil }
+        return try JSONDecoder().decode(OriginalManifest.self, from: Integrity.encoder().encode(raw))
+    }
+    private static func setOriginalManifest(_ manifest: OriginalManifest, on book: inout Book) throws {
+        book.fields[originalManifestField] = try JSONDecoder().decode(JSONValue.self, from: Integrity.encoder().encode(manifest))
+    }
+    private static func pdfPath(_ id: String) -> String { "Publications/\(id)/original.pdf" }
+    private static func resourcePath(_ id: String, _ key: String, _ mime: String) throws -> String {
+        let extensions = ["image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/heic": "heic"]
+        guard Book.validID(key), let ext = extensions[mime] else { throw ReaderError.message("漫画页面资源标识无效。") }
+        return "Publications/\(id)/pages/\(key).\(ext)"
+    }
+    private static func decodeOriginal(_ raw: String) throws -> (data: Data, mime: String) {
+        guard raw.hasPrefix("data:"), let comma = raw.firstIndex(of: ","),
+              let mime = raw.dropFirst(5).split(separator: ";").first,
+              let data = Data(base64Encoded: String(raw[raw.index(after: comma)...]), options: .ignoreUnknownCharacters) else {
+            throw ReaderError.message("原书资源无法解码。")
+        }
+        return (data, String(mime))
+    }
     init(owner: String, base: URL? = nil) throws {
         guard Book.validID(owner) else { throw ReaderError.message("账号标识无效。") }
         let fm = FileManager.default
@@ -873,6 +900,10 @@ struct LibraryDisk: Sendable {
     }
 
     func write(_ book: Book) throws {
+        // 状态写回也必须重新外置，不能把 read 为兼容读取器重建的 Base64 再写进 JSON。
+        if book.format.uppercased() == "PDF" || book.fields["comic"]?.bool == true {
+            try commitImport(prepareImport(book, source: nil)); return
+        }
         // Ordinary text-state writes retain a verified, matching source. Replacements without
         // that descriptor must isolate the previous original, including legacy restore callers.
         let target = try file(book.id)
@@ -884,7 +915,43 @@ struct LibraryDisk: Sendable {
             try commitImport(prepareImport(book, source: nil))
         }
     }
-    func read(_ id: String) throws -> Book { try JSONDecoder().decode(Book.self, from: Data(contentsOf: file(id))).validated() }
+    func read(_ id: String) throws -> Book {
+        let stored = try JSONDecoder().decode(Book.self, from: Data(contentsOf: file(id))).validated()
+        guard let manifest = try Self.originalManifest(in: stored) else {
+            // 老书/老备份先保持可读；空间不足等迁移失败不能使原 Base64 书失效。
+            let legacyPDF = stored.format.uppercased() == "PDF" && stored.fields["pdf"]?.string != nil
+            let legacyComic = stored.fields["comic"]?.bool == true && stored.resourceMap.values.contains { $0.string?.hasPrefix("data:image/") == true }
+            guard legacyPDF || legacyComic else { return stored }
+            do {
+                let prepared = try prepareImport(stored, source: nil)
+                try commitImport(prepared)
+                return prepared.book
+            } catch { return stored }
+        }
+        var book = stored
+        if let file = manifest.pdf {
+            guard stored.format.uppercased() == "PDF", manifest.version == 1, file.relativePath == Self.pdfPath(id), file.mime == "application/pdf" else {
+                throw ReaderError.message("PDF 原件索引无效。")
+            }
+            let data = try Data(contentsOf: root.appendingPathComponent(file.relativePath))
+            guard PublicationDigest.data(data) == file.sha256 else { throw ReaderError.message("PDF 原件校验失败，请从备份恢复或重新导入。") }
+            book.fields["pdf"] = .string(data.base64EncodedString())
+        }
+        if !manifest.resources.isEmpty {
+            guard stored.fields["comic"]?.bool == true, manifest.version == 1 else { throw ReaderError.message("漫画页面索引无效。") }
+            var resources = stored.resourceMap
+            for (key, file) in manifest.resources {
+                guard try file.relativePath == Self.resourcePath(id, key, file.mime), resources[key]?.string == Self.originalMarker + key else {
+                    throw ReaderError.message("漫画页面索引无效。")
+                }
+                let data = try Data(contentsOf: root.appendingPathComponent(file.relativePath))
+                guard PublicationDigest.data(data) == file.sha256 else { throw ReaderError.message("漫画页面校验失败，请从备份恢复或重新导入。") }
+                resources[key] = .string("data:\(file.mime);base64," + data.base64EncodedString())
+            }
+            book.fields["resources"] = .object(resources)
+        }
+        return book
+    }
     func remove(_ id: String, catalog: [ShelfEntry]? = nil) throws {
         let fm = FileManager.default, book = try file(id), publication = try publicationDirectory(id), epoch = try publicationCacheEpochURL(id)
         let stage = root.appendingPathComponent(".PublicationTransactions").appendingPathComponent(UUID().uuidString)
@@ -942,20 +1009,60 @@ struct LibraryDisk: Sendable {
     /// Staging contains complete replacement files; no live library file is touched here.
     /// JSON imports discard path-only descriptors; validated backup attachments arrive as source staging.
     func prepareImport(_ input: Book, source: EPUBSourceStaging?, origin: EPUBSource.Origin = .imported) throws -> PreparedPublicationWrite {
-        var book = try input.validated()
-        book.epubSource = nil
-        if source == nil { book.fields.removeValue(forKey: "epubTextMap") }
+        var book = try input.validated(), readable = book
+        let hadOriginalManifest = book.fields[Self.originalManifestField] != nil
+        // 路径描述符只由本事务生成；JSON 导入不能借此继承本机其它书库文件。
+        book.fields.removeValue(forKey: Self.originalManifestField); readable.fields.removeValue(forKey: Self.originalManifestField)
+        book.epubSource = nil; readable.epubSource = nil
+        if source == nil { book.fields.removeValue(forKey: "epubTextMap"); readable.fields.removeValue(forKey: "epubTextMap") }
         if book.format.uppercased() == "EPUB", let source {
             book.epubSource = EPUBSource(relativePath: EPUBSource.path(book.id), sha256: source.sha256,
                                          origin: origin, mappingVersion: EPUBSource.currentMappingVersion)
+            readable.epubSource = book.epubSource
         }
         let directory = root.appendingPathComponent(".PublicationTransactions").appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let prepared = PreparedPublicationWrite(book: book, directory: directory)
+        var stagingOwned = false
+        defer { if !stagingOwned { try? FileManager.default.removeItem(at: directory) } }
+        let publication = directory.appendingPathComponent("new-publication")
+        var manifest = OriginalManifest(version: 1, pdf: nil, resources: [:])
+        if book.format.uppercased() == "PDF" {
+            try FileManager.default.createDirectory(at: publication, withIntermediateDirectories: true)
+            let target = publication.appendingPathComponent("original.pdf")
+            let digest: String
+            if let source {
+                try FileManager.default.copyItem(at: source.url, to: target); digest = try PublicationDigest.file(target)
+            } else {
+                guard let raw = book.fields["pdf"]?.string, let data = Data(base64Encoded: raw, options: .ignoreUnknownCharacters) else {
+                    throw ReaderError.message("PDF 原件缺失，请重新导入或从完整备份恢复。")
+                }
+                try data.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); digest = PublicationDigest.data(data)
+            }
+            manifest.pdf = OriginalFile(relativePath: Self.pdfPath(book.id), sha256: digest, mime: "application/pdf")
+            book.fields["pdf"] = .string(Self.originalMarker + "original.pdf")
+        } else if book.fields["comic"]?.bool == true {
+            var resources = book.resourceMap
+            for key in resources.keys.sorted() {
+                guard let raw = resources[key]?.string, raw.hasPrefix("data:image/") else { continue }
+                let decoded = try Self.decodeOriginal(raw), mime = decoded.mime
+                let relative = try Self.resourcePath(book.id, key, mime)
+                let target = publication.appendingPathComponent("pages").appendingPathComponent((relative as NSString).lastPathComponent)
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try decoded.data.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                manifest.resources[key] = OriginalFile(relativePath: relative, sha256: PublicationDigest.data(decoded.data), mime: mime)
+                resources[key] = .string(Self.originalMarker + key)
+            }
+            if hadOriginalManifest && manifest.resources.isEmpty { throw ReaderError.message("漫画页面缺失，请重新导入或从完整备份恢复。") }
+            if !manifest.resources.isEmpty { book.fields["resources"] = .object(resources) }
+        }
+        if manifest.pdf != nil || !manifest.resources.isEmpty {
+            try Self.setOriginalManifest(manifest, on: &book); try Self.setOriginalManifest(manifest, on: &readable)
+        }
+        let prepared = PreparedPublicationWrite(book: readable, directory: directory)
+        stagingOwned = true
         try Integrity.encoder().encode(book).write(to: directory.appendingPathComponent("new-book.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         try Data(UUID().uuidString.utf8).write(to: directory.appendingPathComponent("new-epoch"), options: .atomic)
         if let metadata = book.epubSource, let source {
-            let publication = directory.appendingPathComponent("new-publication")
             try FileManager.default.createDirectory(at: publication, withIntermediateDirectories: true)
             let copied = publication.appendingPathComponent("source.epub")
             try FileManager.default.copyItem(at: source.url, to: copied)
