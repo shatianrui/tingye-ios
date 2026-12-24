@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>听页 v32 · 狐听物语 — 设计预览</title>
+<style>
+  :root{
+    --paper:#FAF9F5; --surface:#FFFFFF; --surface2:#F1EFE7; --sunken:#F6F4EC;
+    --ink:#191817; --ink2:#4A4741; --ink3:#6B6960; --ink4:#A3A099;
+    --line:#E6E3D9; --clay:#D97757; --clay-deep:#AC4A26; --clay-soft:#F7EAE3;
+    --sakura:#E8A0BF; --sakura-deep:#D67BA0; --matcha:#7A9E7E; --ai:#5B7DB1;
+    --yuhake:#E8956D; --kin:#C9A227;
+    --serif:"Noto Serif SC","Songti SC",serif;
+    --sans:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#22201E;color:var(--ink);font-family:var(--sans);padding:48px 24px;min-height:100vh}
+  .page{max-width:1280px;margin:0 auto}
+  h1{font-family:var(--serif);color:#F5F3EC;font-size:34px;font-weight:400;letter-spacing:.02em}
+  .subtitle{color:#A3A099;margin-top:8px;font-size:15px;line-height:1.7;max-width:720px}
+  .toolbar{display:flex;gap:12px;align-items:center;margin:28px 0 36px;flex-wrap:wrap}
+  .toolbar button{background:#33302D;color:#F5F3EC;border:1px solid #4A4741;border-radius:8px;
+    padding:8px 18px;font-size:13px;cursor:pointer;font-family:var(--sans)}
+  .toolbar button.active{background:var(--clay);border-color:var(--clay);color:#16130F;font-weight:600}
+  .section-label{color:#A3A099;font-size:12px;letter-spacing:.2em;text-transform:uppercase;margin:40px 0 18px;
+    border-top:1px solid #3A3734;padding-top:24px}
+  .grid{display:flex;gap:36px;flex-wrap:wrap;justify-content:center}
+
+  .phone{width:340px;background:var(--paper);border-radius:44px;padding:14px;
+    box-shadow:0 24px 80px rgba(0,0,0,.5),0 0 0 2px #3A3734;position:relative;flex-shrink:0}
+  .phone .screen{background:var(--paper);border-radius:32px;overflow:hidden;height:700px;
+    position:relative;display:flex;flex-direction:column}
+  .caption{text-align:center;color:#A3A099;font-size:12px;margin-top:14px;letter-spacing:.08em;
+    max-width:340px;line-height:1.6}
+  .statusbar{display:flex;justify-content:space-between;padding:14px 26px 4px;font-size:12px;
+    color:var(--ink2);font-weight:600}
+  .body{flex:1;overflow:hidden;padding:0 22px;position:relative}
+
+  .kicker{font-size:11px;font-weight:600;letter-spacing:.2em;color:var(--clay-deep);text-transform:uppercase;
+    display:flex;align-items:center;gap:6px}
+  .h-serifs{font-family:var(--serif);font-weight:400}
+  .hairline{height:1px;background:var(--line);margin:14px 0}
+  .panel-no{position:absolute;top:-1px;left:-1px;font-family:var(--serif);font-size:11px;color:var(--clay-deep);
+    border:1px solid var(--clay);border-left:none;border-top:none;padding:2px 8px 3px;border-radius:0 0 6px 0;
+    background:var(--paper);letter-spacing:.1em;z-index:3}
+  .section{position:relative;border:1px solid var(--line);border-radius:4px;padding:24px 14px 14px;margin-top:22px;
+    background:var(--surface)}
+  .section>h3{font-family:var(--serif);font-size:19px;font-weight:400;margin-bottom:2px}
+  .section .sub{font-size:10.5px;color:var(--ink3);margin-bottom:10px;letter-spacing:.14em}
+
+  .mascot{position:relative;width:64px;height:60px;flex-shrink:0}
+  .mascot .ear{position:absolute;top:0;width:0;height:0;border-left:11px solid transparent;
+    border-right:11px solid transparent;border-bottom:20px solid #F5EDE0;z-index:1}
+  .mascot .ear.l{left:4px;transform:rotate(-18deg)}
+  .mascot .ear.r{right:4px;transform:rotate(18deg)}
+  .mascot .ear::after{content:"";position:absolute;top:6px;left:-6px;width:0;height:0;
+    border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:11px solid var(--clay)}
+  .mascot .face{position:absolute;top:14px;left:8px;width:48px;height:42px;background:#F5EDE0;
+    border-radius:48% 48% 46% 46%;z-index:2;box-shadow:inset 0 -4px 0 rgba(217,119,87,.12)}
+  .mascot .hp-band{position:absolute;top:8px;left:6px;width:52px;height:26px;border:4px solid var(--ai);
+    border-bottom:none;border-radius:30px 30px 0 0;z-index:3}
+  .mascot .hp-pad{position:absolute;top:26px;width:10px;height:16px;background:var(--ai);border-radius:5px;z-index:3}
+  .mascot .hp-pad.l{left:4px}.mascot .hp-pad.r{right:4px}
+  .mascot .eye{position:absolute;top:32px;width:5px;height:6px;background:var(--ink);border-radius:50%;z-index:4}
+  .mascot .eye.l{left:22px}.mascot .eye.r{right:22px}
+  .mascot .eye.happy{height:2px;border-radius:2px;top:35px}
+  .mascot .blush{position:absolute;top:40px;width:8px;height:4px;background:var(--sakura);opacity:.7;
+    border-radius:50%;z-index:4}
+  .mascot .blush.l{left:16px}.mascot .blush.r{right:16px}
+  .mascot .snout{position:absolute;top:40px;left:50%;transform:translateX(-50%);width:6px;height:4px;
+    background:var(--clay-deep);border-radius:40%;z-index:4}
+  .mascot.sm{transform:scale(.72);transform-origin:top left}
+  .mascot.lg{transform:scale(1.5);transform-origin:top center;margin:10px 0 30px}
+
+  .bubble{position:relative;background:var(--surface);border:1.5px solid var(--ink);border-radius:14px;
+    padding:10px 14px;font-size:12.5px;line-height:1.6;color:var(--ink);max-width:200px;
+    box-shadow:3px 3px 0 rgba(25,24,23,.08)}
+  .bubble::after{content:"";position:absolute;bottom:-7px;left:24px;width:11px;height:11px;
+    background:var(--surface);border-right:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);
+    transform:rotate(45deg)}
+  .bubble.right::after{left:auto;right:24px}
+
+  .sfx{font-family:var(--serif);font-weight:700;color:var(--clay-deep);display:inline-block;
+    text-shadow:2px 2px 0 var(--clay-soft);letter-spacing:.04em}
+  .sfx.sakura{color:var(--sakura-deep);text-shadow:2px 2px 0 #F7E3EC}
+  .sfx.big{font-size:26px;transform:rotate(-8deg)}
+  .sfx.mid{font-size:18px;transform:rotate(-5deg)}
+
+  .screentone{background-image:radial-gradient(circle,rgba(25,24,23,.12) 1px,transparent 1.4px);
+    background-size:8px 8px}
+
+  .petal{position:absolute;width:12px;height:9px;background:var(--sakura);opacity:.85;
+    border-radius:80% 10% 80% 10%;pointer-events:none;z-index:1}
+  @keyframes fall{0%{transform:translateY(-30px) rotate(0deg) translateX(0)}
+    50%{transform:translateY(340px) rotate(160deg) translateX(24px)}
+    100%{transform:translateY(720px) rotate(320deg) translateX(-12px)}}
+  .falling{animation:fall linear infinite}
+
+  .firefly{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--kin);
+    box-shadow:0 0 8px 2px rgba(232,200,90,.55);pointer-events:none;z-index:1}
+  @keyframes drift{0%{transform:translate(0,0);opacity:0}20%{opacity:1}
+    50%{transform:translate(30px,-40px);opacity:.9}80%{opacity:.6}
+    100%{transform:translate(-20px,-90px);opacity:0}}
+  .drifting{animation:drift 7s ease-in-out infinite}
+
+  .continue-card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    padding:18px;margin-top:4px;overflow:hidden}
+  .progress-path{position:relative;height:36px;margin-top:14px}
+  .progress-path .track{position:absolute;top:18px;left:0;right:0;height:2px;
+    background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 12px)}
+  .progress-path .fill{position:absolute;top:18px;left:0;height:2px;
+    background:repeating-linear-gradient(90deg,var(--clay) 0 6px,transparent 6px 12px)}
+  .progress-path .walker{position:absolute;top:-4px;transform:translateX(-50%)}
+
+  .spine-row{display:flex;gap:12px;margin-top:12px}
+  .spine{flex:1;border-radius:6px;overflow:hidden;position:relative;border:1px solid var(--line);
+    background:var(--surface)}
+  .spine .cover{height:112px;display:flex;align-items:flex-end;padding:8px;position:relative}
+  .spine .vol{position:absolute;top:6px;right:6px;background:var(--paper);border:1px solid var(--ink);
+    font-family:var(--serif);font-size:10px;padding:1px 6px;border-radius:3px;z-index:2}
+  .spine .t{font-family:var(--serif);font-size:12px;line-height:1.4}
+  .spine .meta{font-size:10.5px;color:var(--ink3);padding:6px 8px;background:var(--surface)}
+
+  .player-hero{text-align:center;padding:10px 0 0;position:relative}
+  .wave{display:flex;align-items:center;justify-content:center;gap:4px;height:36px;margin:14px 0}
+  .wave i{width:4px;border-radius:3px;background:var(--yuhake);display:block}
+  @keyframes bounce{0%,100%{transform:scaleY(.4)}50%{transform:scaleY(1)}}
+  .wave.on i{animation:bounce 1.1s ease-in-out infinite}
+  .play-btn{width:74px;height:74px;border-radius:50%;background:var(--ink);color:var(--paper);
+    display:flex;align-items:center;justify-content:center;margin:18px auto 0;font-size:24px;
+    box-shadow:0 8px 24px rgba(25,24,23,.25)}
+  .tool-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:20px}
+  .tool-grid .tool{background:var(--surface);border:1px solid var(--line);border-radius:12px;
+    padding:12px 4px;text-align:center;font-size:11px;color:var(--ink2)}
+  .tool-grid .tool b{display:block;font-size:19px;margin-bottom:5px;font-weight:400}
+
+  .stat-hero{display:flex;align-items:center;gap:16px;background:var(--surface);border:1px solid var(--line);
+    border-radius:14px;padding:18px;margin-top:14px;position:relative;overflow:hidden}
+  .stat-num{font-family:var(--serif);font-size:44px;line-height:1}
+  .badge-kin{display:inline-flex;align-items:center;gap:5px;background:#F5EEDD;color:var(--kin);
+    border:1px solid var(--kin);font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px}
+  .phone.dark .badge-kin{background:#2E2815}
+  .chart{display:flex;align-items:flex-end;gap:7px;height:110px;margin-top:16px;padding:0 4px}
+  .chart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+  .chart .bar{background:var(--matcha);border-radius:4px 4px 0 0;position:relative;opacity:.85;width:100%}
+  .chart .bar.goal::after{content:"❀";position:absolute;top:-19px;left:50%;transform:translateX(-50%);
+    color:var(--sakura-deep);font-size:14px}
+  .chart .x{font-size:9.5px;color:var(--ink4);text-align:center;margin-top:5px}
+
+  .reader-page{background:#FDFBF6;flex:1;margin:0 -22px;padding:30px 26px;position:relative;
+    font-family:var(--serif);font-size:16px;line-height:2.05;color:#2A2622;overflow:hidden}
+  .reader-chrome{position:absolute;left:0;right:0;bottom:0;background:rgba(250,249,245,.96);
+    border-top:1px solid var(--line);padding:12px 20px 20px;z-index:5}
+  .phone.dark .reader-chrome{background:rgba(19,18,17,.96)}
+  .reader-tools{display:flex;justify-content:space-around;text-align:center;font-size:10.5px;color:var(--ink2)}
+  .reader-tools b{display:block;font-size:20px;font-weight:400;margin-bottom:3px}
+
+  .catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:20px}
+  .cat-card{background:var(--paper);border-radius:18px;padding:26px;position:relative;overflow:hidden;
+    border:1px solid #3A3734}
+  .cat-card h4{font-family:var(--serif);font-size:18px;font-weight:400;margin-bottom:6px}
+  .cat-card p{font-size:12.5px;color:var(--ink3);line-height:1.7}
+  .cat-card .demo{min-height:120px;display:flex;align-items:center;justify-content:center;gap:18px;
+    margin-top:14px;position:relative;flex-wrap:wrap;padding:10px 0}
+
+  .phone.dark{--paper:#131211;--surface:#1E1C1A;--surface2:#292724;--sunken:#191715;
+    --ink:#F5F3EC;--ink2:#C9C5BA;--ink3:#9C988E;--ink4:#6E6B64;--line:#2E2C29;
+    --clay:#D97757;--clay-deep:#F0AD88;--clay-soft:#3E2A21;
+    --sakura:#F0B8D0;--sakura-deep:#F0B8D0;--matcha:#A8C8A0;--ai:#8FA8D8;--yuhake:#F0B088;--kin:#E8C85A}
+  .phone.dark .reader-page{background:#1A1815;color:#D8D2C4}
+  .phone.dark .bubble{box-shadow:3px 3px 0 rgba(245,243,236,.07)}
+  .phone.dark .sfx.sakura{text-shadow:2px 2px 0 #3A2A30}
+  .phone.dark .mascot .face{background:#E8E0D2}
+  .phone.dark .mascot .ear{border-bottom-color:#E8E0D2}
+
+  .swatches{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .sw{width:64px;text-align:center;font-size:10.5px;color:#A3A099}
+  .sw i{display:block;width:64px;height:40px;border-radius:8px;margin-bottom:5px;border:1px solid #3A3734}
+  .note{color:#8A867E;font-size:12.5px;line-height:1.8;max-width:760px;margin-top:10px}
+  .speedlines{position:relative;width:120px;height:120px}
+  .speedlines i{position:absolute;top:50%;left:50%;width:2px;height:70px;background:var(--ink3);
+    transform-origin:0 0;opacity:.6}
+  .speedlines .core{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>听页 v32 · 狐听物语 <span style="color:var(--clay);font-size:20px;vertical-align:middle">Kitsune Tales</span></h1>
+  <p class="subtitle">
+    Anthropic 暖纸骨架（纸 / 墨 / 陶土 / 宋体 / 发丝线）＋ 动漫文化层（吉祥物「小听」、樱花、萤火虫、集中线、
+    网点、分镜栏题、对话框、拟声词、进度小径）。只改视觉与动效——功能、导航、数据协议、阅读正文 CSS 零改动。
+    以下为高保真静态预览，非实际 App 截图。
+  </p>
+
+  <div class="toolbar">
+    <button id="btn-day" class="active" onclick="setMode('day')">日间 · 樱纸</button>
+    <button id="btn-night" onclick="setMode('night')">夜间 · 萤火</button>
+    <span class="note" style="margin:0 0 0 8px">点击切换全部屏幕明暗：日间飘樱花，夜间游萤火虫</span>
+  </div>
+
+  <div class="section-label">一 · 核心屏幕</div>
+  <div class="grid">
+
+    <!-- 书房 Home -->
+    <div>
+      <div class="phone" data-theme-phone>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>● ● ●</span></div>
+          <div class="body">
+            <div class="petal falling day-only" style="left:8%;animation-duration:9s;animation-delay:0s"></div>
+            <div class="petal falling day-only" style="left:30%;animation-duration:11s;animation-delay:2s"></div>
+            <div class="petal falling day-only" style="left:55%;animation-duration:8s;animation-delay:4s"></div>
+            <div class="petal falling day-only" style="left:78%;animation-duration:12s;animation-delay:1s"></div>
+            <div class="petal falling day-only" style="left:92%;animation-duration:10s;animation-delay:3s"></div>
+            <div class="firefly drifting night-only" style="left:20%;top:30%;animation-delay:0s;display:none"></div>
+            <div class="firefly drifting night-only" style="left:70%;top:20%;animation-delay:2s;display:none"></div>
+            <div class="firefly drifting night-only" style="left:45%;top:55%;animation-delay:4s;display:none"></div>
+
+            <div style="height:18px"></div>
+            <div class="kicker">听页 · TINGYE</div>
+            <div class="h-serifs" style="font-size:30px;margin-top:6px">晚上好，</div>
+            <div class="h-serifs" style="font-size:30px">今天读点什么？</div>
+            <div class="hairline"></div>
+
+            <div class="section" style="margin-top:6px">
+              <span class="panel-no">第01話</span>
+              <h3>正在读</h3>
+              <div class="sub">CONTINUE READING</div>
+              <div class="continue-card screentone">
+                <div style="display:flex;gap:14px;align-items:flex-start;position:relative;z-index:2">
+                  <div style="width:56px;height:76px;border-radius:5px;flex-shrink:0;
+                    background:linear-gradient(160deg,#E8D9C0,#D9C4A5);border:1px solid var(--line);
+                    display:flex;align-items:flex-end;padding:6px">
+                    <span class="h-serifs" style="font-size:11px;line-height:1.3;color:#2A2622">山月<br>记</span>
+                  </div>
+                  <div style="flex:1">
+                    <div class="h-serifs" style="font-size:17px">山月记</div>
+                    <div style="font-size:12px;color:var(--ink3);margin-top:3px">中岛敦 · 第二章</div>
+                    <div style="font-size:11.5px;color:var(--clay-deep);margin-top:8px;font-weight:600">已读 42%</div>
+                  </div>
+                  <div class="mascot sm" style="position:absolute;right:-6px;top:-16px">
+                    <div class="ear l"></div><div class="ear r"></div><div class="face"></div>
+                    <div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div>
+                    <div class="eye l"></div><div class="eye r"></div>
+                    <div class="blush l"></div><div class="blush r"></div><div class="snout"></div>
+                  </div>
+                </div>
+                <div class="progress-path">
+                  <div class="track"></div>
+                  <div class="fill" style="width:42%"></div>
+                  <div class="walker" style="left:42%">
+                    <div class="mascot" style="transform:scale(.42);transform-origin:bottom center">
+                      <div class="ear l"></div><div class="ear r"></div><div class="face"></div>
+                      <div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div>
+                      <div class="eye l"></div><div class="eye r"></div>
+                      <div class="blush l"></div><div class="blush r"></div><div class="snout"></div>
+                    </div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:10px;margin-top:14px;position:relative;z-index:2">
+                  <div style="flex:1;background:var(--ink);color:var(--paper);text-align:center;
+                    padding:12px;border-radius:10px;font-size:14px;font-weight:600">继续阅读</div>
+                  <div style="width:52px;background:var(--surface);border:1px solid var(--line);
+                    border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:19px">🎧</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="section">
+              <span class="panel-no">第02話</span>
+              <h3>今日</h3>
+              <div class="sub">TODAY</div>
+              <div style="display:flex;gap:12px;margin-top:4px">
+                <div style="flex:1;background:var(--sunken);border-radius:10px;padding:14px;text-align:center">
+                  <div class="stat-num" style="font-size:30px">47<span style="font-size:14px;color:var(--ink3)"> 分钟</span></div>
+                  <div style="font-size:11px;color:var(--ink3);margin-top:4px">阅读时长</div>
+                </div>
+                <div style="flex:1;background:var(--sunken);border-radius:10px;padding:14px;text-align:center;position:relative">
+                  <div class="stat-num" style="font-size:30px;color:var(--matcha)">12<span style="font-size:14px;color:var(--ink3)"> 天</span></div>
+                  <div style="font-size:11px;color:var(--ink3);margin-top:4px">连续阅读</div>
+                  <span class="badge-kin" style="position:absolute;top:-9px;right:8px">❀ 连读奖励</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">书房 · 樱花飘落／夜间萤火虫 · 小听探头 · 网点卡底 · 进度小径 · 分镜栏题「第01話」</div>
+    </div>
+
+    <!-- 书库 Library -->
+    <div>
+      <div class="phone" data-theme-phone>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>● ● ●</span></div>
+          <div class="body">
+            <div style="height:18px"></div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <div>
+                <div class="kicker">书库 · LIBRARY</div>
+                <div class="h-serifs" style="font-size:28px;margin-top:6px">我的书架</div>
+              </div>
+              <div style="font-size:12px;color:var(--ink3)">8 本藏书</div>
+            </div>
+            <div class="hairline"></div>
+            <div style="display:flex;gap:8px;margin:4px 0 4px">
+              <span style="font-size:12px;background:var(--ink);color:var(--paper);padding:5px 14px;border-radius:20px">全部</span>
+              <span style="font-size:12px;background:var(--surface);border:1px solid var(--line);padding:5px 14px;border-radius:20px;color:var(--ink2)">书籍</span>
+              <span style="font-size:12px;background:var(--surface);border:1px solid var(--line);padding:5px 14px;border-radius:20px;color:var(--ink2)">漫画</span>
+            </div>
+
+            <div class="section" style="padding-top:22px">
+              <span class="panel-no">第01巻</span>
+              <div class="spine-row">
+                <div class="spine">
+                  <span class="vol">第1巻</span>
+                  <div class="cover" style="background:linear-gradient(160deg,#E8D9C0,#D9C4A5)">
+                    <span class="t" style="color:#2A2622">山月记</span>
+                  </div>
+                  <div class="meta">42% · 第二章</div>
+                </div>
+                <div class="spine">
+                  <span class="vol">第2巻</span>
+                  <div class="cover" style="background:linear-gradient(160deg,#DCE5DC,#C4D4C8)">
+                    <span class="t" style="color:#2A2622">春琴抄</span>
+                  </div>
+                  <div class="meta">18% · 第一章</div>
+                </div>
+                <div class="spine">
+                  <span class="vol">第3巻</span>
+                  <div class="cover" style="background:linear-gradient(160deg,#E8D4D8,#D8BCC4)">
+                    <span class="t" style="color:#2A2622">伊豆的<br>舞女</span>
+                  </div>
+                  <div class="meta">未读</div>
+                </div>
+              </div>
+              <div class="spine-row">
+                <div class="spine">
+                  <span class="vol">第4巻</span>
+                  <div class="cover" style="background:linear-gradient(160deg,#D4DCE8,#BCC8D8)">
+                    <span class="t" style="color:#2A2622">雪国</span>
+                  </div>
+                  <div class="meta">73% · 第六章</div>
+                </div>
+                <div class="spine">
+                  <span class="vol">第5巻</span>
+                  <div class="cover" style="background:linear-gradient(160deg,#E8E0D0,#D8CCB8)">
+                    <span style="position:absolute;top:6px;left:6px;font-size:9px;background:var(--ai);color:#fff;padding:1px 5px;border-radius:3px">漫画</span>
+                    <span class="t" style="color:#2A2622">命运之石</span>
+                  </div>
+                  <div class="meta">漫画 · P.112</div>
+                </div>
+                <div class="spine" style="display:flex;align-items:center;justify-content:center;
+                  border-style:dashed;background:var(--sunken)">
+                  <div style="text-align:center;color:var(--ink3)">
+                    <div style="font-size:24px;font-weight:300">＋</div>
+                    <div style="font-size:10.5px;margin-top:4px">导入书籍</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:flex-end;gap:4px;margin-top:24px;padding:0 6px">
+              <div class="mascot sm">
+                <div class="ear l"></div><div class="ear r"></div><div class="face"></div>
+                <div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div>
+                <div class="eye l"></div><div class="eye r"></div>
+                <div class="blush l"></div><div class="blush r"></div><div class="snout"></div>
+              </div>
+              <div class="bubble" style="margin-bottom:10px">长按书籍可以整理分组哦，<br>把喜欢的作品放在一起 📚</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">书库 · 「第N巻」卷号签 · 分镜分区 · 小听对话框提示</div>
+    </div>
+
+    <!-- 阅读 Reader -->
+    <div>
+      <div class="phone" data-theme-phone>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>● ● ●</span></div>
+          <div class="reader-page">
+            <div style="font-size:12px;color:var(--clay-deep);letter-spacing:.2em;margin-bottom:18px;
+              font-family:var(--sans);font-weight:600">第二章 · 山月记</div>
+            <p>蓮峰山的頂上站著一個人。他叫李徴，曾是享有盛名的詩人。</p>
+            <p style="margin-top:1em">月光照在他花白的鬓发上，即便化作虎形，也掩不住几分傲骨。</p>
+            <p style="margin-top:1em">
+              <span style="background:var(--clay-soft);border-bottom:2px solid var(--clay);padding-bottom:2px">「我今已非人间之身，唯此心尚存。」</span>
+            </p>
+            <p style="margin-top:1em">风自山下吹来，远处传来野兽的鸣叫。</p>
+            <div style="position:absolute;top:130px;right:22px;text-align:center">
+              <div class="sfx sakura big">咚！</div>
+              <div style="font-size:10px;color:var(--sakura-deep);margin-top:2px">已加入书签</div>
+            </div>
+          </div>
+          <div class="reader-chrome">
+            <div class="reader-tools">
+              <div><b>☰</b>目录</div>
+              <div><b>Aa</b>排版</div>
+              <div><b>✎</b>摘记</div>
+              <div><b>⋯</b>更多</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+              <span style="font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums">42%</span>
+              <div style="flex:1;height:3px;background:var(--surface2);border-radius:2px;overflow:hidden">
+                <div style="width:42%;height:100%;background:var(--clay)"></div>
+              </div>
+              <span style="font-size:10.5px;color:var(--ink3)">第2/12章</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">阅读 · 正文排版零改动 · 书签「咚！」拟声词 · 陶土划线保留语义</div>
+    </div>
+
+    <!-- 听书 Player -->
+    <div>
+      <div class="phone" data-theme-phone>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>● ● ●</span></div>
+          <div class="body">
+            <div style="height:18px"></div>
+            <div class="kicker" style="color:var(--yuhake)">听书 · NOW PLAYING</div>
+            <div class="player-hero">
+              <div style="display:flex;justify-content:center">
+                <div class="mascot lg">
+                  <div class="ear l"></div><div class="ear r"></div><div class="face"></div>
+                  <div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div>
+                  <div class="eye happy l"></div><div class="eye happy r"></div>
+                  <div class="blush l"></div><div class="blush r"></div><div class="snout"></div>
+                </div>
+              </div>
+              <div class="h-serifs" style="font-size:23px">山月记</div>
+              <div style="font-size:12.5px;color:var(--ink3);margin-top:5px">中岛敦 · 第二章 · 第 7 / 24 句</div>
+              <div class="wave on">
+                <i style="height:14px;animation-delay:0s"></i><i style="height:26px;animation-delay:.15s"></i>
+                <i style="height:36px;animation-delay:.3s"></i><i style="height:22px;animation-delay:.45s"></i>
+                <i style="height:32px;animation-delay:.6s"></i><i style="height:18px;animation-delay:.75s"></i>
+                <i style="height:28px;animation-delay:.9s"></i><i style="height:12px;animation-delay:1.05s"></i>
+              </div>
+              <div style="font-size:15px;line-height:1.9;color:var(--ink2);font-family:var(--serif);
+                background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px">
+                「我今已非人间之身，<br>唯此心尚存。」
+              </div>
+              <div class="play-btn">❚❚</div>
+              <div style="display:flex;justify-content:center;gap:36px;margin-top:16px;font-size:21px;color:var(--ink2)">
+                <span>⏮</span><span style="color:var(--ink4);font-size:14px;align-self:center">15″</span><span>⏭</span>
+              </div>
+            </div>
+            <div class="tool-grid">
+              <div class="tool"><b>☰</b>目录</div>
+              <div class="tool"><b>🐢</b>语速</div>
+              <div class="tool"><b>🎙</b>声音</div>
+              <div class="tool"><b>⏲</b>定时</div>
+            </div>
+            <div style="display:flex;align-items:flex-end;gap:6px;margin-top:22px;justify-content:center">
+              <div class="bubble right" style="font-size:11.5px;max-width:190px">夕烧色代表「正在发生」——<br>现在正在听哦 ♪</div>
+              <div class="mascot sm">
+                <div class="ear l"></div><div class="ear r"></div><div class="face"></div>
+                <div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div>
+                <div class="eye happy l"></div><div class="eye happy r"></div>
+                <div class="blush l"></div><div class="blush r"></div><div class="snout"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">听书 · 小听闭眼聆听 · 夕烧色声波律动 · 对话框注解</div>
+    </div>
+
+    <!-- 统计 Stats -->
+    <div>
+      <div class="phone" data-theme-phone>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>● ● ●</span></div>
+          <div class="body">
+            <div style="height:18px"></div>
+            <div class="kicker">统计 · STATISTICS</div>
+            <div class="h-serifs" style="font-size:28px;margin-top:6px">阅读足迹</div>
+            <div class="hairline"></div>
+
+            <div class="stat-hero screentone">
+              <div class="mascot" style="transform:scale(1.1)">
+                <div class="ear l"></div><div class="ear r"></div><div class="face"></div>
+                <div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div>
+                <div class="eye happy l"></div><div class="eye happy r"></div>
+                <div class="blush l"></div><div class="blush r"></div><div class="snout"></div>
+              </div>
+              <div style="position:relative;z-index:2">
+                <div class="stat-num" style="color:var(--matcha)">12 <span style="font-size:16px;color:var(--ink3)">天</span></div>
+                <div style="font-size:12px;color:var(--ink3);margin-top:4px">连续阅读 · 超过 86% 的读者</div>
+                <div style="margin-top:8px"><span class="badge-kin">🏅 成就：半月不辍</span></div>
+              </div>
+              <div class="sfx mid" style="position:absolute;right:14px;top:12px">太棒了！</div>
+            </div>
+
+            <div class="section">
+              <span class="panel-no">本周</span>
+              <h3>每日阅读</h3>
+              <div class="sub">THIS WEEK · 单位：分钟</div>
+              <div class="chart">
+                <div class="col"><div class="bar" style="height:40%"></div><div class="x">一</div></div>
+                <div class="col"><div class="bar" style="height:65%"></div><div class="x">二</div></div>
+                <div class="col"><div class="bar goal" style="height:88%"></div><div class="x">三</div></div>
+                <div class="col"><div class="bar" style="height:52%"></div><div class="x">四</div></div>
+                <div class="col"><div class="bar goal" style="height:95%"></div><div class="x">五</div></div>
+                <div class="col"><div class="bar" style="height:70%"></div><div class="x">六</div></div>
+                <div class="col"><div class="bar goal" style="height:80%"></div><div class="x">日</div></div>
+              </div>
+              <div style="font-size:11px;color:var(--ink3);margin-top:10px;line-height:1.7">
+                <span style="color:var(--matcha);font-weight:600">抹茶绿</span>＝阅读时长　
+                <span style="color:var(--sakura-deep)">❀</span>＝达成每日目标
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:flex-end;gap:4px;margin-top:20px;padding:0 6px">
+              <div class="mascot sm">
+                <div class="ear l"></div><div class="ear r"></div><div class="face"></div>
+                <div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div>
+                <div class="eye happy l"></div><div class="eye happy r"></div>
+                <div class="blush l"></div><div class="blush r"></div><div class="snout"></div>
+              </div>
+              <div class="bubble" style="margin-bottom:10px">又坚持了一周！<br>明天也一起读书吧 📖</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">统计 · 小听 cheer 慶祝 · 金色成就徽章 · 抹茶绿图表 + 樱花达标标记</div>
+    </div>
+  </div>
+
+  <div class="section-label">二 · 动漫元素目录（可复用组件）</div>
+  <div class="catalog">
+
+    <div class="cat-card">
+      <h4>① 吉祥物「小听」表情</h4>
+      <p>纯 SwiftUI 矢量绘制（Canvas / 基础形状），任意尺寸清晰，无需图片资源。呼吸缩放 3.6s 循环 + 眨眼，遵循 Reduce Motion。</p>
+      <div class="demo">
+        <div style="text-align:center"><div class="mascot"><div class="ear l"></div><div class="ear r"></div><div class="face"></div><div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div><div class="eye l"></div><div class="eye r"></div><div class="blush l"></div><div class="blush r"></div><div class="snout"></div></div><div style="font-size:10.5px;color:var(--ink3);margin-top:6px">idle</div></div>
+        <div style="text-align:center"><div class="mascot"><div class="ear l"></div><div class="ear r"></div><div class="face"></div><div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div><div class="eye happy l"></div><div class="eye happy r"></div><div class="blush l"></div><div class="blush r"></div><div class="snout"></div></div><div style="font-size:10.5px;color:var(--ink3);margin-top:6px">listen</div></div>
+        <div style="text-align:center"><div class="mascot"><div class="ear l" style="transform:rotate(-30deg)"></div><div class="ear r" style="transform:rotate(30deg)"></div><div class="face"></div><div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div><div class="eye happy l"></div><div class="eye happy r"></div><div class="blush l"></div><div class="blush r"></div><div class="snout"></div></div><div style="font-size:10.5px;color:var(--ink3);margin-top:6px">cheer</div></div>
+      </div>
+    </div>
+
+    <div class="cat-card">
+      <h4>② 樱花 / 萤火虫环境粒子</h4>
+      <p>日间主题樱花缓慢飘落，深色主题萤火虫游走发光。全部遵循「减少动态效果」，可全局关闭。</p>
+      <div class="demo" style="background:var(--sunken);border-radius:12px;overflow:hidden;height:140px">
+        <div class="petal falling" style="left:15%;animation-duration:6s"></div>
+        <div class="petal falling" style="left:45%;animation-duration:8s;animation-delay:1.5s"></div>
+        <div class="petal falling" style="left:75%;animation-duration:7s;animation-delay:3s"></div>
+        <div class="firefly drifting" style="left:30%;top:60%"></div>
+        <div class="firefly drifting" style="left:65%;top:40%;animation-delay:2.5s"></div>
+        <span style="font-size:11px;color:var(--ink4);position:absolute;bottom:8px;right:12px">日间樱 · 夜间萤</span>
+      </div>
+    </div>
+
+    <div class="cat-card">
+      <h4>③ 集中线 speed lines</h4>
+      <p>放射状线条用于下拉刷新、翻页过渡、导入进度。默认轻量，可关闭。</p>
+      <div class="demo">
+        <div class="speedlines">
+          <i style="transform:rotate(0deg)"></i><i style="transform:rotate(30deg)"></i>
+          <i style="transform:rotate(60deg)"></i><i style="transform:rotate(90deg)"></i>
+          <i style="transform:rotate(120deg)"></i><i style="transform:rotate(150deg)"></i>
+          <i style="transform:rotate(180deg)"></i><i style="transform:rotate(210deg)"></i>
+          <i style="transform:rotate(240deg)"></i><i style="transform:rotate(270deg)"></i>
+          <i style="transform:rotate(300deg)"></i><i style="transform:rotate(330deg)"></i>
+          <div class="core"><div class="mascot sm"><div class="ear l"></div><div class="ear r"></div><div class="face"></div><div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div><div class="eye l"></div><div class="eye r"></div><div class="blush l"></div><div class="blush r"></div><div class="snout"></div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cat-card">
+      <h4>④ 网点 screentone</h4>
+      <p>半调圆点纹理，用于 hero 卡底纹与空状态背景，增加印刷漫画质感而不抢内容。</p>
+      <div class="demo">
+        <div class="screentone" style="width:110px;height:80px;border:1px solid var(--line);border-radius:10px;
+          display:flex;align-items:center;justify-content:center;background-color:var(--surface)">
+          <span class="h-serifs" style="font-size:15px;background:var(--surface);padding:2px 10px;border-radius:6px">网点底纹</span>
+        </div>
+        <div class="screentone" style="width:110px;height:80px;border:1px solid var(--clay);border-radius:10px;
+          display:flex;align-items:center;justify-content:center;background-color:var(--clay-soft);
+          background-image:radial-gradient(circle,rgba(217,119,87,.3) 1px,transparent 1.4px)">
+          <span class="h-serifs" style="font-size:15px;color:var(--clay-deep);background:var(--clay-soft);padding:2px 10px;border-radius:6px">陶土网点</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="cat-card">
+      <h4>⑤ 分镜栏题 + 拟声词</h4>
+      <p>区块标题左上角挂「第01話」分镜编号签；操作反馈弹出手写拟声词（「咚」「嗖—」「完成！」）。</p>
+      <div class="demo" style="flex-direction:column;gap:14px;align-items:flex-start">
+        <div class="section" style="margin-top:0;width:100%;padding-top:24px">
+          <span class="panel-no">第03話</span>
+          <h3 style="font-size:16px">分镜式栏目标题</h3>
+        </div>
+        <div style="display:flex;gap:22px;align-items:baseline">
+          <span class="sfx big">咚！</span>
+          <span class="sfx mid">嗖—</span>
+          <span class="sfx mid sakura">完成♪</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="cat-card">
+      <h4>⑥ 对话框 speech bubble</h4>
+      <p>新手引导、吉祥物对白、功能提示统一使用漫画对话框，替代冷冰冰的纯文字提示。</p>
+      <div class="demo">
+        <div class="mascot sm"><div class="ear l"></div><div class="ear r"></div><div class="face"></div><div class="hp-band"></div><div class="hp-pad l"></div><div class="hp-pad r"></div><div class="eye l"></div><div class="eye r"></div><div class="blush l"></div><div class="blush r"></div><div class="snout"></div></div>
+        <div class="bubble">第一次使用？<br>点这里导入第一本书吧！</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-label">三 · 色彩系统</div>
+  <div class="cat-card" style="max-width:none">
+    <h4>Anthropic 底座（沿用 v31）＋ 动漫点缀色（每屏仅选一种）</h4>
+    <p>底座：纸 / 墨 / 陶土保持 v31 完全一致。点缀色只用于小面积——吉祥物配件、徽章、粒子、拟声词、图表标记，
+    不用于大面积填充、正文或主按钮。</p>
+    <div class="swatches">
+      <div class="sw"><i style="background:#FAF9F5"></i>纸 #FAF9F5</div>
+      <div class="sw"><i style="background:#191817"></i>墨 #191817</div>
+      <div class="sw"><i style="background:#D97757"></i>陶土 #D97757</div>
+      <div class="sw"><i style="background:#E8A0BF"></i>樱 sakura</div>
+      <div class="sw"><i style="background:#7A9E7E"></i>抹茶 matcha</div>
+      <div class="sw"><i style="background:#5B7DB1"></i>靛 ai</div>
+      <div class="sw"><i style="background:#E8956D"></i>夕烧 yūyake</div>
+      <div class="sw"><i style="background:#C9A227"></i>金 kin</div>
+    </div>
+    <p class="note" style="color:var(--ink3)">
+      语义：<b style="color:var(--sakura-deep)">樱</b>＝书签/收藏/庆祝 ·
+      <b style="color:var(--matcha)">抹茶</b>＝连续阅读/成长 ·
+      <b style="color:var(--ai)">靛</b>＝专注/夜间 ·
+      <b style="color:var(--yuhake)">夕烧</b>＝听书/播放中 ·
+      <b style="color:var(--kin)">金</b>＝成就/目标达成
+    </p>
+  </div>
+
+  <div class="section-label">四 · 保护边界</div>
+  <p class="note" style="max-width:none;color:#C9C5BA">
+    ReaderPaper、ReaderPreferences、EPUB 正文 CSS/HTML、Locator/迁移、数据模型、持久化、读听分离、
+    Readium 引擎、原生分页／PDF／漫画渲染算法全部原字节保持。动漫层只存在于 App 自有 Chrome
+    （Theme.swift 共享组件 + 各 View 装饰层），不注入出版物 DOM，不改变原 PDF 页面与漫画图像。
+    系统选择器／分享／权限维持原生。「动漫元素」在设置中可独立开关（关／跟随主题／开）。
+  </p>
+
+</div>
+
+<script>
+function setMode(mode){
+  var dark = mode === 'night';
+  document.querySelectorAll('[data-theme-phone]').forEach(function(p){
+    p.classList.toggle('dark', dark);
+  });
+  document.querySelectorAll('.day-only').forEach(function(e){
+    e.style.display = dark ? 'none' : 'block';
+  });
+  document.querySelectorAll('.night-only').forEach(function(e){
+    e.style.display = dark ? 'block' : 'none';
+  });
+  document.getElementById('btn-day').classList.toggle('active', !dark);
+  document.getElementById('btn-night').classList.toggle('active', dark);
+}
+</script>
+</body>
+</html>
