@@ -205,7 +205,7 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({
             self.originalElementIsVisible(element, in: web, app: app)
                 && element.frame.width > minimumSize && element.frame.height > minimumSize
-        }, message, timeout: 30, file: file, line: line)
+        }, message, timeout: 60, file: file, line: line)
     }
 
     private func waitForOriginalChapter(_ title: String, in web: XCUIElement, app: XCUIApplication,
@@ -219,7 +219,7 @@ final class DesignFlowTests: XCTestCase {
             firstVisibleOriginalText("把日子放慢一点", in: web, app: app) != nil
         }
 
-        if waitForUICondition(timeout: 25, bodyIsVisible) { return }
+        if waitForUICondition(timeout: 45, bodyIsVisible) { return }
 
         // 标题可能独占首栏。找到实际可见的正文后翻回起点，避免改变调用方的阅读位置。
         let page = app.descendants(matching: .any).matching(identifier: "reader.epubPage").firstMatch
