@@ -1686,7 +1686,7 @@ private final class TransferConnection: @unchecked Sendable {
     <script>
     const drop=document.getElementById('drop'),list=document.getElementById('list'),pick=document.getElementById('pick'),clear=document.getElementById('clear');
     const queue=[],idleLimit=30000;let active=false;
-    const base=location.pathname.replace(/\/$/,''),pause=ms=>new Promise(r=>setTimeout(r,ms));
+    const base=location.pathname.replace(/\\/$/,''),pause=ms=>new Promise(r=>setTimeout(r,ms));
     const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
     document.getElementById('choose').onclick=()=>pick.click();
     drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
