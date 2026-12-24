@@ -33,8 +33,14 @@ struct ReaderEditionHeading: View {
             }
             .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
             if !compact && direction.collectionIndex != nil && !typeSize.isAccessibilitySize {
-                EditionArtwork(theme: direction)
-                    .frame(width: 68, height: 68)
+                HStack(spacing: 8) {
+                    if direction.isManga {
+                        MangaSpeechBubble(text: direction.sfxWord, filled: true)
+                            .offset(y: -26)
+                    }
+                    EditionArtwork(theme: direction)
+                        .frame(width: 68, height: 68)
+                }
             }
         }
         .padding(.bottom, !compact && direction.collectionIndex != nil ? 9 : 0)
@@ -379,17 +385,27 @@ extension View {
             .background(activeTheme == .paperEdit ? Theme.bg : Theme.surface, in: shape)
             .overlay {
                 if !spansWidth && activeTheme.collectionIndex != nil {
-                    shape.strokeBorder(Theme.chromeStrokeColor, lineWidth: Theme.chromeStrokeWidth)
-                        .allowsHitTesting(false).accessibilityHidden(true)
+                    if activeTheme.isManga {
+                        // 漫画主题：阅读工具栏变成粗墨线分格面板。
+                        shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    } else {
+                        shape.strokeBorder(Theme.chromeStrokeColor, lineWidth: Theme.chromeStrokeWidth)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
                 }
             }
             .overlay(alignment: .bottom) {
                 if spansWidth {
-                    Rectangle().fill(Theme.chromeStrokeColor).frame(height: Theme.chromeStrokeWidth)
+                    Rectangle().fill(activeTheme.isManga ? Theme.ink : Theme.chromeStrokeColor)
+                        .frame(height: activeTheme.isManga ? Theme.ruleHeavy : Theme.chromeStrokeWidth)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-            .shadow(color: spansWidth || activeTheme == .swissGrid ? .clear : Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
+            .shadow(color: activeTheme.isManga ? Theme.ink.opacity(0.9)
+                        : (spansWidth || activeTheme == .swissGrid ? .clear : Color.black.opacity(0.08)),
+                    radius: activeTheme.isManga ? 0 : 12,
+                    x: activeTheme.isManga ? 4 : 0, y: activeTheme.isManga ? 4 : 4)
     }
 
     func readerToolTile(selected: Bool, prominent: Bool = false) -> some View {

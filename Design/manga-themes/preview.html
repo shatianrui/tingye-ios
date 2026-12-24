@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>听页 tingye-ios · 漫画主题预览（4 款）</title>
+<style>
+  :root{
+    --paper:#f4f1ea; --ink:#1c1a17; --mut:#6e675c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;}
+  header{padding:36px 28px 8px;max-width:1280px;margin:0 auto}
+  header h1{margin:0;font-size:28px;letter-spacing:.02em}
+  header p{margin:8px 0 0;color:var(--mut);font-size:14px;line-height:1.7;max-width:900px}
+  .strip{max-width:1280px;margin:18px auto 0;padding:0 28px;display:flex;gap:10px;flex-wrap:wrap}
+  .chip{background:#fff;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);
+    border-radius:10px;padding:8px 14px;font-weight:700;font-size:13px}
+  section.theme{max-width:1280px;margin:34px auto 0;padding:0 28px 8px}
+  .theme-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .no{font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:13px;
+    border:2px solid var(--ink);padding:3px 8px;border-radius:8px;background:#fff;box-shadow:3px 3px 0 var(--ink)}
+  .theme-head h2{margin:0;font-size:22px}
+  .theme-head .en{font-size:12px;color:var(--mut);letter-spacing:.14em;text-transform:uppercase}
+  .screens{display:flex;gap:22px;flex-wrap:wrap}
+  /* ---------- iPhone mock ---------- */
+  .phone{width:250px;border:3px solid #111;border-radius:34px;background:#000;
+    padding:8px;box-shadow:8px 8px 0 rgba(0,0,0,.85);flex:0 0 auto}
+  .screen{border-radius:26px;overflow:hidden;height:500px;position:relative;
+    display:flex;flex-direction:column;font-size:11px}
+  .notch{height:22px;display:flex;justify-content:center;flex:0 0 auto}
+  .notch i{width:86px;height:16px;background:#000;border-radius:0 0 12px 12px;display:block}
+  .bar{flex:0 0 auto;padding:8px 12px 6px;display:flex;justify-content:space-between;align-items:center}
+  .bar b{font-size:13px}
+  .body{flex:1 1 auto;overflow:hidden;padding:8px 12px;position:relative}
+  .tabbar{flex:0 0 auto;display:flex;justify-content:space-around;padding:8px 6px 12px;
+    font-size:9px;font-weight:600}
+  .tabbar span{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .tabbar i{width:16px;height:16px;border:2px solid currentColor;border-radius:4px;display:block}
+  .tabbar i.round{border-radius:50%}
+  /* ---------- 漫画装饰（通用） ---------- */
+  .halftone{position:absolute;inset:0;pointer-events:none;
+    background-image:radial-gradient(circle, var(--dot) 1.1px, transparent 1.4px);
+    background-size:11px 11px;opacity:.16}
+  .halftone-corner{position:absolute;right:-30px;top:-30px;width:130px;height:130px;pointer-events:none;
+    background-image:radial-gradient(circle, var(--dot) 1.6px, transparent 2px);
+    background-size:12px 12px;opacity:.35;border-radius:50%}
+  .panel{background:var(--surface);border:3px solid var(--inkc);border-radius:var(--rad,6px);
+    box-shadow:5px 5px 0 var(--inkc)}
+  .bubble{position:relative;background:#fff;border:3px solid var(--inkc);border-radius:14px;
+    padding:5px 10px;font-weight:900;box-shadow:4px 4px 0 var(--inkc);display:inline-block}
+  .bubble:after{content:"";position:absolute;left:16px;bottom:-11px;width:14px;height:14px;
+    background:#fff;border-right:3px solid var(--inkc);border-bottom:3px solid var(--inkc);
+    transform:rotate(45deg) skew(12deg,12deg)}
+  .bubble.dark{background:var(--inkc);color:var(--surface)}
+  .bubble.dark:after{background:var(--inkc);border-color:transparent}
+  .speed{position:absolute;pointer-events:none;inset:0;
+    background:repeating-conic-gradient(from 200deg at 85% 12%, var(--dot) 0deg 3deg, transparent 3deg 11deg);
+    opacity:.14}
+  .sf{font-weight:900;letter-spacing:.05em}
+  /* 书库 grid */
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+  .cover{border:2.5px solid var(--inkc);border-radius:4px;box-shadow:3px 3px 0 var(--inkc);
+    aspect-ratio:3/4.1;padding:5px;display:flex;flex-direction:column;justify-content:space-between}
+  .cover .t{font-weight:800;font-size:9px;line-height:1.25}
+  .cover .a{font-size:7px;opacity:.75}
+  .cover .burst{align-self:flex-start;font-size:8px;font-weight:900;background:var(--accent);
+    color:var(--onaccent);border:2px solid var(--inkc);padding:1px 5px;border-radius:99px}
+  /* 阅读器 */
+  .page{background:var(--surface);border:3px solid var(--inkc);border-radius:4px;
+    box-shadow:5px 5px 0 var(--inkc);padding:12px 12px 10px;position:relative}
+  .page p{margin:0 0 8px;line-height:1.9;color:var(--inkc)}
+  .page .cap{position:absolute;top:-13px;right:10px}
+  .pager{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+  .pbtn{border:2.5px solid var(--inkc);background:var(--surface);border-radius:8px;
+    box-shadow:3px 3px 0 var(--inkc);padding:4px 10px;font-weight:800;font-size:10px}
+  /* 设置/主题卡 */
+  .tcard{border:2.5px solid var(--inkc);border-radius:8px;background:var(--surface);
+    box-shadow:4px 4px 0 var(--inkc);padding:8px;margin-bottom:9px;position:relative}
+  .tcard.sel{outline:3px solid var(--accent);outline-offset:1px}
+  .tcard .k{font-family:ui-monospace,Menlo,monospace;font-size:8px;font-weight:700;color:var(--accent)}
+  .tcard .n{font-weight:800;font-size:11px}
+  .tcard .d{font-size:8.5px;opacity:.7}
+  .swatch{height:34px;border:2.5px solid var(--inkc);border-radius:5px;margin-bottom:6px;position:relative;overflow:hidden}
+  .row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1.5px solid var(--line)}
+  .row .ic{width:20px;height:20px;border:2px solid var(--inkc);border-radius:5px;flex:0 0 auto}
+  .row .tx{flex:1;font-weight:600}
+  .row .v{font-size:9px;opacity:.6}
+  footer{max-width:1280px;margin:30px auto;padding:20px 28px 40px;color:var(--mut);font-size:12px}
+
+  /* ======== 主题 1 · 热血少年 ======== */
+  .t-shonen{--bg:#FFF9EC;--surface:#FFFFFF;--inkc:#191512;--accent:#D92B2B;--onaccent:#FFF;
+    --line:#E3D5BC;--dot:#D92B2B;--rad:4px}
+  /* ======== 主题 2 · 少女星光 ======== */
+  .t-shojo{--bg:#FFF5F8;--surface:#FFFFFF;--inkc:#2B1622;--accent:#E64980;--onaccent:#FFF;
+    --line:#F0D3DE;--dot:#E64980;--rad:12px}
+  .t-shojo .bubble{border-radius:50% 50% 50% 8px}
+  /* ======== 主题 3 · 暗夜推理（强制深色） ======== */
+  .t-noir{--bg:#0E0E14;--surface:#191922;--inkc:#F2F0E9;--accent:#FFD43B;--onaccent:#1A1405;
+    --line:#3A3A48;--dot:#F2F0E9;--rad:2px}
+  .t-noir .bubble{background:var(--inkc);color:var(--bg);border-color:var(--inkc);box-shadow:4px 4px 0 rgba(242,240,233,.25)}
+  .t-noir .bubble:after{background:var(--inkc);border-color:transparent}
+  .t-noir .panel,.t-noir .cover,.t-noir .page,.t-noir .tcard,.t-noir .pbtn{box-shadow:5px 5px 0 rgba(242,240,233,.22)}
+  /* ======== 主题 4 · 波普涂鸦 ======== */
+  .t-pop{--bg:#FFDE59;--surface:#FFF6D6;--inkc:#141414;--accent:#1971C2;--onaccent:#FFF;
+    --line:#141414;--dot:#1971C2;--rad:0px}
+  .t-pop .panel,.t-pop .cover,.t-pop .page,.t-pop .tcard,.t-pop .pbtn,.t-pop .bubble{box-shadow:6px 6px 0 var(--inkc)}
+  .benday{position:absolute;left:-20px;bottom:-20px;width:110px;height:110px;border-radius:50%;
+    background-image:radial-gradient(circle, var(--dot) 2px, transparent 2.4px);background-size:10px 10px;opacity:.5}
+  .big{font-size:15px}
+</style>
+</head>
+<body>
+<header>
+  <h1>听页 tingye-ios · 漫画主题 UI 预览</h1>
+  <p>4 款漫画主题，全软件生效：书库分格、阅读器纸面、外观设置、听书播放器都会变成"漫画分镜"——
+     粗墨线面板 + 错位实心阴影 + 网点（halftone）+ 放射速度线 + 拟声词对话框（ドンッ! / キラッ☆ / …… / バンッ!）。
+     在「外观」里新增「漫画 · 连环画」分区，NO.05–NO.08 可选；暗夜推理为强制深色。</p>
+</header>
+<div class="strip">
+  <span class="chip">网点 Halftone</span><span class="chip">分格面板 Panel</span>
+  <span class="chip">速度线 Speed lines</span><span class="chip">拟声词对话框 SFX bubble</span>
+  <span class="chip">错位实心墨影 Ink offset shadow</span>
+</div>
+
+<!-- ================= NO.05 热血少年 ================= -->
+<section class="theme">
+  <div class="theme-head"><span class="no">NO.05 · SHONEN BURST</span><h2>热血少年</h2><span class="en">朱砂红 · 白纸黑墨 · 放射线</span></div>
+  <div class="screens">
+    <div class="phone t-shonen"><div class="screen" style="background:var(--bg)">
+      <div class="notch"><i></i></div>
+      <div class="halftone"></div><div class="speed"></div>
+      <div class="bar"><b>书库</b><span class="bubble" style="font-size:10px">8 本</span></div>
+      <div class="body">
+        <div style="margin-bottom:8px"><span class="bubble sf" style="font-size:12px">新刊到!</span></div>
+        <div class="grid">
+          <div class="cover panel" style="background:#FFE3D6"><span class="burst">NEW</span><span class="t">灼眼之刃</span><span class="a">第12卷</span></div>
+          <div class="cover panel" style="background:#FFF"><span class="t">海港战线</span><span class="a">第7卷</span></div>
+          <div class="cover panel" style="background:#D6E9FB"><span class="t">钢铁之翼</span><span class="a">第3卷</span></div>
+          <div class="cover panel" style="background:#FFF3C4"><span class="t">远望号</span><span class="a">第9卷</span></div>
+          <div class="cover panel" style="background:#E4F5E0"><span class="t">苔原列车</span><span class="a">第1卷</span></div>
+          <div class="cover panel" style="background:#F3E4F7"><span class="t">钟楼怪谈</span><span class="a">全一册</span></div>
+        </div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)">
+        <span style="color:var(--accent)"><i></i>书库</span><span><i class="round"></i>笔记</span><span><i></i>听书</span><span><i class="round"></i>我的</span>
+      </div>
+    </div></div>
+    <div class="phone t-shonen"><div class="screen" style="background:var(--bg)">
+      <div class="notch"><i></i></div>
+      <div class="bar"><b>阅读</b><span class="sf" style="color:var(--accent);font-size:11px">ドンッ!</span></div>
+      <div class="body">
+        <div class="page">
+          <span class="bubble cap sf" style="font-size:10px;background:var(--accent);color:#fff">第3话</span>
+          <p>「这片海，谁也别想夺走——」</p>
+          <p>少年握紧剑柄，墨线般的斗气在身后炸开。</p>
+          <p style="font-weight:900">轰!!</p>
+        </div>
+        <div class="pager"><span class="pbtn">上一页</span><span style="font-family:ui-monospace">12 / 184</span><span class="pbtn" style="background:var(--accent);color:#fff">下一页</span></div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)"><span>目录</span><span>书签</span><span>排版</span><span>更多</span></div>
+    </div></div>
+    <div class="phone t-shonen"><div class="screen" style="background:var(--bg)">
+      <div class="notch"><i></i></div>
+      <div class="halftone-corner"></div>
+      <div class="bar"><b>外观</b><span class="sf" style="color:var(--accent);font-size:11px">ガッ!!</span></div>
+      <div class="body">
+        <div style="font-weight:900;font-size:14px;margin-bottom:2px">漫画 · 连环画</div>
+        <div class="tcard sel">
+          <div class="swatch" style="background:linear-gradient(120deg,#FFF9EC 55%,#D92B2B 55% 70%,#191512 70%);border-color:var(--inkc)"></div>
+          <div class="k">NO.05 · SHONEN BURST</div><div class="n">热血少年 ✓</div><div class="d">朱砂红网点 · 放射分格</div>
+        </div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#FFF5F8 60%,#E64980 60%)"></div><div class="k">NO.06 · SHOJO SPARKLE</div><div class="n">少女星光</div></div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#0E0E14 60%,#FFD43B 60%)"></div><div class="k">NO.07 · NOIR PANEL</div><div class="n">暗夜推理</div></div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#FFDE59 55%,#1971C2 55%)"></div><div class="k">NO.08 · POP GRAFFITI</div><div class="n">波普涂鸦</div></div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)"><span>设置</span><span style="color:var(--accent)">外观</span><span>关于</span></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ================= NO.06 少女星光 ================= -->
+<section class="theme">
+  <div class="theme-head"><span class="no">NO.06 · SHOJO SPARKLE</span><h2>少女星光</h2><span class="en">樱花粉 · 星光闪烁 · 圆润对话框</span></div>
+  <div class="screens">
+    <div class="phone t-shojo"><div class="screen" style="background:var(--bg)">
+      <div class="notch"><i></i></div>
+      <div class="halftone"></div>
+      <div class="bar"><b>书库</b><span class="bubble sf" style="font-size:10px;color:var(--accent)">キラッ☆</span></div>
+      <div class="body">
+        <div class="grid">
+          <div class="cover panel" style="background:#FDE3EE"><span class="burst" style="background:var(--accent)">HOT</span><span class="t">星屿列车</span><span class="a">第5卷</span></div>
+          <div class="cover panel" style="background:#FFF"><span class="t">玻璃海</span><span class="a">第2卷</span></div>
+          <div class="cover panel" style="background:#E7DBFF"><span class="t">月见坂物语</span><span class="a">全一册</span></div>
+          <div class="cover panel" style="background:#D9F2EF"><span class="t">青鸟邮局</span><span class="a">第8卷</span></div>
+          <div class="cover panel" style="background:#FFF3C4"><span class="t">猫町黄昏</span><span class="a">第4卷</span></div>
+          <div class="cover panel" style="background:#FFE3D6"><span class="t">花信风</span><span class="a">第6卷</span></div>
+        </div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)">
+        <span style="color:var(--accent)"><i class="round"></i>书库</span><span><i></i>笔记</span><span><i class="round"></i>听书</span><span><i></i>我的</span>
+      </div>
+    </div></div>
+    <div class="phone t-shojo"><div class="screen" style="background:var(--bg)">
+      <div class="notch"><i></i></div>
+      <div class="bar"><b>阅读</b><span class="bubble sf" style="font-size:11px;color:var(--accent)">☆</span></div>
+      <div class="body">
+        <div class="page" style="border-radius:14px">
+          <span class="bubble cap sf" style="font-size:10px;background:var(--accent);color:#fff">第9话</span>
+          <p>黄昏把整条街染成蜜糖色。</p>
+          <p>她踮起脚，把信塞进邮筒——<b style="color:var(--accent)">叮铃☆</b></p>
+        </div>
+        <div class="pager"><span class="pbtn">上一页</span><span style="font-family:ui-monospace">34 / 96</span><span class="pbtn" style="background:var(--accent);color:#fff">下一页</span></div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)"><span>目录</span><span>书签</span><span>排版</span><span>更多</span></div>
+    </div></div>
+    <div class="phone t-shojo"><div class="screen" style="background:var(--bg)">
+      <div class="notch"><i></i></div>
+      <div class="halftone-corner"></div>
+      <div class="bar"><b>外观</b><span class="bubble sf" style="font-size:11px;color:var(--accent)">キラッ☆</span></div>
+      <div class="body">
+        <div style="font-weight:900;font-size:14px;margin-bottom:8px">漫画 · 连环画</div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#FFF9EC 55%,#D92B2B 55%)"></div><div class="k">NO.05</div><div class="n">热血少年</div></div>
+        <div class="tcard sel"><div class="swatch" style="background:linear-gradient(120deg,#FFF5F8 60%,#E64980 60%)"></div><div class="k">NO.06 · SHOJO SPARKLE</div><div class="n">少女星光 ✓</div><div class="d">樱粉星光 · 圆角对话框</div></div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#0E0E14 60%,#FFD43B 60%)"></div><div class="k">NO.07</div><div class="n">暗夜推理</div></div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#FFDE59 55%,#1971C2 55%)"></div><div class="k">NO.08</div><div class="n">波普涂鸦</div></div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)"><span>设置</span><span style="color:var(--accent)">外观</span><span>关于</span></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ================= NO.07 暗夜推理 ================= -->
+<section class="theme">
+  <div class="theme-head"><span class="no">NO.07 · NOIR PANEL</span><h2>暗夜推理</h2><span class="en">纯黑夜底 · 侦探黄 · 锯齿对话框（强制深色）</span></div>
+  <div class="screens">
+    <div class="phone t-noir"><div class="screen" style="background:var(--bg);color:var(--inkc)">
+      <div class="notch"><i style="background:#000;border:1px solid #333"></i></div>
+      <div class="halftone" style="opacity:.1"></div><div class="speed"></div>
+      <div class="bar"><b>书库</b><span class="bubble sf" style="font-size:10px">……</span></div>
+      <div class="body">
+        <div class="grid">
+          <div class="cover panel" style="background:#191922"><span class="burst">推理</span><span class="t">雾港第十三夜</span><span class="a">全一册</span></div>
+          <div class="cover panel" style="background:#23232F"><span class="t">玻璃证据</span><span class="a">第2卷</span></div>
+          <div class="cover panel" style="background:#191922"><span class="t">不在场的证人</span><span class="a">第7卷</span></div>
+          <div class="cover panel" style="background:#23232F"><span class="t">血色时刻表</span><span class="a">第1卷</span></div>
+          <div class="cover panel" style="background:#191922"><span class="t">午夜档案馆</span><span class="a">第4卷</span></div>
+          <div class="cover panel" style="background:#23232F"><span class="t">雪中足迹</span><span class="a">全一册</span></div>
+        </div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)">
+        <span style="color:var(--accent)"><i></i>书库</span><span><i class="round"></i>笔记</span><span><i></i>听书</span><span><i class="round"></i>我的</span>
+      </div>
+    </div></div>
+    <div class="phone t-noir"><div class="screen" style="background:var(--bg);color:var(--inkc)">
+      <div class="notch"><i style="background:#000;border:1px solid #333"></i></div>
+      <div class="bar"><b>阅读</b><span class="sf" style="color:var(--accent);font-size:11px">……?</span></div>
+      <div class="body">
+        <div class="page">
+          <span class="bubble cap sf" style="font-size:10px;background:var(--accent);color:#1A1405">第11章</span>
+          <p>雨下了一整夜。现场没有脚印，只有一把染血的伞。</p>
+          <p style="font-weight:900;color:var(--accent)">真相，只有一个。</p>
+        </div>
+        <div class="pager"><span class="pbtn">上一页</span><span style="font-family:ui-monospace">58 / 210</span><span class="pbtn" style="background:var(--accent);color:#1A1405">下一页</span></div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)"><span>目录</span><span>书签</span><span>排版</span><span>更多</span></div>
+    </div></div>
+    <div class="phone t-noir"><div class="screen" style="background:var(--bg);color:var(--inkc)">
+      <div class="notch"><i style="background:#000;border:1px solid #333"></i></div>
+      <div class="halftone-corner"></div>
+      <div class="bar"><b>外观</b><span class="bubble sf" style="font-size:11px">……</span></div>
+      <div class="body">
+        <div style="font-weight:900;font-size:14px;margin-bottom:8px">漫画 · 连环画</div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#FFF9EC 55%,#D92B2B 55%)"></div><div class="k">NO.05</div><div class="n">热血少年</div></div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#FFF5F8 60%,#E64980 60%)"></div><div class="k">NO.06</div><div class="n">少女星光</div></div>
+        <div class="tcard sel"><div class="swatch" style="background:linear-gradient(120deg,#0E0E14 60%,#FFD43B 60%)"></div><div class="k">NO.07 · NOIR PANEL</div><div class="n">暗夜推理 ✓</div><div class="d">黑夜黄线 · 强制深色</div></div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#FFDE59 55%,#1971C2 55%)"></div><div class="k">NO.08</div><div class="n">波普涂鸦</div></div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)"><span>设置</span><span style="color:var(--accent)">外观</span><span>关于</span></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ================= NO.08 波普涂鸦 ================= -->
+<section class="theme">
+  <div class="theme-head"><span class="no">NO.08 · POP GRAFFITI</span><h2>波普涂鸦</h2><span class="en">明黄底 · 普鲁士蓝 · Ben-Day 网点 · 直角面板</span></div>
+  <div class="screens">
+    <div class="phone t-pop"><div class="screen" style="background:var(--bg)">
+      <div class="notch"><i></i></div>
+      <div class="benday"></div>
+      <div class="bar"><b>书库</b><span class="bubble sf big" style="background:var(--accent);color:#fff;border-color:#141414">バンッ!</span></div>
+      <div class="body">
+        <div class="grid">
+          <div class="cover panel" style="background:#FF5252"><span class="burst" style="background:#1971C2">NEW</span><span class="t" style="color:#fff">雷霆麦克风</span><span class="a" style="color:#fff">第2卷</span></div>
+          <div class="cover panel" style="background:#FFF6D6"><span class="t">霓虹胡同</span><span class="a">第5卷</span></div>
+          <div class="cover panel" style="background:#1971C2"><span class="t" style="color:#fff">蓝鲸电台</span><span class="a" style="color:#fff">第1卷</span></div>
+          <div class="cover panel" style="background:#fff"><span class="t">糖果炸弹</span><span class="a">第9卷</span></div>
+          <div class="cover panel" style="background:#FFDE59"><span class="t">迪斯科动物园</span><span class="a">全一册</span></div>
+          <div class="cover panel" style="background:#FF8787"><span class="t" style="color:#141414">汽水朋克</span><span class="a" style="color:#141414">第3卷</span></div>
+        </div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)">
+        <span style="color:var(--accent)"><i></i>书库</span><span><i class="round"></i>笔记</span><span><i></i>听书</span><span><i class="round"></i>我的</span>
+      </div>
+    </div></div>
+    <div class="phone t-pop"><div class="screen" style="background:var(--bg)">
+      <div class="notch"><i></i></div>
+      <div class="bar"><b>阅读</b><span class="bubble sf big" style="background:#FA5252;color:#fff">ドン!</span></div>
+      <div class="body">
+        <div class="page">
+          <span class="bubble cap sf" style="font-size:10px;background:#141414;color:#FFDE59">第1话</span>
+          <p style="font-weight:900;font-size:12px">轰——!! 整条街都醒了。</p>
+          <p>少年一拳打爆了音箱，蓝色音浪炸满整页。</p>
+        </div>
+        <div class="pager"><span class="pbtn">上一页</span><span style="font-family:ui-monospace">1 / 64</span><span class="pbtn" style="background:var(--accent);color:#fff">下一页</span></div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)"><span>目录</span><span>书签</span><span>排版</span><span>更多</span></div>
+    </div></div>
+    <div class="phone t-pop"><div class="screen" style="background:var(--bg)">
+      <div class="notch"><i></i></div>
+      <div class="benday"></div>
+      <div class="bar"><b>外观</b><span class="bubble sf big" style="background:var(--accent);color:#fff">POP!</span></div>
+      <div class="body">
+        <div style="font-weight:900;font-size:14px;margin-bottom:8px">漫画 · 连环画</div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#FFF9EC 55%,#D92B2B 55%)"></div><div class="k">NO.05</div><div class="n">热血少年</div></div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#FFF5F8 60%,#E64980 60%)"></div><div class="k">NO.06</div><div class="n">少女星光</div></div>
+        <div class="tcard"><div class="swatch" style="background:linear-gradient(120deg,#0E0E14 60%,#FFD43B 60%)"></div><div class="k">NO.07</div><div class="n">暗夜推理</div></div>
+        <div class="tcard sel"><div class="swatch" style="background:linear-gradient(120deg,#FFDE59 55%,#1971C2 55%)"></div><div class="k">NO.08 · POP GRAFFITI</div><div class="n">波普涂鸦 ✓</div><div class="d">黄蓝撞色 · 直角分格</div></div>
+      </div>
+      <div class="tabbar" style="border-top:3px solid var(--inkc);background:var(--surface)"><span>设置</span><span style="color:var(--accent)">外观</span><span>关于</span></div>
+    </div></div>
+  </div>
+</section>
+
+<footer>
+  预览说明：以上为 4 款漫画主题在 tingye-ios 三处核心界面（书库分格 / 阅读器纸面 / 外观主题卡）的示意。
+  落地到 App 后，漫画装饰（网点、速度线、粗墨线面板、拟声词对话框）由主题系统统一注入：
+  根背景 paperBackground、卡片 glassCard / floatingPanel、栏目标题 ThemeSignature、
+  主题选择器新增「漫画 · 连环画」分区，全部只在选中漫画主题时启用，不影响原有 8 款主题。
+</footer>
+</body>
+</html>

@@ -40,6 +40,11 @@ struct ComicReaderView: View {
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
+            // 漫画主题：漫画页底下铺网点 + 拟声词水印，阅读器本身也是一页漫画。
+            if Theme.direction.isManga {
+                MangaHalftoneField()
+                MangaBackdropSfx()
+            }
             if mode == "vertical" {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -95,7 +100,12 @@ struct ComicReaderView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("返回")
                     VStack(alignment: .leading, spacing: Theme.space1) {
-                        Text(book.title).font(Theme.serif(20, relativeTo: .headline)).lineLimit(2)
+                        HStack(spacing: 8) {
+                            Text(book.title).font(Theme.serif(20, relativeTo: .headline)).lineLimit(2)
+                            if Theme.direction.isManga {
+                                MangaSpeechBubble(text: Theme.direction.sfxWord, filled: true)
+                            }
+                        }
                         Text("\(page + 1) / \(count) 页 · \(modeLabel)")
                             .font(Theme.serif(17)).monospacedDigit().foregroundStyle(Theme.ink3)
                     }
@@ -315,6 +325,23 @@ private struct ComicPage: View {
             }
         }
         .animation(.easeOut(duration: 0.3), value: image != nil)
+        // 漫画主题：每一页漫画镶在白纸分格里，配粗墨线和错位墨影。
+        .padding(.vertical, Theme.direction.isManga && fit != .thumbnail ? 8 : 0)
+        .padding(.horizontal, Theme.direction.isManga && fit != .thumbnail ? 12 : 0)
+        .background {
+            if Theme.direction.isManga && fit != .thumbnail {
+                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.surface)
+            }
+        }
+        .overlay {
+            if Theme.direction.isManga && fit != .thumbnail {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .shadow(color: Theme.direction.isManga && fit != .thumbnail ? Theme.ink.opacity(0.9) : .clear,
+                radius: 0, x: 4, y: 4)
         .accessibilityLabel("第 \(index + 1) 页")
         .onChange(of: version) { _, _ in image = nil; attempted = false }
         .task(id: "\(index)-\(version)") {

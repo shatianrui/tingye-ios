@@ -7,6 +7,8 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     // Persisted IDs stay stable so saved themes and reader papers still resolve.
     // paperEdit 青瓷, distantPeaks 取色, swissGrid 日报, soundField 夜听.
     case paperEdit, distantPeaks, swissGrid, soundField
+    // 漫画分区：四款连环画主题，全软件启用网点 / 分格 / 速度线 / 拟声词装饰。
+    case mangaShonen, mangaShojo, mangaNoir, mangaPop
     var id: String { rawValue }
     var directionTitle: String {
         switch self {
@@ -18,8 +20,14 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .distantPeaks: "取色"
         case .soundField: "夜听"
         case .swissGrid: "日报"
+        case .mangaShonen: "热血少年"
+        case .mangaShojo: "少女星光"
+        case .mangaNoir: "暗夜推理"
+        case .mangaPop: "波普涂鸦"
         }
     }
+    /// 漫画主题：界面整体换成漫画分镜语言（粗墨线面板、网点、拟声词）。
+    var isManga: Bool { Self.manga.contains(self) }
 
     static let storageKey = "app.uiDirection"
     static let defaultDirection: Self = .terracotta
@@ -40,17 +48,24 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     }
 
     static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
-    var forcesDarkAppearance: Bool { self == .night || self == .soundField }
+    var forcesDarkAppearance: Bool { self == .night || self == .soundField || self == .mangaNoir }
     static let essentials: [Self] = [.terracotta, .moss, .press, .night]
     /// 青瓷、取色、日报、夜听。存储值不按这个显示顺序排列。
     static let collection: [Self] = [.paperEdit, .distantPeaks, .swissGrid, .soundField]
-    var collectionIndex: Int? { Self.collection.firstIndex(of: self).map { $0 + 1 } }
+    /// 漫画分区：热血少年、少女星光、暗夜推理、波普涂鸦。
+    static let manga: [Self] = [.mangaShonen, .mangaShojo, .mangaNoir, .mangaPop]
+    /// 精品 + 漫画两组「版藏」主题共用编号：漫画主题为 NO.05–NO.08。
+    var collectionIndex: Int? { (Self.collection + Self.manga).firstIndex(of: self).map { $0 + 1 } }
     var collectionTag: String {
         switch self {
         case .paperEdit: "Celadon Spines"
         case .distantPeaks: "Cover Tonal"
         case .soundField: "Night Listening"
         case .swissGrid: "The Daily Page"
+        case .mangaShonen: "Shonen Burst"
+        case .mangaShojo: "Shojo Sparkle"
+        case .mangaNoir: "Noir Panel"
+        case .mangaPop: "Pop Graffiti"
         default: ""
         }
     }
@@ -60,11 +75,25 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .distantPeaks: "封面取色 · 陶土主色"
         case .soundField: "纯黑睡前 · 琥珀听书"
         case .swissGrid: "报纸头版 · 进度索引"
+        case .mangaShonen: "朱砂网点 · 放射分格"
+        case .mangaShojo: "樱粉星光 · 圆角对话框"
+        case .mangaNoir: "黑夜黄线 · 强制深色"
+        case .mangaPop: "黄蓝撞色 · 直角涂鸦"
         default: ""
         }
     }
     var brandEyebrow: String { collectionIndex == nil ? "TINGYE · LIBRARY" : L("听页") }
-    var previewColorScheme: ColorScheme { self == .soundField ? .dark : .light }
+    var previewColorScheme: ColorScheme { (self == .soundField || self == .mangaNoir) ? .dark : .light }
+    /// 漫画主题的拟声词装饰，出现在栏目标题与空状态旁。
+    var sfxWord: String {
+        switch self {
+        case .mangaShonen: "ドンッ!"
+        case .mangaShojo: "キラッ☆"
+        case .mangaNoir: "……"
+        case .mangaPop: "バンッ!"
+        default: ""
+        }
+    }
     var artworkName: String { "Edition-" + rawValue }
     var plateColor: Color {
         switch self {
@@ -95,6 +124,8 @@ struct ThemeBrandEmblem: View {
                 Image(systemName: "moon.stars.fill").font(.system(size: size))
             case .swissGrid:
                 EditionBloom(index: 0).frame(width: size, height: size)
+            case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
+                MangaSpeechGlyph(size: size)
             default:
                 Rectangle().frame(width: 7, height: 7)
             }
@@ -292,6 +323,36 @@ struct ThemePalette {
         line: pair(0xC6C6C6, 0x525252), accent: pair(0xC41822, 0xFF8389),
         accentSoft: pair(0xFBE9EA, 0x3A2023), onAccent: pair(0xFFFFFF, 0x161616))
 
+    // MARK: - 漫画主题（白纸黑墨 + 主色网点）
+
+    private static let mangaShonen = Self(
+        bg: pair(0xFFF9EC, 0x1A1512), surface: pair(0xFFFFFF, 0x241E18),
+        surface2: pair(0xF6ECDA, 0x2E2620), surfaceSunken: pair(0xEFE2CC, 0x14100C),
+        ink: pair(0x191512, 0xFFF3E0), ink2: pair(0x4A423A, 0xE8D5BC), ink3: pair(0x6E6255, 0xC9B294),
+        line: pair(0xD9CCB4, 0x4A3E33), accent: pair(0xD92B2B, 0xFF6B5E),
+        accentSoft: pair(0xFBE3E0, 0x4A1F1D), onAccent: pair(0xFFFFFF, 0x1A0B0A))
+
+    private static let mangaShojo = Self(
+        bg: pair(0xFFF5F8, 0x1E1419), surface: pair(0xFFFFFF, 0x2A1B22),
+        surface2: pair(0xFBE4EC, 0x3A2430), surfaceSunken: pair(0xF6D9E3, 0x170E13),
+        ink: pair(0x2B1622, 0xFFEFF5), ink2: pair(0x5C3A4A, 0xE8C3D2), ink3: pair(0x7A5568, 0xC79FB2),
+        line: pair(0xEAC4D3, 0x4A2E3B), accent: pair(0xE64980, 0xFF8FBB),
+        accentSoft: pair(0xFDE3EE, 0x472033), onAccent: pair(0xFFFFFF, 0x2A0E1C))
+
+    private static let mangaNoir = Self(
+        bg: Color(UIColor(hex: 0x0E0E14)), surface: Color(UIColor(hex: 0x191922)),
+        surface2: Color(UIColor(hex: 0x23232F)), surfaceSunken: Color(UIColor(hex: 0x08080C)),
+        ink: Color(UIColor(hex: 0xF2F0E9)), ink2: Color(UIColor(hex: 0xC9C6BC)), ink3: Color(UIColor(hex: 0x9B988F)),
+        line: Color(UIColor(hex: 0x3A3A48)), accent: Color(UIColor(hex: 0xFFD43B)),
+        accentSoft: Color(UIColor(hex: 0x2E2A18)), onAccent: Color(UIColor(hex: 0x1A1405)), alwaysDark: true)
+
+    private static let mangaPop = Self(
+        bg: pair(0xFFDE59, 0x191919), surface: pair(0xFFF6D6, 0x232323),
+        surface2: pair(0xF5CD3E, 0x2E2E2E), surfaceSunken: pair(0xEDC22F, 0x111111),
+        ink: pair(0x141414, 0xFFF3C4), ink2: pair(0x3D3D3D, 0xE8DCA8), ink3: pair(0x5C5C5C, 0xC4B878),
+        line: pair(0x141414, 0x4A4A4A), accent: pair(0x1971C2, 0x74C0FC),
+        accentSoft: pair(0xD6E9FB, 0x12315A), onAccent: pair(0xFFFFFF, 0x0B2545))
+
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
         case .terracotta: terracotta
@@ -302,6 +363,10 @@ struct ThemePalette {
         case .distantPeaks: distantPeaks
         case .soundField: soundField
         case .swissGrid: swissGrid
+        case .mangaShonen: mangaShonen
+        case .mangaShojo: mangaShojo
+        case .mangaNoir: mangaNoir
+        case .mangaPop: mangaPop
         }
     }
 }
@@ -324,6 +389,10 @@ struct ThemeMetrics {
     private static let distantPeaks = build(for: .distantPeaks)
     private static let soundField = build(for: .soundField)
     private static let swissGrid = build(for: .swissGrid)
+    private static let mangaShonen = build(for: .mangaShonen)
+    private static let mangaShojo = build(for: .mangaShojo)
+    private static let mangaNoir = build(for: .mangaNoir)
+    private static let mangaPop = build(for: .mangaPop)
 
     static func metrics(for direction: AppThemeDirection) -> Self {
         switch direction {
@@ -335,6 +404,10 @@ struct ThemeMetrics {
         case .distantPeaks: distantPeaks
         case .soundField: soundField
         case .swissGrid: swissGrid
+        case .mangaShonen: mangaShonen
+        case .mangaShojo: mangaShojo
+        case .mangaNoir: mangaNoir
+        case .mangaPop: mangaPop
         }
     }
 
@@ -348,6 +421,9 @@ struct ThemeMetrics {
         case .distantPeaks: 8
         case .soundField: 24
         case .swissGrid: 0
+        case .mangaShonen, .mangaNoir: 2   // 直角分格
+        case .mangaShojo: 12                // 圆润少女对话框
+        case .mangaPop: 0                   // 波普直角面板
         }
         let pill = direction == .swissGrid || direction == .soundField
         let buttonRadius: CGFloat = pill ? 28 : (direction == .paperEdit ? 11 : radius * 0.65)
@@ -359,7 +435,7 @@ struct ThemeMetrics {
             coverMin: min(2, radius), coverMax: direction.collectionIndex == nil ? 4 : min(8, radius * 0.5), coverWidthMultiplier: 0.04,
             inset: inset, insetCompact: min(inset, 20),
             cardInset: direction.collectionIndex == nil ? 22 : 16, sectionSpacing: direction.collectionIndex == nil ? 32 : 22, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
-            ruleHeavy: direction == .press || direction == .swissGrid ? 2.5 : 3,
+            ruleHeavy: direction.isManga ? 3.5 : (direction == .press || direction == .swissGrid ? 2.5 : 3),
             progressHeight: direction == .paperEdit ? 3 : 4,
             mastheadTracking: direction.collectionIndex == nil ? 1.6 : 1.35)
     }
@@ -485,6 +561,8 @@ enum Theme {
         case .soundField: .system(.caption, design: .monospaced).weight(.semibold)
         case .paperEdit: serif(12, relativeTo: .caption)
         case .distantPeaks, .swissGrid: .system(.caption).weight(.semibold)
+        case .mangaShonen, .mangaNoir, .mangaPop: .system(.caption, design: .monospaced).weight(.bold)
+        case .mangaShojo: .system(.caption).weight(.heavy)
         default: serif(12, relativeTo: .caption)
         }
     }
@@ -494,6 +572,10 @@ enum Theme {
             return .system(style).weight(.light)
         case .distantPeaks, .soundField:
             return .system(style).weight(.semibold)
+        case .mangaShonen, .mangaNoir, .mangaPop:
+            return .system(style).weight(.black)   // 漫画标题用最粗黑体
+        case .mangaShojo:
+            return .system(style).weight(.heavy)
         default:
             return serif(size, relativeTo: style)
         }
@@ -527,6 +609,10 @@ enum Theme {
         case .distantPeaks: (0xF0D6BA, 0xF8E6B0, 0xA4CACC)
         case .soundField: (0xF4C69B, 0xFFC577, 0xBCD1C0)
         case .swissGrid: (0xF7DAD0, 0xF4E6BD, 0xD0E4D1)
+        case .mangaShonen: (0xF5B8B0, 0xF8DE9E, 0xD9E4EC)
+        case .mangaShojo: (0xF5B8D4, 0xF8E3B0, 0xD9D0F0)
+        case .mangaNoir: (0x8A8F9E, 0xFFD43B, 0x4A4A58)
+        case .mangaPop: (0xFA5252, 0xFFF3C4, 0x74C0FC)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -593,6 +679,12 @@ extension View {
         case .paperEdit:
             self.overlay(alignment: .top) { InkRule(height: Theme.hairline, color: Theme.lineField) }
                 .overlay(alignment: .bottom) { InkRule(height: Theme.hairline, color: Theme.lineField) }
+        case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
+            // 漫画分格：粗墨线面板 + 错位实心墨影 + 右下角网点。
+            self.background(Theme.surface, in: shape)
+                .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) }
+                .overlay(alignment: .bottomTrailing) { MangaHalftoneCorner().allowsHitTesting(false) }
+                .shadow(color: Theme.ink.opacity(0.9), radius: 0, x: 4, y: 4)
         default:
             self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
         }
@@ -607,10 +699,16 @@ extension View {
     func softCardShadow() -> some View { modifier(SoftCardShadow()) }
 
     func floatingPanel(cornerRadius: CGFloat = Theme.radius) -> some View {
-        self.glassSurface(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Theme.cardEdge, lineWidth: Theme.rule) }
-            .modifier(FloatingPanelShadow())
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if Theme.direction.isManga {
+            // 漫画浮层：粗墨线 + 错位实心影，不用模糊阴影。
+            return AnyView(self.glassSurface(in: shape)
+                .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) }
+                .shadow(color: Theme.ink.opacity(0.9), radius: 0, x: 5, y: 5))
+        }
+        return AnyView(self.glassSurface(in: shape)
+            .overlay { shape.strokeBorder(Theme.cardEdge, lineWidth: Theme.rule) }
+            .modifier(FloatingPanelShadow()))
     }
 
     func glassSurface(in shape: Capsule, interactive: Bool = false) -> some View {
@@ -632,7 +730,14 @@ extension View {
     func serifHeavy(_ size: CGFloat) -> some View { self }
 
     func paperBackground() -> some View {
-        self.background { Theme.pageBackground.ignoresSafeArea() }
+        self.background {
+            Theme.pageBackground.ignoresSafeArea()
+            // 漫画主题：整页铺极淡网点，右上角一枚巨型拟声词水印，漫画随处可见。
+            if Theme.direction.isManga {
+                MangaHalftoneField()
+                MangaBackdropSfx()
+            }
+        }
     }
 
     /// 跟读：淡陶土底与陶土竖条共同标记当前句，不只依赖颜色。
@@ -1209,6 +1314,12 @@ struct ThemeSignature<Content: View>: View {
                     }.accessibilityHidden(true)
                 case .distantPeaks:
                     Capsule().fill(Theme.accent).frame(width: 28, height: 3).accessibilityHidden(true)
+                case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
+                    // 漫画栏目标题下加一条粗墨线 + 速度线簇。
+                    HStack(spacing: Theme.space2) {
+                        MangaSpeedTicks()
+                        InkRule(height: Theme.ruleHeavy, color: Theme.ink)
+                    }.accessibilityHidden(true)
                 default:
                     InkRule(height: Theme.hairline, color: Theme.lineField)
                 }
@@ -1320,6 +1431,7 @@ struct BookCoverView: View {
                 case .distantPeaks: blockPlaceholder(fg)
                 case .swissGrid: indexPlaceholder(fg)
                 case .soundField: wavePlaceholder
+                case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop: mangaPlaceholder(fg)
                 default: slipPlaceholder(fg)
                 }
             }
@@ -1340,11 +1452,34 @@ struct BookCoverView: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous)
-                .strokeBorder(Theme.lineField, lineWidth: 0.5)
+                .strokeBorder(Theme.direction.isManga ? Theme.ink : Theme.lineField,
+                              lineWidth: Theme.direction.isManga ? Theme.ruleHeavy : 0.5)
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
+        // 漫画主题：书封是一格分镜，配错位实心墨影。
+        .shadow(color: Theme.direction.isManga ? Theme.ink.opacity(0.9) : .clear,
+                radius: 0, x: Theme.direction.isManga ? 3 : 0, y: Theme.direction.isManga ? 3 : 0)
         .accessibilityElement()
         .accessibilityLabel("《\(title)》封面")
+    }
+
+    /// 漫画占位封面：主题色底 + 网点角 + 拟声词小泡 + 黑体书名，像一格迷你漫画。
+    private func mangaPlaceholder(_ fg: Color) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Theme.coverColor(color)
+            VStack(alignment: .leading, spacing: 4) {
+                MangaSpeechBubble(text: Theme.direction.sfxWord.isEmpty ? "!" : Theme.direction.sfxWord, filled: true)
+                    .scaleEffect(max(0.6, width / 150))
+                Text(L(title))
+                    .font(.system(size: max(9, width * 0.13), weight: .black, design: .rounded))
+                    .foregroundStyle(fg)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, width * 0.08).padding(.vertical, width * 0.1)
+            .frame(width: width, height: width / 0.75, alignment: .topLeading)
+            MangaHalftoneCorner()
+        }
     }
 
     private func tinyPlaceholder(_ fg: Color) -> some View {
@@ -2418,4 +2553,191 @@ struct PanelTalkBadge: View {
             }
             .accessibilityHidden(true)
     }
+}
+
+// MARK: - 漫画装饰（仅漫画主题启用，不参与命中测试与朗读）
+
+/// 漫画对话框小徽标：白底粗墨线圆泡 + 主色「!」。
+struct MangaSpeechGlyph: View {
+    var size: CGFloat = 11
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                .fill(Theme.surface)
+                .overlay {
+                    RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                        .strokeBorder(Theme.ink, lineWidth: max(1.2, size * 0.14))
+                    //对话框尾巴
+                    Path { p in
+                        p.move(to: CGPoint(x: size * 0.28, y: size * 0.86))
+                        p.addLine(to: CGPoint(x: size * 0.16, y: size * 1.12))
+                        p.addLine(to: CGPoint(x: size * 0.52, y: size * 0.9))
+                        p.closeSubpath()
+                    }
+                    .fill(Theme.surface)
+                    .overlay {
+                        Path { p in
+                            p.move(to: CGPoint(x: size * 0.28, y: size * 0.86))
+                            p.addLine(to: CGPoint(x: size * 0.16, y: size * 1.12))
+                            p.addLine(to: CGPoint(x: size * 0.52, y: size * 0.9))
+                            p.closeSubpath()
+                        }
+                        .stroke(Theme.ink, lineWidth: max(1.2, size * 0.14))
+                    }
+                }
+            Text("!")
+                .font(.system(size: size * 0.62, weight: .black))
+                .foregroundStyle(Theme.accent)
+        }
+        .frame(width: size, height: size * 1.12)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 整页极淡网点（halftone），漫画主题的根背景纹理。
+struct MangaHalftoneField: View {
+    var dot: Color? = nil
+    var body: some View {
+        GeometryReader { geo in
+            let spacing: CGFloat = 16
+            let dotColor = dot ?? Theme.ink
+            Canvas { ctx, size in
+                let r = 1.15
+                var y = spacing / 2
+                while y < size.height + spacing {
+                    var x = spacing / 2
+                    while x < size.width + spacing {
+                        ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(dotColor))
+                        x += spacing
+                    }
+                    y += spacing
+                }
+            }
+            .opacity(0.05)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 卡片右下角的网点角（分格内衬）。
+struct MangaHalftoneCorner: View {
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            Canvas { ctx, size in
+                let spacing: CGFloat = 9
+                let r = 1.5
+                var y = size.height - spacing / 2
+                var row = 0
+                while y > size.height - side * 0.42 {
+                    var x = size.width - spacing / 2 - CGFloat(row % 2) * spacing / 2
+                    while x > size.width - side * 0.42 {
+                        ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(Theme.accent))
+                        x -= spacing
+                    }
+                    y -= spacing
+                    row += 1
+                }
+            }
+            .opacity(0.35)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 栏目标题旁的速度线簇（放射短线）。
+struct MangaSpeedTicks: View {
+    var body: some View {
+        GeometryReader { geo in
+            Canvas { ctx, size in
+                let cx = size.width / 2, cy = size.height / 2
+                for angle in stride(from: -70.0, through: 70.0, by: 14.0) {
+                    let rad = angle * .pi / 180
+                    let inner = size.height * 0.28, outer = size.height * 0.95
+                    var p = Path()
+                    p.move(to: CGPoint(x: cx + cos(rad) * inner, y: cy + sin(rad) * inner * 0.35))
+                    p.addLine(to: CGPoint(x: cx + cos(rad) * outer, y: cy + sin(rad) * outer * 0.35))
+                    ctx.stroke(p, with: .color(Theme.accent), lineWidth: 2, lineCap: .round)
+                }
+            }
+        }
+        .frame(width: 26, height: 14)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 根背景右上角的巨型拟声词水印，如「ドンッ!」「キラッ☆」。
+struct MangaBackdropSfx: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        GeometryReader { geo in
+            let word = Theme.direction.sfxWord
+            Text(word)
+                .font(.system(size: min(geo.size.width, geo.size.height) * 0.16, weight: .black, design: .rounded))
+                .foregroundStyle(Theme.ink)
+                .opacity(0.045)
+                .rotationEffect(.degrees(-8))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, 90)
+                .padding(.trailing, -12)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 漫画拟声词对话框：白泡 + 粗墨线 + 尾巴 + 黑体拟声词，可贴在任意标题旁。
+struct MangaSpeechBubble: View {
+    let text: String
+    var filled: Bool = false
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Text(text)
+                .font(.system(size: 12, weight: .black, design: .rounded))
+                .foregroundStyle(filled ? Theme.onClay : Theme.ink)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(filled ? Theme.accent : Theme.surface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Theme.ink, lineWidth: 2.5)
+                )
+            // 尾巴
+            Path { p in
+                p.move(to: CGPoint(x: 10, y: 24))
+                p.addLine(to: CGPoint(x: 4, y: 33))
+                p.addLine(to: CGPoint(x: 20, y: 25))
+                p.closeSubpath()
+            }
+            .fill(filled ? Theme.accent : Theme.surface)
+            .overlay(
+                Path { p in
+                    p.move(to: CGPoint(x: 10, y: 24))
+                    p.addLine(to: CGPoint(x: 4, y: 33))
+                    p.addLine(to: CGPoint(x: 20, y: 25))
+                    p.closeSubpath()
+                }
+                .stroke(Theme.ink, lineWidth: 2.5)
+            )
+        }
+        .fixedSize()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 漫画分格卡片修饰：粗墨线面板 + 错位实心墨影。
+func mangaPanel<Content: View>(_ content: Content, cornerRadius: CGFloat = Theme.radius) -> some View {
+    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    return content
+        .background(Theme.surface, in: shape)
+        .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) }
+        .shadow(color: Theme.ink.opacity(0.9), radius: 0, x: 4, y: 4)
 }

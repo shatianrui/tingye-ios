@@ -708,7 +708,7 @@ struct AppThemePicker: View {
 
     private var columnCount: Int { typeSize >= .xxxLarge ? 1 : 2 }
 
-    // There are eight cards. Render them eagerly so the complete selection
+    // 精品四款 + 漫画四款，共十二张卡片。Render eagerly so the complete selection
     // remains in the accessibility tree while changing the app's appearance.
     private func themeGrid(_ themes: [AppThemeDirection]) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
@@ -735,6 +735,16 @@ struct AppThemePicker: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             themeGrid(AppThemeDirection.collection)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("漫画 · 连环画").font(Theme.headline(23)).accessibilityAddTraits(.isHeader)
+                if Theme.direction.isManga {
+                    MangaSpeechBubble(text: Theme.direction.sfxWord, filled: true)
+                }
+            }
+            Text("四款漫画分镜主题：网点、速度线、拟声词对话框全软件生效。")
+                .font(.footnote).foregroundStyle(Theme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            themeGrid(AppThemeDirection.manga)
         }
         .foregroundStyle(Theme.ink)
     }
