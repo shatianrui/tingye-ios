@@ -234,7 +234,7 @@ final class LocatorMigrationTests: XCTestCase {
             XCTAssertEqual(payload["c"] as? Int, 0); XCTAssertEqual(payload["p"] as? Int, 0); XCTAssertEqual(payload["t"] as? Double, 100)
             XCTAssertNotNil(payload["locator"]); XCTAssertNil(payload["anchor"], "文本锚点只留本机，不应上传云端"); XCTAssertNotNil(payload["revision"])
             let locatorJSON = try XCTUnwrap(payload["locator"] as? String)
-            let decoded = try XCTUnwrap(JSONDecoder().decode(JSONValue.self, from: Data(locatorJSON.utf8)).object)
+            let decoded = try XCTUnwrap(JSONDecoder().decode(Tingye.JSONValue.self, from: Data(locatorJSON.utf8)).object)
             XCTAssertNil(decoded["text"], "云端定位器不得携带正文摘句")
         }
         var raw = try XCTUnwrap(result.locator?.object), locations = try XCTUnwrap(result.locator?.object?["locations"]?.object)

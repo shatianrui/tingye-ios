@@ -171,7 +171,7 @@ extension ReadiumBackupSourceTests {
             for item in array { assertNoBookText(item, markers: markers, file: file, line: line) }
         }
     }
-    private func privacyTXTLocator(highlight: String, before: String, after: String) -> JSONValue {
+    private func privacyTXTLocator(highlight: String, before: String, after: String) -> Tingye.JSONValue {
         .object([
             "href": .string("tingye://book/privacy/chapter/0"),
             "type": .string("text/plain"),
@@ -179,7 +179,7 @@ extension ReadiumBackupSourceTests {
             "text": .object(["highlight": .string(highlight), "before": .string(before), "after": .string(after)])
         ])
     }
-    private func privacyEPUBLocator(highlight: String) -> JSONValue {
+    private func privacyEPUBLocator(highlight: String) -> Tingye.JSONValue {
         .object([
             "href": .string("OEBPS/chapter1.xhtml"),
             "type": .string("application/xhtml+xml"),
@@ -217,7 +217,7 @@ extension ReadiumBackupSourceTests {
             XCTAssertEqual(payload["revision"] as? String, "rev-privacy")
             XCTAssertEqual(payload["locatorVersion"] as? Int, LocatorBridge.version)
             let locatorText = try XCTUnwrap(payload["locator"] as? String)
-            let locator = try XCTUnwrap(JSONDecoder().decode(JSONValue.self, from: Data(locatorText.utf8)).object)
+            let locator = try XCTUnwrap(JSONDecoder().decode(Tingye.JSONValue.self, from: Data(locatorText.utf8)).object)
             XCTAssertNil(locator["text"], "定位器摘句不得写入云端")
             XCTAssertEqual(locator["href"]?.string, "tingye://book/privacy/chapter/0")
             XCTAssertNotNil(locator["locations"], "数字匹配标识仍要保留")
@@ -242,7 +242,7 @@ extension ReadiumBackupSourceTests {
             let payload = try XCTUnwrap(store.dictionary(forKey: key))
             XCTAssertNil(payload["anchor"])
             let locatorText = try XCTUnwrap(payload["locator"] as? String)
-            let locator = try XCTUnwrap(JSONDecoder().decode(JSONValue.self, from: Data(locatorText.utf8)).object)
+            let locator = try XCTUnwrap(JSONDecoder().decode(Tingye.JSONValue.self, from: Data(locatorText.utf8)).object)
             XCTAssertNil(locator["text"])
             XCTAssertEqual(locator["locations"]?.object?["progression"], .number(0.25))
             assertNoBookText(payload, markers: markers)
@@ -264,7 +264,7 @@ extension ReadiumBackupSourceTests {
         // 旧云端值：同句同投影但带摘句 → 不算差异，本机精确定位保留。
         var stripped = try XCTUnwrap(localProgress.locator?.object); stripped.removeValue(forKey: "text")
         let anchorString = String(data: try Integrity.encoder().encode(TextAnchor(quote: quote)), encoding: .utf8)!
-        let strippedString = String(data: try Integrity.encoder().encode(JSONValue.object(stripped)), encoding: .utf8)!
+        let strippedString = String(data: try Integrity.encoder().encode(Tingye.JSONValue.object(stripped)), encoding: .utf8)!
         store.values[ProgressSync.key(local)] = [
             "c": 0, "p": 1, "t": 200.0, "locator": strippedString, "anchor": anchorString,
             "revision": "rev-1", "locatorVersion": LocatorBridge.version
@@ -312,7 +312,7 @@ extension ReadiumBackupSourceTests {
             XCTAssertEqual(payload["t"] as? Double, 500, "清理不得改动时间戳")
             XCTAssertEqual(payload["p"] as? Int, 1)
             let locatorText = try XCTUnwrap(payload["locator"] as? String)
-            let locator = try XCTUnwrap(JSONDecoder().decode(JSONValue.self, from: Data(locatorText.utf8)).object)
+            let locator = try XCTUnwrap(JSONDecoder().decode(Tingye.JSONValue.self, from: Data(locatorText.utf8)).object)
             XCTAssertNil(locator["text"])
             assertNoBookText(payload, markers: [quote, highlight])
         }
@@ -348,7 +348,7 @@ extension ReadiumBackupSourceTests {
         let box = CancelBox()
         let progress: ICloudProgress = { completed, _ in if completed == 1 { box.task?.cancel() } }
         box.task = Task { try await disk.restore(archive, owner: disk.root.lastPathComponent, entries: disk.catalog(), progress: progress) }
-        do { _ = try await box.task.value; XCTFail("取消后还原应当失败") }
+        do { _ = try await XCTUnwrap(box.task).value; XCTFail("取消后还原应当失败") }
         catch { XCTAssertTrue(error is CancellationError) }
         XCTAssertEqual(try disk.catalog().map(\.id).sorted(), [book.id, other.id].sorted())
         XCTAssertEqual(try Data(contentsOf: marker), Data("keep-me".utf8))
