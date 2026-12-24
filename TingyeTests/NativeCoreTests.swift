@@ -3302,7 +3302,7 @@ extension NativeCoreTests {
 
 // MARK: - TY-39/41/45 收尾：统计导出可见口径、临时导出清理
 
-extension NativeCoreTests {
+@MainActor extension NativeCoreTests {
     /// 导出包携带可见范围日归档；旧版无 archivedDays/sessions 的导出仍可解码。
     func testStatsExportCarriesArchivedDaysAndDecodesLegacyPayload() throws {
         let day = AppModel.dayKey(Date())
@@ -3381,7 +3381,7 @@ extension NativeCoreTests {
 
 
 // MARK: - 审查落地：iCloud 进度同步不得携带书籍正文（TY-06）
-extension NativeCoreTests {
+@MainActor extension NativeCoreTests {
     func testCloudProgressPayloadNeverCarriesBookText() throws {
         let locator = JSONValue.object([
             "href": .string("chapter-0"),
