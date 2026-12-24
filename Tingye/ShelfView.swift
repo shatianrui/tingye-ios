@@ -75,7 +75,7 @@ struct ShelfView: View {
         (category == nil || model.category(entry) == category)
     } }
     /// 书籍与漫画分别记忆排序（均已持久化）：漫画用 comicSortOrder，其余用 sortOrder。
-    private var activeSortOrder: String { kind == "comics" ? model.comicSortOrder : model.sortOrder }
+    var activeSortOrder: String { kind == "comics" ? model.comicSortOrder : model.sortOrder }
     private func applySortOrder(_ value: String) {
         if kind == "comics" { model.comicSortOrder = value } else { model.sortOrder = value }
     }
