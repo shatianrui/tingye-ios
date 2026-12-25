@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>听页 · v33 浪漫主义 — 四套精品主题预览</title>
+<style>
+  :root{
+    --serif:"Noto Serif SC","Songti SC","STSong",serif;
+    --sans:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--sans);background:#e9e4d8;color:#2b2126;padding:40px 24px 80px}
+  h1{font-family:var(--serif);font-size:34px;text-align:center}
+  .sub{text-align:center;color:#75606a;margin:10px 0 40px;font-size:14px}
+  .theme{margin:0 auto 56px;max-width:980px}
+  .theme h2{font-family:var(--serif);font-size:24px;margin-bottom:4px}
+  .tag{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#8a6a1f;margin-bottom:14px}
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .mode{border-radius:18px;overflow:hidden;border:1px solid rgba(0,0,0,.08)}
+  .mode .cap{font-size:11px;padding:6px 12px;letter-spacing:.12em}
+  .screen{padding:18px;font-size:13px}
+  /* screens */
+  .mast{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
+  .mast .k{font-size:10px;letter-spacing:.2em;color:var(--accent)}
+  .mast .t{font-family:var(--serif);font-size:22px}
+  .bloom{display:inline-block;width:12px;height:12px;border-radius:50%;
+    background:radial-gradient(circle at 50% 50%, var(--accent) 0 30%, transparent 31%),
+    conic-gradient(var(--accent),transparent 25%,var(--accent) 0 50%,transparent 0 75%,var(--accent) 0);
+    margin-right:6px;vertical-align:-1px}
+  .rule{height:1px;background:var(--line);margin:12px 0}
+  .card{background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .shelf{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .cover{aspect-ratio:3/4;border-radius:8px;display:flex;align-items:flex-end;padding:8px;color:#232340;font-family:var(--serif);font-size:11px;line-height:1.3}
+  .btn{display:inline-block;background:var(--accent);color:var(--onaccent);border-radius:28px;padding:10px 22px;font-size:13px;font-weight:600;margin-right:8px}
+  .btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+  .quote{border-left:3px solid var(--accent);padding-left:12px;font-family:var(--serif);font-size:15px;line-height:1.8}
+  .player{display:flex;align-items:center;gap:14px}
+  .wave{display:flex;align-items:flex-end;gap:3px;height:34px}
+  .wave i{width:4px;border-radius:2px;background:var(--accent);display:block}
+  .bar{height:4px;border-radius:2px;background:var(--surface2);position:relative;margin:10px 0}
+  .bar b{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--accent)}
+  .swatches{display:flex;gap:8px;margin-top:10px}
+  .swatches i{width:26px;height:26px;border-radius:50%;display:block;border:1px solid rgba(0,0,0,.1)}
+  .picker{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .opt{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--surface)}
+  .opt.sel{border:2px solid var(--accent)}
+  .opt .no{font-size:9px;letter-spacing:.14em;color:var(--accent);font-weight:600}
+  .opt .nm{font-weight:600;margin:2px 0}
+  .opt .ds{font-size:11px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<h1>听页 · v33「浪漫主义」</h1>
+<p class="sub">四套精品主题重设计预览 — 法国浪漫主义：象牙纸 · 酒红 / 古董金 / 河蓝 / 烛金 · 宋体衬线 · 花饰徽章（存储 ID 不变，平滑迁移）</p>
+
+<div id="themes"></div>
+
+<script>
+const themes = [
+ {id:"paperEdit", name:"波尔多", tag:"NO.01 · Bordeaux", desc:"波尔多酒红 · 象牙信纸 · 玫瑰徽章",
+  light:{bg:"#F6EFE3",surface:"#FCF8EE",surface2:"#EFE6D3",ink:"#2B2126",ink3:"#75606A",line:"#D9CBB6",accent:"#7A2E3C",onaccent:"#FBF3EA",covers:["#E8A7B0","#E8D9A8","#B9A8C4","#D9ABA1"]},
+  dark:{bg:"#211A20",surface:"#2B2229",surface2:"#372B33",ink:"#F1E6DC",ink3:"#B39AA5",line:"#4E3D46",accent:"#E493A3",onaccent:"#2A1218",covers:["#8E3A4C","#A8842C","#5C5470","#6E4A52"]}},
+ {id:"distantPeaks", name:"凡尔赛", tag:"NO.02 · Versailles", desc:"古董金描边 · 奶油纸面 · 鸢尾花徽章",
+  light:{bg:"#FAF5E9",surface:"#FFFDF4",surface2:"#F1E9D2",ink:"#26221A",ink3:"#6E6650",line:"#DCD2B8",accent:"#7A5A16",onaccent:"#FFFDF4",covers:["#F0E0B8","#F5EDCF","#C9C2A8","#EAD9B8"]},
+  dark:{bg:"#1B1917",surface:"#262320",surface2:"#322E27",ink:"#F2ECDC",ink3:"#B3A98E",line:"#453F33",accent:"#E3C878",onaccent:"#241D0C",covers:["#A8842C","#C9B46A","#8A8268","#7A5A16"]}},
+ {id:"swissGrid", name:"塞纳河", tag:"NO.03 · La Seine", desc:"塞纳河蓝 · 副刊版式 · 河波徽章",
+  light:{bg:"#F7F9FB",surface:"#FFFFFF",surface2:"#E9EEF4",ink:"#1C2836",ink3:"#56667C",line:"#C9D3DF",accent:"#2E4E8F",onaccent:"#F7FAFF",covers:["#B9C9E8","#DCE4F0","#C4CDDA","#9DB9EC"]},
+  dark:{bg:"#121826",surface:"#1A2233",surface2:"#232D42",ink:"#EAF0F9",ink3:"#9AAAC4",line:"#33405C",accent:"#9DB9EC",onaccent:"#0E1626",covers:["#2E4E8F","#44546A","#33405C","#5D7BB0"]}},
+ {id:"soundField", name:"午夜巴黎", tag:"NO.04 · Minuit à Paris", desc:"烛金午夜 · 深紫黑纸 · 星月徽章（始终深色）",
+  light:null,
+  dark:{bg:"#14101B",surface:"#1E1828",surface2:"#2A2138",ink:"#F4ECDF",ink3:"#A79A83",line:"#3B3049",accent:"#E8C26A",onaccent:"#2A1F0A",covers:["#E8C9A0","#E8C26A","#8F84A8","#6E6488"]}}
+];
+
+function screen(mode, p, dark){
+  return `
+  <div class="screen" style="background:${p.bg};color:${p.ink};--bg:${p.bg};--surface:${p.surface};--surface2:${p.surface2};--ink:${p.ink};--ink3:${p.ink3};--line:${p.line};--accent:${p.accent};--onaccent:${p.onaccent}">
+    <div class="mast"><span class="k"><span class="bloom"></span>TINGYE · LIBRARY</span><span class="t">书房</span></div>
+    <div class="card">
+      <div class="shelf">${p.covers.map(c=>`<div class="cover" style="background:${c}">春江潮水连海平</div>`).join("")}</div>
+      <div class="rule"></div>
+      <span class="btn">继续阅读</span><span class="btn ghost">听书</span>
+    </div>
+    <div class="card">
+      <div class="quote">“凡尔赛的落日把塞纳河染成金色。”</div>
+      <div class="bar"><b style="width:62%"></b></div>
+      <div class="player">
+        <div class="wave">${[10,22,16,30,12,26,18].map(h=>`<i style="height:${h}px"></i>`).join("")}</div>
+        <div><b>第 3 章 · 潮汐</b><div style="color:${p.ink3};font-size:11px">正在播放 · 12:40</div></div>
+      </div>
+    </div>
+    <div class="picker">${themes.map(t=>`
+      <div class="opt${t.id===mode.id?" sel":""}"><div class="no">${t.tag}</div><div class="nm">${t.name}</div><div class="ds">${t.desc.split("·")[0]}</div></div>`).join("")}
+    </div>
+    <div class="swatches">${[p.bg,p.surface,p.surface2,p.accent,p.ink].map(c=>`<i style="background:${c}"></i>`).join("")}</div>
+  </div>`;
+}
+
+document.getElementById("themes").innerHTML = themes.map(t=>`
+  <section class="theme">
+    <h2>${t.name}</h2><div class="tag">${t.tag} — ${t.desc}</div>
+    <div class="modes">
+      ${t.light?`<div class="mode"><div class="cap" style="background:#ddd2ba;color:#5c4a52">日间 LIGHT</div>${screen(t,t.light,false)}</div>`:``}
+      <div class="mode"><div class="cap" style="background:#241d2b;color:#cbbfa9">${t.light?"夜间 DARK":"始终深色 ALWAYS DARK"}</div>${screen(t,t.dark,true)}</div>
+    </div>
+  </section>`).join("");
+</script>
+</body>
+</html>

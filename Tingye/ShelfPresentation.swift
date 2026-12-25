@@ -385,7 +385,7 @@ private struct EditionFeature: View {
     private func details(centered: Bool) -> some View {
         VStack(alignment: centered ? .center : .leading, spacing: 10) {
             Text(entry.percentText).font(.caption.bold().monospacedDigit())
-                .foregroundStyle(theme == .soundField ? Color(hex: 0xFFC577) : Theme.accent)
+                .foregroundStyle(theme == .soundField ? Color(hex: 0xE8C26A) : Theme.accent)
             Text(entry.title)
                 .font(Theme.serifBold(entry.title.count > 6 ? 22 : 30, relativeTo: .title))
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
@@ -397,7 +397,7 @@ private struct EditionFeature: View {
                     }
                 }
             Text("\(author) · \(chapter)").font(.caption)
-                .foregroundStyle(theme == .soundField ? Color(hex: 0xB7C3D4) : Theme.ink2)
+                .foregroundStyle(theme == .soundField ? Color(hex: 0xA79A83) : Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("study.heroChapter")
         }.multilineTextAlignment(centered ? .center : .leading)

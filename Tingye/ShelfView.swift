@@ -1099,7 +1099,7 @@ struct ShelfView: View {
             CoverView(title: entry.title, color: entry.color, image: cover, width: 48)
         } else if Theme.direction == .paperEdit {
             let marks = ["sailboat", "envelope", "mountain.2", "sun.horizon", "leaf", "paperplane"]
-            let colors: [UInt32] = [0xECAB80, 0xC1CBA7, 0xB7D8E5, 0xF0C581, 0xD9ABA1, 0xC8C4DD]
+            let colors: [UInt32] = [0xE8A7B0, 0xE8D9A8, 0xB9C9E8, 0xE3C878, 0xD9ABA1, 0xC8C4DD]
             ZStack {
                 Circle().fill(Color(hex: colors[entry.editionIndex])).frame(width: 32, height: 32)
                 Image(systemName: marks[entry.editionIndex]).font(.system(size: 29, weight: .light))

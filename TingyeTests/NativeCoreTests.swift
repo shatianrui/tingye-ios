@@ -310,7 +310,7 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(ReaderPaper.choices(selected: old.rawValue), current + [old])
             XCTAssertEqual(ReaderPreferences(paper: old.rawValue).kind, old)
         }
-        XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle), ["青瓷", "取色", "日报", "夜听"])
+        XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle), ["波尔多", "凡尔赛", "塞纳河", "午夜巴黎"])
         for theme in AppThemeDirection.collection {
             XCTAssertNotNil(UIImage(named: theme.artworkName), theme.rawValue)
         }

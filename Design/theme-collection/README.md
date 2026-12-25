@@ -15,12 +15,12 @@
 
 | 主题 | 存储值 | 视觉与操作 | 兼容的旧偏好 |
 | --- | --- | --- | --- |
-| 纸上 | paperEdit | 陶橙色主键、墨线插画、宋体与纸面细线 | letterpress、terracottaSteps、sakura、orbit |
-| 远岫 | distantPeaks | 山水背景、圆角分组、居中章题 | mintGallery、pineWorkshop、glass、porcelain |
-| 声场 | soundField | 听书主键前置、声纹、醒目的当前句 | deepSpaceRadio、beeswaxRoom、pixel、manga |
-| 折线 | swissGrid | 蓝白直角分栏、几何插画、章号与橙色听书键 | cyanotype、grapeGallery、witch、film |
+| 波尔多 | paperEdit | v33 浪漫主义：象牙纸 + 酒红、玫瑰花饰徽章、胶囊按钮 | letterpress、terracottaSteps、sakura、orbit |
+| 凡尔赛 | distantPeaks | v33 浪漫主义：奶油纸 + 古董金、鸢尾花徽章、居中章题 | mintGallery、pineWorkshop、glass、porcelain |
+| 午夜巴黎 | soundField | v33 浪漫主义：深紫黑纸 + 烛金、星月徽章、醒目的当前句，始终深色 | deepSpaceRadio、beeswaxRoom、pixel、manga |
+| 塞纳河 | swissGrid | v33 浪漫主义：冷纸白 + 河蓝、河波徽章、副刊版式 | cyanotype、grapeGallery、witch、film |
 
-读取旧界面偏好时解析对应新主题。用户主动选择后才写入新 ID。新安装仍默认赤陶书刊。未指定书架布局时，纸上和折线采用网格，远岫和声场采用列表。无障碍字号优先使用列表。
+读取旧界面偏好时解析对应新主题。用户主动选择后才写入新 ID。新安装仍默认赤陶书刊。未指定书架布局时，波尔多和塞纳河采用网格，凡尔赛和午夜巴黎采用列表。无障碍字号优先使用列表。v33 起四套精品主题统一为法国浪漫主义风格（见 Design/v33-romantisme），存储值与迁移关系不变。
 
 真实书封优先；正文采用实色纸面，纯文本与可重排 EPUB 共用阅读颜色，单独选择的纸色继续优先。旧版手选纸色以「原选纸色」显示，保留原始日夜配色，重新选择后退出列表。固定版式出版物保留原页面。
 

@@ -63,7 +63,7 @@ struct ReaderEditionHeading: View {
 
     private var subtitle: some View {
         Text(detail)
-            .font(direction == .soundField ? .caption.monospaced() : .caption)
+            .font(.caption)
             .foregroundStyle(secondary)
             .lineLimit(1)
     }
