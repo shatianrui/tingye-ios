@@ -1162,7 +1162,11 @@ final class DesignFlowTests: XCTestCase {
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
             XCTAssertTrue(option.label.contains(name), option.label)
-            option.tap()
+            // 切换到精品主题会改变区标题与卡片度量，重新定位后再点，避免点空。
+            reveal(option, in: app)
+            let fresh = app.buttons["appearance.theme.\(theme)"]
+            XCTAssertTrue(fresh.isHittable, "\(name) 主题选项应可点击")
+            fresh.tap()
             // A theme change may reset the settings viewport. Re-find the real
             // button after the appearance refresh; never query a missing snapshot.
             XCTAssertTrue(settings.waitForExistence(timeout: 15))

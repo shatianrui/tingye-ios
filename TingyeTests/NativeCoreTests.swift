@@ -49,10 +49,10 @@ final class NativeCoreTests: XCTestCase {
             case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
             case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
             case .night: (0x1E2B38, 0xECC681)
-            case .paperEdit: dark ? (0x141C19, 0xE88A6E) : (0xE6ECE8, 0xA83420)
-            case .distantPeaks: dark ? (0x141413, 0xDE7E5E) : (0xFAF9F5, 0x9E4826)
-            case .soundField: (0x000000, 0xF2A541)
-            case .swissGrid: dark ? (0x161616, 0xFF8389) : (0xFFFFFF, 0xC41822)
+            case .paperEdit: dark ? (0x211A20, 0xE493A3) : (0xF6EFE3, 0x7A2E3C)
+            case .distantPeaks: dark ? (0x1B1917, 0xE3C878) : (0xFAF5E9, 0x7A5A16)
+            case .soundField: (0x14101B, 0xE8C26A)
+            case .swissGrid: dark ? (0x121826, 0x9DB9EC) : (0xF7F9FB, 0x2E4E8F)
             case .mangaShonen: dark ? (0x1A1512, 0xFF6B5E) : (0xFFF9EC, 0xC81E1E)
             case .mangaShojo: dark ? (0x1E1419, 0xFF8FBB) : (0xFFF5F8, 0xC2255C)
             case .mangaNoir: (0x0E0E14, 0xFFD43B)
@@ -108,7 +108,7 @@ final class NativeCoreTests: XCTestCase {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 10, 8, 0, 24, 2, 12, 2, 0]) {
+            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 14, 18, 10, 22, 2, 12, 2, 0]) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme)
                 XCTAssertEqual(Theme.radius, radius)
