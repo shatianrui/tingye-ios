@@ -320,6 +320,37 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(waitForUICondition(timeout: timeout, condition), message, file: file, line: line)
     }
 
+    /// 点按选项按钮直到其被标记为选中（isSelected）。
+    /// 主题切换会整体重建视图树（.id），期间旧树可能短暂残留在无障碍树里，导致
+    /// 同名元素多匹配或合成触摸落在已销毁的旧按钮上而丢失（点按后 App 立即 idle、
+    /// 主题不变）。因此每次都重新滚动定位，并在所有同名匹配里挑一个真正可点的，
+    /// 奇数次用 tap()、偶数次用长按 press()；已选中的重复点按是安全的。
+    private func tapOptionUntilSelected(_ identifier: String, in app: XCUIApplication, landmark: XCUIElement,
+                                        attempts: Int = 4, timeout: TimeInterval = 15) -> Bool {
+        func anySelected() -> Bool {
+            app.buttons.matching(identifier: identifier).allElementsBoundByIndex.contains { $0.exists && $0.isSelected }
+        }
+        for attempt in 1...attempts {
+            let option = app.buttons.matching(identifier: identifier).firstMatch
+            reveal(option, in: app)
+            let fresh = app.buttons.matching(identifier: identifier).allElementsBoundByIndex.first { $0.isHittable }
+                ?? app.buttons.matching(identifier: identifier).firstMatch
+            guard fresh.exists else { continue }
+            if attempt.isMultiple(of: 2) { fresh.press(forDuration: 0.15) } else { fresh.tap() }
+            _ = landmark.waitForExistence(timeout: 30)
+            if waitForUICondition(timeout: timeout, anySelected) { return true }
+        }
+        return false
+    }
+
+    /// 失败时输出所有主题按钮的选中/可点/可用状态与 frame，便于定位是触摸丢失还是标记未更新。
+    private func dumpThemeButtonStates(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let states = app.buttons.allElementsBoundByIndex
+            .filter { $0.identifier.hasPrefix("appearance.theme.") }
+            .map { "\($0.identifier)=\($0.isSelected ? "selected" : "-")/\($0.isEnabled ? "enabled" : "disabled")/\($0.isHittable ? "hittable" : "offscreen")@\(String(format: "%.0fx%.0f@%.0f,%.0f", $0.frame.width, $0.frame.height, $0.frame.minX, $0.frame.minY))" }
+        XCTFail("主题按钮状态: \(states.joined(separator: ", "))", file: file, line: line)
+    }
+
     private func captureReaderLayout(_ capture: @escaping () -> ReaderLayoutCapture?,
                                      file: StaticString = #filePath, line: UInt = #line) throws -> ReaderLayoutCapture {
         var captured: ReaderLayoutCapture?
@@ -1159,30 +1190,17 @@ final class DesignFlowTests: XCTestCase {
         let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
                       ("paperEdit", "波尔多"), ("distantPeaks", "凡尔赛"), ("swissGrid", "塞纳河"), ("soundField", "午夜巴黎")]
         for (theme, name) in themes {
-            let option = app.buttons["appearance.theme.\(theme)"]
+            let option = app.buttons.matching(identifier: "appearance.theme.\(theme)").firstMatch
             reveal(option, in: app)
             XCTAssertTrue(option.label.contains(name), option.label)
             // 切换到精品主题会改变区标题与卡片度量，重新定位后再点，避免点空。
             reveal(option, in: app)
-            // 主题切换会整体重建视图树（.id）并可能强制窗口深色；合成触摸事件在
-            // 树重建期间偶发丢失（点按后 App 立即 idle、主题未变化），未生效时重新
-            // 定位并重点，最多三次。已选中的重复点按是安全的（按钮内部 guard）。
-            var selected = false
-            for _ in 1...3 {
-                let fresh = app.buttons["appearance.theme.\(theme)"]
-                XCTAssertTrue(fresh.isHittable, "\(name) 主题选项应可点击")
-                fresh.tap()
-                // A theme change recreates the whole view tree (.id) and may force the
-                // window dark; always re-query by identifier, never a stale snapshot.
-                XCTAssertTrue(settings.waitForExistence(timeout: 30))
-                selected = waitForUICondition(timeout: 20) { let b = app.buttons["appearance.theme.\(theme)"]; return b.exists && b.isSelected }
-                if selected { break }
-            }
+            // A theme change recreates the whole view tree (.id) and may force the
+            // window dark; always re-query by identifier, never a stale snapshot.
+            let selected = tapOptionUntilSelected("appearance.theme.\(theme)", in: app, landmark: settings)
             if !selected {
-                let states = app.buttons.allElementsBoundByIndex
-                    .filter { $0.identifier.hasPrefix("appearance.theme.") }
-                    .map { "\($0.identifier)=\($0.isSelected ? "selected" : "-")" }
-                XCTFail("选择主题后应留在设置，并标记当前主题; 主题按钮状态: \(states.joined(separator: ", "))", file: #filePath, line: #line)
+                XCTFail("选择主题后应留在设置，并标记当前主题: \(name)", file: #filePath, line: #line)
+                dumpThemeButtonStates(app)
             }
             reveal(option, in: app)
             screenshot(app, "听页-主题-\(name)")
@@ -1235,28 +1253,26 @@ final class DesignFlowTests: XCTestCase {
     func testCollectionThemeCanSwitchAppearanceAtLargestType() {
         let app = launch("settings", largeType: true)
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 20))
-        let paperEdit = app.buttons["appearance.theme.paperEdit"]
-        let peaks = app.buttons["appearance.theme.distantPeaks"]
+        let paperEdit = app.buttons.matching(identifier: "appearance.theme.paperEdit").firstMatch
+        let peaks = app.buttons.matching(identifier: "appearance.theme.distantPeaks").firstMatch
         reveal(paperEdit, in: app)
         XCTAssertTrue(paperEdit.label.contains("波尔多"))
         XCTAssertTrue(peaks.exists)
         XCTAssertGreaterThan(peaks.frame.midY, paperEdit.frame.midY, "辅助功能字号下应纵向排列主题选项")
         assertMinimumTapHeight(paperEdit)
-        paperEdit.tap()
-        waitForReadingCondition({ paperEdit.exists && paperEdit.isSelected }, "波尔多应读作当前所选主题")
+        let settingsBar = app.navigationBars["设置"]
+        XCTAssertTrue(tapOptionUntilSelected("appearance.theme.paperEdit", in: app, landmark: settingsBar), "波尔多应读作当前所选主题")
 
-        let day = app.buttons["appearance.light"]
-        let night = app.buttons["appearance.dark"]
+        let day = app.buttons.matching(identifier: "appearance.light").firstMatch
+        let night = app.buttons.matching(identifier: "appearance.dark").firstMatch
         reveal(night, in: app)
         XCTAssertTrue(day.isSelected)
-        night.tap()
-        waitForReadingCondition({ night.exists && night.isSelected }, "精品主题应支持夜间外观")
+        XCTAssertTrue(tapOptionUntilSelected("appearance.dark", in: app, landmark: settingsBar), "精品主题应支持夜间外观")
         reveal(paperEdit, in: app)
         XCTAssertTrue(paperEdit.isSelected, "切换夜间外观应保留主题并明确标记选中状态")
         screenshot(app, "听页-波尔多-夜间最大字号")
         reveal(day, in: app)
-        day.tap()
-        waitForReadingCondition({ day.exists && day.isSelected }, "精品主题应可切回日间外观")
+        XCTAssertTrue(tapOptionUntilSelected("appearance.light", in: app, landmark: settingsBar), "精品主题应可切回日间外观")
     }
 
     func testMarginAppearanceKeepsReadingTypographyIndependent() {
@@ -1371,14 +1387,17 @@ final class DesignFlowTests: XCTestCase {
         settings.tap()
         let navigation = app.navigationBars["设置"]
         XCTAssertTrue(navigation.waitForExistence(timeout: 10))
-        let option = app.buttons["appearance.theme.\(id)"]
+        let option = app.buttons.matching(identifier: "appearance.theme.\(id)").firstMatch
         reveal(option, in: app)
-        option.tap()
-        waitForReadingCondition({ option.exists && option.isSelected }, "主题应保存为当前选择")
-        let back = navigation.buttons.firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 10))
-        back.tap()
-        XCTAssertTrue(navigation.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(tapOptionUntilSelected("appearance.theme.\(id)", in: app, landmark: navigation), "主题应保存为当前选择")
+        // 返回按钮的点按同样可能丢失，未退出设置页时重试，避免在设置页上断言书房按钮。
+        var dismissed = false
+        for _ in 1...3 {
+            if navigation.exists { navigation.buttons.firstMatch.tap() }
+            dismissed = navigation.waitForNonExistence(timeout: 10)
+            if dismissed { break }
+        }
+        XCTAssertTrue(dismissed, "返回书库后设置页应关闭")
     }
 
     private func saveManualReadingPreferences(in app: XCUIApplication) -> String {
