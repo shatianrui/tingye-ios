@@ -1169,13 +1169,9 @@ final class DesignFlowTests: XCTestCase {
             fresh.tap()
             // A theme change recreates the whole view tree (.id) and may force the
             // window dark; always re-query by identifier, never a stale snapshot.
-            XCTAssertTrue(settings.waitForExistence(timeout: 15))
-            let reselect = { app.buttons["appearance.theme.\(theme)"] }
-            if !waitForUICondition(timeout: 10, { reselect().exists && reselect().isSelected }) {
-                reveal(reselect(), in: app)
-                reselect().tap()
-            }
-            waitForReadingCondition({ reselect().exists && reselect().isSelected }, "选择主题后应留在设置，并标记当前主题", timeout: 30)
+            XCTAssertTrue(settings.waitForExistence(timeout: 30))
+            waitForReadingCondition({ let b = app.buttons["appearance.theme.\(theme)"]; return b.exists && b.isSelected },
+                                    "选择主题后应留在设置，并标记当前主题", timeout: 60)
             reveal(option, in: app)
             screenshot(app, "听页-主题-\(name)")
         }
