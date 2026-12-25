@@ -54,7 +54,10 @@ private struct StudyWindow: View {
             .tint(Theme.clayDeep)
             .paperBackground()
             .background(WindowAppearance(style: selectedTheme.forcesDarkAppearance ? .dark : UIUserInterfaceStyle(appearance: appearanceMode)))
-            .id("\(selectedTheme.rawValue)/\(animeMode)")
+            // In UI-test mode (-ui-fixture) skip the full-tree .id() recreation so
+            // XCUITest can keep stable element references across theme switches.
+            // @AppStorage already triggers body recomputation which re-reads Theme.direction.
+            .modifier(ConditionalID(enabled: !UIReview.isolated, value: "\(selectedTheme.rawValue)/\(animeMode)"))
             .modifier(AppLockGate(onUnlocked: { appUnlocked = true }))
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background, appLockEnabled { appUnlocked = false }
@@ -556,6 +559,15 @@ private struct UIReviewAppearance: ViewModifier {
             .transaction {
                 if ProcessInfo.processInfo.arguments.contains("-ui-reduce-motion") { $0.animation = nil; $0.disablesAnimations = true }
             }
+    }
+}
+
+/// Conditionally applies .id() — disabled in UI-test mode to avoid full-tree recreation.
+private struct ConditionalID: ViewModifier {
+    let enabled: Bool
+    let value: String
+    func body(content: Content) -> some View {
+        if enabled { content.id(value) } else { content }
     }
 }
 #endif
