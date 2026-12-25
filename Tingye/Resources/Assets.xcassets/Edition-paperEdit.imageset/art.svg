@@ -44,4 +44,12 @@
     <ellipse cx="482" cy="420" rx="34" ry="15" transform="rotate(40 482 420)"/>
     <ellipse cx="514" cy="452" rx="28" ry="12" transform="rotate(58 514 452)"/>
   </g>
+  <g fill="none" stroke="#7A2E3C" stroke-width="2.5" opacity="0.85">
+    <path d="M34 96 Q34 34 96 34"/><path d="M588 96 Q588 34 526 34"/>
+    <path d="M34 526 Q34 588 96 588"/><path d="M588 526 Q588 588 526 588"/>
+  </g>
+  <g fill="#C9A227">
+    <circle cx="34" cy="34" r="5"/><circle cx="588" cy="34" r="5"/>
+    <circle cx="34" cy="588" r="5"/><circle cx="588" cy="588" r="5"/>
+  </g>
 </svg>

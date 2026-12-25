@@ -10,4 +10,12 @@
     <path d="M0 507 Q39 483 78 507 T155 507 T233 507 T311 507 T388 507 T466 507 T544 507 T622 507" stroke="#6E8CBC" stroke-width="7"/>
     <path d="M0 559 Q39 535 78 559 T155 559 T233 559 T311 559 T388 559 T466 559 T544 559 T622 559" stroke="#2E4E8F" stroke-width="10"/>
   </g>
+  <g fill="none" stroke="#2E4E8F" stroke-width="2.5" opacity="0.85">
+    <path d="M34 96 Q34 34 96 34"/><path d="M588 96 Q588 34 526 34"/>
+    <path d="M34 526 Q34 588 96 588"/><path d="M588 526 Q588 588 526 588"/>
+  </g>
+  <g fill="#C9A227">
+    <circle cx="34" cy="34" r="5"/><circle cx="588" cy="34" r="5"/>
+    <circle cx="34" cy="588" r="5"/><circle cx="588" cy="588" r="5"/>
+  </g>
 </svg>

@@ -767,7 +767,7 @@ struct AppThemePicker: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     if let idx = theme.collectionIndex {
-                        Text("NO.\(idx < 10 ? "0" : "")\(idx) · \(theme.collectionTag)".localUppercased)
+                        Text("\(theme.collectionNumeral) · \(theme.collectionTag)".localUppercased)
                             .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(palette.accent)
                             .lineLimit(1)

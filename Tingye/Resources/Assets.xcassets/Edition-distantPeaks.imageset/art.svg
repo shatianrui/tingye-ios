@@ -24,4 +24,12 @@
     <rect x="279" y="342" width="64" height="20" fill="#8A6A1F"/>
     <path d="M283 362 L339 362 L325 497 L311 512 L297 497 Z" fill="#C9A227"/>
   </g>
+  <g fill="none" stroke="#7A5A16" stroke-width="2.5" opacity="0.85">
+    <path d="M34 96 Q34 34 96 34"/><path d="M588 96 Q588 34 526 34"/>
+    <path d="M34 526 Q34 588 96 588"/><path d="M588 526 Q588 588 526 588"/>
+  </g>
+  <g fill="#C9A227">
+    <circle cx="34" cy="34" r="5"/><circle cx="588" cy="34" r="5"/>
+    <circle cx="34" cy="588" r="5"/><circle cx="588" cy="588" r="5"/>
+  </g>
 </svg>

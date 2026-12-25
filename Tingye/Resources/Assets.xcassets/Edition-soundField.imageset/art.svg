@@ -27,4 +27,12 @@
     <ellipse cx="251" cy="466" rx="18" ry="32" fill="#6E2A38" transform="rotate(330 251 481)"/>
     <circle cx="251" cy="481" r="19" fill="#E8C26A"/>
   </g>
+  <g fill="none" stroke="#E8C26A" stroke-width="2.5" opacity="0.85">
+    <path d="M34 96 Q34 34 96 34"/><path d="M588 96 Q588 34 526 34"/>
+    <path d="M34 526 Q34 588 96 588"/><path d="M588 526 Q588 588 526 588"/>
+  </g>
+  <g fill="#8E3A4C">
+    <circle cx="34" cy="34" r="5"/><circle cx="588" cy="34" r="5"/>
+    <circle cx="34" cy="588" r="5"/><circle cx="588" cy="588" r="5"/>
+  </g>
 </svg>

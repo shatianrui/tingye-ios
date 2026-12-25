@@ -56,6 +56,11 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     static let manga: [Self] = [.mangaShonen, .mangaShojo, .mangaNoir, .mangaPop]
     /// 精品 + 漫画两组「版藏」主题共用编号：漫画主题为 NO.05–NO.08。
     var collectionIndex: Int? { (Self.collection + Self.manga).firstIndex(of: self).map { $0 + 1 } }
+    /// 版藏编号的罗马数字（Ⅰ–Ⅷ），用于外观选择器与扉页。
+    var collectionNumeral: String {
+        guard let idx = collectionIndex else { return "" }
+        return ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ"][min(idx, 8) - 1]
+    }
     var collectionTag: String {
         switch self {
         case .paperEdit: "Bordeaux"
@@ -151,16 +156,37 @@ struct EditionBloom: View {
     let index: Int
     static let colors: [UInt32] = [0x8E3A4C, 0xA8842C, 0x2E4E8F, 0xE8C26A, 0xC43743, 0x46765C]
     var body: some View {
+        let petal = Color(hex: Self.colors[index % Self.colors.count])
         ZStack {
-            ForEach(0..<9, id: \.self) { n in
-                Capsule().fill(Color(hex: Self.colors[index % Self.colors.count]).opacity(n.isMultiple(of: 2) ? 1 : 0.78))
-                    .scaleEffect(x: 0.28, y: 0.55, anchor: .top)
-                    .rotationEffect(.degrees(Double(n * 40 + index * 12)))
+            // 外层十二瓣 + 内层八瓣 + 金环，浪漫主义花饰。
+            ForEach(0..<12, id: \.self) { n in
+                Capsule().fill(petal.opacity(n.isMultiple(of: 2) ? 1 : 0.8))
+                    .scaleEffect(x: 0.24, y: 0.52, anchor: .top)
+                    .rotationEffect(.degrees(Double(n * 30 + index * 12)))
             }
-            Circle().fill(Color(hex: 0xFFBD43)).scaleEffect(0.31)
-            Circle().fill(Color(hex: 0x713623)).scaleEffect(0.14)
+            ForEach(0..<8, id: \.self) { n in
+                Capsule().fill(petal)
+                    .scaleEffect(x: 0.2, y: 0.36, anchor: .top)
+                    .rotationEffect(.degrees(Double(n * 45 + 22 + index * 12)))
+            }
+            Circle().stroke(petal, lineWidth: 1.2).scaleEffect(0.92)
+            Circle().fill(Color(hex: 0xFFBD43)).scaleEffect(0.3)
+            Circle().fill(Color(hex: 0x713623)).scaleEffect(0.13)
         }
         .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 浪漫主义分隔线：发丝线 — 花饰 — 发丝线，居中对称。
+struct FleuronDivider: View {
+    var body: some View {
+        HStack(spacing: Theme.space2) {
+            InkRule(height: Theme.hairline, color: Theme.lineField)
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
+                .frame(width: 12, height: 12)
+            InkRule(height: Theme.hairline, color: Theme.lineField)
+        }
         .accessibilityHidden(true)
     }
 }
@@ -235,6 +261,12 @@ struct EditionIntro: View {
         }
         .padding(theme == .paperEdit ? 0 : 10)
         .background(theme.plateColor, in: RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
+        .overlay {
+            let frame = RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous)
+            frame.strokeBorder(theme.plateInk.opacity(0.28), lineWidth: Theme.hairline)
+            frame.inset(by: 3).strokeBorder(theme.plateInk.opacity(0.18), lineWidth: 0.5)
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -658,10 +690,14 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         switch Theme.direction {
         case .paperEdit, .distantPeaks, .soundField, .swissGrid:
-            // 法式浪漫主义：卡片上下描金发丝线，像信纸花边。
+            // 法式浪漫主义：鎏金双线画框——外发丝线 + 内主色细线。
             self.background(Theme.surface, in: shape)
-                .overlay(alignment: .top) { InkRule(height: Theme.hairline, color: Theme.lineField) }
-                .overlay(alignment: .bottom) { InkRule(height: Theme.hairline, color: Theme.lineField) }
+                .overlay { shape.strokeBorder(Theme.lineField, lineWidth: Theme.hairline).allowsHitTesting(false) }
+                .overlay {
+                    shape.inset(by: 3)
+                        .strokeBorder(Theme.accent.opacity(0.4), lineWidth: 0.5)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
         case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
             // 漫画分格：粗墨线面板 + 错位实心墨影 + 右下角网点。
             // 错位实心影与网点角都放在背景层：不可对整个容器挂 .shadow(radius: 0)，
@@ -1060,6 +1096,12 @@ struct PrimaryButtonStyle: ButtonStyle {
                     )
                     .allowsHitTesting(false).accessibilityHidden(true)
                 }
+                if Theme.direction.collectionIndex != nil {
+                    // 精品主题主按钮内缘一道金线，呼应鎏金画框。
+                    shape.inset(by: 2)
+                        .strokeBorder(foreground.opacity(0.45), lineWidth: 0.75)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
             }
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .contentShape(shape)
@@ -1307,12 +1349,8 @@ struct ThemeSignature<Content: View>: View {
             if rule {
                 switch Theme.direction {
                 case .paperEdit, .distantPeaks, .soundField, .swissGrid:
-                    // 栏目标题下：小花饰 + 发丝线，统一的浪漫主义落款。
-                    HStack(spacing: Theme.space2) {
-                        EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
-                            .frame(width: 10, height: 10)
-                        InkRule(height: Theme.hairline, color: Theme.lineField)
-                    }.accessibilityHidden(true)
+                    // 栏目标题下：居中花饰分隔线，浪漫主义落款。
+                    FleuronDivider()
                 case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
                     // 漫画栏目标题下加一条粗墨线 + 速度线簇。
                     HStack(spacing: Theme.space2) {
@@ -1389,6 +1427,15 @@ struct ProgressBar: View {
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: corner).fill(track)
                 RoundedRectangle(cornerRadius: corner).fill(tint).frame(width: filled)
+                if Theme.direction.collectionIndex != nil && filled > 0 {
+                    // 精品主题：进度末端一枚菱形金珠。
+                    Rectangle()
+                        .fill(tint)
+                        .frame(width: height + 3, height: height + 3)
+                        .rotationEffect(.degrees(45))
+                        .position(x: min(filled, geo.size.width - (height + 3) / 2), y: height / 2)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .frame(height: height)
