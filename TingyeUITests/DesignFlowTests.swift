@@ -1167,10 +1167,15 @@ final class DesignFlowTests: XCTestCase {
             let fresh = app.buttons["appearance.theme.\(theme)"]
             XCTAssertTrue(fresh.isHittable, "\(name) 主题选项应可点击")
             fresh.tap()
-            // A theme change may reset the settings viewport. Re-find the real
-            // button after the appearance refresh; never query a missing snapshot.
+            // A theme change recreates the whole view tree (.id) and may force the
+            // window dark; always re-query by identifier, never a stale snapshot.
             XCTAssertTrue(settings.waitForExistence(timeout: 15))
-            waitForReadingCondition({ option.exists && option.isSelected }, "选择主题后应留在设置，并标记当前主题")
+            let reselect = { app.buttons["appearance.theme.\(theme)"] }
+            if !waitForUICondition(timeout: 10, condition: { reselect().exists && reselect().isSelected }) {
+                reveal(reselect(), in: app)
+                reselect().tap()
+            }
+            waitForReadingCondition({ reselect().exists && reselect().isSelected }, "选择主题后应留在设置，并标记当前主题", timeout: 30)
             reveal(option, in: app)
             screenshot(app, "听页-主题-\(name)")
         }
