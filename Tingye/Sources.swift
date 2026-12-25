@@ -1596,7 +1596,7 @@ private final class TransferConnection: @unchecked Sendable {
         let activeTheme = AppThemeDirection.current
         let headFont = "\"Noto Serif SC\",\"Songti SC\",\"STSong\",serif"
         let headWeight = 400
-        let barRadius = activeTheme == .paperEdit ? 0 : 99
+        let barRadius = 99
         let colors: [(String, Color)] = [
             ("button", Theme.primaryFill), ("on-button", Theme.primaryForeground),
             ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
@@ -1617,28 +1617,14 @@ private final class TransferConnection: @unchecked Sendable {
         default: schemeCSS = ":root{color-scheme:light dark;\(variables(.light))}@media(prefers-color-scheme:dark){:root{\(variables(.dark))}}"
         }
         let layoutCSS: String = switch activeTheme {
-        case .paperEdit:
+        case .paperEdit, .distantPeaks, .swissGrid, .soundField:
+            // 法式浪漫主义：宋体眉题 + 金色菱形饰块、发丝线卡片、柔和圆角。
             """
-            body{padding:52px 40px}header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 24px;border-bottom:1px solid var(--line)}
-            .eyebrow{font-family:\(headFont);letter-spacing:.16em}.eyebrow::before{width:7px;height:7px;border-radius:0}
-            #drop,#list li{background:var(--card);border:1px solid var(--line)}
-            """
-        case .swissGrid:
-            """
-            header{border-radius:28px 28px 12px 12px}
-            header .eyebrow,header .intro{color:var(--hero-ink)}
-            .eyebrow::before{width:12px;height:12px;border-radius:50%;background:#ffc0ba}
-            #drop,#list li{border:1px solid var(--line)}
-            """
-        case .distantPeaks:
-            """
-            header,#drop,#list li{border-block:1px solid var(--line);border-radius:3px}
-            .eyebrow::before{width:8px;height:8px;border-radius:99px}
-            """
-        case .soundField:
-            """
-            header,#drop,#list li{border:1px solid var(--line);box-shadow:0 14px 36px rgba(0,0,0,.22)}
-            .eyebrow::before{width:7px;height:7px;border-radius:99px}
+            body{padding:52px 40px}
+            header{background:transparent;color:var(--ink);border-radius:0;padding:0 0 24px;border-bottom:1px solid var(--line)}
+            .eyebrow{font-family:\(headFont);letter-spacing:.16em}
+            .eyebrow::before{width:8px;height:8px;background:var(--accent);transform:rotate(45deg);border-radius:1px}
+            #drop,#list li{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.05)}
             """
         default:
             """

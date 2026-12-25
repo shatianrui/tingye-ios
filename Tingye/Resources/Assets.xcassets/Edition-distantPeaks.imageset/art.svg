@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 622 622" width="622" height="622">
+  <rect width="622" height="622" fill="#FAF5E9"/>
+  <g stroke="#E8D9A8" stroke-width="5">
+    <line x1="311" y1="16" x2="311" y2="180"/><line x1="311" y1="442" x2="311" y2="606"/>
+    <line x1="16" y1="311" x2="180" y2="311"/><line x1="442" y1="311" x2="606" y2="311"/>
+    <line x1="90" y1="90" x2="206" y2="206"/><line x1="416" y1="416" x2="532" y2="532"/>
+    <line x1="532" y1="90" x2="416" y2="206"/><line x1="206" y1="416" x2="90" y2="532"/>
+    <line x1="176" y1="42" x2="247" y2="137"/><line x1="375" y1="485" x2="446" y2="580"/>
+    <line x1="446" y1="42" x2="375" y2="137"/><line x1="247" y1="485" x2="176" y2="580"/>
+    <line x1="42" y1="176" x2="137" y2="247"/><line x1="485" y1="375" x2="580" y2="446"/>
+    <line x1="580" y1="176" x2="485" y2="247"/><line x1="137" y1="375" x2="42" y2="446"/>
+  </g>
+  <circle cx="311" cy="311" r="205" fill="none" stroke="#C9B46A" stroke-width="3"/>
+  <circle cx="311" cy="311" r="193" fill="none" stroke="#7A5A16" stroke-width="2"/>
+  <g>
+    <path d="M311 156 L345 266 L328 330 L311 346 L294 330 L277 266 Z" fill="#C9A227"/>
+    <path d="M311 156 L345 266 L311 306 Z" fill="#8A6A1F"/>
+    <ellipse cx="289" cy="270" rx="42" ry="34" fill="#C9A227"/>
+    <ellipse cx="333" cy="270" rx="42" ry="34" fill="#C9A227"/>
+    <ellipse cx="270" cy="252" rx="24" ry="28" fill="#8A6A1F"/>
+    <ellipse cx="352" cy="252" rx="24" ry="28" fill="#8A6A1F"/>
+    <ellipse cx="370" cy="272" rx="16" ry="20" fill="#C9A227"/>
+    <ellipse cx="252" cy="272" rx="16" ry="20" fill="#C9A227"/>
+    <rect x="279" y="342" width="64" height="20" fill="#8A6A1F"/>
+    <path d="M283 362 L339 362 L325 497 L311 512 L297 497 Z" fill="#C9A227"/>
+  </g>
+  <g fill="none" stroke="#7A5A16" stroke-width="2.5" opacity="0.85">
+    <path d="M34 96 Q34 34 96 34"/><path d="M588 96 Q588 34 526 34"/>
+    <path d="M34 526 Q34 588 96 588"/><path d="M588 526 Q588 588 526 588"/>
+  </g>
+  <g fill="#C9A227">
+    <circle cx="34" cy="34" r="5"/><circle cx="588" cy="34" r="5"/>
+    <circle cx="34" cy="588" r="5"/><circle cx="588" cy="588" r="5"/>
+  </g>
+</svg>

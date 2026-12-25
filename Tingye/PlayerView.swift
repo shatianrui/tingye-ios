@@ -311,7 +311,7 @@ struct PlayerView: View {
                 .foregroundStyle(Theme.ink)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             Text(player.chapterTitle.isEmpty ? "第 \(player.chapter + 1) 章" : player.chapterTitle)
-                .font(theme == .soundField ? .caption.monospaced() : (usesEdition ? .caption.monospacedDigit() : Theme.sans(13)))
+                .font(usesEdition ? .caption.monospacedDigit() : Theme.sans(13))
                 .foregroundStyle(Theme.ink3)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 .accessibilityLabel("第 \(player.chapter + 1) / \(max(1, player.chapterCount)) 章")
@@ -324,14 +324,14 @@ struct PlayerView: View {
 
     private var readingStatus: some View {
         HStack(spacing: 6) {
-            if theme == .soundField {
+            if theme.collectionIndex != nil {
                 ThemeSpectrumGlyph(active: player.playing && !player.buffering, color: Theme.accent, secondary: Theme.ink2)
             } else if player.playing && !player.buffering {
                 Image(systemName: Icon.listening).symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
             }
             Text(player.buffering ? "正在准备声音" : (player.playing ? "正在朗读" : "朗读已暂停"))
         }
-        .font(theme == .soundField ? .caption2.monospaced().weight(.medium) : .caption2.weight(.medium))
+        .font(.caption2.weight(.medium))
         .foregroundStyle(Theme.accent)
         .accessibilityIdentifier("player.readingStatus")
     }
@@ -348,8 +348,8 @@ struct PlayerView: View {
             if let sentence = player.currentSentence {
                 Text(sentence.text)
                     .font(Theme.serif(20, relativeTo: .title3))
-                    .foregroundStyle(theme == .soundField ? Theme.accent : Theme.ink)
-                    .lineSpacing(theme == .distantPeaks || theme == .paperEdit ? 9 : 7)
+                    .foregroundStyle(Theme.ink)
+                    .lineSpacing(theme.collectionIndex != nil ? 9 : 7)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // 将留白纳入滚动目标，句首/句尾定位后字形仍与裁切边界保持距离。
@@ -720,17 +720,16 @@ private struct PlayerCurrentSentence: ViewModifier {
     let theme: AppThemeDirection
 
     @ViewBuilder func body(content: Content) -> some View {
-        switch theme {
-        case .paperEdit, .distantPeaks:
-            content.padding(.leading, 14)
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(Theme.accent)
-                        .frame(width: 3).allowsHitTesting(false).accessibilityHidden(true)
-                }
-        case .swissGrid, .soundField:
+        // v33 浪漫主义：四套精品主题的跟读当前句统一为柔底 + 左侧金条。
+        if theme.collectionIndex != nil {
             content.padding(.horizontal, 14)
                 .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        default: content
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.accent)
+                        .frame(width: 3).allowsHitTesting(false).accessibilityHidden(true)
+                }
+        } else {
+            content
         }
     }
 }
@@ -805,7 +804,7 @@ private struct SentenceProgressControl: View {
                     Circle()
                         .fill(tint)
                         .frame(width: 14, height: 14)
-                        .shadow(color: theme == .soundField ? tint.opacity(0.55) : .clear, radius: 5)
+                        .shadow(color: theme.collectionIndex != nil ? tint.opacity(0.4) : .clear, radius: 5)
                         .position(x: min(max(7, geo.size.width * progress), max(7, geo.size.width - 7)), y: 22)
                 }
                 .frame(maxHeight: .infinity)

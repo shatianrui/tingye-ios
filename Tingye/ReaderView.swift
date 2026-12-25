@@ -89,9 +89,9 @@ struct ReaderView: View {
     private var entry: ShelfEntry? { model.entries.first(where: { $0.id == book.id }) }
     private var marked: Bool { entry?.bookmarks.contains { $0.chapter == chapter && $0.position == sentencePosition } == true }
     private var highlightRange: NSRange? { active && following && player.chapter == chapter ? player.sentenceRange : nil }
-    /// 夜听把正在读的一句铺成琥珀高亮；其他主题沿用纸色里的跟读色。
+    /// 午夜巴黎把正在读的一句铺成烛金高亮；其他主题沿用纸色里的跟读色。
     private var sentenceHighlight: UIColor {
-        Theme.direction == .soundField && active ? UIColor(hex: 0xF2A541).withAlphaComponent(0.45) : prefs.highlight
+        Theme.direction == .soundField && active ? UIColor(hex: 0xE8C26A).withAlphaComponent(0.45) : prefs.highlight
     }
     private var readingProgress: ReaderProgress {
         if document.isPDF { return ReaderProgress(page: chapter, count: chapters.count) }

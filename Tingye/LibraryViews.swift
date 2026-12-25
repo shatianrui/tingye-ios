@@ -729,7 +729,12 @@ struct AppThemePicker: View {
         VStack(alignment: .leading, spacing: 14) {
             themeGrid(AppThemeDirection.essentials)
             VStack(alignment: .leading, spacing: 6) {
-                Text("听页 · 精品主题").font(Theme.headline(23)).accessibilityAddTraits(.isHeader)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("听页 · 精品主题").font(Theme.headline(23)).accessibilityAddTraits(.isHeader)
+                    if Theme.direction.collectionIndex != nil {
+                        RomanticMottoBadge(theme: Theme.direction)
+                    }
+                }
                 Text("四种书房，同一座书库。切换外观会保留书籍、笔记和进度。")
                     .font(.footnote).foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -767,7 +772,7 @@ struct AppThemePicker: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     if let idx = theme.collectionIndex {
-                        Text("NO.\(idx < 10 ? "0" : "")\(idx) · \(theme.collectionTag)".localUppercased)
+                        Text("\(theme.collectionNumeral) · \(theme.collectionTag)".localUppercased)
                             .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(palette.accent)
                             .lineLimit(1)

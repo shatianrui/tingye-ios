@@ -107,7 +107,7 @@ struct SettingsGroup<Content: View>: View {
             if let title { SectionHeader(title: title) }
             if Theme.direction.collectionIndex != nil {
                 VStack(alignment: .leading, spacing: 0) { content }
-                    .padding(.horizontal, Theme.direction == .paperEdit ? 0 : Theme.space3)
+                    .padding(.horizontal, Theme.space3)
                     .padding(.vertical, Theme.space2)
                     .glassCard()
             } else {

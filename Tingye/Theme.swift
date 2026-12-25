@@ -16,10 +16,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .moss: "苔庭"
         case .press: "铅字"
         case .night: "夜航"
-        case .paperEdit: "青瓷"
-        case .distantPeaks: "取色"
-        case .soundField: "夜听"
-        case .swissGrid: "日报"
+        case .paperEdit: "波尔多"
+        case .distantPeaks: "凡尔赛"
+        case .soundField: "午夜巴黎"
+        case .swissGrid: "塞纳河"
         case .mangaShonen: "热血少年"
         case .mangaShojo: "少女星光"
         case .mangaNoir: "暗夜推理"
@@ -56,12 +56,17 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     static let manga: [Self] = [.mangaShonen, .mangaShojo, .mangaNoir, .mangaPop]
     /// 精品 + 漫画两组「版藏」主题共用编号：漫画主题为 NO.05–NO.08。
     var collectionIndex: Int? { (Self.collection + Self.manga).firstIndex(of: self).map { $0 + 1 } }
+    /// 版藏编号的罗马数字（Ⅰ–Ⅷ），用于外观选择器与扉页。
+    var collectionNumeral: String {
+        guard let idx = collectionIndex else { return "" }
+        return ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ"][min(idx, 8) - 1]
+    }
     var collectionTag: String {
         switch self {
-        case .paperEdit: "Celadon Spines"
-        case .distantPeaks: "Cover Tonal"
-        case .soundField: "Night Listening"
-        case .swissGrid: "The Daily Page"
+        case .paperEdit: "Bordeaux"
+        case .distantPeaks: "Versailles"
+        case .soundField: "Minuit à Paris"
+        case .swissGrid: "La Seine"
         case .mangaShonen: "Shonen Burst"
         case .mangaShojo: "Shojo Sparkle"
         case .mangaNoir: "Noir Panel"
@@ -71,10 +76,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     }
     var collectionDescription: String {
         switch self {
-        case .paperEdit: "青瓷书脊 · 竖排宋体"
-        case .distantPeaks: "封面取色 · 陶土主色"
-        case .soundField: "纯黑睡前 · 琥珀听书"
-        case .swissGrid: "报纸头版 · 进度索引"
+        case .paperEdit: "波尔多酒红 · 象牙信纸"
+        case .distantPeaks: "古董金描边 · 奶油纸面"
+        case .soundField: "烛金午夜 · 深紫黑纸"
+        case .swissGrid: "塞纳河蓝 · 副刊版式"
         case .mangaShonen: "朱砂网点 · 放射分格"
         case .mangaShojo: "樱粉星光 · 圆角对话框"
         case .mangaNoir: "黑夜黄线 · 强制深色"
@@ -94,15 +99,25 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         default: ""
         }
     }
+    /// 浪漫主义主题的法文 motto，像拟声词一样点缀栏目标题、空状态与章题。
+    var motto: String {
+        switch self {
+        case .paperEdit: "Amour fou"
+        case .distantPeaks: "Joie de vivre"
+        case .swissGrid: "Lumière"
+        case .soundField: "Bonne nuit"
+        default: ""
+        }
+    }
     var artworkName: String { "Edition-" + rawValue }
     var plateColor: Color {
         switch self {
-        case .soundField: Color(hex: 0x0A0A0A)
+        case .soundField: Color(hex: 0x14101B)
         case .swissGrid: ThemePalette.palette(for: self).accentSoft
         default: ThemePalette.palette(for: self).bg
         }
     }
-    var plateInk: Color { self == .soundField ? Color(hex: 0xF2EFE9) : ThemePalette.palette(for: self).ink }
+    var plateInk: Color { self == .soundField ? Color(hex: 0xF4ECDF) : ThemePalette.palette(for: self).ink }
 }
 
 struct ThemeBrandEmblem: View {
@@ -113,17 +128,9 @@ struct ThemeBrandEmblem: View {
     var body: some View {
         Group {
             switch theme {
-            case .paperEdit:
-                Image(systemName: "book").font(.system(size: size, weight: .medium))
-            case .distantPeaks:
-                Text("听\n页").font(.system(size: size * 0.49, weight: .bold, design: .serif))
-                    .fixedSize().padding(2).foregroundStyle(ThemePalette.palette(for: theme).onClay)
-                    .background(ThemePalette.palette(for: theme).accent, in: RoundedRectangle(cornerRadius: 2))
-                    .rotationEffect(.degrees(-4))
-            case .soundField:
-                Image(systemName: "moon.stars.fill").font(.system(size: size))
-            case .swissGrid:
-                EditionBloom(index: 0).frame(width: size, height: size)
+            case .paperEdit, .distantPeaks, .soundField, .swissGrid:
+                // 法式浪漫主义：四枚花饰徽章，颜色与主题主色一致。
+                EditionBloom(index: (theme.collectionIndex ?? 1) - 1).frame(width: size, height: size)
             case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
                 MangaSpeechGlyph(size: size)
             default:
@@ -157,18 +164,127 @@ struct ThemeSpectrumGlyph: View {
 /// Ink and flowers are interface decorations, never written to the book or its cover.
 struct EditionBloom: View {
     let index: Int
-    static let colors: [UInt32] = [0xD94A61, 0x516AB8, 0xCA7524, 0x975691, 0xC43743, 0x46765C]
+    static let colors: [UInt32] = [0x8E3A4C, 0xA8842C, 0x2E4E8F, 0xE8C26A, 0xC43743, 0x46765C]
     var body: some View {
+        let petal = Color(hex: Self.colors[index % Self.colors.count])
         ZStack {
-            ForEach(0..<9, id: \.self) { n in
-                Capsule().fill(Color(hex: Self.colors[index % Self.colors.count]).opacity(n.isMultiple(of: 2) ? 1 : 0.78))
-                    .scaleEffect(x: 0.28, y: 0.55, anchor: .top)
-                    .rotationEffect(.degrees(Double(n * 40 + index * 12)))
+            // 外层十二瓣 + 内层八瓣 + 金环，浪漫主义花饰。
+            ForEach(0..<12, id: \.self) { n in
+                Capsule().fill(petal.opacity(n.isMultiple(of: 2) ? 1 : 0.8))
+                    .scaleEffect(x: 0.24, y: 0.52, anchor: .top)
+                    .rotationEffect(.degrees(Double(n * 30 + index * 12)))
             }
-            Circle().fill(Color(hex: 0xFFBD43)).scaleEffect(0.31)
-            Circle().fill(Color(hex: 0x713623)).scaleEffect(0.14)
+            ForEach(0..<8, id: \.self) { n in
+                Capsule().fill(petal)
+                    .scaleEffect(x: 0.2, y: 0.36, anchor: .top)
+                    .rotationEffect(.degrees(Double(n * 45 + 22 + index * 12)))
+            }
+            Circle().stroke(petal, lineWidth: 1.2).scaleEffect(0.92)
+            Circle().fill(Color(hex: 0xFFBD43)).scaleEffect(0.3)
+            Circle().fill(Color(hex: 0x713623)).scaleEffect(0.13)
         }
         .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 浪漫主义分隔线：发丝线 — 花饰 — 发丝线，居中对称。
+struct FleuronDivider: View {
+    var body: some View {
+        HStack(spacing: Theme.space2) {
+            InkRule(height: Theme.hairline, color: Theme.lineField)
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
+                .frame(width: 12, height: 12)
+            InkRule(height: Theme.hairline, color: Theme.lineField)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 四角 L 形卷草 ornament，贴着画框内缘。
+struct CornerOrnaments: View {
+    var inset: CGFloat = 6
+    var length: CGFloat = 16
+    var color: Color = Theme.accent
+    var body: some View {
+        GeometryReader { geo in
+            let c = color.opacity(0.55)
+            Path { p in
+                let w = geo.size.width, h = geo.size.height, i = inset, l = length
+                p.move(to: CGPoint(x: i, y: i + l)); p.addLine(to: CGPoint(x: i, y: i)); p.addLine(to: CGPoint(x: i + l, y: i))
+                p.move(to: CGPoint(x: w - i - l, y: i)); p.addLine(to: CGPoint(x: w - i, y: i)); p.addLine(to: CGPoint(x: w - i, y: i + l))
+                p.move(to: CGPoint(x: i, y: h - i - l)); p.addLine(to: CGPoint(x: i, y: h - i)); p.addLine(to: CGPoint(x: i + l, y: h - i))
+                p.move(to: CGPoint(x: w - i - l, y: h - i)); p.addLine(to: CGPoint(x: w - i, y: h - i)); p.addLine(to: CGPoint(x: w - i, y: h - i - l))
+            }
+            .stroke(c, lineWidth: 1.2)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 浪漫主义暗纹：菱形点阵（暗花缎面），Canvas 绘制，零图片资源。
+struct RomanticDamaskField: View {
+    var color: Color = Theme.accent.opacity(0.05)
+    var spacing: CGFloat = 26
+    var body: some View {
+        Canvas { context, size in
+            var y = spacing / 2
+            var row = 0
+            while y < size.height {
+                var x = spacing / 2 + (row.isMultiple(of: 2) ? 0 : spacing / 2)
+                while x < size.width {
+                    let r: CGFloat = 1.6
+                    var diamond = Path()
+                    diamond.move(to: CGPoint(x: x, y: y - r))
+                    diamond.addLine(to: CGPoint(x: x + r, y: y))
+                    diamond.addLine(to: CGPoint(x: x, y: y + r))
+                    diamond.addLine(to: CGPoint(x: x - r, y: y))
+                    diamond.closeSubpath()
+                    context.fill(diamond, with: .color(color))
+                    x += spacing
+                }
+                y += spacing
+                row += 1
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 精品主题的整页氛围：暗纹底 + 中心微亮晕影 + 双花饰水印 + 四角卷草。
+struct RomanticBackdrop: View {
+    var body: some View {
+        ZStack {
+            RomanticDamaskField()
+                .ignoresSafeArea()
+            RadialGradient(colors: [Theme.surface.opacity(0.5), .clear],
+                           center: .center, startRadius: 40, endRadius: 560)
+            .ignoresSafeArea()
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
+                .frame(width: 460, height: 460)
+                .opacity(0.08)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .offset(x: 60, y: 70)
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
+                .frame(width: 190, height: 190)
+                .opacity(0.07)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .offset(x: -40, y: -30)
+            GeometryReader { geo in
+                let c = Theme.accent.opacity(0.22)
+                Path { p in
+                    let m = 26.0, l = 64.0
+                    p.move(to: CGPoint(x: m, y: m + l)); p.addQuadCurve(to: CGPoint(x: m, y: m), control: CGPoint(x: m, y: m)); p.addLine(to: CGPoint(x: m + l, y: m))
+                    p.move(to: CGPoint(x: geo.size.width - m - l, y: m)); p.addLine(to: CGPoint(x: geo.size.width - m, y: m)); p.addLine(to: CGPoint(x: geo.size.width - m, y: m + l))
+                    p.move(to: CGPoint(x: m, y: geo.size.height - m - l)); p.addLine(to: CGPoint(x: m, y: geo.size.height - m)); p.addLine(to: CGPoint(x: m + l, y: geo.size.height - m))
+                    p.move(to: CGPoint(x: geo.size.width - m - l, y: geo.size.height - m)); p.addLine(to: CGPoint(x: geo.size.width - m, y: geo.size.height - m)); p.addLine(to: CGPoint(x: geo.size.width - m, y: geo.size.height - m - l))
+                }
+                .stroke(c, lineWidth: 2)
+            }
+            .ignoresSafeArea()
+        }
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
@@ -198,7 +314,7 @@ struct EditionArtwork: View {
 
     private var illustration: some View {
         let art = Image(theme.artworkName).resizable().scaledToFit()
-            .clipShape(RoundedRectangle(cornerRadius: theme == .swissGrid ? 30 : 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         // 漫画插画的速度线/色块一直画到画布边缘，径向渐隐 mask 会把边缘糊掉，漫画主题整图清晰显示。
         if theme.isManga { return AnyView(art) }
         return AnyView(art.mask {
@@ -243,6 +359,12 @@ struct EditionIntro: View {
         }
         .padding(theme == .paperEdit ? 0 : 10)
         .background(theme.plateColor, in: RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
+        .overlay {
+            let frame = RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous)
+            frame.strokeBorder(theme.plateInk.opacity(0.28), lineWidth: Theme.hairline)
+            frame.inset(by: 3).strokeBorder(theme.plateInk.opacity(0.18), lineWidth: 0.5)
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -297,33 +419,37 @@ struct ThemePalette {
         line: Color(UIColor(hex: 0x485666)), accent: Color(UIColor(hex: 0xECC681)),
         accentSoft: Color(UIColor(hex: 0x3A4450)), onAccent: Color(UIColor(hex: 0x2E2620)), alwaysDark: true)
 
+    // 法式浪漫主义 · 波尔多：象牙纸 + 酒红主色，夜间为深茄皮纸。
     private static let paperEdit = Self(
-        bg: pair(0xE6ECE8, 0x141C19), surface: pair(0xF4F7F4, 0x1D2724),
-        surface2: pair(0xDCE5E0, 0x26332F), surfaceSunken: pair(0xDFE7E2, 0x101614),
-        ink: pair(0x17221E, 0xE7EFEA), ink2: pair(0x4C5A54, 0xC0CCC5), ink3: pair(0x586660, 0x9AA8A1),
-        line: pair(0xC3CFC9, 0x3A4842), accent: pair(0xA83420, 0xE88A6E),
-        accentSoft: pair(0xEFD9D2, 0x3A2520), onAccent: pair(0xFFF7F3, 0x1B0F0C))
+        bg: pair(0xF6EFE3, 0x211A20), surface: pair(0xFCF8EE, 0x2B2229),
+        surface2: pair(0xEFE6D3, 0x372B33), surfaceSunken: pair(0xEAE0C9, 0x171216),
+        ink: pair(0x2B2126, 0xF1E6DC), ink2: pair(0x5C4A52, 0xD3BFC6), ink3: pair(0x75606A, 0xB39AA5),
+        line: pair(0xD9CBB6, 0x4E3D46), accent: pair(0x7A2E3C, 0xE493A3),
+        accentSoft: pair(0xF2DFD9, 0x46303A), onAccent: pair(0xFBF3EA, 0x2A1218))
 
+    // 法式浪漫主义 · 凡尔赛：奶油纸 + 古董金，夜间为暖调墨纸。
     private static let distantPeaks = Self(
-        bg: pair(0xFAF9F5, 0x141413), surface: pair(0xF0EEE6, 0x262624),
-        surface2: pair(0xE8E6DC, 0x30302E), surfaceSunken: pair(0xF5F4EE, 0x0F0F0E),
-        ink: pair(0x141413, 0xFAF9F5), ink2: pair(0x3D3D3A, 0xE8E6DC), ink3: pair(0x5E5D59, 0xC2C0B6),
-        line: pair(0xD1CFC5, 0x3D3D3A), accent: pair(0x9E4826, 0xDE7E5E),
-        accentSoft: pair(0xEBDBBC, 0x2E211B), onAccent: pair(0xFAF9F5, 0x141413))
+        bg: pair(0xFAF5E9, 0x1B1917), surface: pair(0xFFFDF4, 0x262320),
+        surface2: pair(0xF1E9D2, 0x322E27), surfaceSunken: pair(0xF5EEDD, 0x12110F),
+        ink: pair(0x26221A, 0xF2ECDC), ink2: pair(0x57503F, 0xD6CDB6), ink3: pair(0x6E6650, 0xB3A98E),
+        line: pair(0xDCD2B8, 0x453F33), accent: pair(0x7A5A16, 0xE3C878),
+        accentSoft: pair(0xF0E6C4, 0x3C3524), onAccent: pair(0xFFFDF4, 0x241D0C))
 
+    // 法式浪漫主义 · 午夜巴黎：深紫黑纸 + 烛金，始终深色。
     private static let soundField = Self(
-        bg: Color(UIColor(hex: 0x000000)), surface: Color(UIColor(hex: 0x161616)),
-        surface2: Color(UIColor(hex: 0x262626)), surfaceSunken: Color(UIColor(hex: 0x0A0A0A)),
-        ink: Color(UIColor(hex: 0xF2EFE9)), ink2: Color(UIColor(hex: 0xBDB7AC)), ink3: Color(UIColor(hex: 0x948F86)),
-        line: Color(UIColor(hex: 0x2C2C2C)), accent: Color(UIColor(hex: 0xF2A541)),
-        accentSoft: Color(UIColor(hex: 0x2A2013)), onAccent: Color(UIColor(hex: 0x1A1206)), alwaysDark: true)
+        bg: Color(UIColor(hex: 0x14101B)), surface: Color(UIColor(hex: 0x1E1828)),
+        surface2: Color(UIColor(hex: 0x2A2138)), surfaceSunken: Color(UIColor(hex: 0x0D0A12)),
+        ink: Color(UIColor(hex: 0xF4ECDF)), ink2: Color(UIColor(hex: 0xCBBFA9)), ink3: Color(UIColor(hex: 0xA79A83)),
+        line: Color(UIColor(hex: 0x3B3049)), accent: Color(UIColor(hex: 0xE8C26A)),
+        accentSoft: Color(UIColor(hex: 0x322840)), onAccent: Color(UIColor(hex: 0x2A1F0A)), alwaysDark: true)
 
+    // 法式浪漫主义 · 塞纳河：冷纸白 + 河蓝，夜间为墨蓝河岸。
     private static let swissGrid = Self(
-        bg: pair(0xFFFFFF, 0x161616), surface: pair(0xF4F4F4, 0x262626),
-        surface2: pair(0xE0E0E0, 0x393939), surfaceSunken: pair(0xFAFAFA, 0x0F0F0F),
-        ink: pair(0x161616, 0xFFFFFF), ink2: pair(0x393939, 0xC6C6C6), ink3: pair(0x525252, 0xA8A8A8),
-        line: pair(0xC6C6C6, 0x525252), accent: pair(0xC41822, 0xFF8389),
-        accentSoft: pair(0xFBE9EA, 0x3A2023), onAccent: pair(0xFFFFFF, 0x161616))
+        bg: pair(0xF7F9FB, 0x121826), surface: pair(0xFFFFFF, 0x1A2233),
+        surface2: pair(0xE9EEF4, 0x232D42), surfaceSunken: pair(0xF2F5F9, 0x0C111C),
+        ink: pair(0x1C2836, 0xEAF0F9), ink2: pair(0x44546A, 0xC2CEE0), ink3: pair(0x56667C, 0x9AAAC4),
+        line: pair(0xC9D3DF, 0x33405C), accent: pair(0x2E4E8F, 0x9DB9EC),
+        accentSoft: pair(0xE0E8F5, 0x22304E), onAccent: pair(0xF7FAFF, 0x0E1626))
 
     // MARK: - 漫画主题（白纸黑墨 + 主色网点）
 
@@ -419,16 +545,17 @@ struct ThemeMetrics {
         case .moss: 21
         case .press: 2
         case .night: 16
-        case .paperEdit: 10
-        case .distantPeaks: 8
-        case .soundField: 24
-        case .swissGrid: 0
+        case .paperEdit: 14
+        case .distantPeaks: 18
+        case .soundField: 22
+        case .swissGrid: 10
         case .mangaShonen, .mangaNoir: 2   // 直角分格
         case .mangaShojo: 12                // 圆润少女对话框
         case .mangaPop: 0                   // 波普直角面板
         }
-        let pill = direction == .swissGrid || direction == .soundField
-        let buttonRadius: CGFloat = pill ? 28 : (direction == .paperEdit ? 11 : radius * 0.65)
+        // 法式浪漫主义：四套精品主题统一胶囊按钮与柔和圆角。
+        let pill = direction.collectionIndex != nil
+        let buttonRadius: CGFloat = pill ? 28 : radius * 0.65
         let inset: CGFloat = direction == .swissGrid ? 19 : (direction.collectionIndex == nil ? 26 : 22)
         return Self(
             radius: radius, heroRadius: radius,
@@ -437,7 +564,7 @@ struct ThemeMetrics {
             coverMin: min(2, radius), coverMax: direction.collectionIndex == nil ? 4 : min(8, radius * 0.5), coverWidthMultiplier: 0.04,
             inset: inset, insetCompact: min(inset, 20),
             cardInset: direction.collectionIndex == nil ? 22 : 16, sectionSpacing: direction.collectionIndex == nil ? 32 : 22, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
-            ruleHeavy: direction.isManga ? 3.5 : (direction == .press || direction == .swissGrid ? 2.5 : 3),
+            ruleHeavy: direction.isManga ? 3.5 : (direction == .press ? 2.5 : 3),
             progressHeight: direction == .paperEdit ? 3 : 4,
             mastheadTracking: direction.collectionIndex == nil ? 1.6 : 1.35)
     }
@@ -560,9 +687,8 @@ enum Theme {
     /// Font 不承载 tracking；配合 .mastheadStyle() 应用完整眉题样式。
     static var masthead: Font {
         switch direction {
-        case .soundField: .system(.caption, design: .monospaced).weight(.semibold)
-        case .paperEdit: serif(12, relativeTo: .caption)
-        case .distantPeaks, .swissGrid: .system(.caption).weight(.semibold)
+        case .paperEdit, .distantPeaks, .swissGrid, .soundField:
+            serif(12, relativeTo: .caption)
         case .mangaShonen, .mangaNoir, .mangaPop: .system(.caption, design: .monospaced).weight(.bold)
         case .mangaShojo: .system(.caption).weight(.heavy)
         default: serif(12, relativeTo: .caption)
@@ -570,10 +696,8 @@ enum Theme {
     }
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
         switch direction {
-        case .swissGrid:
-            return .system(style).weight(.light)
-        case .distantPeaks, .soundField:
-            return .system(style).weight(.semibold)
+        case .paperEdit, .distantPeaks, .swissGrid, .soundField:
+            return serif(size, relativeTo: style)   // 浪漫主义：衬线大标题
         case .mangaShonen, .mangaNoir, .mangaPop:
             return .system(style).weight(.black)   // 漫画标题用最粗黑体
         case .mangaShojo:
@@ -607,10 +731,10 @@ enum Theme {
         case .moss: (0xD8B8A3, 0xDCD1AD, 0xB9C89B)
         case .press: (0xD8C8BF, 0xDCCCA5, 0xE6E1D2)
         case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
-        case .paperEdit: (0xF3C6A9, 0xEDDDB3, 0xA0C1C4)
-        case .distantPeaks: (0xF0D6BA, 0xF8E6B0, 0xA4CACC)
-        case .soundField: (0xF4C69B, 0xFFC577, 0xBCD1C0)
-        case .swissGrid: (0xF7DAD0, 0xF4E6BD, 0xD0E4D1)
+        case .paperEdit: (0xE8A7B0, 0xE8D9A8, 0xB9A8C4)
+        case .distantPeaks: (0xF0E0B8, 0xF5EDCF, 0xC9C2A8)
+        case .soundField: (0xE8C9A0, 0xE8C26A, 0x8F84A8)
+        case .swissGrid: (0xB9C9E8, 0xDCE4F0, 0xC4CDDA)
         case .mangaShonen: (0xF5B8B0, 0xF8DE9E, 0xD9E4EC)
         case .mangaShojo: (0xF5B8D4, 0xF8E3B0, 0xD9D0F0)
         case .mangaNoir: (0x8A8F9E, 0xFFD43B, 0x4A4A58)
@@ -639,18 +763,8 @@ enum Theme {
 
     static var pageBackground: Color { bg }
 
-    static var chromeStrokeColor: Color {
-        switch direction {
-        case .swissGrid: line
-        default: lineField
-        }
-    }
-    static var chromeStrokeWidth: CGFloat {
-        switch direction {
-        case .swissGrid: 1
-        default: hairline
-        }
-    }
+    static var chromeStrokeColor: Color { lineField }
+    static var chromeStrokeWidth: CGFloat { hairline }
 
 }
 
@@ -673,14 +787,16 @@ extension View {
     @ViewBuilder func glassCard(cornerRadius: CGFloat = Theme.radius, interactive: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         switch Theme.direction {
-        case .swissGrid:
+        case .paperEdit, .distantPeaks, .soundField, .swissGrid:
+            // 法式浪漫主义：鎏金双线画框——外发丝线 + 内主色细线。
             self.background(Theme.surface, in: shape)
-                .overlay { shape.strokeBorder(Theme.lineField, lineWidth: Theme.rule).allowsHitTesting(false) }
-        case .distantPeaks, .soundField:
-            self.background(Theme.surface, in: shape)
-        case .paperEdit:
-            self.overlay(alignment: .top) { InkRule(height: Theme.hairline, color: Theme.lineField) }
-                .overlay(alignment: .bottom) { InkRule(height: Theme.hairline, color: Theme.lineField) }
+                .overlay { shape.strokeBorder(Theme.lineField, lineWidth: Theme.hairline).allowsHitTesting(false) }
+                .overlay {
+                    shape.inset(by: 3)
+                        .strokeBorder(Theme.accent.opacity(0.4), lineWidth: 0.5)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                .overlay { CornerOrnaments(inset: 6, length: 16).allowsHitTesting(false) }
         case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
             // 漫画分格：粗墨线面板 + 错位实心墨影 + 右下角网点。
             // 错位实心影与网点角都放在背景层：不可对整个容器挂 .shadow(radius: 0)，
@@ -752,6 +868,10 @@ extension View {
     func paperBackground() -> some View {
         self.background {
             Theme.pageBackground.ignoresSafeArea()
+            // 浪漫主义：纸面微晕 + 巨型花饰水印 + 四角卷草，纯矢量绘制不依赖图片资源。
+            if Theme.direction.collectionIndex != nil {
+                RomanticBackdrop()
+            }
             // 漫画主题：整页铺极淡网点，右上角一枚巨型拟声词水印，漫画随处可见。
             if Theme.direction.isManga {
                 MangaHalftoneField()
@@ -1070,7 +1190,15 @@ struct PrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
             .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(foreground)
-            .background(fill, in: shape)
+            .background {
+                if Theme.direction.collectionIndex != nil && fill == Theme.primaryFill {
+                    // 精品主题主按钮：主色渐变 + 内缘金线，更有仪式感。
+                    LinearGradient(colors: [fill, fill.opacity(0.78)], startPoint: .top, endPoint: .bottom)
+                        .clipShape(shape)
+                } else {
+                    shape.fill(fill)
+                }
+            }
             .overlay {
                 if Theme.direction == .distantPeaks {
                     shape.strokeBorder(
@@ -1078,6 +1206,12 @@ struct PrimaryButtonStyle: ButtonStyle {
                         lineWidth: 0.75
                     )
                     .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                if Theme.direction.collectionIndex != nil {
+                    // 精品主题主按钮内缘一道金线，呼应鎏金画框。
+                    shape.inset(by: 2)
+                        .strokeBorder(foreground.opacity(0.45), lineWidth: 0.75)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .modifier(PressFeedback(pressed: configuration.isPressed))
@@ -1092,7 +1226,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     var emphasized = false
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-        let baseFill: Color = Theme.direction == .paperEdit ? Theme.surface2 : Theme.surface
+        let baseFill: Color = Theme.surface
         configuration.label
             .font(Theme.direction.collectionIndex == nil ? Theme.sans(15, weight: .medium) : .subheadline.weight(.medium))
             .fixedSize(horizontal: false, vertical: true)
@@ -1102,7 +1236,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .foregroundStyle(emphasized ? Theme.accent : Theme.ink)
             .background(emphasized ? Theme.accentSoft : baseFill, in: shape)
             .overlay {
-                shape.strokeBorder(emphasized ? Theme.clay : Theme.lineField, lineWidth: Theme.direction == .swissGrid ? 1 : Theme.rule)
+                shape.strokeBorder(emphasized ? Theme.clay : Theme.lineField, lineWidth: Theme.rule)
             }
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .contentShape(shape)
@@ -1325,15 +1459,9 @@ struct ThemeSignature<Content: View>: View {
             content
             if rule {
                 switch Theme.direction {
-                case .swissGrid:
-                    InkRule(height: 1, color: Theme.lineField)
-                case .soundField:
-                    HStack {
-                        ThemeSpectrumGlyph()
-                        InkRule(height: Theme.hairline, color: Theme.lineField)
-                    }.accessibilityHidden(true)
-                case .distantPeaks:
-                    Capsule().fill(Theme.accent).frame(width: 28, height: 3).accessibilityHidden(true)
+                case .paperEdit, .distantPeaks, .soundField, .swissGrid:
+                    // 栏目标题下：居中花饰分隔线，浪漫主义落款。
+                    FleuronDivider()
                 case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
                     // 漫画栏目标题下加一条粗墨线 + 速度线簇。
                     HStack(spacing: Theme.space2) {
@@ -1368,8 +1496,14 @@ struct PageMasthead: View {
                 HStack {
                     if let kicker {
                         HStack(spacing: 6) {
+                            if Theme.direction.collectionIndex != nil {
+                                Rectangle().fill(Theme.accent.opacity(0.6)).frame(width: 22, height: 0.5).accessibilityHidden(true)
+                            }
                             ThemeBrandEmblem(theme: Theme.direction, size: 9)
                             Text(L(kicker).localUppercased).foregroundStyle(Theme.accent)
+                            if Theme.direction.collectionIndex != nil {
+                                Rectangle().fill(Theme.accent.opacity(0.6)).frame(width: 22, height: 0.5).accessibilityHidden(true)
+                            }
                         }
                     }
                     Spacer()
@@ -1403,14 +1537,22 @@ struct ProgressBar: View {
     var tint: Color = Theme.accent
     var height: CGFloat = Theme.progressHeight
     var body: some View {
-        let rounded = ![.paperEdit, .swissGrid].contains(Theme.direction)
-        let corner = rounded ? height / 2 : 0
+        let corner = height / 2
         GeometryReader { geo in
             let clamped = value.isFinite ? max(0, min(1, value)) : 0
             let filled = clamped * geo.size.width
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: corner).fill(track)
                 RoundedRectangle(cornerRadius: corner).fill(tint).frame(width: filled)
+                if Theme.direction.collectionIndex != nil && filled > 0 {
+                    // 精品主题：进度末端一枚菱形金珠。
+                    Rectangle()
+                        .fill(tint)
+                        .frame(width: height + 3, height: height + 3)
+                        .rotationEffect(.degrees(45))
+                        .position(x: min(filled, geo.size.width - (height + 3) / 2), y: height / 2)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .frame(height: height)
@@ -1471,10 +1613,18 @@ struct BookCoverView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous)
-                .strokeBorder(Theme.direction.isManga ? Theme.ink : Theme.lineField,
-                              lineWidth: Theme.direction.isManga ? Theme.ruleHeavy : 0.5)
-                .allowsHitTesting(false).accessibilityHidden(true)
+            let cr = Theme.coverRadius(width)
+            ZStack {
+                RoundedRectangle(cornerRadius: cr, style: .continuous)
+                    .strokeBorder(Theme.direction.isManga ? Theme.ink : Theme.lineField,
+                                  lineWidth: Theme.direction.isManga ? Theme.ruleHeavy : 0.5)
+                if Theme.direction.collectionIndex != nil {
+                    // 精品主题：占位封面内嵌一道金线，像精装封面的烫金框。
+                    RoundedRectangle(cornerRadius: max(0, cr - 3), style: .continuous)
+                        .strokeBorder(Theme.accent.opacity(0.55), lineWidth: 0.75)
+                }
+            }
+            .allowsHitTesting(false).accessibilityHidden(true)
         }
         // 漫画主题：书封是一格分镜，错位实心墨影画在背景形状层，避免 .shadow(radius: 0) 透传到封面标题与边框产生重影。
         .background {
@@ -1524,12 +1674,12 @@ struct BookCoverView: View {
     }
     private func collagePlaceholder(_ fg: Color) -> some View {
         ZStack(alignment: .bottomLeading) {
-            Color(hex: 0xE7F0E4)
-            RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xF4E7A8))
+            Color(hex: 0xF6EFE3)
+            RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xE8D9A8))
                 .frame(width: width * 0.42, height: width * 0.28)
                 .rotationEffect(.degrees(-8))
                 .offset(x: width * 0.46, y: -width * 0.55)
-            RoundedRectangle(cornerRadius: 2).fill(Color(hex: 0xD8E4F2))
+            RoundedRectangle(cornerRadius: 2).fill(Color(hex: 0xE8A7B0))
                 .frame(width: width * 0.7, height: width * 0.18)
                 .offset(x: width * 0.08, y: -width * 0.22)
             VStack(alignment: .leading, spacing: 4) {
@@ -1543,11 +1693,11 @@ struct BookCoverView: View {
     }
 
     private func blockPlaceholder(_ fg: Color) -> some View {
-        let blocks: [UInt32] = [0xEBDBBC, 0xBCD1CA, 0xEBCECE, 0xE3DACC, 0xCBCADB]
+        let blocks: [UInt32] = [0xF0E6C4, 0xEAD9B8, 0xF2E3C9, 0xEADFC2, 0xE5D9C5]
         let fill = blocks[abs(title.hashValue) % blocks.count]
         return ZStack(alignment: .topLeading) {
             Color(hex: fill)
-            Rectangle().fill(Color(hex: 0x141413)).frame(height: max(4, width * 0.06))
+            Rectangle().fill(Color(hex: 0x7A5A16)).frame(height: max(4, width * 0.06))
             VStack(alignment: .leading, spacing: 6) {
                 Spacer()
                 Text(L(title)).font(.system(size: min(20, max(11, width * 0.13)), weight: .bold)).foregroundStyle(fg)
@@ -1559,26 +1709,26 @@ struct BookCoverView: View {
 
     private func indexPlaceholder(_ fg: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Rectangle().fill(Color(hex: 0xC41822)).frame(height: max(6, width * 0.08))
+            Rectangle().fill(Color(hex: 0x2E4E8F)).frame(height: max(6, width * 0.08))
             VStack(alignment: .leading, spacing: 6) {
                 Text(L(title)).font(.system(size: min(18, max(11, width * 0.12)), weight: .light)).foregroundStyle(fg)
                     .lineLimit(3).minimumScaleFactor(0.7)
                 ForEach(0..<3, id: \.self) { _ in
-                    Rectangle().fill(Color(hex: 0xE0E0E0)).frame(height: 1)
+                    Rectangle().fill(Color(hex: 0xD5DEE8)).frame(height: 1)
                 }
             }
             .padding(width * 0.08)
             Spacer(minLength: 0)
         }
-        .background(Color.white)
+        .background(Color(hex: 0xF7F9FB))
     }
 
     private var wavePlaceholder: some View {
         ZStack {
-            Color(hex: 0x000000)
+            Color(hex: 0x14101B)
             HStack(alignment: .center, spacing: max(2, width * 0.03)) {
                 ForEach(0..<7, id: \.self) { index in
-                    Capsule().fill(Color(hex: 0xF2A541))
+                    Capsule().fill(Color(hex: 0xE8C26A))
                         .frame(width: max(3, width * 0.045), height: width * [0.22, 0.48, 0.32, 0.62, 0.28, 0.5, 0.18][index])
                 }
             }
@@ -2048,13 +2198,13 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.pineWorkshop, true): (0x0F1D18, 0xEBF4EE, 0xB2CEBF, 0x20392F, 0x7AD1A6)
             case (.deepSpaceRadio, false): (0xF5EFFA, 0x2F1D45, 0x594370, 0xE6DAFA, 0x5E3484)
             case (.deepSpaceRadio, true): (0x0B0914, 0xF3EEFF, 0xBEB3D8, 0x211B36, 0xC29BFF)
-            case (.paperEdit, false): (0xE6ECE8, 0x17221E, 0x4C5A54, 0xEFD9D2, 0xA83420)
-            case (.paperEdit, true): (0x141C19, 0xE7EFEA, 0xC0CCC5, 0x3A2520, 0xE88A6E)
-            case (.distantPeaks, false): (0xFAF9F5, 0x141413, 0x3D3D3A, 0xEBDBBC, 0x9E4826)
-            case (.distantPeaks, true): (0x141413, 0xFAF9F5, 0xE8E6DC, 0x2E211B, 0xDE7E5E)
-            case (.soundField, _): (0x000000, 0xF2EFE9, 0xBDB7AC, 0x2A2013, 0xF2A541)
-            case (.swissGrid, false): (0xFFFFFF, 0x161616, 0x393939, 0xFBE9EA, 0xC41822)
-            case (.swissGrid, true): (0x161616, 0xFFFFFF, 0xC6C6C6, 0x3A2023, 0xFF8389)
+            case (.paperEdit, false): (0xF6EFE3, 0x2B2126, 0x75606A, 0xF2DFD9, 0x7A2E3C)
+            case (.paperEdit, true): (0x211A20, 0xF1E6DC, 0xB39AA5, 0x46303A, 0xE493A3)
+            case (.distantPeaks, false): (0xFAF5E9, 0x26221A, 0x6E6650, 0xF0E6C4, 0x7A5A16)
+            case (.distantPeaks, true): (0x1B1917, 0xF2ECDC, 0xB3A98E, 0x3C3524, 0xE3C878)
+            case (.soundField, _): (0x14101B, 0xF4ECDF, 0xA79A83, 0x322840, 0xE8C26A)
+            case (.swissGrid, false): (0xF7F9FB, 0x1C2836, 0x56667C, 0xE0E8F5, 0x2E4E8F)
+            case (.swissGrid, true): (0x121826, 0xEAF0F9, 0x9AAAC4, 0x22304E, 0x9DB9EC)
             case (.mangaShonen, false): (0xFFF9EC, 0x191512, 0x4A423A, 0xFBE3E0, 0xC81E1E)
             case (.mangaShonen, true): (0x1A1512, 0xFFF3E0, 0xE8D5BC, 0x4A1F1D, 0xFF6B5E)
             case (.mangaShojo, false): (0xFFF5F8, 0x2B1622, 0x5C3A4A, 0xFDE3EE, 0xC2255C)
@@ -2530,6 +2680,72 @@ struct FirefliesView: View {
             }
         }
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 玫瑰花瓣环境层：浪漫主义主题下缓慢飘落；减少动态效果时静止。
+struct RosePetalsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let columns: [Double] = [0.06, 0.19, 0.33, 0.47, 0.61, 0.75, 0.88, 0.97]
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation) { timeline in
+                let t = reduceMotion ? 0.0 : timeline.date.timeIntervalSinceReferenceDate
+                ForEach(0..<columns.count, id: \.self) { i in
+                    let duration = 9.0 + Double(i) * 1.1
+                    let progress = (t + Double(i) * 2.3).truncatingRemainder(dividingBy: duration) / duration
+                    let y = progress * (Double(geo.size.height) + 80) - 40
+                    let x = Double(geo.size.width) * columns[i] + sin((t + Double(i)) * 0.7) * 22
+                    let petal = Capsule()
+                        .fill(Theme.accent.opacity(0.34))
+                        .frame(width: 12, height: 7)
+                        .rotationEffect(.degrees(t * 30 + Double(i) * 47))
+                    petal.position(x: CGFloat(x), y: CGFloat(y))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 浪漫主义编号签：罗马数字 + 花饰，对应漫画主题的分镜编号「第01話」。
+struct RomanticNumeralBadge: View {
+    let numeral: String
+    var body: some View {
+        HStack(spacing: 4) {
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1).frame(width: 9, height: 9)
+            Text(numeral).font(Theme.serif(11).italic()).foregroundStyle(Theme.accent)
+        }
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .background(Theme.bg)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Theme.accent.opacity(0.6), lineWidth: 0.75)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 浪漫主义 motto 徽章：衬线斜体法文词 + 花饰，对应漫画主题的拟声词气泡。
+struct RomanticMottoBadge: View {
+    let theme: AppThemeDirection
+    var body: some View {
+        HStack(spacing: 5) {
+            EditionBloom(index: (theme.collectionIndex ?? 1) - 1).frame(width: 11, height: 11)
+            Text(theme.motto)
+                .font(Theme.serif(12).italic())
+                .foregroundStyle(Theme.accent)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(Theme.accent.opacity(0.5), lineWidth: 0.75)
+        }
+        .rotationEffect(.degrees(-2))
         .accessibilityHidden(true)
     }
 }

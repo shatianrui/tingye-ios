@@ -12,7 +12,8 @@ struct ReaderEditionHeading: View {
     var titleIdentifier: String? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var centered: Bool { direction == .distantPeaks }
+    // v33 浪漫主义：四套精品主题统一居中章题。
+    private var centered: Bool { direction.collectionIndex != nil }
     private var font: Font {
         let style: Font.TextStyle = compact ? .headline : .title2
         return Theme.serif(compact ? 17 : (direction.collectionIndex == nil ? 23 : 26), relativeTo: style)
@@ -37,6 +38,9 @@ struct ReaderEditionHeading: View {
                     if direction.isManga {
                         MangaSpeechBubble(text: direction.sfxWord, filled: true)
                             .offset(y: -26)
+                    } else if direction.collectionIndex != nil {
+                        RomanticMottoBadge(theme: direction)
+                            .offset(y: -30)
                     }
                     EditionArtwork(theme: direction)
                         .frame(width: 68, height: 68)
@@ -54,7 +58,7 @@ struct ReaderEditionHeading: View {
     private var heading: some View {
         Text(title)
             .font(font)
-            .tracking(!compact && direction == .distantPeaks ? 2 : 0)
+            .tracking(!compact && direction.collectionIndex != nil ? 2 : 0)
             .foregroundStyle(ink)
             .multilineTextAlignment(centered ? .center : .leading)
             .lineLimit(2)
@@ -63,7 +67,7 @@ struct ReaderEditionHeading: View {
 
     private var subtitle: some View {
         Text(detail)
-            .font(direction == .soundField ? .caption.monospaced() : .caption)
+            .font(.caption)
             .foregroundStyle(secondary)
             .lineLimit(1)
     }
@@ -126,7 +130,7 @@ struct ReaderBottomMenu<Navigation: View, Actions: View, Playback: View>: View {
 
 extension View {
     func readerMenuSurface() -> some View {
-        let radius: CGFloat = Theme.direction == .swissGrid ? 0 : 24
+        let radius: CGFloat = 24
         let shape = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius)
         return clipShape(shape)
             .background {
@@ -381,7 +385,7 @@ extension View {
     func readingControlSurface(illustrated spansWidth: Bool = false) -> some View {
         let activeTheme = Theme.direction
         let shape = RoundedRectangle(cornerRadius: spansWidth ? 0 : Theme.radius, style: .continuous)
-        let fillColor = activeTheme == .paperEdit ? Theme.bg : Theme.surface
+        let fillColor = Theme.surface
         return self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
             .background {
                 if activeTheme.isManga {
@@ -394,7 +398,7 @@ extension View {
                     .allowsHitTesting(false)
                 } else {
                     shape.fill(fillColor)
-                        .shadow(color: spansWidth || activeTheme == .swissGrid ? .clear : Color.black.opacity(0.08),
+                        .shadow(color: spansWidth ? .clear : Color.black.opacity(0.08),
                                 radius: 12, x: 0, y: 4)
                         .allowsHitTesting(false)
                 }
