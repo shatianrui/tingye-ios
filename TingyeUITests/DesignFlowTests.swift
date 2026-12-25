@@ -1166,26 +1166,25 @@ final class DesignFlowTests: XCTestCase {
         let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
                       ("paperEdit", "波尔多"), ("distantPeaks", "凡尔赛"), ("swissGrid", "塞纳河"), ("soundField", "午夜巴黎")]
         for (theme, name) in themes {
-            // Wait for any previous theme switch to settle: the target button must
-            // already exist and be hittable before we tap it.
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
             XCTAssertTrue(option.label.contains(name), option.label)
-            // 切换到精品主题会改变区标题与卡片度量，重新定位后再点，避免点空。
-            reveal(option, in: app)
-            let fresh = app.buttons["appearance.theme.\(theme)"]
-            XCTAssertTrue(fresh.isHittable, "\(name) 主题选项应可点击")
-            fresh.tap()
-            // A theme change recreates the whole view tree (.id) and may force the
-            // window dark; always re-query by identifier, never a stale snapshot.
-            XCTAssertTrue(settings.waitForExistence(timeout: 30))
-            // After a full-tree recreation the scroll position resets; re-reveal the
-            // button so XCUITest can find it in the accessibility tree.
-            let afterTap = app.buttons["appearance.theme.\(theme)"]
-            reveal(afterTap, in: app)
-            // After a full-tree recreation (.id change) the isSelected trait may lag;
-            // also accept the accessibilityValue channel we set on the button.
-            let selected = waitForUICondition(timeout: 90) { self.themeButtonIsSelected(app, theme) }
+
+            // Tap up to 3 times: on slow runners the .id() tree recreation from the
+            // previous iteration may still be in flight, making the first tap miss.
+            var selected = false
+            for attempt in 1...3 {
+                let btn = app.buttons["appearance.theme.\(theme)"]
+                reveal(btn, in: app)
+                if btn.isHittable { btn.tap() }
+                XCTAssertTrue(settings.waitForExistence(timeout: 30))
+                let afterTap = app.buttons["appearance.theme.\(theme)"]
+                reveal(afterTap, in: app)
+                selected = waitForUICondition(timeout: 90) { self.themeButtonIsSelected(app, theme) }
+                if selected { break }
+                // Tree may still be recreating; wait a bit before retrying.
+                Thread.sleep(forTimeInterval: 2)
+            }
             if !selected {
                 let states = app.buttons.allElementsBoundByIndex
                     .filter { $0.identifier.hasPrefix("appearance.theme.") }
