@@ -326,11 +326,17 @@ private struct ComicPage: View {
         }
         .animation(.easeOut(duration: 0.3), value: image != nil)
         // 漫画主题：每一页漫画镶在白纸分格里，配粗墨线和错位墨影。
+        // 错位实心影画在背景形状层，避免 .shadow(radius: 0) 透传到图片、边框与加载文案导致重影。
         .padding(.vertical, Theme.direction.isManga && fit != .thumbnail ? 8 : 0)
         .padding(.horizontal, Theme.direction.isManga && fit != .thumbnail ? 12 : 0)
         .background {
             if Theme.direction.isManga && fit != .thumbnail {
-                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.surface)
+                let panelShape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+                ZStack {
+                    panelShape.fill(Theme.ink.opacity(0.9)).offset(x: 4, y: 4)
+                    panelShape.fill(Theme.surface)
+                }
+                .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .overlay {
@@ -340,8 +346,6 @@ private struct ComicPage: View {
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .shadow(color: Theme.direction.isManga && fit != .thumbnail ? Theme.ink.opacity(0.9) : .clear,
-                radius: 0, x: 4, y: 4)
         .accessibilityLabel("第 \(index + 1) 页")
         .onChange(of: version) { _, _ in image = nil; attempted = false }
         .task(id: "\(index)-\(version)") {

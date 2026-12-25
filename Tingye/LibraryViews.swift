@@ -798,12 +798,14 @@ struct AppThemePicker: View {
             .padding(9)
             .frame(maxWidth: .infinity, minHeight: Theme.iconButtonSize, alignment: .leading)
             .foregroundStyle(palette.ink)
-            .background(palette.surface, in: shape)
+            .background {
+                shape.fill(palette.surface)
+                    .shadow(color: isCollection ? (selected ? palette.accent.opacity(0.18) : Color.black.opacity(previewScheme == .dark ? 0.22 : 0.05)) : .clear,
+                            radius: selected ? 10 : 6, x: 0, y: 3)
+            }
             .overlay {
                 shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
             }
-            .shadow(color: isCollection ? (selected ? palette.accent.opacity(0.18) : Color.black.opacity(previewScheme == .dark ? 0.22 : 0.05)) : .clear,
-                    radius: selected ? 10 : 6, x: 0, y: 3)
             .contentShape(shape)
             .environment(\.colorScheme, previewScheme)
         }

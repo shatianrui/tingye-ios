@@ -995,7 +995,7 @@ struct ShelfView: View {
         let framed = [.distantPeaks, .soundField].contains(activeTheme)
         return VStack(alignment: .leading, spacing: 0) {
             FlexibleCover(title: entry.title, color: entry.color, author: entry.author, image: Theme.jacket(model.covers[entry.id], bookID: entry.id), index: nil)
-                .shadow(color: Color.black.opacity(activeTheme == .soundField ? 0.30 : (activeTheme == .distantPeaks ? 0.09 : 0.04)),
+                .shadow(color: activeTheme.isManga ? .clear : Color.black.opacity(activeTheme == .soundField ? 0.30 : (activeTheme == .distantPeaks ? 0.09 : 0.04)),
                         radius: activeTheme == .distantPeaks ? 10 : 5, x: 0, y: 3)
                 .overlay(alignment: .topLeading) {
                     if entry.isHidden {

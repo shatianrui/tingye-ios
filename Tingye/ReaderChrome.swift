@@ -381,8 +381,24 @@ extension View {
     func readingControlSurface(illustrated spansWidth: Bool = false) -> some View {
         let activeTheme = Theme.direction
         let shape = RoundedRectangle(cornerRadius: spansWidth ? 0 : Theme.radius, style: .continuous)
+        let fillColor = activeTheme == .paperEdit ? Theme.bg : Theme.surface
         return self.padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
-            .background(activeTheme == .paperEdit ? Theme.bg : Theme.surface, in: shape)
+            .background {
+                if activeTheme.isManga {
+                    ZStack {
+                        if !spansWidth {
+                            shape.fill(Theme.ink.opacity(0.9)).offset(x: 4, y: 4)
+                        }
+                        shape.fill(fillColor)
+                    }
+                    .allowsHitTesting(false)
+                } else {
+                    shape.fill(fillColor)
+                        .shadow(color: spansWidth || activeTheme == .swissGrid ? .clear : Color.black.opacity(0.08),
+                                radius: 12, x: 0, y: 4)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay {
                 if !spansWidth && activeTheme.collectionIndex != nil {
                     if activeTheme.isManga {
@@ -402,10 +418,6 @@ extension View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-            .shadow(color: activeTheme.isManga ? Theme.ink.opacity(0.9)
-                        : (spansWidth || activeTheme == .swissGrid ? .clear : Color.black.opacity(0.08)),
-                    radius: activeTheme.isManga ? 0 : 12,
-                    x: activeTheme.isManga ? 4 : 0, y: activeTheme.isManga ? 4 : 4)
     }
 
     func readerToolTile(selected: Bool, prominent: Bool = false) -> some View {

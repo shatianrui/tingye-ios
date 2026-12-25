@@ -683,16 +683,20 @@ extension View {
                 .overlay(alignment: .bottom) { InkRule(height: Theme.hairline, color: Theme.lineField) }
         case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
             // 漫画分格：粗墨线面板 + 错位实心墨影 + 右下角网点。
-            // 网点角垫在背景层（随面板裁剪），避免 overlay 盖住右下角的内容（如外观筛选按钮）。
+            // 错位实心影与网点角都放在背景层：不可对整个容器挂 .shadow(radius: 0)，
+            // 否则 SwiftUI 会把硬影透传到每个子文字、图标、按钮和边框上导致重影模糊。
             self.background {
-                ZStack(alignment: .bottomTrailing) {
-                    shape.fill(Theme.surface)
-                    MangaHalftoneCorner().allowsHitTesting(false)
+                ZStack {
+                    shape.fill(Theme.ink.opacity(0.9)).offset(x: 4, y: 4)
+                    ZStack(alignment: .bottomTrailing) {
+                        shape.fill(Theme.surface)
+                        MangaHalftoneCorner().allowsHitTesting(false)
+                    }
+                    .clipShape(shape)
                 }
-                .clipShape(shape)
+                .allowsHitTesting(false)
             }
             .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) }
-            .shadow(color: Theme.ink.opacity(0.9), radius: 0, x: 4, y: 4)
         default:
             self.overlay(alignment: .top) { InkRule(height: Theme.hairline) }
         }
@@ -709,14 +713,22 @@ extension View {
     func floatingPanel(cornerRadius: CGFloat = Theme.radius) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if Theme.direction.isManga {
-            // 漫画浮层：粗墨线 + 错位实心影，不用模糊阴影。
-            return AnyView(self.glassSurface(in: shape)
-                .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) }
-                .shadow(color: Theme.ink.opacity(0.9), radius: 0, x: 5, y: 5))
+            // 漫画浮层：粗墨线 + 错位实心影，影画在背景形状层避免子内容重影。
+            return AnyView(self.background {
+                ZStack {
+                    shape.fill(Theme.ink.opacity(0.9)).offset(x: 5, y: 5)
+                    shape.fill(Theme.surface)
+                }
+                .allowsHitTesting(false)
+            }
+            .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) })
         }
-        return AnyView(self.glassSurface(in: shape)
-            .overlay { shape.strokeBorder(Theme.cardEdge, lineWidth: Theme.rule) }
-            .modifier(FloatingPanelShadow()))
+        return AnyView(self.background {
+            ThemeSurface(shape: AnyShape(shape))
+                .modifier(FloatingPanelShadow())
+                .allowsHitTesting(false)
+        }
+        .overlay { shape.strokeBorder(Theme.cardEdge, lineWidth: Theme.rule).allowsHitTesting(false) })
     }
 
     func glassSurface(in shape: Capsule, interactive: Bool = false) -> some View {
@@ -1464,9 +1476,17 @@ struct BookCoverView: View {
                               lineWidth: Theme.direction.isManga ? Theme.ruleHeavy : 0.5)
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
-        // 漫画主题：书封是一格分镜，配错位实心墨影。
-        .shadow(color: Theme.direction.isManga ? Theme.ink.opacity(0.9) : .clear,
-                radius: 0, x: Theme.direction.isManga ? 3 : 0, y: Theme.direction.isManga ? 3 : 0)
+        // 漫画主题：书封是一格分镜，错位实心墨影画在背景形状层，避免 .shadow(radius: 0) 透传到封面标题与边框产生重影。
+        .background {
+            if Theme.direction.isManga {
+                let coverShape = RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous)
+                ZStack {
+                    coverShape.fill(Theme.ink.opacity(0.9)).offset(x: 3, y: 3)
+                    coverShape.fill(Theme.surface2)
+                }
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
         .accessibilityElement()
         .accessibilityLabel("《\(title)》封面")
     }
@@ -1888,10 +1908,13 @@ struct SheetChrome<Content: View>: View {
             content
         }
         .padding(Theme.cardInset)
-        .glassSurface(in: AnyShape(SheetTopShape()))
         .overlay { SheetTopShape().stroke(Theme.chromeStrokeColor, lineWidth: Theme.chromeStrokeWidth).allowsHitTesting(false) }
         .clipShape(SheetTopShape())
-        .modifier(FloatingPanelShadow())
+        .background {
+            SheetTopShape().fill(Theme.surface)
+                .modifier(FloatingPanelShadow())
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -2751,11 +2774,16 @@ struct MangaSpeechBubble: View {
     }
 }
 
-/// 漫画分格卡片修饰：粗墨线面板 + 错位实心墨影。
+/// 漫画分格卡片修饰：粗墨线面板 + 错位实心墨影（影画在背景形状层，避免透传到子内容导致重影）。
 func mangaPanel<Content: View>(_ content: Content, cornerRadius: CGFloat = Theme.radius) -> some View {
     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     return content
-        .background(Theme.surface, in: shape)
+        .background {
+            ZStack {
+                shape.fill(Theme.ink.opacity(0.9)).offset(x: 4, y: 4)
+                shape.fill(Theme.surface)
+            }
+            .allowsHitTesting(false)
+        }
         .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) }
-        .shadow(color: Theme.ink.opacity(0.9), radius: 0, x: 4, y: 4)
 }
