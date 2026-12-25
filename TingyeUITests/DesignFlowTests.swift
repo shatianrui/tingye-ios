@@ -1179,7 +1179,7 @@ final class DesignFlowTests: XCTestCase {
             XCTAssertTrue(settings.waitForExistence(timeout: 30))
             // After a full-tree recreation (.id change) the isSelected trait may lag;
             // also accept the accessibilityValue channel we set on the button.
-            let selected = waitForUICondition(timeout: 60) { themeButtonIsSelected(app, theme) }
+            let selected = waitForUICondition(timeout: 60) { self.themeButtonIsSelected(app, theme) }
             if !selected {
                 let states = app.buttons.allElementsBoundByIndex
                     .filter { $0.identifier.hasPrefix("appearance.theme.") }
@@ -1245,7 +1245,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertGreaterThan(peaks.frame.midY, paperEdit.frame.midY, "辅助功能字号下应纵向排列主题选项")
         assertMinimumTapHeight(paperEdit)
         paperEdit.tap()
-        waitForReadingCondition({ themeButtonIsSelected(app, "paperEdit") }, "波尔多应读作当前所选主题")
+        waitForReadingCondition({ self.themeButtonIsSelected(app, "paperEdit") }, "波尔多应读作当前所选主题")
 
         let day = app.buttons["appearance.light"]
         let night = app.buttons["appearance.dark"]
@@ -1376,7 +1376,7 @@ final class DesignFlowTests: XCTestCase {
         let option = app.buttons["appearance.theme.\(id)"]
         reveal(option, in: app)
         option.tap()
-        waitForReadingCondition({ themeButtonIsSelected(app, id) }, "主题应保存为当前选择")
+        waitForReadingCondition({ self.themeButtonIsSelected(app, id) }, "主题应保存为当前选择")
         let back = navigation.buttons.firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         back.tap()
