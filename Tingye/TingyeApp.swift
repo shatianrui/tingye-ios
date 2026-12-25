@@ -54,10 +54,11 @@ private struct StudyWindow: View {
             .tint(Theme.clayDeep)
             .paperBackground()
             .background(WindowAppearance(style: selectedTheme.forcesDarkAppearance ? .dark : UIUserInterfaceStyle(appearance: appearanceMode)))
-            // In UI-test mode (-ui-fixture) skip the full-tree .id() recreation so
-            // XCUITest can keep stable element references across theme switches.
-            // @AppStorage already triggers body recomputation which re-reads Theme.direction.
+            // In UI-test mode (-ui-fixture) skip theme from the .id() so XCUITest keeps
+            // stable element references across theme switches. Appearance (dark/light)
+            // and anime mode still force recreation because they change window chrome.
             .modifier(ConditionalID(enabled: !UIReview.isolated, value: "\(selectedTheme.rawValue)/\(animeMode)"))
+            .modifier(ConditionalID(enabled: UIReview.isolated, value: "\(appearanceMode)/\(animeMode)"))
             .modifier(AppLockGate(onUnlocked: { appUnlocked = true }))
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background, appLockEnabled { appUnlocked = false }
