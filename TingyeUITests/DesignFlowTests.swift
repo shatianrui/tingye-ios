@@ -1195,7 +1195,7 @@ final class DesignFlowTests: XCTestCase {
         for id in ["paperEdit", "distantPeaks", "soundField", "swissGrid"] {
             selectEditionFromShelf(id, in: app)
             for key in ["shelf.search", "import.book", "study.heroContinue", "study.heroListen"] {
-                let button = app.buttons[key]
+                let button = app.buttons[key].firstMatch
                 reveal(button, in: app)
                 XCTAssertTrue(button.isHittable, "\(id) · \(key)")
                 assertMinimumTapHeight(button)
