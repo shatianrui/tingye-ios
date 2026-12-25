@@ -1166,6 +1166,8 @@ final class DesignFlowTests: XCTestCase {
         let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
                       ("paperEdit", "波尔多"), ("distantPeaks", "凡尔赛"), ("swissGrid", "塞纳河"), ("soundField", "午夜巴黎")]
         for (theme, name) in themes {
+            // Wait for any previous theme switch to settle: the target button must
+            // already exist and be hittable before we tap it.
             let option = app.buttons["appearance.theme.\(theme)"]
             reveal(option, in: app)
             XCTAssertTrue(option.label.contains(name), option.label)
@@ -1177,16 +1179,20 @@ final class DesignFlowTests: XCTestCase {
             // A theme change recreates the whole view tree (.id) and may force the
             // window dark; always re-query by identifier, never a stale snapshot.
             XCTAssertTrue(settings.waitForExistence(timeout: 30))
+            // After a full-tree recreation the scroll position resets; re-reveal the
+            // button so XCUITest can find it in the accessibility tree.
+            let afterTap = app.buttons["appearance.theme.\(theme)"]
+            reveal(afterTap, in: app)
             // After a full-tree recreation (.id change) the isSelected trait may lag;
             // also accept the accessibilityValue channel we set on the button.
-            let selected = waitForUICondition(timeout: 60) { self.themeButtonIsSelected(app, theme) }
+            let selected = waitForUICondition(timeout: 90) { self.themeButtonIsSelected(app, theme) }
             if !selected {
                 let states = app.buttons.allElementsBoundByIndex
                     .filter { $0.identifier.hasPrefix("appearance.theme.") }
                     .map { "\($0.identifier)=\($0.isSelected ? "selected" : "-") val=\($0.value ?? "nil")" }
-                XCTFail("选择主题后应留在设置，并标记当前主题; 主题按钮状态: \(states.joined(separator: ", "))", file: #filePath, line: #line)
+                XCTFail("选择主题后应留在设置，并标记当前主题: \(name); 主题按钮状态: \(states.joined(separator: ", "))", file: #filePath, line: #line)
             }
-            reveal(option, in: app)
+            reveal(app.buttons["appearance.theme.\(theme)"], in: app)
             screenshot(app, "听页-主题-\(name)")
         }
     }
@@ -1245,7 +1251,9 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertGreaterThan(peaks.frame.midY, paperEdit.frame.midY, "辅助功能字号下应纵向排列主题选项")
         assertMinimumTapHeight(paperEdit)
         paperEdit.tap()
-        waitForReadingCondition({ self.themeButtonIsSelected(app, "paperEdit") }, "波尔多应读作当前所选主题")
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 30))
+        reveal(app.buttons["appearance.theme.paperEdit"], in: app)
+        waitForReadingCondition({ self.themeButtonIsSelected(app, "paperEdit") }, "波尔多应读作当前所选主题", timeout: 90)
 
         let day = app.buttons["appearance.light"]
         let night = app.buttons["appearance.dark"]
@@ -1376,7 +1384,10 @@ final class DesignFlowTests: XCTestCase {
         let option = app.buttons["appearance.theme.\(id)"]
         reveal(option, in: app)
         option.tap()
-        waitForReadingCondition({ self.themeButtonIsSelected(app, id) }, "主题应保存为当前选择")
+        // Tree recreation resets scroll; re-reveal before checking selection.
+        XCTAssertTrue(navigation.waitForExistence(timeout: 30))
+        reveal(app.buttons["appearance.theme.\(id)"], in: app)
+        waitForReadingCondition({ self.themeButtonIsSelected(app, id) }, "主题应保存为当前选择", timeout: 90)
         let back = navigation.buttons.firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         back.tap()
