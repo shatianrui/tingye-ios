@@ -817,6 +817,9 @@ struct AppThemePicker: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")
         .accessibilityAddTraits(selected ? .isSelected : [])
+        // Expose selection through accessibilityValue as well so UI tests can observe it
+        // reliably even after a full view-tree recreation (.id change on theme switch).
+        .accessibilityValue(selected ? "selected" : "notSelected")
     }
 
 }

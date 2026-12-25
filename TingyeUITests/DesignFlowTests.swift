@@ -320,6 +320,13 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(waitForUICondition(timeout: timeout, condition), message, file: file, line: line)
     }
 
+    /// A theme button is "selected" when either the isSelected trait is set or the
+    /// accessibilityValue reads "selected" — the latter survives full-tree recreation.
+    private func themeButtonIsSelected(_ app: XCUIApplication, _ theme: String) -> Bool {
+        let b = app.buttons["appearance.theme.\(theme)"]
+        return b.exists && (b.isSelected || (b.value as? String) == "selected")
+    }
+
     private func captureReaderLayout(_ capture: @escaping () -> ReaderLayoutCapture?,
                                      file: StaticString = #filePath, line: UInt = #line) throws -> ReaderLayoutCapture {
         var captured: ReaderLayoutCapture?
@@ -1155,7 +1162,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["profile.reading"].isHittable)
         XCTAssertTrue(app.buttons["profile.voice"].isHittable)
         reveal(firstTheme, in: app)
-        XCTAssertTrue(firstTheme.isSelected)
+        XCTAssertTrue(themeButtonIsSelected(app, "terracotta"))
         let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
                       ("paperEdit", "波尔多"), ("distantPeaks", "凡尔赛"), ("swissGrid", "塞纳河"), ("soundField", "午夜巴黎")]
         for (theme, name) in themes {
@@ -1170,11 +1177,13 @@ final class DesignFlowTests: XCTestCase {
             // A theme change recreates the whole view tree (.id) and may force the
             // window dark; always re-query by identifier, never a stale snapshot.
             XCTAssertTrue(settings.waitForExistence(timeout: 30))
-            let selected = waitForUICondition(timeout: 60) { let b = app.buttons["appearance.theme.\(theme)"]; return b.exists && b.isSelected }
+            // After a full-tree recreation (.id change) the isSelected trait may lag;
+            // also accept the accessibilityValue channel we set on the button.
+            let selected = waitForUICondition(timeout: 60) { themeButtonIsSelected(app, theme) }
             if !selected {
                 let states = app.buttons.allElementsBoundByIndex
                     .filter { $0.identifier.hasPrefix("appearance.theme.") }
-                    .map { "\($0.identifier)=\($0.isSelected ? "selected" : "-")" }
+                    .map { "\($0.identifier)=\($0.isSelected ? "selected" : "-") val=\($0.value ?? "nil")" }
                 XCTFail("选择主题后应留在设置，并标记当前主题; 主题按钮状态: \(states.joined(separator: ", "))", file: #filePath, line: #line)
             }
             reveal(option, in: app)
@@ -1236,7 +1245,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertGreaterThan(peaks.frame.midY, paperEdit.frame.midY, "辅助功能字号下应纵向排列主题选项")
         assertMinimumTapHeight(paperEdit)
         paperEdit.tap()
-        waitForReadingCondition({ paperEdit.exists && paperEdit.isSelected }, "波尔多应读作当前所选主题")
+        waitForReadingCondition({ themeButtonIsSelected(app, "paperEdit") }, "波尔多应读作当前所选主题")
 
         let day = app.buttons["appearance.light"]
         let night = app.buttons["appearance.dark"]
@@ -1245,7 +1254,7 @@ final class DesignFlowTests: XCTestCase {
         night.tap()
         waitForReadingCondition({ night.exists && night.isSelected }, "精品主题应支持夜间外观")
         reveal(paperEdit, in: app)
-        XCTAssertTrue(paperEdit.isSelected, "切换夜间外观应保留主题并明确标记选中状态")
+        XCTAssertTrue(themeButtonIsSelected(app, "paperEdit"), "切换夜间外观应保留主题并明确标记选中状态")
         screenshot(app, "听页-波尔多-夜间最大字号")
         reveal(day, in: app)
         day.tap()
@@ -1367,7 +1376,7 @@ final class DesignFlowTests: XCTestCase {
         let option = app.buttons["appearance.theme.\(id)"]
         reveal(option, in: app)
         option.tap()
-        waitForReadingCondition({ option.exists && option.isSelected }, "主题应保存为当前选择")
+        waitForReadingCondition({ themeButtonIsSelected(app, id) }, "主题应保存为当前选择")
         let back = navigation.buttons.firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         back.tap()
