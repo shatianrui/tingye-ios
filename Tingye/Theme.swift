@@ -191,6 +191,57 @@ struct FleuronDivider: View {
     }
 }
 
+/// 四角 L 形卷草 ornament，贴着画框内缘。
+struct CornerOrnaments: View {
+    var inset: CGFloat = 6
+    var length: CGFloat = 16
+    var color: Color = Theme.accent
+    var body: some View {
+        GeometryReader { geo in
+            let c = color.opacity(0.55)
+            Path { p in
+                let w = geo.size.width, h = geo.size.height, i = inset, l = length
+                p.move(to: CGPoint(x: i, y: i + l)); p.addLine(to: CGPoint(x: i, y: i)); p.addLine(to: CGPoint(x: i + l, y: i))
+                p.move(to: CGPoint(x: w - i - l, y: i)); p.addLine(to: CGPoint(x: w - i, y: i)); p.addLine(to: CGPoint(x: w - i, y: i + l))
+                p.move(to: CGPoint(x: i, y: h - i - l)); p.addLine(to: CGPoint(x: i, y: h - i)); p.addLine(to: CGPoint(x: i + l, y: h - i))
+                p.move(to: CGPoint(x: w - i - l, y: h - i)); p.addLine(to: CGPoint(x: w - i, y: h - i)); p.addLine(to: CGPoint(x: w - i, y: h - i - l))
+            }
+            .stroke(c, lineWidth: 1.2)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 精品主题的整页氛围：中心微亮的纸面晕影 + 右下巨型花饰水印 + 四角卷草。
+struct RomanticBackdrop: View {
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [Theme.surface.opacity(0.5), .clear],
+                           center: .center, startRadius: 40, endRadius: 560)
+            .ignoresSafeArea()
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
+                .frame(width: 460, height: 460)
+                .opacity(0.055)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .offset(x: 60, y: 70)
+            GeometryReader { geo in
+                let c = Theme.accent.opacity(0.16)
+                Path { p in
+                    let m = 26.0, l = 64.0
+                    p.move(to: CGPoint(x: m, y: m + l)); p.addQuadCurve(to: CGPoint(x: m, y: m), control: CGPoint(x: m, y: m)); p.addLine(to: CGPoint(x: m + l, y: m))
+                    p.move(to: CGPoint(x: geo.size.width - m - l, y: m)); p.addLine(to: CGPoint(x: geo.size.width - m, y: m)); p.addLine(to: CGPoint(x: geo.size.width - m, y: m + l))
+                    p.move(to: CGPoint(x: m, y: geo.size.height - m - l)); p.addLine(to: CGPoint(x: m, y: geo.size.height - m)); p.addLine(to: CGPoint(x: m + l, y: geo.size.height - m))
+                    p.move(to: CGPoint(x: geo.size.width - m - l, y: geo.size.height - m)); p.addLine(to: CGPoint(x: geo.size.width - m, y: geo.size.height - m)); p.addLine(to: CGPoint(x: geo.size.width - m, y: geo.size.height - m - l))
+                }
+                .stroke(c, lineWidth: 2)
+            }
+            .ignoresSafeArea()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct EditionArtwork: View {
     let theme: AppThemeDirection
     var animated = false
@@ -698,6 +749,7 @@ extension View {
                         .strokeBorder(Theme.accent.opacity(0.4), lineWidth: 0.5)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
+                .overlay { CornerOrnaments(inset: 6, length: 16).allowsHitTesting(false) }
         case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
             // 漫画分格：粗墨线面板 + 错位实心墨影 + 右下角网点。
             // 错位实心影与网点角都放在背景层：不可对整个容器挂 .shadow(radius: 0)，
@@ -769,6 +821,10 @@ extension View {
     func paperBackground() -> some View {
         self.background {
             Theme.pageBackground.ignoresSafeArea()
+            // 浪漫主义：纸面微晕 + 巨型花饰水印 + 四角卷草，纯矢量绘制不依赖图片资源。
+            if Theme.direction.collectionIndex != nil {
+                RomanticBackdrop()
+            }
             // 漫画主题：整页铺极淡网点，右上角一枚巨型拟声词水印，漫画随处可见。
             if Theme.direction.isManga {
                 MangaHalftoneField()
@@ -1087,7 +1143,15 @@ struct PrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
             .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(foreground)
-            .background(fill, in: shape)
+            .background {
+                if Theme.direction.collectionIndex != nil && fill == Theme.primaryFill {
+                    // 精品主题主按钮：主色渐变 + 内缘金线，更有仪式感。
+                    LinearGradient(colors: [fill, fill.opacity(0.78)], startPoint: .top, endPoint: .bottom)
+                        .clipShape(shape)
+                } else {
+                    shape.fill(fill)
+                }
+            }
             .overlay {
                 if Theme.direction == .distantPeaks {
                     shape.strokeBorder(
@@ -1385,8 +1449,14 @@ struct PageMasthead: View {
                 HStack {
                     if let kicker {
                         HStack(spacing: 6) {
+                            if Theme.direction.collectionIndex != nil {
+                                Rectangle().fill(Theme.accent.opacity(0.6)).frame(width: 22, height: 0.5).accessibilityHidden(true)
+                            }
                             ThemeBrandEmblem(theme: Theme.direction, size: 9)
                             Text(L(kicker).localUppercased).foregroundStyle(Theme.accent)
+                            if Theme.direction.collectionIndex != nil {
+                                Rectangle().fill(Theme.accent.opacity(0.6)).frame(width: 22, height: 0.5).accessibilityHidden(true)
+                            }
                         }
                     }
                     Spacer()
@@ -1496,10 +1566,18 @@ struct BookCoverView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous)
-                .strokeBorder(Theme.direction.isManga ? Theme.ink : Theme.lineField,
-                              lineWidth: Theme.direction.isManga ? Theme.ruleHeavy : 0.5)
-                .allowsHitTesting(false).accessibilityHidden(true)
+            let cr = Theme.coverRadius(width)
+            ZStack {
+                RoundedRectangle(cornerRadius: cr, style: .continuous)
+                    .strokeBorder(Theme.direction.isManga ? Theme.ink : Theme.lineField,
+                                  lineWidth: Theme.direction.isManga ? Theme.ruleHeavy : 0.5)
+                if Theme.direction.collectionIndex != nil {
+                    // 精品主题：占位封面内嵌一道金线，像精装封面的烫金框。
+                    RoundedRectangle(cornerRadius: max(0, cr - 3), style: .continuous)
+                        .strokeBorder(Theme.accent.opacity(0.55), lineWidth: 0.75)
+                }
+            }
+            .allowsHitTesting(false).accessibilityHidden(true)
         }
         // 漫画主题：书封是一格分镜，错位实心墨影画在背景形状层，避免 .shadow(radius: 0) 透传到封面标题与边框产生重影。
         .background {
