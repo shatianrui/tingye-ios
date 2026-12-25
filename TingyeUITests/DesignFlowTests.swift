@@ -1172,8 +1172,10 @@ final class DesignFlowTests: XCTestCase {
             XCTAssertTrue(settings.waitForExistence(timeout: 30))
             let selected = waitForUICondition(timeout: 60) { let b = app.buttons["appearance.theme.\(theme)"]; return b.exists && b.isSelected }
             if !selected {
-                let ids = app.buttons.allElementsBoundByIndex.map { $0.identifier }.filter { !$0.isEmpty }
-                XCTFail("选择主题后应留在设置，并标记当前主题; 现存按钮: \(ids.joined(separator: ", "))", file: #filePath, line: #line)
+                let states = app.buttons.allElementsBoundByIndex
+                    .filter { $0.identifier.hasPrefix("appearance.theme.") }
+                    .map { "\($0.identifier)=\($0.isSelected ? "selected" : "-")" }
+                XCTFail("选择主题后应留在设置，并标记当前主题; 主题按钮状态: \(states.joined(separator: ", "))", file: #filePath, line: #line)
             }
             reveal(option, in: app)
             screenshot(app, "听页-主题-\(name)")
