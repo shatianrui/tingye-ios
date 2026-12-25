@@ -1164,13 +1164,20 @@ final class DesignFlowTests: XCTestCase {
             XCTAssertTrue(option.label.contains(name), option.label)
             // 切换到精品主题会改变区标题与卡片度量，重新定位后再点，避免点空。
             reveal(option, in: app)
-            let fresh = app.buttons["appearance.theme.\(theme)"]
-            XCTAssertTrue(fresh.isHittable, "\(name) 主题选项应可点击")
-            fresh.tap()
-            // A theme change recreates the whole view tree (.id) and may force the
-            // window dark; always re-query by identifier, never a stale snapshot.
-            XCTAssertTrue(settings.waitForExistence(timeout: 30))
-            let selected = waitForUICondition(timeout: 60) { let b = app.buttons["appearance.theme.\(theme)"]; return b.exists && b.isSelected }
+            // 主题切换会整体重建视图树（.id）并可能强制窗口深色；合成触摸事件在
+            // 树重建期间偶发丢失（点按后 App 立即 idle、主题未变化），未生效时重新
+            // 定位并重点，最多三次。已选中的重复点按是安全的（按钮内部 guard）。
+            var selected = false
+            for _ in 1...3 {
+                let fresh = app.buttons["appearance.theme.\(theme)"]
+                XCTAssertTrue(fresh.isHittable, "\(name) 主题选项应可点击")
+                fresh.tap()
+                // A theme change recreates the whole view tree (.id) and may force the
+                // window dark; always re-query by identifier, never a stale snapshot.
+                XCTAssertTrue(settings.waitForExistence(timeout: 30))
+                selected = waitForUICondition(timeout: 20) { let b = app.buttons["appearance.theme.\(theme)"]; return b.exists && b.isSelected }
+                if selected { break }
+            }
             if !selected {
                 let states = app.buttons.allElementsBoundByIndex
                     .filter { $0.identifier.hasPrefix("appearance.theme.") }
