@@ -344,11 +344,11 @@ final class DesignFlowTests: XCTestCase {
     }
 
     /// 失败时输出所有主题按钮的选中/可点/可用状态与 frame，便于定位是触摸丢失还是标记未更新。
-    private func dumpThemeButtonStates(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        let states = app.buttons.allElementsBoundByIndex
+    private func themeButtonStates(_ app: XCUIApplication) -> String {
+        app.buttons.allElementsBoundByIndex
             .filter { $0.identifier.hasPrefix("appearance.theme.") }
             .map { "\($0.identifier)=\($0.isSelected ? "selected" : "-")/\($0.isEnabled ? "enabled" : "disabled")/\($0.isHittable ? "hittable" : "offscreen")@\(String(format: "%.0fx%.0f@%.0f,%.0f", $0.frame.width, $0.frame.height, $0.frame.minX, $0.frame.minY))" }
-        XCTFail("主题按钮状态: \(states.joined(separator: ", "))", file: file, line: line)
+            .joined(separator: ", ")
     }
 
     private func captureReaderLayout(_ capture: @escaping () -> ReaderLayoutCapture?,
@@ -1199,8 +1199,7 @@ final class DesignFlowTests: XCTestCase {
             // window dark; always re-query by identifier, never a stale snapshot.
             let selected = tapOptionUntilSelected("appearance.theme.\(theme)", in: app, landmark: settings)
             if !selected {
-                XCTFail("选择主题后应留在设置，并标记当前主题: \(name)", file: #filePath, line: #line)
-                dumpThemeButtonStates(app)
+                XCTFail("选择主题后应留在设置，并标记当前主题: \(name); 主题按钮状态: \(themeButtonStates(app))", file: #filePath, line: #line)
             }
             reveal(option, in: app)
             screenshot(app, "听页-主题-\(name)")
