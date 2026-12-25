@@ -1170,22 +1170,32 @@ final class DesignFlowTests: XCTestCase {
             reveal(option, in: app)
             XCTAssertTrue(option.label.contains(name), option.label)
 
-            // Tap up to 3 times: on slow runners the .id() tree recreation from the
-            // previous iteration may still be in flight, making the first tap miss.
-            var selected = false
-            for attempt in 1...3 {
+            // Tap up to 5 times. The .id() tree recreation from the previous theme
+            // switch can still be in flight, causing taps to land on the wrong
+            // button. After each tap, verify the *actual* selected theme; if it
+            // drifted, re-tap the correct one.
+            var ok = false
+            for attempt in 1...5 {
                 let btn = app.buttons["appearance.theme.\(theme)"]
                 reveal(btn, in: app)
-                if btn.isHittable { btn.tap() }
+                // Tap at the button's center to avoid hitting a neighbour during
+                // scroll drift.
+                if btn.isHittable {
+                    let f = btn.frame
+                    if f.width > 0 && f.height > 0 {
+                        app.coordinate(withNormalizedOffset: CGVector(dx: f.midX / app.frame.width, dy: f.midY / app.frame.height)).tap()
+                    } else {
+                        btn.tap()
+                    }
+                }
                 XCTAssertTrue(settings.waitForExistence(timeout: 30))
                 let afterTap = app.buttons["appearance.theme.\(theme)"]
                 reveal(afterTap, in: app)
-                selected = waitForUICondition(timeout: 90) { self.themeButtonIsSelected(app, theme) }
-                if selected { break }
-                // Tree may still be recreating; wait a bit before retrying.
+                ok = waitForUICondition(timeout: 60) { self.themeButtonIsSelected(app, theme) }
+                if ok { break }
                 Thread.sleep(forTimeInterval: 2)
             }
-            if !selected {
+            if !ok {
                 let states = app.buttons.allElementsBoundByIndex
                     .filter { $0.identifier.hasPrefix("appearance.theme.") }
                     .map { "\($0.identifier)=\($0.isSelected ? "selected" : "-") val=\($0.value ?? "nil")" }
