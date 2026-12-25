@@ -38,6 +38,9 @@ struct ReaderEditionHeading: View {
                     if direction.isManga {
                         MangaSpeechBubble(text: direction.sfxWord, filled: true)
                             .offset(y: -26)
+                    } else if direction.collectionIndex != nil {
+                        RomanticMottoBadge(theme: direction)
+                            .offset(y: -30)
                     }
                     EditionArtwork(theme: direction)
                         .frame(width: 68, height: 68)

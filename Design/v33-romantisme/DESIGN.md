@@ -17,7 +17,8 @@
 
 - **圆角**：paperEdit 14 / distantPeaks 18 / swissGrid 10 / soundField 22；四套精品主题按钮统一胶囊（28）。
 - **字体**：四套的眉题（masthead）与大标题（display）统一为宋体 `NotoSerifCJKsc-Regular`；界面正文仍为系统字体。
-- **氛围底纹**：精品主题整页叠加纯矢量 `RomanticBackdrop`——中心微亮纸面晕影、右下巨型花饰水印（5% 透明度）、四角卷草弧线，不依赖任何图片资源。
+- **氛围底纹**：精品主题整页叠加纯矢量 `RomanticBackdrop`——菱形暗纹点阵（`RomanticDamaskField`，Canvas 绘制）、中心微亮纸面晕影、双花饰水印（右下 460pt + 左上 190pt）、四角卷草弧线，零图片资源；环境层 `RosePetalsView` 飘落花瓣（午夜巴黎保留萤火虫）。
+- **全软件装饰密度对标漫画主题**：法文 motto 徽章 `RomanticMottoBadge`（Amour fou / Joie de vivre / Lumière / Bonne nuit）出现在外观区标题、阅读章题与书架空状态；扉页角标 `RomanticNumeralBadge`（Ⅰ–Ⅳ）替代漫画的「第01話」签。
 - **装饰**：品牌徽章为十二瓣花饰 `EditionBloom`（酒红 / 古董金 / 河蓝 / 烛金）；栏目标题下为居中「发丝线 — 花饰 — 发丝线」分隔（`FleuronDivider`）；卡片为鎏金双线画框 + 四角 L 形角饰（`CornerOrnaments`）；主按钮为渐变实底 + 内缘金线；占位封面内嵌烫金框；进度条末端菱形金珠；页眉眉题两侧翼线；外观选择器与扉页使用罗马数字编号（Ⅰ–Ⅳ）；扉页卡片双线画框；插画带角部卷草花饰。
 - **插画（轻量矢量）**：`Edition-{paperEdit,distantPeaks,swissGrid,soundField}.imageset/art.svg` 重绘为单文件 SVG 徽章插画——玫瑰、鸢尾花、河波落日、星月玫瑰，共约 8 KB（原 PNG 四张约 73 KB），分辨率自适应，`UIImage(named:)` 直接可用。
 - **无封面占位封**：拼贴 / 色块 / 版式 / 声波四款占位封全部换用新主题色。

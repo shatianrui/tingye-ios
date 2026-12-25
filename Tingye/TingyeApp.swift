@@ -338,8 +338,11 @@ struct StudyRootView: View {
         .overlay {
             if Theme.animeEnabled && appUnlocked && path.isEmpty && model.selectedBook == nil && !model.showingPlayer {
                 Group {
-                    if AppThemeDirection.current == .soundField {
+                    let current = AppThemeDirection.current
+                    if current == .soundField {
                         FirefliesView()
+                    } else if current.collectionIndex != nil {
+                        RosePetalsView()
                     } else {
                         SakuraPetalsView()
                     }

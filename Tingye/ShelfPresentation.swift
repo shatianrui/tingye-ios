@@ -337,8 +337,13 @@ private struct EditionFeature: View {
         }
         .overlay(alignment: .topLeading) {
             if Theme.animeEnabled, let index = theme.collectionIndex {
-                PanelTalkBadge(number: index)
-                    .offset(x: -4, y: -10)
+                if theme.isManga {
+                    PanelTalkBadge(number: index)
+                        .offset(x: -4, y: -10)
+                } else {
+                    RomanticNumeralBadge(numeral: theme.collectionNumeral)
+                        .offset(x: -4, y: -10)
+                }
             }
         }
     }

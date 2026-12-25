@@ -99,6 +99,16 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         default: ""
         }
     }
+    /// 浪漫主义主题的法文 motto，像拟声词一样点缀栏目标题、空状态与章题。
+    var motto: String {
+        switch self {
+        case .paperEdit: "Amour fou"
+        case .distantPeaks: "Joie de vivre"
+        case .swissGrid: "Lumière"
+        case .soundField: "Bonne nuit"
+        default: ""
+        }
+    }
     var artworkName: String { "Edition-" + rawValue }
     var plateColor: Color {
         switch self {
@@ -212,20 +222,57 @@ struct CornerOrnaments: View {
     }
 }
 
-/// 精品主题的整页氛围：中心微亮的纸面晕影 + 右下巨型花饰水印 + 四角卷草。
+/// 浪漫主义暗纹：菱形点阵（暗花缎面），Canvas 绘制，零图片资源。
+struct RomanticDamaskField: View {
+    var color: Color = Theme.accent.opacity(0.05)
+    var spacing: CGFloat = 26
+    var body: some View {
+        Canvas { context, size in
+            var y = spacing / 2
+            var row = 0
+            while y < size.height {
+                var x = spacing / 2 + (row.isMultiple(of: 2) ? 0 : spacing / 2)
+                while x < size.width {
+                    let r: CGFloat = 1.6
+                    var diamond = Path()
+                    diamond.move(to: CGPoint(x: x, y: y - r))
+                    diamond.addLine(to: CGPoint(x: x + r, y: y))
+                    diamond.addLine(to: CGPoint(x: x, y: y + r))
+                    diamond.addLine(to: CGPoint(x: x - r, y: y))
+                    diamond.closeSubpath()
+                    context.fill(diamond, with: .color(color))
+                    x += spacing
+                }
+                y += spacing
+                row += 1
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 精品主题的整页氛围：暗纹底 + 中心微亮晕影 + 双花饰水印 + 四角卷草。
 struct RomanticBackdrop: View {
     var body: some View {
         ZStack {
+            RomanticDamaskField()
+                .ignoresSafeArea()
             RadialGradient(colors: [Theme.surface.opacity(0.5), .clear],
                            center: .center, startRadius: 40, endRadius: 560)
             .ignoresSafeArea()
             EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
                 .frame(width: 460, height: 460)
-                .opacity(0.055)
+                .opacity(0.08)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .offset(x: 60, y: 70)
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
+                .frame(width: 190, height: 190)
+                .opacity(0.07)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .offset(x: -40, y: -30)
             GeometryReader { geo in
-                let c = Theme.accent.opacity(0.16)
+                let c = Theme.accent.opacity(0.22)
                 Path { p in
                     let m = 26.0, l = 64.0
                     p.move(to: CGPoint(x: m, y: m + l)); p.addQuadCurve(to: CGPoint(x: m, y: m), control: CGPoint(x: m, y: m)); p.addLine(to: CGPoint(x: m + l, y: m))
@@ -2633,6 +2680,72 @@ struct FirefliesView: View {
             }
         }
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 玫瑰花瓣环境层：浪漫主义主题下缓慢飘落；减少动态效果时静止。
+struct RosePetalsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let columns: [Double] = [0.06, 0.19, 0.33, 0.47, 0.61, 0.75, 0.88, 0.97]
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation) { timeline in
+                let t = reduceMotion ? 0.0 : timeline.date.timeIntervalSinceReferenceDate
+                ForEach(0..<columns.count, id: \.self) { i in
+                    let duration = 9.0 + Double(i) * 1.1
+                    let progress = (t + Double(i) * 2.3).truncatingRemainder(dividingBy: duration) / duration
+                    let y = progress * (Double(geo.size.height) + 80) - 40
+                    let x = Double(geo.size.width) * columns[i] + sin((t + Double(i)) * 0.7) * 22
+                    let petal = Capsule()
+                        .fill(Theme.accent.opacity(0.34))
+                        .frame(width: 12, height: 7)
+                        .rotationEffect(.degrees(t * 30 + Double(i) * 47))
+                    petal.position(x: CGFloat(x), y: CGFloat(y))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 浪漫主义编号签：罗马数字 + 花饰，对应漫画主题的分镜编号「第01話」。
+struct RomanticNumeralBadge: View {
+    let numeral: String
+    var body: some View {
+        HStack(spacing: 4) {
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1).frame(width: 9, height: 9)
+            Text(numeral).font(Theme.serif(11).italic()).foregroundStyle(Theme.accent)
+        }
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .background(Theme.bg)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Theme.accent.opacity(0.6), lineWidth: 0.75)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 浪漫主义 motto 徽章：衬线斜体法文词 + 花饰，对应漫画主题的拟声词气泡。
+struct RomanticMottoBadge: View {
+    let theme: AppThemeDirection
+    var body: some View {
+        HStack(spacing: 5) {
+            EditionBloom(index: (theme.collectionIndex ?? 1) - 1).frame(width: 11, height: 11)
+            Text(theme.motto)
+                .font(Theme.serif(12).italic())
+                .foregroundStyle(Theme.accent)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(Theme.accent.opacity(0.5), lineWidth: 0.75)
+        }
+        .rotationEffect(.degrees(-2))
         .accessibilityHidden(true)
     }
 }

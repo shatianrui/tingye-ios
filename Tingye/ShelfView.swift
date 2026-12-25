@@ -799,6 +799,9 @@ struct ShelfView: View {
             && visibleKindEntries.isEmpty && Theme.direction.collectionIndex != nil {
             EditionArtwork(theme: Theme.direction, animated: true)
                 .frame(height: 156).frame(maxWidth: .infinity).padding(.top, Theme.space4)
+            RomanticMottoBadge(theme: Theme.direction)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, Theme.space2)
         }
         if !searchText.isEmpty {
             EmptyState(title: "没有符合条件的书", detail: "换个关键词，或调整筛选。")
