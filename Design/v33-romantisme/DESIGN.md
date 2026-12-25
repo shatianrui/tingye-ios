@@ -18,7 +18,7 @@
 - **圆角**：paperEdit 14 / distantPeaks 18 / swissGrid 10 / soundField 22；四套精品主题按钮统一胶囊（28）。
 - **字体**：四套的眉题（masthead）与大标题（display）统一为宋体 `NotoSerifCJKsc-Regular`；界面正文仍为系统字体。
 - **装饰**：品牌徽章统一为四色花饰 `EditionBloom`（酒红 / 古董金 / 河蓝 / 烛金）；栏目标题下统一「小花饰 + 发丝线」落款；卡片上下双发丝线（信纸花边）；进度条统一胶囊形。
-- **插画**：`Edition-{paperEdit,distantPeaks,swissGrid,soundField}.imageset/art.png` 重绘为 622×622 徽章式插画——玫瑰、鸢尾花、河波落日、星月玫瑰，渲染脚本见提交说明。
+- **插画（轻量矢量）**：`Edition-{paperEdit,distantPeaks,swissGrid,soundField}.imageset/art.svg` 重绘为单文件 SVG 徽章插画——玫瑰、鸢尾花、河波落日、星月玫瑰，共约 8 KB（原 PNG 四张约 73 KB），分辨率自适应，`UIImage(named:)` 直接可用。
 - **无封面占位封**：拼贴 / 色块 / 版式 / 声波四款占位封全部换用新主题色。
 - **阅读纸面**：`ReaderPaper.resolve` 四套日/夜五元组与界面令牌同步更新。
 - **WiFi 传书页**：四套主题共用浪漫主义 CSS——宋体眉题 + 金色菱形饰块、发丝线圆角卡片。
