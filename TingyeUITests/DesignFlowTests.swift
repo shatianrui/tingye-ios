@@ -1171,7 +1171,7 @@ final class DesignFlowTests: XCTestCase {
             // window dark; always re-query by identifier, never a stale snapshot.
             XCTAssertTrue(settings.waitForExistence(timeout: 15))
             let reselect = { app.buttons["appearance.theme.\(theme)"] }
-            if !waitForUICondition(timeout: 10, condition: { reselect().exists && reselect().isSelected }) {
+            if !waitForUICondition(timeout: 10, { reselect().exists && reselect().isSelected }) {
                 reveal(reselect(), in: app)
                 reselect().tap()
             }
