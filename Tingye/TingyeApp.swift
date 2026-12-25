@@ -669,11 +669,12 @@ struct MiniPlayer: View {
             let privateContent = MiniPlayerPrivacy.isPrivate(entry: model.entries.first { $0.id == book.id }, hiddenUnlocked: model.hiddenUnlocked)
             let activeTheme = AppThemeDirection.current
             let stage = activeTheme == .soundField
-            let floating = activeTheme == .swissGrid
-            let circularPlay = activeTheme.collectionIndex != nil
+            // v33 浪漫主义：四套精品主题的迷你播放器统一为鎏金胶囊。
+            let floating = activeTheme.collectionIndex != nil
+            let circularPlay = floating
             let dockRadius: CGFloat = floating ? 26 : 0
-            let dockInk = stage ? Theme.ink : (floating ? Theme.onClay : Theme.ink)
-            let dockAccent = stage ? Theme.accent : (floating ? Theme.onClay : Theme.accent)
+            let dockInk = floating ? Theme.onClay : Theme.ink
+            let dockAccent = floating ? Theme.onClay : Theme.accent
             let dockShape = RoundedRectangle(cornerRadius: dockRadius, style: .continuous)
             VStack(spacing: 0) {
                 layout {
@@ -695,7 +696,7 @@ struct MiniPlayer: View {
                                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                                 HStack(spacing: 6) {
                                     Text(subtitle(isPrivate: privateContent))
-                                        .font(activeTheme == .swissGrid || activeTheme == .soundField ? .caption2.monospacedDigit() : .caption2)
+                                        .font(activeTheme.collectionIndex != nil ? .caption2.monospacedDigit() : .caption2)
                                         .monospacedDigit()
                                         .foregroundStyle(floating ? Theme.onClay : Theme.ink2)
                                         .lineLimit(1)

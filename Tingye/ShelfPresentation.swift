@@ -50,30 +50,24 @@ extension ShelfView {
         }
     }
 
+    // v33 浪漫主义：四套精品主题共用一套全新扉页舞台，只随配色/插画/编号变化。
     private func editionStage(_ books: [ShelfEntry], index: Int, theme: AppThemeDirection) -> some View {
-        let entry = theme == .paperEdit ? (books.first { $0.id == model.lastReadingBook?.id } ?? books[index]) : books[index]
-        let wideListen = theme == .distantPeaks
-        let actions = wideListen || typeSize >= .xxLarge
+        let entry = books.first { $0.id == model.lastReadingBook?.id } ?? books[index]
+        let actions = typeSize >= .xxLarge
             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
         return VStack(spacing: 10) {
-            if theme != .paperEdit {
-                HStack {
-                    reelArrow("上一本", Icon.back, enabled: index > 0, showsLabel: !typeSize.isAccessibilitySize) {
-                        projectedID = books[index - 1].id
-                    }
-                    Text(theme == .swissGrid ? "\(activeSortOrder == "progress" ? "按进度" : "最近阅读") · \(index + 1) / \(books.count)" : "正在阅读 · \(index + 1) / \(books.count)")
-                        .font(theme == .paperEdit ? Theme.serif(13, relativeTo: .caption) : .caption.monospacedDigit())
-                        .foregroundStyle(Theme.accent)
-                        .frame(maxWidth: .infinity).multilineTextAlignment(.center)
-                    reelArrow("下一本", Icon.disclosure, enabled: index + 1 < books.count, showsLabel: !typeSize.isAccessibilitySize) {
-                        projectedID = books[index + 1].id
-                    }
-                }.buttonStyle(.plain)
-            } else {
-                Text("继续读《\(entry.title)》")
-                    .font(Theme.serif(13, relativeTo: .caption)).foregroundStyle(Theme.ink3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            HStack {
+                reelArrow("上一本", Icon.back, enabled: index > 0, showsLabel: !typeSize.isAccessibilitySize) {
+                    projectedID = books[index - 1].id
+                }
+                Text("继续读 · \(index + 1) / \(books.count)")
+                    .font(Theme.serif(13, relativeTo: .caption))
+                    .foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                reelArrow("下一本", Icon.disclosure, enabled: index + 1 < books.count, showsLabel: !typeSize.isAccessibilitySize) {
+                    projectedID = books[index + 1].id
+                }
+            }.buttonStyle(.plain)
             EditionFeature(theme: theme, entry: entry)
                 .contentShape(Rectangle())
                 .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
@@ -89,9 +83,7 @@ extension ShelfView {
                         Text(entry.started ? "继续阅读" : "开始阅读")
                     }.frame(maxWidth: .infinity)
                 }
-                .buttonStyle(PrimaryButtonStyle(
-                    fill: theme == .distantPeaks ? Color.clear : Theme.primaryFill,
-                    foreground: theme == .distantPeaks ? Theme.accent : Theme.primaryForeground))
+                .buttonStyle(PrimaryButtonStyle())
                 .accessibilityIdentifier("study.heroContinue")
                 if !entry.isComic {
                     let title = model.player.book?.id == entry.id && model.player.playing ? "正在听" : "听书"
@@ -101,18 +93,14 @@ extension ShelfView {
                             Text(L(title))
                         }
                     }
-                    .buttonStyle(PrimaryButtonStyle(fill: wideListen ? Theme.accent : (theme == .distantPeaks ? .clear : Theme.surface), foreground: wideListen ? Theme.onClay : Theme.ink))
+                    .buttonStyle(PrimaryButtonStyle(fill: Theme.surface, foreground: Theme.ink))
                     .overlay {
-                        if theme != .distantPeaks {
-                            RoundedRectangle(cornerRadius: Theme.buttonRadius).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false)
-                        }
+                        RoundedRectangle(cornerRadius: Theme.buttonRadius).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false)
                     }
                     .accessibilityLabel(Text(L(title)))
                     .accessibilityIdentifier("study.heroListen")
                 }
             }
-            .overlay(alignment: .top) { if theme == .distantPeaks { RowDivider() } }
-            .overlay(alignment: .bottom) { if theme == .distantPeaks { RowDivider() } }
         }.foregroundStyle(Theme.ink)
     }
 
@@ -253,7 +241,7 @@ extension ShelfView {
     /// 保留最新划线数据源，以各主题专属扉页引文卡呈现；不改变每日摘句的轮换规则。
     func todayQuote(_ highlight: Highlight) -> some View {
         let activeTheme = AppThemeDirection.current
-        let useLeftBar = activeTheme == .paperEdit || activeTheme == .swissGrid
+        let useLeftBar = activeTheme.collectionIndex != nil
         return VStack(alignment: .leading, spacing: Theme.space3) {
             HStack {
                 Text("今日摘句")
@@ -272,7 +260,7 @@ extension ShelfView {
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
             if let entry = model.visibleEntries.first(where: { ($0.highlights ?? []).contains(where: { $0.id == highlight.id }) }) {
                 Text("《\(entry.title)》 · \(entry.author.isEmpty ? "佚名" : entry.author)")
-                    .font(activeTheme == .swissGrid || activeTheme == .soundField ? .caption.monospaced() : Theme.sans(12))
+                    .font(Theme.sans(12))
                     .foregroundStyle(Theme.ink2)
             }
         }
@@ -287,11 +275,11 @@ extension ShelfView {
         .padding(Theme.cardInset)
         .background {
             let shape = RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-            shape.fill(activeTheme == .paperEdit || activeTheme == .swissGrid ? Theme.surface2 : Theme.surface)
+            shape.fill(Theme.surface)
         }
         .overlay {
             RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                .strokeBorder(Theme.lineField, lineWidth: activeTheme == .swissGrid ? 1 : Theme.rule)
+                .strokeBorder(Theme.lineField, lineWidth: Theme.rule)
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
         .softCardShadow()
@@ -316,39 +304,12 @@ private struct EditionFeature: View {
     }
 
     var body: some View {
+        // v33 浪漫主义：统一居中扉页——插画在上、衬线书名居中、引文缀后。
         VStack(spacing: 12) {
-            if theme == .soundField {
-                EditionArtwork(theme: theme, animated: true)
-                    .frame(height: stacked ? 118 : 229)
-                details(centered: true)
-            } else if stacked {
-                EditionArtwork(theme: theme).frame(height: 106)
-                details(centered: false)
-            } else if theme == .distantPeaks {
-                bamboo
-            } else if theme == .swissGrid {
-                HStack(spacing: 0) {
-                    details(centered: false).frame(maxWidth: .infinity, alignment: .leading)
-                    Spacer(minLength: 0).frame(maxWidth: .infinity)
-                }
-                .frame(minHeight: 188)
-                .background(alignment: .trailing) {
-                    EditionArtwork(theme: theme, animated: true)
-                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
-                                                    .init(color: .black, location: 0.34)],
-                                             startPoint: .leading, endPoint: .trailing))
-                        .frame(maxWidth: 218, maxHeight: 210)
-                }
-            } else {
-                HStack(spacing: 4) {
-                    details(centered: false)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    EditionArtwork(theme: theme, animated: true)
-                        .frame(maxWidth: 145)
-                }
-                .frame(minHeight: 136)
-            }
-            if theme == .paperEdit, let excerpt = entry.editionExcerpt {
+            EditionArtwork(theme: theme, animated: true)
+                .frame(height: stacked ? 118 : 200)
+            details(centered: true)
+            if let excerpt = entry.editionExcerpt {
                 HStack(alignment: .top, spacing: 6) {
                     Text("“").font(Theme.serifBold(28)).foregroundStyle(Theme.accent).accessibilityHidden(true)
                     Text(excerpt).font(Theme.serif(16)).lineSpacing(5)
@@ -358,7 +319,7 @@ private struct EditionFeature: View {
         }
         .foregroundStyle(theme.plateInk)
         .frame(maxWidth: .infinity)
-        .padding(theme == .swissGrid || theme == .soundField ? 12 : 0)
+        .padding(12)
         .background {
             ZStack {
                 theme.plateColor
@@ -385,60 +346,22 @@ private struct EditionFeature: View {
     private func details(centered: Bool) -> some View {
         VStack(alignment: centered ? .center : .leading, spacing: 10) {
             Text(entry.percentText).font(.caption.bold().monospacedDigit())
-                .foregroundStyle(theme == .soundField ? Color(hex: 0xE8C26A) : Theme.accent)
+                .foregroundStyle(Theme.accent)
             Text(entry.title)
                 .font(Theme.serifBold(entry.title.count > 6 ? 22 : 30, relativeTo: .title))
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("study.heroTitle")
                 .overlay(alignment: .bottom) {
-                    if theme == .paperEdit {
-                        Capsule().fill(Theme.accent.opacity(0.42)).frame(height: 2).rotationEffect(.degrees(-1))
-                    }
+                    Capsule().fill(Theme.accent.opacity(0.42)).frame(height: 2).rotationEffect(.degrees(-1))
                 }
             Text("\(author) · \(chapter)").font(.caption)
-                .foregroundStyle(theme == .soundField ? Color(hex: 0xA79A83) : Theme.ink2)
+                .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("study.heroChapter")
         }.multilineTextAlignment(centered ? .center : .leading)
     }
 
-    private var verticalHeading: some View {
-        let split = entry.title.count > 7 ? (entry.title.count + 1) / 2 : entry.title.count
-        let left = entry.title.dropFirst(split)
-        return HStack(alignment: .top, spacing: 4) {
-            if !left.isEmpty { Text(left.map(String.init).joined(separator: "\n")) }
-            Text(entry.title.prefix(split).map(String.init).joined(separator: "\n"))
-        }
-        .font(Theme.serifBold(entry.title.count <= 5 ? 31 : 21, relativeTo: .title2))
-        .lineSpacing(3).fixedSize()
-        .accessibilityElement(children: .ignore).accessibilityLabel(Text(entry.title))
-        .accessibilityIdentifier("study.heroTitle")
-    }
-
-    private var bamboo: some View {
-        HStack(spacing: 4) {
-            if !entry.title.isEmpty && entry.title.count <= 14 && entry.title.allSatisfy({ !$0.isASCII && !$0.isWhitespace }) {
-                HStack(alignment: .top, spacing: 7) {
-                    Text(chapter.filter { !$0.isWhitespace }.map(String.init).joined(separator: "\n"))
-                        .font(.caption).foregroundStyle(Theme.ink2)
-                        .accessibilityLabel(Text(chapter)).accessibilityIdentifier("study.heroChapter")
-                    VStack(spacing: 6) {
-                        Text(author.prefix(6).map(String.init).joined(separator: "\n"))
-                            .font(Theme.serif(14)).accessibilityLabel(Text(author))
-                        Text(entry.percentText).font(.caption2.bold()).fixedSize()
-                            .padding(4).foregroundStyle(Theme.onClay).background(Theme.accent)
-                    }
-                    verticalHeading
-                }
-            } else {
-                details(centered: false).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            EditionArtwork(theme: theme, animated: true).frame(maxWidth: 253)
-        }
-        .frame(maxWidth: .infinity, minHeight: 190)
-        .padding(.vertical, 4)
-    }
 }
 
 extension ShelfEntry {

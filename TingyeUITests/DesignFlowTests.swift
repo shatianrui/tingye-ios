@@ -1201,14 +1201,14 @@ final class DesignFlowTests: XCTestCase {
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 15))
         let spines = app.scrollViews["shelf.spines"]
-        XCTAssertTrue(spines.waitForNonExistence(timeout: 10), "凡尔赛用双列色块，不用书脊")
+        XCTAssertTrue(spines.waitForExistence(timeout: 10), "v33 浪漫主义四套精品主题统一使用封面网格")
         let book = app.buttons["book.ui-long"]
         reveal(book, in: app)
         XCTAssertTrue(book.label.contains("一本用来检查长标题和阅读体验的书"))
         XCTAssertTrue(app.buttons["book.detail.ui-long"].exists)
         screenshot(app, "凡尔赛-无封面色块")
         selectEditionFromShelf("swissGrid", in: app)
-        XCTAssertTrue(spines.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(spines.exists, "塞纳河同样使用封面网格")
         reveal(book, in: app)
         XCTAssertTrue(book.isHittable)
         XCTAssertTrue(app.buttons["book.detail.ui-long"].exists)

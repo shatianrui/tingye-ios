@@ -44,11 +44,9 @@ struct ShelfView: View {
     private var useList: Bool {
         if typeSize.isAccessibilitySize || editing || layout == "list" { return true }
         if layout == "grid" { return false }
-        switch Theme.direction {
-        case .distantPeaks: return false
-        case .swissGrid: return true
-        default: return true
-        }
+        // v33 浪漫主义：四套精品主题默认一律书架网格。
+        if Theme.direction.collectionIndex != nil { return false }
+        return true
     }
     private var showSpines: Bool { false }
     var adaptiveRow: AnyLayout { typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space3)) : AnyLayout(HStackLayout(spacing: Theme.space3)) }
@@ -169,7 +167,7 @@ struct ShelfView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if editing { editBar }
-            else if isRoot && !searching && Theme.direction != .distantPeaks { shelfEntryBar }
+            else if isRoot && !searching { shelfEntryBar }
         }
         .toolbar(.hidden, for: .tabBar)
         .preference(key: LibraryNavigationHiddenKey.self, value: editing || searching)
@@ -418,7 +416,7 @@ struct ShelfView: View {
     /// 书房根工具条：左侧分类切换（书籍 / 漫画 / 分组），右侧直达视图与整理，消除松散多排堆叠。
     private var rootShelfToolbar: some View {
         VStack(alignment: .leading, spacing: Theme.space1) {
-            if Theme.direction == .distantPeaks {
+            if Theme.direction.collectionIndex != nil {
                 HStack(spacing: Theme.space2) {
                     searchEntry
                     addBooksMenu
@@ -465,7 +463,7 @@ struct ShelfView: View {
     }
 
     private func shelfTab(_ title: LocalizedStringKey, selected: Bool) -> some View {
-        let blocks = Theme.direction == .distantPeaks
+        let blocks = Theme.direction.collectionIndex != nil
         return Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
             .foregroundStyle(blocks ? (selected ? Theme.onClay : Theme.ink) : (selected ? Theme.accent : Theme.ink2))
             .padding(.horizontal, blocks ? Theme.space3 : Theme.space1)
@@ -477,7 +475,7 @@ struct ShelfView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if selected && !blocks { Capsule().fill(Theme.accent).frame(height: Theme.direction == .swissGrid ? 3 : 2).allowsHitTesting(false) }
+                if selected && !blocks { Capsule().fill(Theme.accent).frame(height: 2).allowsHitTesting(false) }
             }
             .contentShape(Rectangle())
     }
@@ -850,7 +848,7 @@ struct ShelfView: View {
             }
             ForEach(sorted) { entry in
                 bookCell(entry) {
-                    if themeLayout && Theme.direction == .swissGrid {
+                    if themeLayout {
                         FlowerCard(entry: entry, cover: model.covers[entry.id])
                     } else {
                         gridTile(entry)
@@ -992,11 +990,11 @@ struct ShelfView: View {
 
     private func gridTile(_ entry: ShelfEntry) -> some View {
         let activeTheme = AppThemeDirection.current
-        let framed = [.distantPeaks, .soundField].contains(activeTheme)
+        let framed = activeTheme.collectionIndex != nil
         return VStack(alignment: .leading, spacing: 0) {
             FlexibleCover(title: entry.title, color: entry.color, author: entry.author, image: Theme.jacket(model.covers[entry.id], bookID: entry.id), index: nil)
-                .shadow(color: activeTheme.isManga ? .clear : Color.black.opacity(activeTheme == .soundField ? 0.30 : (activeTheme == .distantPeaks ? 0.09 : 0.04)),
-                        radius: activeTheme == .distantPeaks ? 10 : 5, x: 0, y: 3)
+                .shadow(color: activeTheme.isManga ? .clear : Color.black.opacity(activeTheme.collectionIndex != nil ? 0.12 : 0.04),
+                        radius: activeTheme.collectionIndex != nil ? 8 : 5, x: 0, y: 3)
                 .overlay(alignment: .topLeading) {
                     if entry.isHidden {
                         SealBadge(text: "已隐藏", color: Theme.ink2, background: Theme.surface)
@@ -1033,7 +1031,7 @@ struct ShelfView: View {
         .overlay {
             if framed {
                 RoundedRectangle(cornerRadius: max(6, Theme.radius * 0.65), style: .continuous)
-                    .strokeBorder(Theme.lineField, lineWidth: activeTheme == .swissGrid ? 1 : Theme.hairline)
+                    .strokeBorder(Theme.lineField, lineWidth: Theme.hairline)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
@@ -1097,19 +1095,13 @@ struct ShelfView: View {
     @ViewBuilder private func listMark(_ entry: ShelfEntry, number: Int) -> some View {
         if Theme.direction.collectionIndex != nil, let cover = model.covers[entry.id] {
             CoverView(title: entry.title, color: entry.color, image: cover, width: 48)
-        } else if Theme.direction == .paperEdit {
-            let marks = ["sailboat", "envelope", "mountain.2", "sun.horizon", "leaf", "paperplane"]
-            let colors: [UInt32] = [0xE8A7B0, 0xE8D9A8, 0xB9C9E8, 0xE3C878, 0xD9ABA1, 0xC8C4DD]
+        } else if Theme.direction.collectionIndex != nil {
+            // v33 浪漫主义：统一花饰 + 衬线斜体编号，不再按主题分叉。
             ZStack {
-                Circle().fill(Color(hex: colors[entry.editionIndex])).frame(width: 32, height: 32)
-                Image(systemName: marks[entry.editionIndex]).font(.system(size: 29, weight: .light))
-                    .foregroundStyle(Color(hex: 0x292622)).rotationEffect(.degrees(-8))
+                EditionBloom(index: entry.editionIndex).frame(width: 40, height: 40)
+                Text(String(format: "%02d", number)).font(Theme.serif(13).italic())
+                    .foregroundStyle(Theme.ink).offset(y: 1)
             }.frame(width: 44, height: 48).accessibilityHidden(true)
-        } else if Theme.direction == .soundField {
-            Text(String(format: "%02d", number)).font(Theme.serif(17).italic())
-                .foregroundStyle(Theme.accent).accessibilityHidden(true)
-        } else if Theme.direction == .swissGrid {
-            EditionBloom(index: entry.editionIndex).frame(width: 42, height: 42)
         } else {
             CoverView(title: entry.title, color: entry.color, author: entry.author,
                       image: Theme.jacket(model.covers[entry.id], bookID: entry.id), width: 60)
@@ -1186,8 +1178,8 @@ struct ShelfView: View {
             }
         }
         .padding(.vertical, Theme.space1)
-        .padding(.horizontal, Theme.direction == .distantPeaks ? Theme.space3 : 0)
-        .background(Theme.direction == .distantPeaks ? Theme.surface : Color.clear,
+        .padding(.horizontal, Theme.direction.collectionIndex != nil ? Theme.space3 : 0)
+        .background(Theme.direction.collectionIndex != nil ? Theme.surface : Color.clear,
                     in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
     }
 
