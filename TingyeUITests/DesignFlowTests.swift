@@ -1166,34 +1166,19 @@ final class DesignFlowTests: XCTestCase {
         let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
                       ("paperEdit", "波尔多"), ("distantPeaks", "凡尔赛"), ("swissGrid", "塞纳河"), ("soundField", "午夜巴黎")]
         for (theme, name) in themes {
-            let option = app.buttons["appearance.theme.\(theme)"]
-            reveal(option, in: app)
-            XCTAssertTrue(option.label.contains(name), option.label)
-
-            // Tap up to 5 times. The .id() tree recreation from the previous theme
-            // switch can still be in flight, causing taps to land on the wrong
-            // button. After each tap, verify the *actual* selected theme; if it
-            // drifted, re-tap the correct one.
+            // Let XCUITest handle scrolling: btn.tap() auto-scrolls the element into view.
+            // The .id() tree recreation from the previous switch may still be in flight,
+            // so retry up to 5x and verify the actual selected theme each time.
             var ok = false
             for attempt in 1...5 {
                 let btn = app.buttons["appearance.theme.\(theme)"]
-                reveal(btn, in: app)
-                // Tap at the button's center to avoid hitting a neighbour during
-                // scroll drift.
-                if btn.isHittable {
-                    let f = btn.frame
-                    if f.width > 0 && f.height > 0 {
-                        app.coordinate(withNormalizedOffset: CGVector(dx: f.midX / app.frame.width, dy: f.midY / app.frame.height)).tap()
-                    } else {
-                        btn.tap()
-                    }
-                }
+                XCTAssertTrue(btn.label.contains(name), btn.label)
+                btn.tap()
+                // Wait for the tree to settle after .id() recreation.
                 XCTAssertTrue(settings.waitForExistence(timeout: 30))
-                let afterTap = app.buttons["appearance.theme.\(theme)"]
-                reveal(afterTap, in: app)
-                ok = waitForUICondition(timeout: 60) { self.themeButtonIsSelected(app, theme) }
+                Thread.sleep(forTimeInterval: 1)
+                ok = waitForUICondition(timeout: 45) { self.themeButtonIsSelected(app, theme) }
                 if ok { break }
-                Thread.sleep(forTimeInterval: 2)
             }
             if !ok {
                 let states = app.buttons.allElementsBoundByIndex
@@ -1201,7 +1186,6 @@ final class DesignFlowTests: XCTestCase {
                     .map { "\($0.identifier)=\($0.isSelected ? "selected" : "-") val=\($0.value ?? "nil")" }
                 XCTFail("选择主题后应留在设置，并标记当前主题: \(name); 主题按钮状态: \(states.joined(separator: ", "))", file: #filePath, line: #line)
             }
-            reveal(app.buttons["appearance.theme.\(theme)"], in: app)
             screenshot(app, "听页-主题-\(name)")
         }
     }
