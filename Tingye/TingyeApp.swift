@@ -759,6 +759,7 @@ struct MiniPlayer: View {
             .background {
                 if floating {
                     dockShape.fill(Theme.accent)
+                        .shadow(color: Color.black.opacity(0.10), radius: 14, x: 0, y: 6)
                 } else if stage {
                     Theme.bg
                 } else {
@@ -778,7 +779,6 @@ struct MiniPlayer: View {
                     .padding(.bottom, floating ? 2 : 0)
                     .accessibilityHidden(true)
             }
-            .shadow(color: floating ? Color.black.opacity(0.10) : .clear, radius: 14, x: 0, y: 6)
             .padding(.horizontal, floating ? Theme.insetCompact : 0)
             .padding(.bottom, floating ? 6 : 0)
             .padding(.top, floating ? 4 : 0)
