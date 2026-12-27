@@ -1258,7 +1258,7 @@ final class DesignFlowTests: XCTestCase {
             for key in ["shelf.search", "study.heroContinue", "study.heroListen"] {
                 let button = app.buttons[key]
                 reveal(button, in: app)
-                XCTAssertTrue(button.isHittable, "\(id) · \(key)")
+                waitForReadingCondition({ button.exists && button.isHittable }, "\(id) · \(key)")
                 assertMinimumTapHeight(button)
             }
             screenshot(app, "书房-\(id)")
