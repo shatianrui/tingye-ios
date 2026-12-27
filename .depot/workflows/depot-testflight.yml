@@ -14,24 +14,23 @@ jobs:
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, urllib.parse, urllib.request
-          for endpoint in ("audio/speech/models", "models?" + urllib.parse.urlencode({"endpoints": "/api/v1/audio/speech"})):
-              req = urllib.request.Request("https://openrouter.ai/api/v1/" + endpoint, headers={"Accept": "application/json"})
+          base="https://openrouter.ai/api/v1/"
+          def get(path):
+              with urllib.request.urlopen(base+path,timeout=15) as r: return json.load(r)["data"]
+          speech=get("audio/speech/models")
+          for m in speech:
+              if m["id"].startswith(("elevenlabs/","deepgram/flux","minimax/","canopylabs/","sesame/")): continue
+              outs=[]
+              for e in m["endpoints"]:
+                  for o in e["output_modalities"]:
+                      if o["type"]!="speech": continue
+                      p=o["supported_parameters"]; v=p.get("voice",{}); names=v.get("values") or []
+                      cn=[x for x in names if any(word in x.lower() for word in ("zh-","zh_", "-zh","cmn","mandarin","chinese","xiaox","longan","yuxiao","xiaoming","qing","zm_", "zf_", "yun"))]
+                      outs.append([e["provider_slug"],o.get("languages"),v.get("type"),names[:3],cn[:9],p.get("instructions"),[x["type"] for x in e["input_modalities"]]])
+              print(json.dumps([m["id"],outs,m["description"][:700]],ensure_ascii=False))
+          for model in ("qwen/qwen3-tts-1.7b","qwen/qwen-audio-3.1-tts-flash","google/gemini-3.8-flash-lite-tts","fish-audio/s3-pro:free","hexgrad/kokoro-82m"):
               try:
-                  with urllib.request.urlopen(req, timeout=20) as response:
-                      rows = json.load(response)["data"]
-              except Exception as error:
-                  print(type(error).__name__, str(error))
-                  continue
-              print(endpoint, len(rows))
-              for row in rows:
-                  if "output_modalities" not in row and "pricing" not in row: continue
-                  outputs = []
-                  for entry in row.get("endpoints", []):
-                      if not isinstance(entry, dict): continue
-                      for item in entry.get("output_modalities", []):
-                          if item.get("type") != "speech": continue
-                          params = item.get("supported_parameters", {})
-                          voices = params.get("voice", {}).get("values", [])
-                          outputs.append({**{k:entry[k] for k in entry if k not in ("input_modalities","output_modalities")}, "languages":item.get("languages"), "voice_examples":voices[:6], "voice_count":len(voices), "format":params.get("response_format")})
-                  print(json.dumps({"id":row["id"],"pricing":row.get("pricing"),"outputs":outputs,"description":row.get("description","")[:210]},ensure_ascii=False))
+                  e=get(f"models/{model}/endpoints")
+                  print(json.dumps([model,[{k:r.get(k) for k in ("tag","name","provider_name","pricing","status","supported_parameters")} for r in e["endpoints"]]],ensure_ascii=False))
+              except Exception as err: print(model,str(err))
           PY
