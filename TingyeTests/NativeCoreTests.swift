@@ -3628,7 +3628,6 @@ extension NativeCoreTests {
 }
 
 extension NativeCoreTests {
-    @MainActor
     func testOpenRouterShowsAffordableMandarinSpeechAndPinsPricedRoutes() throws {
         func row(_ id: String, languages: [String], voices: [String], format: String = "mp3") -> JSONValue {
             .object([
@@ -3684,6 +3683,7 @@ extension NativeCoreTests {
         XCTAssertThrowsError(try OpenRouterSpeech.request("你好。", model: model, voice: "", routes: [], key: "test-key"))
     }
 
+    @MainActor
     func testGeminiProviderLabelAndVoiceCatalog() {
         XCTAssertEqual(VoiceOptions.providerName("gemini"), "Google Gemini")
         XCTAssertEqual(SpeechPlayer.providerLabel(for: "gemini"), "Gemini · 云端")
