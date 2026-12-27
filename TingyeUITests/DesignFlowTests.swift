@@ -1197,6 +1197,44 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ settings.exists && settings.isHittable }, "应返回带设置入口的「我的」页")
     }
 
+    func testVoiceProviderSettingsKeepDraftsUntilSave() {
+        let app = launch("settings")
+        let entry = app.buttons["profile.voice"]
+        let navigation = app.navigationBars["声音与朗读"]
+        func openSettings() {
+            reveal(entry, in: app)
+            entry.tap()
+            XCTAssertTrue(navigation.waitForExistence(timeout: 10))
+        }
+        func selectProvider(_ name: String) {
+            let picker = app.buttons["voice.provider"].firstMatch
+            reveal(picker, in: app)
+            picker.tap()
+            let option = app.buttons[name].firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            option.tap()
+        }
+
+        openSettings()
+        selectProvider("Microsoft Azure")
+        let region = app.textFields["voice.azure.region"]
+        reveal(region, in: app)
+        region.tap()
+        region.typeText("westus")
+        selectProvider("系统声音 · 离线")
+        XCTAssertTrue(region.waitForNonExistence(timeout: 5))
+        selectProvider("Microsoft Azure")
+        XCTAssertTrue(region.waitForExistence(timeout: 5))
+        XCTAssertEqual(region.value as? String, "westus")
+        navigation.buttons["取消"].tap()
+        XCTAssertTrue(navigation.waitForNonExistence(timeout: 10))
+
+        openSettings()
+        selectProvider("Microsoft Azure")
+        XCTAssertTrue(region.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(region.value as? String, "westus")
+    }
+
     func testAppThemePickerSwitchesEveryTheme() {
         let app = launch("settings")
         let settings = app.navigationBars["设置"]
