@@ -1,124 +1,37 @@
-# Depot CI 独立工作流（不影响 .github/workflows/ 下的任何现有工作流）
-# Source: .github/workflows/testflight-internal.yml
-#
-# Changes made:
-# - Changed GitHub runs-on labels (xcode-27) to Depot macOS runner (depot-macos-27)
-# - Isolated trigger to workflow_dispatch and depot-testflight-* tags so it does not collide with GitHub Actions testflight-*
-# - Inlined simulator picker step instead of YAML anchors for maximum parser compatibility
-
-name: Depot Launch Fix Full Regression
-
-# 在 Depot CI 上打正式 Apple 签名的听页 IPA，上传 App Store Connect，并加入内部 TestFlight 组 TRSha。
-#
-# 运行方式（任选其一，与 GitHub Actions 原工作流互不冲突）：
-#   1. Depot 控制台手动触发，或命令行执行：depot ci dispatch depot-testflight.yml --ref main
-#   2. 推送 depot-testflight-* 标签：git tag depot-testflight-20261224.1 && git push origin <tag>
-#   3. 本地预演：depot ci run --workflow .depot/workflows/depot-testflight.yml
-#
-# 常规上传要求全量单元测试与全量 UI 回归都成功；结果包、测试日志与包体报告随运行保留。
-# existing_build_number 只用于把 altool 已上传的构建补加入 TRSha，无需重新归档或上传。
-#
-# Depot CI Secrets（只使用名字，本文件没有密钥内容）：
-#   APPLE_DISTRIBUTION_CERTIFICATE_BASE64
-#   APPLE_DISTRIBUTION_P12_PASSWORD
-#   APP_STORE_CONNECT_API_KEY
-#   APP_STORE_CONNECT_KEY_ID
-#   APP_STORE_CONNECT_ISSUER_ID
-#
-# CFBundleVersion 取 App Store Connect 上已有构建（含过期）与 173 的较大者再加 1。
-# 营销版本沿用工程里的 MARKETING_VERSION。上传后只加入内部组 TRSha，
-# 不提交外测，也不提交 App Store 审核。
-
+name: OpenRouter Public Speech Catalog
 on:
   push:
     tags:
-      - 'depot-testflight-launch-regression-*'
-  workflow_dispatch:
-    inputs:
-      existing_build_number:
-        description: CFBundleVersion already uploaded by altool (assign to TRSha only)
-        type: string
-        required: false
-        default: ''
-
+      - 'depot-testflight-openrouter-catalog-*'
 permissions:
   contents: read
-
-concurrency:
-  group: depot-testflight-internal
-  cancel-in-progress: false
-
 jobs:
-  ui-tests:
-    name: UI tests (TingyeUITests)
-    if: ${{ !inputs.existing_build_number }}
-    runs-on: depot-macos-27 # was: xcode-27. Mapped standard GitHub runner to Depot equivalent.
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    timeout-minutes: 90
+  catalog:
+    runs-on: depot-macos-27
+    timeout-minutes: 5
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Show Xcode / Swift versions
+      - name: Read documented models and pricing
         run: |
-          set -euo pipefail
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            echo "Xcode 27.2 was not found at $DEVELOPER_DIR" >&2
-            ls -d /Applications/Xcode*.app >&2 || true
-            exit 1
-          fi
-          xcodebuild -version
-          swift --version
-          uname -a
-          version_line="$(xcodebuild -version | sed -n '1p')" || exit 1
-          case "$version_line" in
-            "Xcode 27.2"*) ;;
-            *)
-              echo "Refusing to compile with a toolchain that is not Xcode 27.2 ($version_line)." >&2
-              exit 1
-              ;;
-          esac
-
-      - name: Pick an available iPhone simulator
-        id: sim
-        run: |
-          set -euo pipefail
-          UDID="$(bash scripts/ci_run_simulator_tests.sh prepare)"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          echo "Using simulator UDID: $UDID"
-
-      - name: Run TingyeUITests
-        run: |
-          set -euo pipefail
-          mkdir -p TestResults
-          # Helper retries once (fresh simulator) only on prepare-time runner
-          # crashes (XCTWaiter StallHandling / Instruments lockdown), never on
-          # assertion failures. Both attempts' logs/bundles stay in TestResults/.
-          printf 'profile=full\n' > TestResults/ui-profile.txt
-          bash scripts/ci_run_simulator_tests.sh test \
-            --udid "${{ steps.sim.outputs.udid }}" \
-            --suite TingyeUITests \
-            --ui-profile full \
-            --result-bundle TestResults/TingyeUITests.xcresult \
-            --log TestResults/ui-tests.log
-
-      - name: Report XCTest failures
-        if: failure()
-        run: |
-          python3 - <<'PYREPORT'
-          from pathlib import Path
-          log = Path("TestResults/ui-tests.log")
-          if log.exists():
-              for line in log.read_text(errors="replace").splitlines():
-                  if ": error: -[" in line or ("Test Case " in line and "' failed" in line):
-                      print("::error::" + line.replace("%", "%25")[:1400])
-          PYREPORT
-
-      - name: Upload UI test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ui-test-results
-          path: TestResults/
-          if-no-files-found: ignore
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, urllib.parse, urllib.request
+          for endpoint in ("audio/speech/models", "models?" + urllib.parse.urlencode({"endpoints": "/api/v1/audio/speech"})):
+              req = urllib.request.Request("https://openrouter.ai/api/v1/" + endpoint, headers={"Accept": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      rows = json.load(response)["data"]
+              except Exception as error:
+                  print(type(error).__name__, str(error))
+                  continue
+              print(endpoint, len(rows))
+              for row in rows:
+                  if "output_modalities" not in row and "pricing" not in row: continue
+                  outputs = []
+                  for entry in row.get("endpoints", []):
+                      if not isinstance(entry, dict): continue
+                      for item in entry.get("output_modalities", []):
+                          if item.get("type") != "speech": continue
+                          params = item.get("supported_parameters", {})
+                          voices = params.get("voice", {}).get("values", [])
+                          outputs.append({**{k:entry[k] for k in entry if k not in ("input_modalities","output_modalities")}, "languages":item.get("languages"), "voice_examples":voices[:6], "voice_count":len(voices), "format":params.get("response_format")})
+                  print(json.dumps({"id":row["id"],"pricing":row.get("pricing"),"outputs":outputs,"description":row.get("description","")[:210]},ensure_ascii=False))
+          PY
