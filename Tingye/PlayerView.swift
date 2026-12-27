@@ -1027,8 +1027,9 @@ struct VoiceSettingsView: View {
         .navigationTitle("声音与朗读")
         .navigationBarBackButtonHidden().navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
+            ToolbarItem(placement: .topBarLeading) {
                 Button("取消") { dismiss() }.accessibilityLabel("取消声音设置，不保存修改")
+                    .accessibilityIdentifier("voice.cancel")
             }
         }
         .safeAreaInset(edge: .bottom) {
