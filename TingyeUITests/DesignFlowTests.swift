@@ -1227,7 +1227,23 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("shelf")
         for id in ["paperEdit", "distantPeaks", "soundField", "swissGrid"] {
             selectEditionFromShelf(id, in: app)
-            for key in ["shelf.search", "import.book", "study.heroContinue", "study.heroListen"] {
+            let add = app.buttons["import.book"]
+            XCTAssertTrue(add.waitForExistence(timeout: 10), "\(id) · 应提供添书入口")
+            XCTAssertTrue(add.isEnabled)
+            assertMinimumTapHeight(add)
+            // Tap the visible control and validate the resulting sheet. XCTest can
+            // report an offscreen hit point for the safe-area inset after navigation.
+            let screen = app.frame
+            let center = CGPoint(x: add.frame.midX, y: add.frame.midY)
+            XCTAssertTrue(screen.contains(center), "\(id) · 添书应显示在屏幕内")
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+                dx: center.x - screen.minX, dy: center.y - screen.minY
+            )).tap()
+            let importHub = app.navigationBars["添加书籍"]
+            XCTAssertTrue(importHub.waitForExistence(timeout: 10), "\(id) · 添书应打开导入面板")
+            importHub.buttons["完成"].tap()
+            XCTAssertTrue(importHub.waitForNonExistence(timeout: 10))
+            for key in ["shelf.search", "study.heroContinue", "study.heroListen"] {
                 let button = app.buttons[key]
                 reveal(button, in: app)
                 XCTAssertTrue(button.isHittable, "\(id) · \(key)")
