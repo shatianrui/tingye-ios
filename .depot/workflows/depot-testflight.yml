@@ -1,126 +1,40 @@
-name: Depot Release Launch Diagnostics
+name: Depot Build 218 Symbolication
 on:
   push:
     tags:
-      - 'depot-testflight-launch-check-*'
+      - 'depot-testflight-symbols-*'
 
 permissions:
   contents: read
 
 jobs:
-  release-launch:
-    name: Release build cold launch
+  archive:
+    name: Resolve Build 218 launch frames
     runs-on: depot-macos-27
     timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
-      - name: Build and launch the Release app
+      - name: Rebuild the Release device archive and find matching symbols
         run: |
           set -euo pipefail
-          mkdir -p TestResults
-          udid="$(bash scripts/ci_run_simulator_tests.sh prepare)"
-          xcodebuild build -project Tingye.xcodeproj -scheme Tingye -configuration Release \
-            -destination "platform=iOS Simulator,id=$udid" -derivedDataPath .launch-build \
-            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=218 COMPILER_INDEX_STORE_ENABLE=NO \
-            > TestResults/release-build.log 2>&1 || { tail -60 TestResults/release-build.log; exit 1; }
-          app=.launch-build/Build/Products/Release-iphonesimulator/Tingye.app
-          bundle=com.shatianrui.wereader
-          xcrun simctl install "$udid" "$app"
-          mkdir -p "$HOME/Library/Logs/DiagnosticReports"
-          launch() {
-            local label="$1"
-            shift
-            local result pid
-            result="$(xcrun simctl launch --terminate-running-process "$udid" "$bundle" "$@")"
-            pid="${result##* }"
-            for _ in {1..12}; do
-              if ! kill -0 "$pid" 2>/dev/null; then
-                echo "::error::Release launch exited early in $label"
-                xcrun simctl spawn "$udid" log show --last 1m --style compact \
-                  --predicate 'process == "Tingye"' > "TestResults/$label.log" 2>&1 || true
-                find "$HOME/Library/Logs/DiagnosticReports" -name 'Tingye*.ips' -exec cp {} TestResults/ \;
-                return 1
-              fi
-              sleep 1
-            done
-            echo "- $label: Release app stayed running for 12 seconds" >> "$GITHUB_STEP_SUMMARY"
-          }
-          launch first-launch
-          launch existing-data
-          launch collection-theme -app.uiDirection paperEdit
-          launch forced-dark-theme -app.uiDirection soundField
-      - name: Upload launch diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-launch-diagnostics
-          path: TestResults/
-
-  crash-feedback:
-    name: Check TestFlight crash submissions for build 218
-    runs-on: depot-macos-27
-    timeout-minutes: 10
-    env:
-      ASC_APP_ID: "6808449893"
-      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-      ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Query reviewable crash diagnostics
-        run: |
-          python3 - <<'PY'
-          import base64, json, os, pathlib, re, sys, tempfile, urllib.error, urllib.parse, urllib.request
-          sys.path.insert(0, "scripts")
-          from asc_testflight import ASCClient, make_asc_jwt
-
-          def output(line):
-              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-                  print(line, file=summary)
-
-          with tempfile.TemporaryDirectory() as directory:
-              key = pathlib.Path(directory, "asc.p8")
-              key.chmod(0o600) if key.exists() else key.touch(mode=0o600)
-              value = os.environ["ASC_KEY"].strip().replace("\\n", "\n")
-              key.write_bytes(value.encode() if value.startswith("-----BEGIN") else base64.b64decode(value))
-              client = ASCClient(key, os.environ["ASC_KEY_ID"], os.environ["ASC_ISSUER_ID"])
-              builds, _ = client.builds_with_version(os.environ["ASC_APP_ID"], "218")
-              if len(builds) != 1:
-                  output(f"Expected one build numbered 218; found {len(builds)}.")
-                  sys.exit(0)
-
-              def read(path, query=None):
-                  token = make_asc_jwt(key, os.environ["ASC_KEY_ID"], os.environ["ASC_ISSUER_ID"])
-                  url = "https://api.appstoreconnect.apple.com" + path
-                  if query:
-                      url += "?" + urllib.parse.urlencode(query)
-                  req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
-                  with urllib.request.urlopen(req, timeout=30) as response:
-                      return json.load(response)
-
-              try:
-                  payload = read(f"/v1/apps/{os.environ['ASC_APP_ID']}/betaFeedbackCrashSubmissions",
-                                 {"filter[build]": builds[0]["id"], "limit": 25})
-              except urllib.error.HTTPError as error:
-                  output(f"App Store Connect crash-submission query returned HTTP {error.code}.")
-                  sys.exit(0)
-              reports = payload.get("data") or []
-              output(f"Build 218 TestFlight crash submissions returned: {len(reports)}.")
-              for report in reports[:5]:
-                  report_id = urllib.parse.quote(report["id"], safe="")
-                  try:
-                      result = read(f"/v1/betaFeedbackCrashSubmissions/{report_id}/crashLog")
-                  except urllib.error.HTTPError:
-                      continue
-                  attributes = ((result.get("data") or {}).get("attributes") or {})
-                  log = attributes.get("log")
-                  if not isinstance(log, str):
-                      continue
-                  # Only publish exception metadata and app frames, never identifiers or tester feedback.
-                  safe = [line.strip() for line in log.splitlines()
-                          if re.match(r"^(Exception Type:|Termination Reason:|\s*\d+\s+Tingye\s+)", line)]
-                  for line in safe[:12]:
-                      output("``" + line[:240].replace("`", "") + "``")
-          PY
+          xcodebuild archive -project Tingye.xcodeproj -scheme Tingye -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/Tingye.xcarchive" \
+            -skipPackagePluginValidation -skipMacroValidation DEVELOPMENT_TEAM=H22S27JV83 \
+            CURRENT_PROJECT_VERSION=218 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/tingye-archive.log" 2>&1 || {
+              tail -40 "$RUNNER_TEMP/tingye-archive.log" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            }
+          dwarf="$RUNNER_TEMP/Tingye.xcarchive/dSYMs/Tingye.app.dSYM/Contents/Resources/DWARF/Tingye"
+          {
+            xcrun dwarfdump --uuid "$dwarf"
+            xcrun atos -arch arm64 -o "$dwarf" -l 0x100000000 \
+              0x1000063e0 0x100306ed4 0x10030583c 0x10030b248 0x10030e630 0x10030f36c 0x10031005c 0x100311228 0x10030427c 0x10050c474
+          } | tee "$RUNNER_TEMP/launch-frames.txt"
+          {
+            echo '```text'
+            cut -c1-240 "$RUNNER_TEMP/launch-frames.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
