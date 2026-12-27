@@ -567,10 +567,18 @@ private struct UIReviewAppearance: ViewModifier {
 @MainActor enum AppIconController {
     static func iconName(for theme: AppThemeDirection) -> String? {
         switch theme {
+        case .paperEdit: "AppIcon-PaperEdit"
+        case .distantPeaks: "AppIcon-DistantPeaks"
+        case .swissGrid: "AppIcon-SwissGrid"
+        case .soundField: "AppIcon-SoundField"
         case .parisLove: "AppIcon-ParisLove"
         case .leftBankCafe: "AppIcon-LeftBankCafe"
         case .seineNight: "AppIcon-SeineNight"
         case .provenceHoliday: "AppIcon-ProvenceHoliday"
+        case .mangaShonen: "AppIcon-MangaShonen"
+        case .mangaShojo: "AppIcon-MangaShojo"
+        case .mangaNoir: "AppIcon-MangaNoir"
+        case .mangaPop: "AppIcon-MangaPop"
         default: nil
         }
     }

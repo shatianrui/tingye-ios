@@ -356,6 +356,18 @@ final class LocatorBridge {
         guard let domEnd = index.domOffset(ofEnd: pageEnd, mode: mode), let native = index.nativeOffset(atDOMEnd: domEnd) else { return nil }
         return (chapter, native)
     }
+    /// 跟读翻页用的近似定位：无精确 DOM 范围时按正文字符偏移估算页内比例，
+    /// 不回退到章节首页（progression 0），避免翻页闪烁到章首。
+    func approximateDisplayLocator(chapter: Int, offset: Int, fallback: JSONValue?) async throws -> ReadiumShared.Locator? {
+        guard book.chapters.indices.contains(chapter), let publication else { return nil }
+        let href = map?.href(for: chapter) ?? fallback?.object?["href"]?.string
+        guard let href,
+              let link = (publication.readingOrder + publication.resources).first(where: { PublicationMap.normalized($0.href) == PublicationMap.normalized(href) }) else { return nil }
+        let length = max(1, (book.chapters[chapter].text as NSString).length)
+        let clamped = min(max(0, offset), length)
+        return ReadiumShared.Locator(href: link.url(), mediaType: link.mediaType ?? .xhtml,
+                                    locations: .init(progression: min(1, max(0, Double(clamped) / Double(length)))))
+    }
     /// Convert an original persisted locator to the current display DOM. Only the returned copy changes.
     func displayLocator(_ raw: JSONValue?, mode: String, requireRange: Bool = false) async throws -> ReadiumShared.Locator? {
         guard let locator = StoredLocator.readium(raw), EPUBTextTransform.enabled(mode) else { return StoredLocator.readium(raw) }

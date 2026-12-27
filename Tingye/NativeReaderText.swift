@@ -56,7 +56,17 @@ enum SpeechHighlight {
     static func apply(to source: NSAttributedString, sentence: NSRange?, monochrome: Bool = false, color: UIColor? = nil) -> NSAttributedString {
         let result = NSMutableAttributedString(attributedString: source)
         let full = NSRange(location: 0, length: result.length)
-        if let sentence { let range = NSIntersectionRange(sentence, full); if range.length > 0 { result.addAttribute(.backgroundColor, value: color ?? (monochrome ? UIColor.lightGray : UIColor(Theme.wash)), range: range) } }
+        if let sentence {
+            let range = NSIntersectionRange(sentence, full)
+            if range.length > 0 {
+                result.addAttribute(.backgroundColor, value: color ?? (monochrome ? UIColor.lightGray : UIColor(Theme.wash)), range: range)
+                // 漫画主题的动漫元素：跟读高亮上叠一道主题色下划线（少年热血 / 少女星光 / 暗夜推理 / 波普涂鸦各自主色）。
+                if let underline = Theme.speechHighlightUnderline {
+                    result.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+                    result.addAttribute(.underlineColor, value: underline, range: range)
+                }
+            }
+        }
         return result
     }
 }

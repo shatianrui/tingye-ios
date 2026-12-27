@@ -36,7 +36,8 @@ enum ReadiumSpeechBridge {
             throw ReaderError.message("朗读位置无法映射到 EPUB。")
         }
         let exact = result.precise ? try await bridge.displayLocator(result.locator, mode: mode, requireRange: true) : nil
-        let decoration = exact.map { Decoration(id: "speech-current", locator: $0, style: ReadiumAnnotations.style(color: "clay", kind: "background")) }
+        // 跟读高亮提示色随界面主题变化（漫画主题在原生阅读器里另加主题色下划线）。
+        let decoration = exact.map { Decoration(id: "speech-current", locator: $0, style: .highlight(tint: Theme.speechHighlight)) }
         return (result, location, decoration)
     }
     /// Locator for the character currently being followed, so the visible page can move
@@ -53,6 +54,11 @@ enum ReadiumSpeechBridge {
         let result = try await bridge.resolve(target)
         if let exact = try await bridge.displayLocator(result.locator, mode: mode, requireRange: true) {
             return (result.locator, exact)
+        }
+        // 无精确 DOM 范围时按正文字符偏移估算页内比例；绝不能用 resolve 的
+        // progression 0 回退（章节首页），否则跟读翻页会先跳到章首再跳回当前页。
+        if !result.precise, let approximate = try await bridge.approximateDisplayLocator(chapter: chapter, offset: offset, fallback: result.locator) {
+            return (result.locator, approximate)
         }
         guard let display = try await bridge.displayLocator(result.locator, mode: mode) else { return nil }
         return (result.locator, display)

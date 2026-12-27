@@ -347,17 +347,21 @@ final class NativeCoreTests: XCTestCase {
         }
     }
 
-    @MainActor func testFrenchThemesExposeUniqueBundledAlternateIconsWithoutSwitchingThem() {
+    @MainActor func testCollectionAndMangaThemesExposeUniqueBundledAlternateIconsWithoutSwitchingThem() {
         let expected: [AppThemeDirection: String] = [
+            .paperEdit: "AppIcon-PaperEdit", .distantPeaks: "AppIcon-DistantPeaks",
+            .swissGrid: "AppIcon-SwissGrid", .soundField: "AppIcon-SoundField",
             .parisLove: "AppIcon-ParisLove", .leftBankCafe: "AppIcon-LeftBankCafe",
-            .seineNight: "AppIcon-SeineNight", .provenceHoliday: "AppIcon-ProvenceHoliday"
+            .seineNight: "AppIcon-SeineNight", .provenceHoliday: "AppIcon-ProvenceHoliday",
+            .mangaShonen: "AppIcon-MangaShonen", .mangaShojo: "AppIcon-MangaShojo",
+            .mangaNoir: "AppIcon-MangaNoir", .mangaPop: "AppIcon-MangaPop"
         ]
         for theme in AppThemeDirection.allCases {
             XCTAssertEqual(AppIconController.iconName(for: theme), expected[theme], theme.rawValue)
         }
         let names = AppThemeDirection.allCases.compactMap { AppIconController.iconName(for: $0) }
-        XCTAssertEqual(names.count, 4)
-        XCTAssertEqual(Set(names).count, 4, "每套法式主题必须对应不同图标，其余主题恢复默认图标")
+        XCTAssertEqual(names.count, 12)
+        XCTAssertEqual(Set(names).count, 12, "每套精品/漫画主题必须对应不同图标，四套基础主题恢复默认图标")
         #if !targetEnvironment(macCatalyst)
         var bundled = Set<String>()
         for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
@@ -369,6 +373,22 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertTrue(bundled.contains(name), "生成的应用包缺少 alternate icon：\(name)")
         }
         #endif
+    }
+
+    @MainActor func testSpeechHighlightFollowsThemeAccentAndMangaThemesAddUnderline() {
+        forEachThemeTrait { direction, traits in
+            let highlight = Theme.speechHighlight.resolvedColor(with: traits)
+            let accent = UIColor(Theme.accent).resolvedColor(with: traits)
+            var hr = CGFloat(0), hg = CGFloat(0), hb = CGFloat(0), ha = CGFloat(0)
+            var ar = CGFloat(0), ag = CGFloat(0), ab = CGFloat(0), aa = CGFloat(0)
+            highlight.getRed(&hr, green: &hg, blue: &hb, alpha: &ha)
+            accent.getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
+            XCTAssertEqual(hr, ar, accuracy: 0.02, "\(direction.rawValue) 跟读高亮应取主题主色的色相")
+            XCTAssertEqual(hg, ag, accuracy: 0.02, "\(direction.rawValue) 跟读高亮应取主题主色的色相")
+            XCTAssertEqual(hb, ab, accuracy: 0.02, "\(direction.rawValue) 跟读高亮应取主题主色的色相")
+            XCTAssertGreaterThan(ha, 0.2, "\(direction.rawValue) 跟读高亮必须可见")
+            XCTAssertEqual(Theme.speechHighlightUnderline != nil, direction.isManga, "\(direction.rawValue) 漫画主题才有下划线装饰")
+        }
     }
 
     @MainActor func testCollectionPaperMatchesAppTokensAndResolvesIndependently() {

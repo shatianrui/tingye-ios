@@ -785,6 +785,17 @@ enum Theme {
     static var marker: Color { clay }
     static var onMarker: Color { onClay }
     static var readingHighlight: Color { accentSoft }
+    /// 跟读（朗读高亮提示）颜色：始终取自当前主题主色，随主题自动切换。
+    static var speechHighlight: UIColor {
+        UIColor { traits in
+            UIColor(palette.accent).resolvedColor(with: traits)
+                .withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.5 : 0.32)
+        }
+    }
+    /// 漫画主题的跟读附加装饰（动漫元素）：高亮底上再加一道主题色下划线；非漫画主题为 nil。
+    static var speechHighlightUnderline: UIColor? {
+        AppThemeDirection.current.isManga ? UIColor(palette.accent) : nil
+    }
     static var hero: Color { surface }
     static var heroInk: Color { ink }
     static var forest: Color { accent }
