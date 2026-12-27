@@ -565,6 +565,18 @@ final class DesignFlowTests: XCTestCase {
         return .init(viewport: CGRect(x: q(frame.minX), y: q(frame.minY), width: q(frame.width), height: q(frame.height)),
                      text: [token])
     }
+    func testProductionShelfLaunches() {
+        let app = XCUIApplication()
+        for arguments in [[], [], ["-app.uiDirection", "paperEdit"], ["-app.uiDirection", "soundField"]] {
+            app.launchArguments = arguments
+            app.launch()
+            let search = app.buttons["shelf.search"]
+            XCTAssertTrue(search.waitForExistence(timeout: 20), "Release startup should reach the production shelf")
+            XCTAssertEqual(app.state, .runningForeground)
+            app.terminate()
+        }
+    }
+
     func testEPUBDerivedFixtureSmokeAndSearch() {
         let app = launch("reader-original", original: true)
         let web = epubWeb(in: app)
