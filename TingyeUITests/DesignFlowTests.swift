@@ -113,8 +113,10 @@ final class DesignFlowTests: XCTestCase {
             let end = shouldDragDown ? lower : upper
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.12)
         }
-        waitForReadingCondition(isReachable, "滚动后应能看到并点按目标：\(element)",
-                                timeout: 20, file: file, line: line)
+        if !waitForUICondition(timeout: 20, isReachable) {
+            XCTFail("滚动后应能看到并点按目标：\(element.debugDescription)；界面：\(app.debugDescription)",
+                    file: file, line: line)
+        }
     }
 
     private func revealInScrollView(_ element: XCUIElement, in scrollView: XCUIElement, _ message: String,

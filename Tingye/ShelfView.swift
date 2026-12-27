@@ -115,7 +115,13 @@ struct ShelfView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // 搜索时让出页首与类型栏，键盘上方直接呈现结果；取消后恢复完整浏览入口。
-                if isRoot && !searching && !editing && Theme.direction.collectionIndex == nil { shelfHeader }
+                if isRoot && !searching && !editing {
+                    if Theme.direction.collectionIndex == nil {
+                        shelfHeader
+                    } else {
+                        rootShelfToolbar
+                    }
+                }
                 if !isRoot && !searching && !editing {
                     Masthead(title: title, subtitle: shelfSubtitle, titleSize: 28)
                         .padding(.bottom, Theme.space5)
@@ -129,7 +135,9 @@ struct ShelfView: View {
                     else if !isRoot { adaptiveRow { searchEntry; addBooksMenu } }
                 }
                 if isRoot && !editing && !searching {
-                    rootShelfToolbar.padding(.top, Theme.space4)
+                    if Theme.direction.collectionIndex == nil {
+                        rootShelfToolbar.padding(.top, Theme.space4)
+                    }
                 } else {
                     shelfControls.padding(.top, editing ? Theme.space4 : Theme.space2)
                 }
@@ -385,7 +393,8 @@ struct ShelfView: View {
                 .padding(.horizontal, Theme.space4)
                 .frame(minWidth: Theme.iconButtonSize, minHeight: Theme.rowMinHeight)
                 .background(Theme.primaryFill, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+                .contentShape(Rectangle())
+            .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("import.book")
@@ -571,6 +580,7 @@ struct ShelfView: View {
             headerAction(hasFilters ? "筛选中" : "筛选", symbol: Icon.settings)
                 .foregroundStyle(hasFilters ? Theme.accent : Theme.ink2)
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("筛选、排序与显示方式")
         .accessibilityValue(hasFilters ? [filter == "全部" ? nil : filter, category].compactMap { $0 }.joined(separator: "，") : "全部状态与分类，\(sortLabel)")
         .accessibilityIdentifier("shelf.viewOptions")
