@@ -1282,10 +1282,19 @@ final class DesignFlowTests: XCTestCase {
         selectEditionFromShelf("swissGrid", in: app)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "shelf.coverGrid").firstMatch.waitForExistence(timeout: 10),
                       "塞纳河同样使用封面网格")
-        reveal(book, in: app)
-        XCTAssertTrue(book.isHittable)
+        let scroller = shelf.frame.intersection(app.frame)
+        let visibleBottom = min(scroller.maxY, app.buttons["shelf.search"].frame.minY)
+        let visibleShelf = CGRect(x: scroller.minX, y: scroller.minY,
+                                  width: scroller.width, height: visibleBottom - scroller.minY)
+        reveal(book, in: app, viewport: visibleShelf, requireCenter: true)
         XCTAssertTrue(app.buttons["book.detail.ui-long"].exists)
         screenshot(app, "塞纳河-无封面书卡")
+        let frame = book.frame
+        let window = app.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: frame.midX - window.minX, dy: frame.midY - window.minY
+        )).tap()
+        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "点按塞纳河书卡应打开正文")
     }
 
     func testCollectionThemeCanSwitchAppearanceAtLargestType() {
