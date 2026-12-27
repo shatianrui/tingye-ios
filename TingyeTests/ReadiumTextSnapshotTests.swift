@@ -104,6 +104,25 @@ final class ReadiumTextSnapshotTests: XCTestCase {
         XCTAssertNotEqual(ReadiumAnnotations.speechGroup, ReadiumAnnotations.userGroup)
         XCTAssertNotEqual(ReadiumAnnotations.searchGroup, ReadiumAnnotations.speechGroup)
     }
+    func testSpeechStartsWithApproximateOrUnresolvedEPUBLocation() async throws {
+        let book = LocatorTestSupport.book(["第一句。第二句。第三句。第四句。"])
+        let bridge = try await LocatorTestSupport.bridge(book, self)
+        let locator = try await bridge.resolve(.init(chapter: 0, position: 1))
+        var raw = try XCTUnwrap(locator.locator?.object)
+        raw["text"] = nil
+        raw["locations"] = .object(["progression": .number(0.5)])
+        let approximate = try await ReadiumSpeechBridge.start(visible: .object(raw), chapter: 0, position: 0, bridge: bridge)
+        XCTAssertEqual(approximate.chapter, 0)
+        XCTAssertEqual(approximate.position, EPUBApproximateProgress.position(progression: 0.5, sentenceCount: 4))
+        XCTAssertNotNil(approximate.anchor)
+        XCTAssertNil(approximate.locator)
+
+        raw["href"] = .string("unmapped-insert.xhtml")
+        let unresolved = try await ReadiumSpeechBridge.start(visible: .object(raw), chapter: 0, position: 1, bridge: bridge)
+        XCTAssertEqual(unresolved.position, 1)
+        XCTAssertNotNil(unresolved.anchor)
+    }
+
     func testRepeatedSearchResultsKeepTheirExactUTF16Ranges() async throws {
         let book = LocatorTestSupport.book(["甲😀目标。乙😀目标。"]), bridge = try await LocatorTestSupport.bridge(book, self)
         let hits = ReaderSearch.matches(in: book.chapters, query: "😀目标")

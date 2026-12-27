@@ -210,6 +210,9 @@ enum CloudSpeech {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty || provider == "custom" else { throw ReaderError.message("请先在「听书与声音」中填写自己的 \(VoiceOptions.providerName(provider)) API Key，或改用系统声音。") }
         let voice = voice.trimmingCharacters(in: .whitespacesAndNewlines), model = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        if provider == "openrouter" {
+            return try await OpenRouterSpeech.synthesize(text, model: model, voice: voice, key: key)
+        }
         guard !voice.isEmpty, voice.count <= 200 else { throw ReaderError.message("请选择有效音色。") }
         switch provider {
         case "glm": return try await glm(text, model: model.isEmpty ? "glm-tts" : model, voice: voice, key: key)
@@ -860,7 +863,7 @@ enum CloudSpeech {
         return minimaxWords((try? JSONDecoder().decode([JSONValue].self, from: data)) ?? [])
     }
 
-    private static func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    static func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         try Task.checkCancellation()
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw ReaderError.message("语音服务响应无效。") }
@@ -895,7 +898,7 @@ enum CloudSpeech {
         format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
         return max(0, format.date(from: value)?.timeIntervalSinceNow ?? 0)
     }
-    private static func failure(_ response: HTTPURLResponse) -> APIError {
+    static func failure(_ response: HTTPURLResponse) -> APIError {
         failure(response.statusCode, retryAfter: retryAfter(response))
     }
     // 不直接展示响应正文：部分服务会在错误信息中回显凭证。

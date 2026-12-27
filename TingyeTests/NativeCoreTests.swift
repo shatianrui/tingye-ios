@@ -3629,6 +3629,61 @@ extension NativeCoreTests {
 
 extension NativeCoreTests {
     @MainActor
+    func testOpenRouterShowsAffordableMandarinSpeechAndPinsPricedRoutes() throws {
+        func row(_ id: String, languages: [String], voices: [String], format: String = "mp3") -> JSONValue {
+            .object([
+                "id": .string(id), "name": .string(id),
+                "endpoints": .array([.object([
+                    "provider_slug": .string("test/us"),
+                    "input_modalities": .array([.object(["type": .string("text")])]),
+                    "output_modalities": .array([.object([
+                        "type": .string("speech"), "languages": .array(languages.map(JSONValue.string)),
+                        "supported_parameters": .object([
+                            "voice": .object(["values": .array(voices.map(JSONValue.string))]),
+                            "response_format": .object(["values": .array([.string(format)])]),
+                        ]),
+                    ])]),
+                ])]),
+            ])
+        }
+        func price(_ id: String, prompt: String = "0.000001", completion: String = "0") -> JSONValue {
+            .object(["id": .string(id), "pricing": .object(["prompt": .string(prompt), "completion": .string(completion)])])
+        }
+
+        let cheap = "provider/mandarin", expensive = "provider/premium", english = "provider/english"
+        let gemini = "google/gemini-3.8-flash-lite-tts"
+        let qwen = OpenRouterSpeech.recommendedModel
+        let unknown = "provider/unknown"
+        let models = OpenRouterSpeech.models(speech: [
+            row(cheap, languages: ["zh-CN"], voices: ["en-US-A", "zh-CN-B"]),
+            row(expensive, languages: ["zh"], voices: ["premium"]),
+            row(english, languages: ["en"], voices: ["english"]),
+            row(gemini, languages: [], voices: ["Kore"], format: "wav"),
+            row(qwen, languages: [], voices: ["longanlingxin_v3.1", "longanhuan_v3.1"]),
+            row(unknown, languages: [], voices: ["voice"]),
+        ], prices: [price(cheap), price(expensive, prompt: "0.00008"), price(english),
+                    price(gemini, completion: "0.000006"), price(qwen, completion: "0.000002"), price(unknown)])
+        XCTAssertEqual(models.map(\.id), [qwen, cheap, gemini])
+        XCTAssertEqual(models[0].defaultVoice, "longanhuan_v3.1")
+        let model = try XCTUnwrap(models.first { $0.id == cheap })
+        XCTAssertEqual(model.voices, ["zh-CN-B"])
+
+        let approved = OpenRouterSpeech.approvedRoutes([
+            .object(["tag": .string("test/us"), "pricing": .object(["prompt": .string("0.000001"), "completion": .string("0")])]),
+            .object(["tag": .string("test/premium"), "pricing": .object(["prompt": .string("0.00008"), "completion": .string("0")])]),
+        ], model: model, voice: model.defaultVoice)
+        XCTAssertEqual(approved.map(\.slug), ["test/us"])
+        let request = try OpenRouterSpeech.request("你好。", model: model, voice: model.defaultVoice, routes: approved, key: "test-key")
+        XCTAssertEqual(request.url?.absoluteString, "https://openrouter.ai/api/v1/audio/speech")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-key")
+        let body = try JSONDecoder().decode(JSONValue.self, from: XCTUnwrap(request.httpBody)).object
+        XCTAssertEqual(body?["input"], .string("你好。"))
+        XCTAssertEqual(body?["voice"], .string("zh-CN-B"))
+        XCTAssertEqual(body?["response_format"], .string("mp3"))
+        XCTAssertEqual(body?["provider"]?.object?["only"], .array([.string("test/us")]))
+        XCTAssertThrowsError(try OpenRouterSpeech.request("你好。", model: model, voice: "", routes: [], key: "test-key"))
+    }
+
     func testGeminiProviderLabelAndVoiceCatalog() {
         XCTAssertEqual(VoiceOptions.providerName("gemini"), "Google Gemini")
         XCTAssertEqual(SpeechPlayer.providerLabel(for: "gemini"), "Gemini · 云端")

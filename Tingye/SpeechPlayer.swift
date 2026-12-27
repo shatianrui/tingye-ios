@@ -111,7 +111,7 @@ struct VoiceOptions {
     /// 自定义 TTS 的服务地址（OpenAI 兼容，如 https://example.com/v1 或局域网 http://192.168.1.2:8000/v1）。
     static let customURLKey = "voice.customURL"
     static func providerName(_ provider: String) -> String {
-        ["system": "系统声音", "glm": "智谱 GLM", "minimax": "MiniMax", "azure": "Microsoft Azure", "elevenlabs": "ElevenLabs", "gemini": "Google Gemini", "custom": "自定义 TTS"][provider] ?? provider
+        ["system": "系统声音", "glm": "智谱 GLM", "minimax": "MiniMax", "azure": "Microsoft Azure", "elevenlabs": "ElevenLabs", "gemini": "Google Gemini", "openrouter": "OpenRouter", "custom": "自定义 TTS"][provider] ?? provider
     }
 
     // MARK: 按服务商分开保存（设置页与播放器共用同一套键）
@@ -137,7 +137,7 @@ struct VoiceOptions {
     private static let minimaxPresetPrefixes = ["male-qn-", "female-", "presenter_", "audiobook_"]
     private static let elevenPresetVoices: Set<String> = ["21m00Tcm4TlvDq8ikWAM", "pNInz6obpgDQGcFmaJgB", "EXAVITQu4vr4xnSDxMaL", "onwK4e9ZLuTAKqWW03F9"]
     static func defaultModel(_ provider: String) -> String {
-        ["minimax": "speech-2.8-hd", "glm": "glm-tts", "elevenlabs": "eleven_multilingual_v2", "gemini": "gemini-3.8-flash-tts", "custom": "tts-1"][provider] ?? ""
+        ["minimax": "speech-2.8-hd", "glm": "glm-tts", "elevenlabs": "eleven_multilingual_v2", "gemini": "gemini-3.8-flash-tts", "openrouter": OpenRouterSpeech.recommendedModel, "custom": "tts-1"][provider] ?? ""
     }
     static func defaultVoice(_ provider: String) -> String {
         ["minimax": "male-qn-qingse", "glm": "tongtong", "azure": "zh-CN-XiaoxiaoNeural", "elevenlabs": "21m00Tcm4TlvDq8ikWAM", "gemini": "Kore", "custom": "alloy"][provider] ?? ""
@@ -161,6 +161,11 @@ struct VoiceOptions {
         case "azure":
             model = ""
             if !voice.hasSuffix("Neural") { voice = defaultVoice("azure") }
+        case "openrouter":
+            if model.isEmpty { model = defaultModel("openrouter") }
+            if let selected = OpenRouterSpeech.cachedModels.first(where: { $0.id == model }) {
+                voice = selected.selectedVoice(voice)
+            }
         case "custom":
             // 自建服务的模型与音色名由服务决定，只补空值。
             if model.isEmpty { model = defaultModel("custom") }
@@ -412,6 +417,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             "azure": "Azure · 云端",
             "elevenlabs": "ElevenLabs · 云端",
             "gemini": "Gemini · 云端",
+            "openrouter": "OpenRouter · 云端",
             "custom": "自定义 TTS · 云端"
         ][provider] ?? "离线"
     }
@@ -442,6 +448,8 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             return AzureVoices.all.first { $0.value == options.voice }?.label ?? options.voice
         case "elevenlabs":
             return UserDefaults.standard.string(forKey: "voice.label.elevenlabs." + options.voice) ?? "ElevenLabs 音色"
+        case "openrouter":
+            return options.voice.isEmpty ? "模型默认音色" : options.voice
         case "gemini":
             return GeminiVoices.all.first { $0.value == options.voice }?.label
                 ?? UserDefaults.standard.string(forKey: "voice.label.gemini." + options.voice)

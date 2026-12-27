@@ -11,12 +11,23 @@ enum ReadiumSpeechBridge {
                       anchor: Locator.anchor(in: book.chapters.indices.contains(chapter) ? Sentence.split(book.chapters[chapter].text) : [], at: position))
     }
     static func start(visible original: JSONValue?, chapter: Int, position: Int, bridge: LocatorBridge) async throws -> ReadingProgress {
-        let target: LocatorTarget
+        var target = sentence(book: bridge.book, chapter: chapter, position: position)
         if let locator = StoredLocator.readium(original) {
-            let result = try await bridge.reverse(locator, chapterHint: chapter)
-            guard result.precise else { throw ReaderError.message("当前可见文字尚未精确定位，请选择正文后再听。") }
-            target = result.target
-        } else { target = sentence(book: bridge.book, chapter: chapter, position: position) }
+            do {
+                let result = try await bridge.reverse(locator, chapterHint: chapter)
+                // Narration reads the local text snapshot. An exact DOM range is
+                // only required for precise highlights, not for starting audio.
+                if result.status != .unresolved {
+                    target = sentence(book: bridge.book, chapter: result.target.chapter, position: result.target.position)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // The reader's last mapped text position is still usable.
+                try Task.checkCancellation()
+            }
+        }
+        try Task.checkCancellation()
         return ReadingProgress(chapter: target.chapter, position: target.position, anchor: target.anchor)
     }
     static func playback(chapter: Int, position: Int, bridge: LocatorBridge, mode: String) async throws -> (LocatorResult, ReadiumShared.Locator, Decoration?) {

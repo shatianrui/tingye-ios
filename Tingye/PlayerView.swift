@@ -984,6 +984,8 @@ struct ChapterListView: View {
 struct VoiceSettingsView: View {
     @EnvironmentObject var app: AppModel
     @State private var fetchedVoices: [CloudVoice] = []
+    @State private var openRouterModels = OpenRouterSpeech.cachedModels
+    @State private var loadingOpenRouter = false
     @State private var fetchedGeminiModels: [CloudSpeech.GeminiModel] = VoiceOptions.cachedGeminiModels()
     @State private var voices: [SpeechVoiceCache.Voice] = []
     @State private var voicesLoaded = false
@@ -1034,7 +1036,7 @@ struct VoiceSettingsView: View {
                 NavigationLink { cloudConfiguration } label: {
                     VStack(alignment: .leading, spacing: Theme.space1) {
                         Text("连接云语音服务").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                        Text("GLM / MiniMax / Azure / ElevenLabs / Gemini / 自定义")
+                        Text("GLM / MiniMax / Azure / ElevenLabs / Gemini / OpenRouter / 自定义")
                             .font(.caption).foregroundStyle(Theme.ink2)
                     }.padding(.vertical, 6)
                 }
@@ -1161,6 +1163,7 @@ struct VoiceSettingsView: View {
                 Text("Microsoft Azure").tag("azure")
                 Text("ElevenLabs").tag("elevenlabs")
                 Text("Google Gemini").tag("gemini")
+                Text("OpenRouter").tag("openrouter")
                 Text("自定义 TTS（OpenAI 兼容）").tag("custom")
             }
             .pickerStyle(.menu)
@@ -1190,7 +1193,9 @@ struct VoiceSettingsView: View {
                 if provider == "minimax" {
                     TextField("Group ID（选填）", text: $groupID).textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
-                if provider == "gemini" {
+                if provider == "openrouter" {
+                    AnyView(openRouterConnection)
+                } else if provider == "gemini" {
                     Picker("模型", selection: $modelName) {
                         if !geminiOtherModels.isEmpty {
                             Section("语音合成模型 (TTS)") {
@@ -1317,6 +1322,8 @@ struct VoiceSettingsView: View {
             TextField("音色 ID（可从 ElevenLabs 音色库复制）", text: $voice)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+        } else if provider == "openrouter" {
+            AnyView(openRouterVoicePicker)
         } else if provider == "gemini" {
             Picker("音色", selection: $voice) {
                 ForEach(geminiVoices, id: \.value) { v in Text(v.label).tag(v.value) }
@@ -1372,6 +1379,7 @@ struct VoiceSettingsView: View {
         case "system": return "使用设备自带声音，无需联网、免费。可在系统设置 → 辅助功能 → 朗读内容 → 声音中下载更多声音。"
         case "azure": return "使用你自己的 Azure 语音资源（Speech Key + 区域），提供大量中文神经网络音色，有免费额度。"
         case "elevenlabs": return "使用你自己的 ElevenLabs API Key，多语言音色自然，带逐字时间戳。"
+        case "openrouter": return "通过 OpenRouter API Key 使用中文语音模型，优先展示低成本选项。"
         case "gemini": return "使用你自己的 Google Gemini API Key，支持所有 Gemini API 可用模型与 30 种预置音色及扩展音色库。"
         case "custom": return "连接任何兼容 OpenAI /audio/speech 接口的朗读服务，包括自建或本机运行的 TTS。"
         default: return "使用你自己的 API Key 直连服务商，音质更自然，按服务商计费。"
@@ -1383,6 +1391,7 @@ struct VoiceSettingsView: View {
         case "minimax": return "支持 MiniMax 国内版按量付费与 Token Plan（sk-cp- 开头）密钥，自动连接 api.minimax.cn。追求低延迟可选 speech-2.8-turbo。" + privacy
         case "azure": return "区域必须与 Azure 语音资源所在区域一致（在 Azure 门户的「密钥和终结点」中查看）。" + privacy
         case "elevenlabs": return "Flash 与 Turbo 模型延迟更低，Multilingual 适合长篇听书。" + privacy
+        case "openrouter": return "只列出支持中文且符合价格筛选的模型。试听和播放前会核验可用路由的报价。" + privacy
         case "gemini": return "直连 Google Gemini API（v1beta）。可点击「刷新 Gemini 模型列表」拉取当前密钥支持的全部模型，推荐优先选择带 tts 的语音模型（如 gemini-3.8-flash-tts、gemini-3.8-flash-lite-tts）。" + privacy
         case "custom": return "只接受 https 地址，或局域网 / 本机的 http 地址。模型与音色名以你的服务为准。" + privacy
         default: return "不经过听页服务器。" + privacy
@@ -1416,6 +1425,7 @@ struct VoiceSettingsView: View {
         }
         if provider == "azure" { return AzureVoices.all.first { $0.value == voice }?.label ?? voice }
         if provider == "elevenlabs" { return elevenVoices.first { $0.value == voice }?.label ?? voice }
+        if provider == "openrouter" { return voice.isEmpty ? "模型默认音色" : voice }
         if provider == "gemini" {
             return geminiVoices.first(where: { $0.value == voice })?.label
                 ?? UserDefaults.standard.string(forKey: "voice.label.gemini." + voice)
@@ -1429,7 +1439,7 @@ struct VoiceSettingsView: View {
             if voice.isEmpty { return "系统 · 离线" }
             return voices.first(where: { $0.identifier == voice })?.language ?? ""
         }
-        return ["glm": "智谱 GLM · 云端", "minimax": "MiniMax · 云端", "azure": "Microsoft Azure · 云端", "elevenlabs": "ElevenLabs · 云端", "gemini": "Google Gemini · 云端"][provider] ?? "云端"
+        return ["glm": "智谱 GLM · 云端", "minimax": "MiniMax · 云端", "azure": "Microsoft Azure · 云端", "elevenlabs": "ElevenLabs · 云端", "gemini": "Google Gemini · 云端", "openrouter": "OpenRouter · 云端"][provider] ?? "云端"
     }
 
     private func refreshVoices() {
@@ -1447,6 +1457,69 @@ struct VoiceSettingsView: View {
             }
             guard provider == target else { return }
             fetchedVoices = voices; notice = "已加载 \(voices.count) 个音色。"
+        }
+    }
+
+    private var selectedOpenRouterModel: OpenRouterSpeech.Model? {
+        openRouterModels.first { $0.id == modelName }
+    }
+
+    @ViewBuilder private var openRouterConnection: some View {
+        Picker("模型", selection: Binding(
+            get: { modelName },
+            set: { id in
+                stopPreview()
+                modelName = id
+                voice = selectedOpenRouterModel?.defaultVoice ?? ""
+            }
+        )) {
+            if selectedOpenRouterModel == nil { Text("选择可用模型").tag(modelName) }
+            ForEach(openRouterModels) { model in
+                let name = model.id == OpenRouterSpeech.recommendedModel ? "推荐 · " + model.name : model.name
+                Text(name + " · " + model.price.label).tag(model.id)
+            }
+        }
+        .accessibilityIdentifier("voice.openrouter.model")
+        Button {
+            Task { await refreshOpenRouterModels(force: true) }
+        } label: {
+            Label(loadingOpenRouter ? "正在刷新模型…" : "刷新 OpenRouter 模型列表", systemImage: Icon.refresh)
+        }
+        .disabled(loadingOpenRouter)
+        .accessibilityIdentifier("voice.openrouter.refreshModels")
+        .task { await refreshOpenRouterModels(force: false) }
+        if let selectedOpenRouterModel {
+            openRouterVoicePicker
+            Text(selectedOpenRouterModel.price.label).font(.footnote)
+        }
+    }
+
+    @ViewBuilder private var openRouterVoicePicker: some View {
+        if let model = selectedOpenRouterModel, !model.voices.isEmpty {
+            Picker("音色", selection: $voice) {
+                ForEach(model.voices, id: \.self) { Text($0).tag($0) }
+                if !model.voices.contains(voice) { Text("模型默认音色").tag(voice) }
+            }
+            .accessibilityIdentifier("voice.openrouter.voice")
+        } else {
+            LabeledContent("音色", value: "模型默认音色")
+        }
+    }
+
+    private func refreshOpenRouterModels(force: Bool) async {
+        guard provider == "openrouter", !loadingOpenRouter else { return }
+        loadingOpenRouter = true
+        defer { loadingOpenRouter = false }
+        do {
+            let models = try await OpenRouterSpeech.catalog(refresh: force)
+            guard !Task.isCancelled, provider == "openrouter" else { return }
+            openRouterModels = models
+            voice = selectedOpenRouterModel?.selectedVoice(voice) ?? ""
+            if models.isEmpty { notice = "暂时没有符合价格筛选的中文语音模型。" }
+            else if force { notice = "已加载 \(models.count) 个中文语音模型。" }
+            if force { error = nil }
+        } catch is CancellationError {} catch {
+            if !Task.isCancelled && provider == "openrouter" { self.error = error.localizedDescription }
         }
     }
 
@@ -1472,6 +1545,7 @@ struct VoiceSettingsView: View {
         if provider == "custom" { return CloudSpeech.customSpeechEndpoint(customURL) == nil ? "请填写有效的自定义 TTS 地址（https，或局域网 / 本机 http）。" : nil }
         if provider != "system" && apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请先填写提供方密钥，或选择系统声音。" }
         if provider == "azure" && azureRegion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请填写 Azure 语音资源所在区域。" }
+        if provider == "openrouter" && selectedOpenRouterModel == nil { return "请刷新 OpenRouter 模型列表并选择可用的中文模型。" }
         if provider == "gemini" && CloudSpeech.geminiNormalizedModelID(modelName) == nil { return "请填写有效的 Gemini 模型 ID。" }
         return nil
     }
