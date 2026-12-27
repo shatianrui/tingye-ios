@@ -933,7 +933,14 @@ enum Theme {
         default: return UIColor(hex: tones.neutral)
         }
     }
-    static func coverForeground(_ color: String) -> Color { Color(hex: 0x232340) }
+    static func coverForeground(_ color: String) -> Color {
+        let background = coverUIColor(color)
+        let ink = UIColor(hex: 0x232340)
+        if ink.contrastRatio(with: background) >= 4.5 {
+            return Color(uiColor: ink)
+        }
+        return background.contrastRatio(with: .black) >= 4.5 ? .black : .white
+    }
 
     /// 纯色色块（保留渐变签名，便于沿用调用处）。
     static func coverGradient(_ color: String) -> LinearGradient {
