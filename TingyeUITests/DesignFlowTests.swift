@@ -1226,7 +1226,9 @@ final class DesignFlowTests: XCTestCase {
         selectProvider("Microsoft Azure")
         XCTAssertTrue(region.waitForExistence(timeout: 5))
         XCTAssertEqual(region.value as? String, "westus")
-        navigation.buttons["取消"].tap()
+        let cancel = app.buttons["voice.cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
         XCTAssertTrue(navigation.waitForNonExistence(timeout: 10))
 
         openSettings()
