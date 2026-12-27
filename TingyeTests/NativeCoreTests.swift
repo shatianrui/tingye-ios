@@ -3694,6 +3694,7 @@ extension NativeCoreTests {
         XCTAssertThrowsError(try OpenRouterSpeech.request("你好。", model: model, voice: "", routes: [], key: "test-key"))
     }
 
+    @MainActor
     func testGeminiProviderLabelAndVoiceCatalog() {
         XCTAssertEqual(VoiceOptions.providerName("gemini"), "Google Gemini")
         XCTAssertEqual(SpeechPlayer.providerLabel(for: "gemini"), "Gemini · 云端")
