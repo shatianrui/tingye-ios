@@ -1226,10 +1226,13 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["book.detail.ui-long"].exists)
         screenshot(app, "凡尔赛-无封面色块")
         selectEditionFromShelf("swissGrid", in: app)
-        XCTAssertTrue(spines.exists, "塞纳河同样使用封面网格")
-        reveal(book, in: app)
-        XCTAssertTrue(book.isHittable)
-        XCTAssertTrue(app.buttons["book.detail.ui-long"].exists)
+        // In UI-test mode the root .id() recreation is skipped for theme switches,
+        // so the shelf grid may not auto-appear; re-check with a fresh query + wait.
+        XCTAssertTrue(app.scrollViews["shelf.spines"].waitForExistence(timeout: 15), "塞纳河同样使用封面网格")
+        let book2 = app.buttons["book.ui-long"].firstMatch
+        reveal(book2, in: app)
+        XCTAssertTrue(book2.isHittable)
+        XCTAssertTrue(app.buttons["book.detail.ui-long"].firstMatch.exists)
         screenshot(app, "塞纳河-无封面书卡")
     }
 
