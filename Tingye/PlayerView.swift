@@ -986,6 +986,7 @@ struct VoiceSettingsView: View {
     @State private var fetchedVoices: [CloudVoice] = []
     @State private var openRouterModels = OpenRouterSpeech.cachedModels
     @State private var loadingOpenRouter = false
+    @State private var openRouterVoicesByModel = UserDefaults.standard.dictionary(forKey: VoiceOptions.openRouterVoicesKey) as? [String: String] ?? [:]
     @State private var fetchedGeminiModels: [CloudSpeech.GeminiModel] = VoiceOptions.cachedGeminiModels()
     @State private var voices: [SpeechVoiceCache.Voice] = []
     @State private var voicesLoaded = false
@@ -1013,44 +1014,14 @@ struct VoiceSettingsView: View {
     private struct Draft { var voice: String; var model: String; var key: String }
     var body: some View {
         Form {
-            EditorialIntro(title: "让文字有自己的声音", detail: "先试听，再保存。声音设置与阅读进度分开保留。")
-            Section {
-                voiceHero
-                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+            providerSection.listRowBackground(Theme.surface)
+            if provider != "system" {
+                AnyView(connectionSection).listRowBackground(Theme.surface)
+                if provider != "azure" { AnyView(modelSection).listRowBackground(Theme.surface) }
             }
-            .listRowBackground(Theme.surface)
-            Section {
-                NavigationLink {
-                    voiceDetail("选择音色") { voiceSection }
-                        .task { await loadSystemVoices() }
-                } label: { voiceSettingLabel("音色", value: currentVoiceName) }
-            }
-            .listRowBackground(Theme.surface)
-            Section {
-                NavigationLink {
-                    voiceDetail("朗读节奏") { rateSection }
-                } label: { voiceSettingLabel("语速", value: rate.rateText + "×") }
-            }
-            .listRowBackground(Theme.surface)
-            Section {
-                NavigationLink { cloudConfiguration } label: {
-                    VStack(alignment: .leading, spacing: Theme.space1) {
-                        Text("连接云语音服务").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                        Text("GLM / MiniMax / Azure / ElevenLabs / Gemini / OpenRouter / 自定义")
-                            .font(.caption).foregroundStyle(Theme.ink2)
-                    }.padding(.vertical, 6)
-                }
-                .accessibilityIdentifier("voice.cloud")
-            }
-            .listRowBackground(Theme.surface)
-            // 底部保存栏会盖住最后一行。留出与保存栏相当的滚动余量。
-            Section {
-                Color.clear.frame(height: 76).accessibilityHidden(true)
-            }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-            if error != nil || !notice.isEmpty { voiceNotices }
+            AnyView(voiceSection).listRowBackground(Theme.surface)
+            rateSection.listRowBackground(Theme.surface)
+            voiceNotices
         }
         .editorialList()
         .navigationTitle("声音与朗读")
@@ -1061,77 +1032,10 @@ struct VoiceSettingsView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Button("保存并应用") { save() }
-                .buttonStyle(PrimaryButtonStyle(height: 50))
-                .accessibilityIdentifier("voice.save")
-                .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space3)
-                .frame(maxWidth: 760).frame(maxWidth: .infinity)
-                .background(Theme.bg)
-        }
-        .feedbackOverlay()
-        .respectReducedMotion()
-        .onAppear {
-            if loadedProvider.isEmpty { load(provider) }
-            if let cached = SpeechVoiceCache.cached {
-                voices = cached
-                voicesLoaded = true
-            }
-        }
-        .onDisappear { stopPreview() }
-    }
-
-    private var voiceHero: some View {
-        VStack(alignment: .leading, spacing: Theme.space3) {
-            HStack {
-                ThemeIcon(symbol: Icon.listening, size: 32).foregroundStyle(Theme.ink2)
-                Spacer()
-                Text(provider == "system" ? "离线可用" : "云端合成")
-                    .font(.caption).foregroundStyle(Theme.accent)
-            }
-            Text(VoiceOptions.providerName(provider)).font(Theme.serif(20, relativeTo: .title3))
-                .foregroundStyle(Theme.ink)
-            Text(provider == "system" ? "使用这台设备的声音，无需密钥。" : currentVoiceSubtitle)
-                .font(.caption).foregroundStyle(Theme.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-            Button { previewing ? stopPreview() : testVoice() } label: {
-                Text(previewing ? "停止试听" : "试听当前声音")
-            }
-            .buttonStyle(TextButtonStyle())
-            .accessibilityIdentifier("voice.preview")
-        }
-        .padding(Theme.cardInset).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func voiceSettingLabel(_ title: String, value: String) -> some View {
-        HairlineRow(showsDivider: false) {
-            EditorialRow(title: title, value: value, disclosure: false)
-        }
-    }
-
-    private func voiceDetail<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        Form {
-            EditorialIntro(title: title, detail: "调整后可返回试听，保存并应用后用于听书。")
-            content().listRowBackground(Theme.surface)
-        }
-        .editorialList()
-        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var cloudConfiguration: some View {
-        Form {
-            EditorialIntro(title: "连接云语音", detail: "使用你自己的服务。密钥仅保存在本机钥匙串，试听也会连接服务商。")
-            providerSection.listRowBackground(Theme.surface)
-            connectionSection.listRowBackground(Theme.surface)
-            voiceSection.listRowBackground(Theme.surface)
-            voiceNotices
-        }
-        .editorialList()
-        .navigationTitle("连接云语音").navigationBarTitleDisplayMode(.inline)
-        .task(id: provider) { await loadSystemVoices() }
-        .onDisappear { stopPreview() }
-        .safeAreaInset(edge: .bottom) {
             HStack(spacing: Theme.space3) {
-                Button { previewing ? stopPreview() : testVoice() } label: {
+                Button {
+                    previewing ? stopPreview() : testVoice()
+                } label: {
                     Text(previewing ? "停止试听" : "试听")
                 }
                 .buttonStyle(TextButtonStyle())
@@ -1141,8 +1045,22 @@ struct VoiceSettingsView: View {
                     .accessibilityIdentifier("voice.save")
             }
             .padding(.horizontal, Theme.inset).padding(.vertical, Theme.space3)
-            .frame(maxWidth: 760).frame(maxWidth: .infinity).background(Theme.bg)
+            .frame(maxWidth: 760).frame(maxWidth: .infinity)
+            .background(Theme.bg)
         }
+        .feedbackOverlay()
+        .respectReducedMotion()
+        .onAppear {
+            if loadedProvider.isEmpty { load(provider) }
+        }
+        .task(id: provider) {
+            await loadSystemVoices()
+            if provider == "openrouter" { await refreshOpenRouterModels(force: false) }
+        }
+        .onChange(of: voice) { _, _ in stopPreview() }
+        .onChange(of: modelName) { _, _ in stopPreview() }
+        .onChange(of: rate) { _, _ in stopPreview() }
+        .onDisappear { stopPreview() }
     }
 
     private var voiceNotices: some View {
@@ -1170,85 +1088,70 @@ struct VoiceSettingsView: View {
             .accessibilityIdentifier("voice.provider")
             .onChange(of: provider) { old, new in
                 stopPreview()
-                drafts[old] = Draft(voice: voice, model: modelName, key: apiKey)
+                rememberDraft(for: old)
                 fetchedVoices = []; notice = ""; error = nil
                 load(new)
             }
         } header: { Text("选择朗读服务") } footer: { Text(providerNote) }
     }
 
-    @ViewBuilder private var connectionSection: some View {
-        if provider != "system" {
-            Section {
-                if provider == "custom" {
-                    TextField("服务地址，如 https://example.com/v1", text: $customURL)
-                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .accessibilityIdentifier("voice.customURL")
-                }
-                SecureField(provider == "azure" ? "Speech Key（必填）" : provider == "custom" ? "API Key（自建服务可留空）" : "API Key（必填）", text: $apiKey)
+    private var connectionSection: some View {
+        Section {
+            if provider == "custom" {
+                TextField("服务地址，如 https://example.com/v1", text: $customURL)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityIdentifier("voice.customURL")
+            }
+            SecureField(provider == "azure" ? "Speech Key" : provider == "custom" ? "API Key（选填）" : "API Key", text: $apiKey)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .accessibilityIdentifier("voice.apiKey")
+            if provider == "azure" {
+                TextField("区域，例如 eastasia", text: $azureRegion)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                if provider == "azure" {
-                    TextField("区域，例如 eastasia", text: $azureRegion).textInputAutocapitalization(.never).autocorrectionDisabled()
-                }
-                if provider == "minimax" {
-                    TextField("Group ID（选填）", text: $groupID).textInputAutocapitalization(.never).autocorrectionDisabled()
-                }
-                if provider == "openrouter" {
-                    AnyView(openRouterConnection)
-                } else if provider == "gemini" {
-                    Picker("模型", selection: $modelName) {
-                        if !geminiOtherModels.isEmpty {
-                            Section("语音合成模型 (TTS)") {
-                                ForEach(geminiTTSModels, id: \.id) { Text($0.id).tag($0.id) }
-                            }
-                            Section("其他 Gemini API 模型") {
-                                ForEach(geminiOtherModels, id: \.id) { Text($0.id).tag($0.id) }
-                            }
-                        } else {
-                            ForEach(geminiTTSModels, id: \.id) { Text($0.id).tag($0.id) }
-                        }
-                        if !modelName.isEmpty, !allGeminiModelIDs.contains(modelName) {
-                            Text(modelName).tag(modelName)
-                        }
-                    }
-                    Button { refreshGeminiModels() } label: { Label("刷新 Gemini 模型列表", systemImage: Icon.refresh) }
-                        .disabled(app.busy || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("voice.gemini.refreshModels")
-                    DisclosureGroup("自定义模型") {
-                        TextField("模型 ID（如 gemini-3.8-flash-tts）", text: $modelName)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    }
-                } else if provider != "azure" {
-                    Picker("模型", selection: $modelName) {
-                        ForEach(presetModels, id: \.self) { Text($0).tag($0) }
-                        if !presetModels.contains(modelName) { Text(modelName).tag(modelName) }
-                    }
-                    DisclosureGroup("自定义模型") {
-                        TextField(provider == "glm" ? "模型 ID（需以 glm 开头，如 glm-tts）" : "模型 ID", text: $modelName).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityIdentifier("voice.azure.region")
+            }
+            if provider == "minimax" {
+                TextField("Group ID（选填）", text: $groupID).textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+        } header: { Text("连接信息") } footer: { Text(cloudNote) }
+    }
+
+    private var modelSection: some View {
+        Section {
+            if provider == "openrouter" {
+                AnyView(openRouterConnection)
+            } else if provider == "gemini" {
+                Picker("模型", selection: $modelName) {
+                    ForEach(geminiTTSModels, id: \.id) { Text($0.displayName).tag($0.id) }
+                    if !geminiTTSModels.contains(where: { $0.id == modelName }) {
+                        Text(modelName.isEmpty ? "选择语音合成模型" : modelName).tag(modelName)
                     }
                 }
-            } header: { Text("连接 \(VoiceOptions.providerName(provider))") } footer: { Text(cloudNote) }
-        }
+                .accessibilityIdentifier("voice.model")
+                Button { refreshGeminiModels() } label: { Label("刷新语音合成模型", systemImage: Icon.refresh) }
+                    .disabled(app.busy || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("voice.gemini.refreshModels")
+                DisclosureGroup("自定义模型 ID") {
+                    TextField("例如 gemini-3.8-flash-tts", text: $modelName)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
+            } else {
+                Picker("模型", selection: $modelName) {
+                    ForEach(presetModels, id: \.self) { Text($0).tag($0) }
+                    if !presetModels.contains(modelName) { Text(modelName).tag(modelName) }
+                }
+                .accessibilityIdentifier("voice.model")
+                DisclosureGroup("自定义模型 ID") {
+                    TextField(provider == "glm" ? "例如 glm-tts" : "模型 ID", text: $modelName)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
+            }
+        } header: { Text("语音合成模型") }
     }
 
     private var voiceSection: some View {
         Section {
-            HairlineRow(showsDivider: false) {
-                HStack(spacing: Theme.space3) {
-                    ThemeIcon(symbol: Icon.voice, size: 21).foregroundStyle(Theme.ink2)
-                    VStack(alignment: .leading, spacing: Theme.space1) {
-                        Text(currentVoiceName).font(Theme.serif(17)).foregroundStyle(Theme.ink)
-                        Text(currentVoiceSubtitle).font(Theme.sans(13)).foregroundStyle(Theme.ink3)
-                    }
-                    Spacer(minLength: Theme.space2)
-                    ThemeIcon(symbol: Icon.checkmark, size: 16).foregroundStyle(Theme.clayDeep)
-                }
-                .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space2)
-                .background(Theme.claySoft)
-                .overlay(alignment: .leading) { Rectangle().fill(Theme.clay).frame(width: Theme.ruleMedium) }
-            }
-            .listRowInsets(EdgeInsets())
-            voicePicker
+            AnyView(voicePicker)
             if provider == "minimax" || provider == "elevenlabs" || provider == "gemini" {
                 Button { refreshVoices() } label: { Label("刷新账号音色", systemImage: Icon.refresh) }
                     .disabled(app.busy || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1358,20 +1261,7 @@ struct VoiceSettingsView: View {
     private var geminiTTSModels: [CloudSpeech.GeminiModel] {
         let fetchedTTS = fetchedGeminiModels.filter(\.isTTS)
         guard !fetchedTTS.isEmpty else { return CloudSpeech.geminiPresetModels }
-        var seen = Set(fetchedTTS.map(\.id))
-        var merged = fetchedTTS
-        for preset in CloudSpeech.geminiPresetModels where seen.insert(preset.id).inserted {
-            merged.append(preset)
-        }
-        return merged
-    }
-
-    private var geminiOtherModels: [CloudSpeech.GeminiModel] {
-        fetchedGeminiModels.filter { !$0.isTTS }
-    }
-
-    private var allGeminiModelIDs: Set<String> {
-        Set((geminiTTSModels + geminiOtherModels).map(\.id))
+        return fetchedTTS
     }
 
     private var providerNote: String {
@@ -1434,14 +1324,6 @@ struct VoiceSettingsView: View {
         return minimaxVoices.first(where: { $0.value == voice })?.label ?? voice
     }
 
-    private var currentVoiceSubtitle: String {
-        if provider == "system" {
-            if voice.isEmpty { return "系统 · 离线" }
-            return voices.first(where: { $0.identifier == voice })?.language ?? ""
-        }
-        return ["glm": "智谱 GLM · 云端", "minimax": "MiniMax · 云端", "azure": "Microsoft Azure · 云端", "elevenlabs": "ElevenLabs · 云端", "gemini": "Google Gemini · 云端", "openrouter": "OpenRouter · 云端"][provider] ?? "云端"
-    }
-
     private func refreshVoices() {
         let key = apiKey, group = groupID, target = provider
         app.run("正在刷新音色") {
@@ -1455,7 +1337,7 @@ struct VoiceSettingsView: View {
             } else {
                 voices = try await CloudSpeech.minimaxVoices(key: key, groupID: group)
             }
-            guard provider == target else { return }
+            guard provider == target, apiKey == key, target != "minimax" || groupID == group else { return }
             fetchedVoices = voices; notice = "已加载 \(voices.count) 个音色。"
         }
     }
@@ -1465,21 +1347,17 @@ struct VoiceSettingsView: View {
     }
 
     @ViewBuilder private var openRouterConnection: some View {
-        Picker("模型", selection: Binding(
-            get: { modelName },
-            set: { id in
-                stopPreview()
-                modelName = id
-                voice = selectedOpenRouterModel?.defaultVoice ?? ""
+        if !openRouterModels.isEmpty {
+            NavigationLink {
+                OpenRouterModelPicker(models: openRouterModels, selection: modelName, onSelect: selectOpenRouterModel)
+            } label: {
+                LabeledContent("模型", value: selectedOpenRouterModel?.name ?? "请选择")
             }
-        )) {
-            if selectedOpenRouterModel == nil { Text("选择可用模型").tag(modelName) }
-            ForEach(openRouterModels) { model in
-                let name = model.id == OpenRouterSpeech.recommendedModel ? "推荐 · " + model.name : model.name
-                Text(name + " · " + model.price.label).tag(model.id)
-            }
+            .accessibilityIdentifier("voice.openrouter.model")
         }
-        .accessibilityIdentifier("voice.openrouter.model")
+        if let selectedOpenRouterModel {
+            LabeledContent("目录报价", value: selectedOpenRouterModel.price.label)
+        }
         Button {
             Task { await refreshOpenRouterModels(force: true) }
         } label: {
@@ -1487,11 +1365,14 @@ struct VoiceSettingsView: View {
         }
         .disabled(loadingOpenRouter)
         .accessibilityIdentifier("voice.openrouter.refreshModels")
-        .task { await refreshOpenRouterModels(force: false) }
-        if let selectedOpenRouterModel {
-            openRouterVoicePicker
-            Text(selectedOpenRouterModel.price.label).font(.footnote)
-        }
+    }
+
+    private func selectOpenRouterModel(_ id: String) {
+        guard id != modelName, let selected = openRouterModels.first(where: { $0.id == id }) else { return }
+        openRouterVoicesByModel[modelName] = voice
+        modelName = id
+        voice = selected.selectedVoice(openRouterVoicesByModel[id] ?? "")
+        error = nil
     }
 
     @ViewBuilder private var openRouterVoicePicker: some View {
@@ -1502,7 +1383,7 @@ struct VoiceSettingsView: View {
             }
             .accessibilityIdentifier("voice.openrouter.voice")
         } else {
-            LabeledContent("音色", value: "模型默认音色")
+            LabeledContent("音色", value: selectedOpenRouterModel == nil ? "先选择模型" : "模型默认音色")
         }
     }
 
@@ -1527,11 +1408,11 @@ struct VoiceSettingsView: View {
         let key = apiKey, target = provider
         app.run("正在刷新 Gemini 模型") {
             let models = try await CloudSpeech.geminiModels(key: key)
-            VoiceOptions.saveCachedGeminiModels(models)
-            guard provider == target else { return }
-            fetchedGeminiModels = models
-            let ttsCount = models.filter(\.isTTS).count
-            notice = "已加载 \(models.count) 个 Gemini 模型（其中 \(ttsCount) 个语音模型）。"
+            guard provider == target, apiKey == key else { return }
+            let speechModels = models.filter(\.isTTS)
+            VoiceOptions.saveCachedGeminiModels(speechModels)
+            fetchedGeminiModels = speechModels
+            notice = "已加载 \(speechModels.count) 个 Gemini 语音模型。"
         }
     }
 
@@ -1546,7 +1427,12 @@ struct VoiceSettingsView: View {
         if provider != "system" && apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请先填写提供方密钥，或选择系统声音。" }
         if provider == "azure" && azureRegion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请填写 Azure 语音资源所在区域。" }
         if provider == "openrouter" && selectedOpenRouterModel == nil { return "请刷新 OpenRouter 模型列表并选择可用的中文模型。" }
-        if provider == "gemini" && CloudSpeech.geminiNormalizedModelID(modelName) == nil { return "请填写有效的 Gemini 模型 ID。" }
+        if provider == "gemini" {
+            guard let id = CloudSpeech.geminiNormalizedModelID(modelName),
+                  geminiTTSModels.contains(where: { $0.id == id }) || CloudSpeech.isGeminiTTSModel(id: id) else {
+                return "请选择支持语音合成的 Gemini 模型。"
+            }
+        }
         return nil
     }
 
@@ -1621,10 +1507,15 @@ struct VoiceSettingsView: View {
         apiKey = VoiceOptions.apiKey(target)
     }
 
+    private func rememberDraft(for target: String) {
+        drafts[target] = Draft(voice: voice, model: modelName, key: apiKey)
+        if target == "openrouter", !modelName.isEmpty { openRouterVoicesByModel[modelName] = voice }
+    }
+
     /// 仅保存时提交草稿；切换提供方不会改变正在使用的配置。
     private func save() {
         if let issue = configurationIssue { error = issue; return }
-        drafts[provider] = Draft(voice: voice, model: modelName, key: apiKey)
+        rememberDraft(for: provider)
         let d = UserDefaults.standard
         do {
             for (target, draft) in drafts where target != "system" {
@@ -1641,6 +1532,7 @@ struct VoiceSettingsView: View {
             }
             if target != "system" { d.set(chosen.model, forKey: VoiceOptions.modelKey(target)) }
         }
+        d.set(openRouterVoicesByModel, forKey: VoiceOptions.openRouterVoicesKey)
         d.set(provider, forKey: "voice.provider"); d.set(rate, forKey: "voice.rate")
         d.set(groupID, forKey: "voice.groupID"); d.set(azureRegion, forKey: "voice.azureRegion")
         d.set(customURL.trimmingCharacters(in: .whitespacesAndNewlines), forKey: VoiceOptions.customURLKey)
@@ -1649,6 +1541,60 @@ struct VoiceSettingsView: View {
         stopPreview(); app.player.applyOptions(); dismiss()
     }
 
+}
+
+private struct OpenRouterModelPicker: View {
+    let models: [OpenRouterSpeech.Model]
+    let selection: String
+    let onSelect: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var matches: [OpenRouterSpeech.Model] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return models }
+        return models.filter { $0.name.localizedCaseInsensitiveContains(text) || $0.id.localizedCaseInsensitiveContains(text) }
+    }
+
+    var body: some View {
+        List {
+            if matches.isEmpty {
+                ContentUnavailableView.search(text: query)
+            }
+            if let recommended = matches.first(where: { $0.id == OpenRouterSpeech.recommendedModel }) {
+                Section("推荐") { modelRow(recommended) }
+            }
+            let other = matches.filter { $0.id != OpenRouterSpeech.recommendedModel }
+            let free = other.filter { $0.price.input == 0 && $0.price.output == 0 }
+            if !free.isEmpty { Section("免费") { ForEach(free, content: modelRow) } }
+            let paid = other.filter { $0.price.input > 0 || $0.price.output > 0 }
+            if !paid.isEmpty { Section("低价模型") { ForEach(paid, content: modelRow) } }
+        }
+        .editorialList()
+        .searchable(text: $query, prompt: "搜索模型")
+        .navigationTitle("OpenRouter 语音模型")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func modelRow(_ model: OpenRouterSpeech.Model) -> some View {
+        Button {
+            onSelect(model.id)
+            dismiss()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: Theme.space1) {
+                    Text(model.name).foregroundStyle(Theme.ink)
+                    Text(model.price.label).font(.caption).foregroundStyle(Theme.ink2)
+                }
+                Spacer()
+                if model.id == selection { ThemeIcon(symbol: Icon.checkmark).foregroundStyle(Theme.accent) }
+            }
+            .frame(minHeight: Theme.rowMinHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(model.id == selection ? .isSelected : [])
+    }
 }
 
 extension Double {

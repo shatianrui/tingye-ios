@@ -119,6 +119,7 @@ struct VoiceOptions {
     static func modelKey(_ provider: String) -> String { "voice.model." + provider }
     static func voiceKey(_ provider: String) -> String { "voice.name." + provider }
     static func secretKey(_ provider: String) -> String { "voice.key." + provider }
+    static let openRouterVoicesKey = "voice.openrouter.voicesByModel"
     static let geminiModelsCacheKey = "voice.models.gemini"
     static func cachedGeminiModels(defaults d: UserDefaults = .standard) -> [CloudSpeech.GeminiModel] {
         guard let data = d.data(forKey: geminiModelsCacheKey),
