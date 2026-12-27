@@ -33,6 +33,9 @@ struct ShelfView: View {
     @State private var removing = false
     @AppStorage("shelf.layout") private var layout: String?
     @AppStorage("shelf.kind") private var kind = "books"
+    // Subscribe to theme changes so body recomputes (and re-reads Theme.direction)
+    // even without the root .id() recreation that production mode uses.
+    @AppStorage(AppThemeDirection.storageKey) private var themeDirection = AppThemeDirection.defaultDirection.rawValue
     #if DEBUG
     @State private var reviewDetail: String?
     #endif
