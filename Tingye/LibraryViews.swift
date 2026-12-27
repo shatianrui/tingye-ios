@@ -817,6 +817,7 @@ struct AppThemePicker: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("appearance.theme.\(theme.rawValue)")
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityValue(selected ? "selected" : "notSelected")
     }
 
 }
