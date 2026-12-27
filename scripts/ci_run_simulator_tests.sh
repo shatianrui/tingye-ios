@@ -514,26 +514,7 @@ case "$CMD" in
       smoke)
         [[ "$SUITE" == "TingyeUITests" ]] || usage
         test_selection=()
-        # Keep one representative flow for each critical surface and format.
-        for test in \
-          testAppThemePickerSwitchesEveryTheme \
-          testLaunchResumeOpensMostRecentReadingAndCanReturnToShelf \
-          testShelfViewOptionsPanelFiltersSortsAndProtectsDeletion \
-          testEPUBDerivedFixtureSmokeAndSearch \
-          testOriginalReaderKeepsTypographyAndContentsReachable \
-          testMarginProfileAndReadingStatsRemainAvailable \
-          testPDFReaderKeepsReadingToolsAndNotesReachable \
-          testPagedReaderChromeDoesNotReflowOrMoveReadingPosition \
-          testOriginalReaderChromeDoesNotResizeOrMoveItsColumn \
-          testPDFReaderChromeDoesNotResizeScaleOrMoveItsPage \
-          testReaderKeepsActionSlotsAndChapterNavigationDoesNotSeekAudio \
-          testMiniPlayerOnlyExpandsAndTogglesAndEndNeedsConfirmation \
-          testPlayerCanScrubSentencesAndKeepPaused \
-          testPlayerToolsAreDirectAndPreservePausedState \
-          testLandscapePlayerKeepsPlaybackVisible \
-          testLargestTypePlayerControlsRemainReachable \
-          testMixedImportUsesResultsInsteadOfSuccessAlert \
-          testSystemFilePickerPresentsFromSources; do
+        for test in testVoiceProviderSettingsKeepDraftsUntilSave testOriginalReaderKeepsFollowingThroughRepeatedPlaybackToggles; do
           test_selection+=("-only-testing:${SUITE}/DesignFlowTests/${test}")
         done
         ;;

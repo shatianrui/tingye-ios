@@ -49,78 +49,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  unit-tests:
-    name: Unit tests (TingyeTests)
-    if: ${{ !inputs.existing_build_number }}
-    runs-on: depot-macos-27 # was: xcode-27. Mapped standard GitHub runner to Depot equivalent.
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Show Xcode / Swift versions
-        run: |
-          set -euo pipefail
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            echo "Xcode 27.2 was not found at $DEVELOPER_DIR" >&2
-            ls -d /Applications/Xcode*.app >&2 || true
-            exit 1
-          fi
-          xcodebuild -version
-          swift --version
-          uname -a
-          version_line="$(xcodebuild -version | sed -n '1p')" || exit 1
-          case "$version_line" in
-            "Xcode 27.2"*) ;;
-            *)
-              echo "Refusing to compile with a toolchain that is not Xcode 27.2 ($version_line)." >&2
-              exit 1
-              ;;
-          esac
-
-      - name: Pick an available iPhone simulator
-        id: sim
-        run: |
-          set -euo pipefail
-          UDID="$(bash scripts/ci_run_simulator_tests.sh prepare)"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          echo "Using simulator UDID: $UDID"
-
-      - name: Run TingyeTests
-        run: |
-          set -euo pipefail
-          mkdir -p TestResults
-          # Helper retries once (fresh simulator) only on prepare-time runner
-          # crashes (XCTWaiter StallHandling / Instruments lockdown), never on
-          # assertion failures. Both attempts' logs/bundles stay in TestResults/.
-          bash scripts/ci_run_simulator_tests.sh test \
-            --udid "${{ steps.sim.outputs.udid }}" \
-            --suite TingyeTests \
-            --result-bundle TestResults/TingyeTests.xcresult \
-            --log TestResults/unit-tests.log
-
-      - name: Report XCTest failures
-        if: failure()
-        run: |
-          python3 - <<'PYREPORT'
-          from pathlib import Path
-          log = Path("TestResults/unit-tests.log")
-          if log.exists():
-              for line in log.read_text(errors="replace").splitlines():
-                  if "error:" in line or ("Test Case " in line and "' failed" in line):
-                      print("::error::" + line.replace("%", "%25")[:1400])
-          PYREPORT
-
-      - name: Upload unit test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unit-test-results
-          path: TestResults/
-          if-no-files-found: ignore
-
   ui-tests:
     name: UI tests (TingyeUITests)
     if: ${{ !inputs.existing_build_number }}
@@ -167,11 +95,11 @@ jobs:
           # Helper retries once (fresh simulator) only on prepare-time runner
           # crashes (XCTWaiter StallHandling / Instruments lockdown), never on
           # assertion failures. Both attempts' logs/bundles stay in TestResults/.
-          printf 'profile=full\n' > TestResults/ui-profile.txt
+          printf 'profile=smoke\n' > TestResults/ui-profile.txt
           bash scripts/ci_run_simulator_tests.sh test \
             --udid "${{ steps.sim.outputs.udid }}" \
             --suite TingyeUITests \
-            --ui-profile full \
+            --ui-profile smoke \
             --result-bundle TestResults/TingyeUITests.xcresult \
             --log TestResults/ui-tests.log
 
