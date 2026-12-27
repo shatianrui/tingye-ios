@@ -2133,8 +2133,9 @@ extension NativeCoreTests {
             web.navigationDelegate = nil
         }
         enum WaitError: Error { case timedOut(String) }
-        @MainActor func waitUntil(_ description: String, condition: @MainActor () async throws -> Bool) async throws {
-            let clock = ContinuousClock(), deadline = clock.now.advanced(by: .seconds(10))
+        @MainActor func waitUntil(_ description: String, timeout: Duration = .seconds(10),
+                                  condition: @MainActor () async throws -> Bool) async throws {
+            let clock = ContinuousClock(), deadline = clock.now.advanced(by: timeout)
             while !(try await condition()) {
                 guard clock.now < deadline else {
                     XCTFail("Timed out waiting for \(description)")
@@ -2178,8 +2179,9 @@ extension NativeCoreTests {
         coordinator.requestPosition(80, revision: 0)
         web.navigationDelegate = coordinator
         web.loadHTMLString(OriginalDocument.html("<p>\(text)</p>", css: ""), baseURL: nil)
+        // A cold WebKit process can consume the whole position timeout on CI.
+        try await waitUntil("initial WebKit navigation", timeout: .seconds(30)) { coordinator.loaded }
         try await waitForPosition(80, height: 480)
-        XCTAssertTrue(coordinator.loaded)
         let initialPage = try await page()
         XCTAssertGreaterThan(initialPage, 0, "没有播放声音时也应恢复到章内保存的位置")
         let marks = try await web.evaluateJavaScript("document.querySelectorAll('mark[data-ty-speech]').length", in: nil, contentWorld: .page) as? Int
