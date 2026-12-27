@@ -3629,6 +3629,16 @@ extension NativeCoreTests {
 
 extension NativeCoreTests {
     @MainActor
+    func testLiveOpenRouterPublicCatalogOnDepot() async throws {
+        let models = try await OpenRouterSpeech.catalog(refresh: true)
+        XCTAssertGreaterThan(models.count, 8)
+        let qwen = try XCTUnwrap(models.first { $0.id == OpenRouterSpeech.recommendedModel })
+        XCTAssertEqual(qwen.defaultVoice, "longanhuan_v3.1")
+        XCTAssertFalse(models.contains { $0.id == "minimax/speech-2.8-hd" })
+        XCTAssertTrue(models.contains { $0.id == "hexgrad/kokoro-82m" })
+        XCTAssertTrue(models.contains { $0.id == "google/gemini-3.8-flash-lite-tts" })
+    }
+
     func testOpenRouterShowsAffordableMandarinSpeechAndPinsPricedRoutes() throws {
         func row(_ id: String, languages: [String], voices: [String], format: String = "mp3") -> JSONValue {
             .object([
