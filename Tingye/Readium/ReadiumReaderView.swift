@@ -15,10 +15,10 @@ enum EPUBApproximateProgress {
     }
 }
 
-/// 跟读导航的纯判定：句内只由可见页末触发翻页，强制对齐与跨章才走完整定位。
+/// 跟读仅自动向后续章节推进，强制对齐可以定位到任意章节。
 enum ReadiumSpeechNavigation {
     static func shouldReconcile(force: Bool, speechChapter: Int, readingChapter: Int) -> Bool {
-        force || speechChapter != readingChapter
+        force || speechChapter > readingChapter
     }
     static func shouldTurnPage(offset: Int, visibleEnd: Int, attemptedEnd: Int?, navigationPending: Bool) -> Bool {
         offset >= visibleEnd && attemptedEnd != visibleEnd && !navigationPending
@@ -689,8 +689,9 @@ struct ReadiumReaderView: View {
                 pendingJump = nil
                 if !ready { model.recordActivity(.reading, for: book.id) }
                 ready = true; updateVisibility(); persist()
-                // 跨章对齐若因前一次跳转在途而暂缓，位置确认后再核对一次。
-                if following, model.player.chapter != chapter {
+                // 前进若因前一次跳转在途而暂缓，位置确认后再核对一次。
+                if following, ReadiumSpeechNavigation.shouldReconcile(
+                    force: speechReconcilePending, speechChapter: model.player.chapter, readingChapter: chapter) {
                     refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position)
                 }
             } catch is CancellationError {} catch { model.message = error.localizedDescription }
