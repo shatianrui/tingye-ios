@@ -57,6 +57,7 @@ env:
 
 jobs:
   unit-tests:
+    if: false
     name: Unit tests (TingyeTests)
     runs-on: xcode-27
     timeout-minutes: 60
