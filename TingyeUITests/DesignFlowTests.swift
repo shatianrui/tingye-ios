@@ -74,33 +74,46 @@ final class DesignFlowTests: XCTestCase {
         let attachment = XCTAttachment(screenshot: wholeScreen ? XCUIScreen.main.screenshot() : app.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
-    private func reveal(_ element: XCUIElement, in app: XCUIApplication,
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, viewport: CGRect? = nil,
+                        requireCenter: Bool = false,
                         file: StaticString = #filePath, line: UInt = #line) {
         // 目标既可能在视口下方，也可能在上方（例如 8 套主题下方切回上方按钮或继续向下找「阅读排版」）。
         // 元素已存在时根据当前 frame 与视口中线的相对位置温和拖拽，避免快滑过头后永远滑不回来。
-        let viewport = app.frame
+        let appFrame = app.frame
+        let customViewport = viewport != nil
+        let viewport = viewport ?? appFrame
         let origin = app.coordinate(withNormalizedOffset: .zero)
-        let x = viewport.midX - app.frame.minX
-        let upper = origin.withOffset(CGVector(dx: x, dy: viewport.height * 0.30))
-        let lower = origin.withOffset(CGVector(dx: x, dy: viewport.height * 0.72))
+        let x = viewport.midX - appFrame.minX
+        let top = viewport.minY - appFrame.minY
+        let upper = origin.withOffset(CGVector(dx: x, dy: top + viewport.height * 0.25))
+        let lower = origin.withOffset(CGVector(dx: x, dy: top + viewport.height * 0.75))
+
+        func isReachable() -> Bool {
+            guard element.exists && element.isHittable else { return false }
+            return !requireCenter || viewport.insetBy(dx: 0, dy: 12).contains(
+                CGPoint(x: element.frame.midX, y: element.frame.midY)
+            )
+        }
+
         var missingSteps = 0
         for _ in 0..<24 {
-            if element.exists && element.isHittable { return }
+            if isReachable() { return }
+            let shouldDragDown: Bool
             if element.exists && !element.frame.isEmpty {
-                let above = element.frame.midY < viewport.midY
-                let start = above ? upper : lower
-                let end = above ? lower : upper
-                start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.12)
+                shouldDragDown = element.frame.midY < viewport.midY
             } else {
                 missingSteps += 1
-                if missingSteps <= 8 {
-                    app.swipeUp()
-                } else {
-                    app.swipeDown()
+                shouldDragDown = missingSteps > 8
+                if !customViewport {
+                    if shouldDragDown { app.swipeDown() } else { app.swipeUp() }
+                    continue
                 }
             }
+            let start = shouldDragDown ? upper : lower
+            let end = shouldDragDown ? lower : upper
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.12)
         }
-        waitForReadingCondition({ element.exists && element.isHittable }, "滚动后应能看到并点按目标",
+        waitForReadingCondition(isReachable, "滚动后应能看到并点按目标：\(element)",
                                 timeout: 20, file: file, line: line)
     }
 
@@ -324,19 +337,23 @@ final class DesignFlowTests: XCTestCase {
     /// 主题切换会整体重建视图树（.id），期间旧树可能短暂残留在无障碍树里，导致
     /// 同名元素多匹配或合成触摸落在已销毁的旧按钮上而丢失（点按后 App 立即 idle、
     /// 主题不变）。因此每次都重新滚动定位，并在所有同名匹配里挑一个真正可点的，
-    /// 奇数次用 tap()、偶数次用长按 press()；已选中的重复点按是安全的。
+    /// 将按钮中心滚入设置页可见区域再点按，避免 XCTest 对部分裁剪元素计算出视口外的点击位置。
     private func tapOptionUntilSelected(_ identifier: String, in app: XCUIApplication, landmark: XCUIElement,
                                         attempts: Int = 4, timeout: TimeInterval = 15) -> Bool {
         func anySelected() -> Bool {
             app.buttons.matching(identifier: identifier).allElementsBoundByIndex.contains { $0.exists && $0.isSelected }
         }
-        for attempt in 1...attempts {
+        for _ in 0..<attempts {
+            if anySelected() { return true }
             let option = app.buttons.matching(identifier: identifier).firstMatch
-            reveal(option, in: app)
-            let fresh = app.buttons.matching(identifier: identifier).allElementsBoundByIndex.first { $0.isHittable }
-                ?? app.buttons.matching(identifier: identifier).firstMatch
-            guard fresh.exists else { continue }
-            if attempt.isMultiple(of: 2) { fresh.press(forDuration: 0.15) } else { fresh.tap() }
+            let frame = app.frame
+            let top = landmark.frame.maxY
+            let viewport = CGRect(x: frame.minX, y: top, width: frame.width, height: frame.maxY - top - 34)
+            reveal(option, in: app, viewport: viewport, requireCenter: true)
+            let target = option.frame
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+                dx: target.midX - frame.minX, dy: target.midY - frame.minY
+            )).tap()
             _ = landmark.waitForExistence(timeout: 30)
             if waitForUICondition(timeout: timeout, anySelected) { return true }
         }
@@ -537,7 +554,7 @@ final class DesignFlowTests: XCTestCase {
     }
     private func epubLayout(in app: XCUIApplication) -> ReaderLayoutCapture? {
         let web = app.webViews.firstMatch
-        let page = app.descendants(matching: .any)["reader.epubPage"]
+        let page = app.staticTexts.matching(identifier: "reader.epubPage").firstMatch
         guard web.exists, page.exists, web.frame.width > 40, web.frame.height > 80 else { return nil }
         let token = page.label
         guard token.hasPrefix("page|") else { return nil }
@@ -1193,8 +1210,6 @@ final class DesignFlowTests: XCTestCase {
             let option = app.buttons.matching(identifier: "appearance.theme.\(theme)").firstMatch
             reveal(option, in: app)
             XCTAssertTrue(option.label.contains(name), option.label)
-            // 切换到精品主题会改变区标题与卡片度量，重新定位后再点，避免点空。
-            reveal(option, in: app)
             // A theme change recreates the whole view tree (.id) and may force the
             // window dark; always re-query by identifier, never a stale snapshot.
             let selected = tapOptionUntilSelected("appearance.theme.\(theme)", in: app, landmark: settings)
@@ -1223,8 +1238,13 @@ final class DesignFlowTests: XCTestCase {
     func testCoverlessBooksUseThemeLayoutAfterManualList() {
         let app = launch("shelf")
         selectEditionFromShelf("distantPeaks", in: app)
-        let options = app.buttons["shelf.viewOptions"]
-        reveal(options, in: app)
+        let options = app.buttons["shelf.viewOptions"].firstMatch
+        let shelf = app.scrollViews["shelf.content"].firstMatch
+        XCTAssertTrue(shelf.waitForExistence(timeout: 10))
+        let viewport = shelf.frame.intersection(app.frame)
+        let bottom = min(viewport.maxY, app.buttons["shelf.search"].frame.minY)
+        reveal(options, in: app, viewport: CGRect(x: viewport.minX, y: viewport.minY,
+                                                    width: viewport.width, height: bottom - viewport.minY))
         options.tap()
         let automatic = app.buttons["shelf.layout.theme"]
         reveal(automatic, in: app)
@@ -1234,15 +1254,16 @@ final class DesignFlowTests: XCTestCase {
         let close = app.buttons["sheet.close"].firstMatch
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 15))
-        let spines = app.scrollViews["shelf.spines"]
-        XCTAssertTrue(spines.waitForExistence(timeout: 10), "v33 浪漫主义四套精品主题统一使用封面网格")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "shelf.coverGrid").firstMatch.waitForExistence(timeout: 10),
+                      "v33 浪漫主义四套精品主题统一使用封面网格")
         let book = app.buttons["book.ui-long"]
         reveal(book, in: app)
         XCTAssertTrue(book.label.contains("一本用来检查长标题和阅读体验的书"))
         XCTAssertTrue(app.buttons["book.detail.ui-long"].exists)
         screenshot(app, "凡尔赛-无封面色块")
         selectEditionFromShelf("swissGrid", in: app)
-        XCTAssertTrue(spines.exists, "塞纳河同样使用封面网格")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "shelf.coverGrid").firstMatch.waitForExistence(timeout: 10),
+                      "塞纳河同样使用封面网格")
         reveal(book, in: app)
         XCTAssertTrue(book.isHittable)
         XCTAssertTrue(app.buttons["book.detail.ui-long"].exists)
@@ -1480,7 +1501,7 @@ final class DesignFlowTests: XCTestCase {
         let first = try captureReaderLayout(capture)
         let page = app.descendants(matching: .any).matching(identifier: "reader.epubPage").firstMatch
         XCTAssertTrue(turnOriginalPage(forward: true, in: web, page: page), "必须实际翻到与首屏不同的原书页")
-        waitForReadingCondition({ capture()?.text != first.text }, "原书下一页应完成渲染并更新页面标记", timeout: 30)
+        waitForReadingCondition({ capture().map { $0.text != first.text } == true }, "原书下一页应完成渲染并更新页面标记", timeout: 30)
         let reading = try captureReaderLayout(capture)
         XCTAssertNotEqual(reading.text, first.text)
         for visible in [false, true, false, true] {

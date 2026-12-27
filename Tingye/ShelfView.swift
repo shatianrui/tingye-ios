@@ -150,6 +150,7 @@ struct ShelfView: View {
             .padding(.bottom, Theme.space6)
             .frame(maxWidth: Theme.pageWidth).frame(maxWidth: .infinity)
         }
+        .accessibilityIdentifier("shelf.content")
     }
 
     private var shelfNavigation: some View {
@@ -416,12 +417,6 @@ struct ShelfView: View {
     /// 书房根工具条：左侧分类切换（书籍 / 漫画 / 分组），右侧直达视图与整理，消除松散多排堆叠。
     private var rootShelfToolbar: some View {
         VStack(alignment: .leading, spacing: Theme.space1) {
-            if Theme.direction.collectionIndex != nil {
-                HStack(spacing: Theme.space2) {
-                    searchEntry
-                    addBooksMenu
-                }
-            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Theme.space2) {
                     kindButtons.fixedSize(horizontal: true, vertical: false)
@@ -860,6 +855,8 @@ struct ShelfView: View {
                 .task(id: entry.id) { await model.loadCoverIfNeeded(entry.id) }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("shelf.coverGrid")
     }
 
     @ViewBuilder

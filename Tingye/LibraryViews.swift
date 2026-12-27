@@ -762,9 +762,6 @@ struct AppThemePicker: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let previewScheme: ColorScheme = isCollection ? theme.previewColorScheme : (theme.forcesDarkAppearance ? .dark : currentScheme)
         return Button {
-            #if DEBUG
-            print("[TingyeUI] theme-tap \(theme.rawValue) (was selected=\(selected))")
-            #endif
             guard !selected else { return }
             Haptics.selection()
             direction = theme.rawValue
@@ -813,6 +810,7 @@ struct AppThemePicker: View {
             }
             .overlay {
                 shape.strokeBorder(selected ? palette.accent : palette.line, lineWidth: selected ? 2 : 1)
+                    .allowsHitTesting(false)
             }
             .contentShape(shape)
             .environment(\.colorScheme, previewScheme)

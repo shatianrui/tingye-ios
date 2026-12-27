@@ -60,9 +60,6 @@ private struct StudyWindow: View {
                 if phase == .background, appLockEnabled { appUnlocked = false }
             }
             .onChange(of: selectedTheme, initial: true) { _, theme in
-                #if DEBUG
-                print("[TingyeUI] theme-changed \(theme.rawValue)")
-                #endif
                 AppBars.apply(theme)
                 model.player.updateArtworkTheme(theme)
             }
