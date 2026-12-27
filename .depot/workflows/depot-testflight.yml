@@ -167,11 +167,11 @@ jobs:
           # Helper retries once (fresh simulator) only on prepare-time runner
           # crashes (XCTWaiter StallHandling / Instruments lockdown), never on
           # assertion failures. Both attempts' logs/bundles stay in TestResults/.
-          printf 'profile=smoke\n' > TestResults/ui-profile.txt
+          printf 'profile=full\n' > TestResults/ui-profile.txt
           bash scripts/ci_run_simulator_tests.sh test \
             --udid "${{ steps.sim.outputs.udid }}" \
             --suite TingyeUITests \
-            --ui-profile smoke \
+            --ui-profile full \
             --result-bundle TestResults/TingyeUITests.xcresult \
             --log TestResults/ui-tests.log
 
