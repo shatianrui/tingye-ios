@@ -1,8 +1,8 @@
-name: Depot Release Shelf Startup
+name: Depot iOS 27.4 Startup Verification
 on:
   push:
     tags:
-      - 'depot-testflight-release-shelf-*'
+      - 'depot-testflight-beta-shelf-*'
 
 permissions:
   contents: read
@@ -20,7 +20,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p TestResults
+          if ! xcrun simctl list runtimes available | grep -q 'iOS 27\.4 '; then
+            if ! xcodebuild -downloadPlatform iOS -buildVersion 27.4 -architectureVariant arm64 \
+                > TestResults/download.log 2>&1; then
+              tail -16 TestResults/download.log >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          fi
+          xcrun simctl list runtimes available | grep 'iOS 27\.4 ' >> "$GITHUB_STEP_SUMMARY"
           udid="$(bash scripts/ci_run_simulator_tests.sh prepare)"
+          xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices = json.load(sys.stdin)["devices"]
+          assert any("iOS-27-4" in runtime and any(d["udid"] == sys.argv[1] for d in rows)
+                     for runtime, rows in devices.items()), "Selected simulator is not iOS 27.4"
+          ' "$udid"
           xcrun simctl list runtimes available >> "$GITHUB_STEP_SUMMARY"
           if ! xcodebuild test -project Tingye.xcodeproj -scheme Tingye -configuration Release \
             -destination "platform=iOS Simulator,id=$udid" -derivedDataPath .launch-build \
