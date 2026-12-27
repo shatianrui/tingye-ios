@@ -113,13 +113,16 @@ struct ShelfView: View {
 
     private var shelfContent: some View {
         ScrollView {
+            // Keep the major sections out of the stack's combined SwiftUI type.
+            // Resolving that type during the first layout can exhaust the main
+            // thread's stack on iOS 27.4.
             VStack(alignment: .leading, spacing: 0) {
                 // 搜索时让出页首与类型栏，键盘上方直接呈现结果；取消后恢复完整浏览入口。
                 if isRoot && !searching && !editing {
                     if Theme.direction.collectionIndex == nil {
-                        shelfHeader
+                        AnyView(shelfHeader)
                     } else {
-                        rootShelfToolbar
+                        AnyView(rootShelfToolbar)
                     }
                 }
                 if !isRoot && !searching && !editing {
@@ -128,29 +131,24 @@ struct ShelfView: View {
                 }
                 if isRoot && !searching && !editing && !showingGroups && !hasFilters {
                     let books = sorted.filter(\.local)
-                    if !books.isEmpty { filmStage(books).padding(.top, Theme.space3) }
+                    if !books.isEmpty { AnyView(filmStage(books)).padding(.top, Theme.space3) }
                 }
                 if !editing {
-                    if searching { shelfSearchBar }
-                    else if !isRoot { adaptiveRow { searchEntry; addBooksMenu } }
+                    if searching { AnyView(shelfSearchBar) }
+                    else if !isRoot { AnyView(adaptiveRow { searchEntry; addBooksMenu }) }
                 }
                 if isRoot && !editing && !searching {
                     if Theme.direction.collectionIndex == nil {
-                        rootShelfToolbar.padding(.top, Theme.space4)
+                        AnyView(rootShelfToolbar).padding(.top, Theme.space4)
                     }
                 } else {
-                    shelfControls.padding(.top, editing ? Theme.space4 : Theme.space2)
+                    AnyView(shelfControls).padding(.top, editing ? Theme.space4 : Theme.space2)
                 }
-                if editing || !searchText.isEmpty || hasFilters { scopeNotice.padding(.top, Theme.space2) }
-                if sorted.isEmpty && folders.isEmpty {
-                    emptyState
-                } else {
-                    if showSpines { spineShelf.padding(.top, Theme.space3) }
-                    else if useList || editing || searching { bookList.padding(.top, Theme.space3) } else { bookGrid.padding(.top, Theme.space2) }
-                }
-                if searching { recentSearches.padding(.top, Theme.cardInset) }
+                if editing || !searchText.isEmpty || hasFilters { AnyView(scopeNotice).padding(.top, Theme.space2) }
+                shelfBooks
+                if searching { AnyView(recentSearches).padding(.top, Theme.cardInset) }
                 if isRoot && !editing && !searching && !showingGroups && !hasFilters, let latestHighlight {
-                    todayQuote(latestHighlight).padding(.top, Theme.cardInset)
+                    AnyView(todayQuote(latestHighlight)).padding(.top, Theme.cardInset)
                 }
             }
             .padding(.horizontal, Theme.inset)
@@ -159,6 +157,14 @@ struct ShelfView: View {
             .frame(maxWidth: Theme.pageWidth).frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("shelf.content")
+    }
+
+
+    private var shelfBooks: AnyView {
+        if sorted.isEmpty && folders.isEmpty { return AnyView(emptyState) }
+        if showSpines { return AnyView(spineShelf.padding(.top, Theme.space3)) }
+        if useList || editing || searching { return AnyView(bookList.padding(.top, Theme.space3)) }
+        return AnyView(bookGrid.padding(.top, Theme.space2))
     }
 
     private var shelfNavigation: some View {
