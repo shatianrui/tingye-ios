@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><style>@font-face{font-family:NotoSerif;src:url('../../../../Tingye/Resources/NotoSerifCJKsc-Regular.otf')}.serif{font-family:NotoSerif,serif}.script{font-family:'Segoe Script',cursive}</style><pattern id="flowers" width="98" height="91" patternUnits="userSpaceOnUse"><circle cx="16" cy="18" r="4" fill="#9564C6" opacity=".28"/><circle cx="72" cy="64" r="4" fill="#67A773" opacity=".28"/></pattern>
+<g id="fox" stroke="#493354" stroke-width="4" stroke-linejoin="round"><path d="M13 30 11 5l22 18M67 30 69 5 47 23" fill="#F7E4CC"/><path d="M11 37C11 17 23 10 40 10s29 7 29 27c0 21-12 34-29 34S11 58 11 37z" fill="#F7E4CC"/><path d="M17 20C25 3 52 2 65 15c-9 2-14 6-15 12-13-5-22-6-33-7z" fill="#9564C6"/><path d="M23 42q5 6 10 0m14 0q5 6 10 0" fill="none" stroke-linecap="round"/><ellipse cx="22" cy="52" rx="6" ry="3" fill="#E77560" stroke="none"/><ellipse cx="58" cy="52" rx="6" ry="3" fill="#E77560" stroke="none"/><path d="M36 53q4-4 8 0-4 6-8 0" fill="#E77560"/></g></defs>
+<rect width="1024" height="1024" fill="#B9DEED"/><rect width="1024" height="1024" fill="url(#flowers)"/>
+<rect x="67" y="67" width="890" height="890" rx="184" fill="#F6EFDC" stroke="#493354" stroke-width="8"/>
+<rect x="88" y="88" width="848" height="848" rx="165" fill="none" stroke="#9564C6" stroke-width="5" stroke-dasharray="16 12"/>
+<!-- sun and hills -->
+<circle cx="785" cy="205" r="94" fill="#F2BF3E" stroke="#493354" stroke-width="8"/>
+<g stroke="#493354" stroke-width="7" stroke-linecap="round"><path d="M785 83V48m0 314v-35m122-122h35m-314 0h35m208-86 25-25m-222 222 25-25m172 25 25 25m-222-222 25 25"/></g>
+<path d="M69 630q188-223 368-86 210-232 518-13v426H69z" fill="#79AD72" stroke="#493354" stroke-width="8"/>
+<path d="M69 760q252-135 449-45 205-113 437-11v253H69z" fill="#E5A778" stroke="#493354" stroke-width="8"/>
+<!-- butterfly -->
+<path d="M209 210c-69-69-105 20-37 41-47 45 30 88 52 24 51 35 87-41 29-58 28-64-52-80-44-7z" fill="#EE82AE" stroke="#493354" stroke-width="8"/><path d="m215 222 11 95m-18-73 38 9" stroke="#493354" stroke-width="7" stroke-linecap="round"/>
+<!-- sound arcs -->
+<path d="M347 340q165-133 330 0M387 377q125-91 250 0" fill="none" stroke="#9564C6" stroke-width="17" stroke-linecap="round"/>
+<path d="m341 163 12 27 28 11-28 11-12 28-11-28-28-11 28-11z" fill="#F2BF3E" stroke="#493354" stroke-width="5"/>
+<!-- book sticker -->
+<path d="M204 408Q366 348 518 462Q670 348 832 408L832 781Q666 726 518 820Q370 726 204 781Z" fill="#E77560" stroke="#493354" stroke-width="12" transform="translate(16 18)"/>
+<path d="M198 372Q360 312 512 426Q664 312 826 372L826 745Q660 690 512 784Q364 690 198 745Z" fill="#FFF9E9" stroke="#493354" stroke-width="13" stroke-linejoin="round"/>
+<path d="M230 406Q365 365 485 450V712Q365 643 230 677Z" fill="#FFF0C9"/><path d="M539 450Q659 365 794 406V677Q659 643 539 712Z" fill="#E5CFF4"/>
+<path d="M512 428v354" stroke="#493354" stroke-width="8"/>
+<text x="512" y="645" text-anchor="middle" class="serif" font-size="238" fill="#493354">听</text>
+<!-- lavender bouquet -->
+<g stroke="#493354" stroke-linecap="round" stroke-linejoin="round"><path d="M767 803V535m0 177-72-91m72 140 77-107M767 620l-45-70m45 119 58-82" fill="none" stroke-width="10"/>
+<path d="M751 569c-48-27-29-81 5-47-14-53 40-63 45-15 27-42 65 3 27 34 45-1 33 57-11 52-22 27-51 11-44-17-20 27-54 3-22-7z" fill="#9564C6" stroke-width="7"/>
+<path d="M700 646c-34-21-22-58 4-33-10-38 28-45 32-11 19-30 46 2 19 24 32-1 23 40-8 36-15 19-35 8-30-12-14 19-38 2-17-4zM824 673c-34-21-22-58 4-33-10-38 28-45 32-11 19-30 46 2 19 24 32-1 23 40-8 36-15 19-35 8-30-12-14 19-38 2-17-4z" fill="#B68BDD" stroke-width="6"/></g>
+<use href="#fox" x="164" y="678" width="157" height="157" transform="rotate(-8 242 756)"/>
+<!-- postcard greeting -->
+<path d="M527 126h235a25 25 0 0 1 25 25v60a25 25 0 0 1-25 25H635l-30 31 7-31h-85a25 25 0 0 1-25-25v-60a25 25 0 0 1 25-25z" fill="#FFF0A6" stroke="#493354" stroke-width="7"/>
+<text x="645" y="190" text-anchor="middle" class="script" font-size="32" font-weight="700" fill="#9564C6" transform="rotate(3 645 190)">Dimanche!</text>
+<rect x="269" y="867" width="486" height="66" rx="33" fill="#9564C6"/>
+<text x="512" y="911" text-anchor="middle" font-family="sans-serif" font-size="25" letter-spacing="6" fill="#FFF9E9">DIMANCHE EN PROVENCE</text>
+</svg>

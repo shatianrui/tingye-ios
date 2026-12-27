@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><style>@font-face{font-family:NotoSerif;src:url('../../../../Tingye/Resources/NotoSerifCJKsc-Regular.otf')}.serif{font-family:NotoSerif,serif}.script{font-family:'Segoe Script',cursive}</style><pattern id="stars" width="116" height="109" patternUnits="userSpaceOnUse"><circle cx="17" cy="21" r="4" fill="#FFCA58"/><circle cx="86" cy="70" r="3" fill="#79C4E3"/></pattern>
+<g id="fox" stroke="#FFF0D1" stroke-width="4" stroke-linejoin="round"><path d="M13 30 11 5l22 18M67 30 69 5 47 23" fill="#E8D9C7"/><path d="M11 37C11 17 23 10 40 10s29 7 29 27c0 21-12 34-29 34S11 58 11 37z" fill="#E8D9C7"/><path d="M17 20C25 3 52 2 65 15c-9 2-14 6-15 12-13-5-22-6-33-7z" fill="#EE82AE"/><path d="M23 42q5 6 10 0m14 0q5 6 10 0" fill="none" stroke="#302543" stroke-linecap="round"/><ellipse cx="22" cy="52" rx="6" ry="3" fill="#EE82AE" stroke="none"/><ellipse cx="58" cy="52" rx="6" ry="3" fill="#EE82AE" stroke="none"/><path d="M36 53q4-4 8 0-4 6-8 0" fill="#EE82AE"/></g></defs>
+<rect width="1024" height="1024" fill="#181C3D"/><rect width="1024" height="1024" fill="url(#stars)"/>
+<rect x="65" y="65" width="894" height="894" rx="186" fill="none" stroke="#6868A0" stroke-width="6"/>
+<rect x="85" y="85" width="854" height="854" rx="166" fill="none" stroke="#FFCA58" stroke-width="3" stroke-dasharray="8 18"/>
+<!-- moon -->
+<path d="M745 106c-126 22-161 185-57 258 58 41 124 35 165 14-49 83-155 106-224 41C505 314 550 126 686 83c23-7 43-4 59 23z" fill="#FFCA58" stroke="#FFF0D1" stroke-width="8" transform="translate(45 -5) scale(.88)"/>
+<!-- clouds -->
+<path d="M114 258c33-54 101-28 96 20 41-28 92 6 70 52H103c-25-34-5-64 11-72z" fill="#8178B1" stroke="#FFF0D1" stroke-width="7"/>
+<path d="M708 391c24-39 73-20 69 15 30-20 67 5 51 38H700c-18-25-3-47 8-53z" fill="#EE82AE" stroke="#FFF0D1" stroke-width="6"/>
+<!-- stars and music -->
+<path d="m291 134 13 29 30 11-30 13-13 30-12-30-30-13 30-11zM411 204v35m-18-17h36M842 114v43m-21-21h42" fill="#FFCA58" stroke="#FFF0D1" stroke-width="4"/>
+<path d="M802 205v93l-40-11c-38 0-36 40 0 40 24 0 40-15 40-39v-55l52 14v62l-35-10c-34 0-32 36 0 36 22 0 35-13 35-35v-117z" fill="#79C4E3" stroke="#FFF0D1" stroke-width="6"/>
+<!-- sound arcs -->
+<path d="M342 359q170-134 340 0M385 396q127-91 254 0" fill="none" stroke="#EE82AE" stroke-width="17" stroke-linecap="round"/>
+<!-- book shadow and pages -->
+<path d="M204 450Q366 390 518 504Q670 390 832 450L832 783Q666 728 518 822Q370 728 204 783Z" fill="#EE82AE" stroke="#FFF0D1" stroke-width="11" transform="translate(16 18)"/>
+<path d="M198 414Q360 354 512 468Q664 354 826 414L826 747Q660 692 512 786Q364 692 198 747Z" fill="#FFF0D1" stroke="#FFF0D1" stroke-width="14" stroke-linejoin="round"/>
+<path d="M230 448Q365 407 485 492V714Q365 645 230 679Z" fill="#FFF0D1"/><path d="M539 492Q659 407 794 448V679Q659 645 539 714Z" fill="#D8C9ED"/>
+<path d="M512 470v314" stroke="#302543" stroke-width="8"/>
+<text x="512" y="679" text-anchor="middle" class="serif" font-size="238" fill="#302543">听</text>
+<!-- Seine waves -->
+<path d="M105 808q51-37 102 0t102 0 102 0 102 0 102 0 102 0 102 0 102 0M88 861q51-37 102 0t102 0 102 0 102 0 102 0 102 0 102 0 102 0 102 0" fill="none" stroke="#79C4E3" stroke-width="13" stroke-linecap="round"/>
+<path d="M165 828q30-20 60 0t60 0m455 0q30-20 60 0t60 0" fill="none" stroke="#FFCA58" stroke-width="8" stroke-linecap="round"/>
+<use href="#fox" x="716" y="672" width="156" height="156" transform="rotate(9 794 750)"/>
+<path d="M611 127h181a24 24 0 0 1 24 24v49a24 24 0 0 1-24 24h-68l-25 27 5-27H611a24 24 0 0 1-24-24v-49a24 24 0 0 1 24-24z" fill="#EE82AE" stroke="#FFF0D1" stroke-width="6"/>
+<text x="702" y="181" text-anchor="middle" class="script" font-size="27" font-weight="700" fill="#302543">Bonne nuit</text>
+<rect x="284" y="906" width="456" height="55" rx="28" fill="#FFCA58"/>
+<text x="512" y="943" text-anchor="middle" font-family="sans-serif" font-size="25" letter-spacing="7" fill="#302543">NUIT SUR LA SEINE</text>
+</svg>

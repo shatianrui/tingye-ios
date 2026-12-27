@@ -58,10 +58,13 @@ private struct StudyWindow: View {
             .modifier(AppLockGate(onUnlocked: { appUnlocked = true }))
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background, appLockEnabled { appUnlocked = false }
+                // 启动或图标切换失败后回到前台，再核对一次当前主题的目标图标。
+                if phase == .active { AppIconController.apply(selectedTheme) }
             }
             .onChange(of: selectedTheme, initial: true) { _, theme in
                 AppBars.apply(theme)
                 model.player.updateArtworkTheme(theme)
+                AppIconController.apply(theme)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.reduceTransparencyStatusDidChangeNotification)) { _ in
                 AppBars.apply(.current)
@@ -560,6 +563,53 @@ private struct UIReviewAppearance: ViewModifier {
 }
 #endif
 
+/// 主题与 SpringBoard 图标的唯一同步入口。纯映射可在单元测试中检查，不触发系统图标切换。
+@MainActor enum AppIconController {
+    static func iconName(for theme: AppThemeDirection) -> String? {
+        switch theme {
+        case .parisLove: "AppIcon-ParisLove"
+        case .leftBankCafe: "AppIcon-LeftBankCafe"
+        case .seineNight: "AppIcon-SeineNight"
+        case .provenceHoliday: "AppIcon-ProvenceHoliday"
+        default: nil
+        }
+    }
+
+    private static var queuedTheme: AppThemeDirection?
+    private static var worker: Task<Void, Never>?
+
+    static func apply(_ theme: AppThemeDirection) {
+        queuedTheme = theme
+        #if DEBUG
+        // UI 走查只验证主题和映射，不让测试设备真的跳转到 SpringBoard 图标切换流程。
+        if UIReview.isolated { queuedTheme = nil; return }
+        #endif
+        #if targetEnvironment(macCatalyst)
+        queuedTheme = nil // Catalyst 没有可安全切换的 iOS alternate icon 生命周期。
+        #else
+        guard worker == nil else { return } // 快速连续切换时只保留最后一套，且串行等待系统完成。
+        worker = Task { @MainActor in
+            defer { worker = nil }
+            while let requested = queuedTheme {
+                queuedTheme = nil
+                let target = iconName(for: requested)
+                let application = UIApplication.shared
+                guard application.supportsAlternateIcons else { continue }
+                guard application.alternateIconName != target else { continue }
+                do {
+                    try await application.setAlternateIconName(target)
+                } catch {
+                    // 已完成但过期的请求不报错、不重试；队列中的最新主题会在下一步校正图标。
+                    if queuedTheme == nil {
+                        NSLog("Alternate app icon update failed for %@: %@", requested.rawValue, error.localizedDescription)
+                    }
+                }
+            }
+        }
+        #endif
+    }
+}
+
 @MainActor private enum AppBars {
     static func apply(_ direction: AppThemeDirection) {
         let palette = ThemePalette.palette(for: direction)
@@ -672,7 +722,7 @@ struct MiniPlayer: View {
             let privateContent = MiniPlayerPrivacy.isPrivate(entry: model.entries.first { $0.id == book.id }, hiddenUnlocked: model.hiddenUnlocked)
             let activeTheme = AppThemeDirection.current
             let stage = activeTheme == .soundField
-            // v33 浪漫主义：四套精品主题的迷你播放器统一为鎏金胶囊。
+            // 版藏主题的迷你播放器统一为胶囊，颜色与描边继续服从当前主题。
             let floating = activeTheme.collectionIndex != nil
             let circularPlay = floating
             let dockRadius: CGFloat = floating ? 26 : 0

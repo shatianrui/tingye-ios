@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><style>@font-face{font-family:NotoSerif;src:url('../../../../Tingye/Resources/NotoSerifCJKsc-Regular.otf')}.serif{font-family:NotoSerif,serif}.script{font-family:'Segoe Script',cursive}</style><pattern id="checks" width="76" height="76" patternUnits="userSpaceOnUse"><path d="M0 0h76v76H0z" fill="#F6EFCF"/><path d="M0 0h38v38H0zm38 38h38v38H38z" fill="#DCE9B2"/></pattern>
+<g id="fox" stroke="#35443B" stroke-width="4" stroke-linejoin="round"><path d="M13 30 11 5l22 18M67 30 69 5 47 23" fill="#F5E6CA"/><path d="M11 37C11 17 23 10 40 10s29 7 29 27c0 21-12 34-29 34S11 58 11 37z" fill="#F5E6CA"/><path d="M17 20C25 3 52 2 65 15c-9 2-14 6-15 12-13-5-22-6-33-7z" fill="#4F9670"/><path d="M23 42q5 6 10 0m14 0q5 6 10 0" fill="none" stroke-linecap="round"/><ellipse cx="22" cy="52" rx="6" ry="3" fill="#E87950" stroke="none"/><ellipse cx="58" cy="52" rx="6" ry="3" fill="#E87950" stroke="none"/><path d="M36 53q4-4 8 0-4 6-8 0" fill="#E87950"/></g></defs>
+<rect width="1024" height="1024" fill="url(#checks)"/>
+<!-- café awning -->
+<path d="M0 0h1024v132H0z" fill="#FFF9E9"/><path d="M0 0h102v132H0zm204 0h102v132H204zm204 0h102v132H408zm204 0h102v132H612zm204 0h102v132H816z" fill="#E87950"/>
+<path d="M0 132h1024" stroke="#35443B" stroke-width="10"/><path d="M0 132q25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0 25 57 51 0" fill="#FFF9E9" stroke="#35443B" stroke-width="7"/>
+<rect x="68" y="205" width="888" height="750" rx="95" fill="#FFF9E9" stroke="#35443B" stroke-width="8"/>
+<path d="M97 225h830" stroke="#4F9670" stroke-width="5" stroke-dasharray="18 12"/>
+<!-- coffee steam as sound waves -->
+<path d="M383 351q-62-63 0-126t0-103M512 342q-62-63 0-126t0-103M641 351q-62-63 0-126t0-103" fill="none" stroke="#E87950" stroke-width="18" stroke-linecap="round"/>
+<path d="M353 317q159-96 318 0M390 353q122-65 244 0" fill="none" stroke="#4F9670" stroke-width="14" stroke-linecap="round"/>
+<!-- café badge -->
+<circle cx="787" cy="298" r="82" fill="#72B5D0" stroke="#35443B" stroke-width="8"/><text x="787" y="283" text-anchor="middle" class="script" font-size="28" font-weight="700" fill="#35443B">Café</text><text x="787" y="325" text-anchor="middle" class="script" font-size="25" font-weight="700" fill="#35443B">un jour</text>
+<!-- open book -->
+<path d="M204 423Q366 363 518 477Q670 363 832 423L832 796Q666 741 518 835Q370 741 204 796Z" fill="#E87950" stroke="#35443B" stroke-width="12" transform="translate(16 16)"/>
+<path d="M198 387Q360 327 512 441Q664 327 826 387L826 760Q660 705 512 799Q364 705 198 760Z" fill="#FFF9E9" stroke="#35443B" stroke-width="13" stroke-linejoin="round"/>
+<path d="M230 421Q365 380 485 465V727Q365 658 230 692Z" fill="#DCE9B2"/><path d="M539 465Q659 380 794 421V692Q659 658 539 727Z" fill="#C4E3ED"/>
+<path d="M512 443v354" stroke="#35443B" stroke-width="8"/>
+<text x="512" y="660" text-anchor="middle" class="serif" font-size="238" fill="#35443B">听</text>
+<!-- coffee cup -->
+<path d="M648 663h143v69c0 62-143 62-143 0z" fill="#FFF0C9" stroke="#35443B" stroke-width="8"/><path d="M791 681h28c66 0 62 65 0 65h-28" fill="none" stroke="#35443B" stroke-width="12"/><path d="M630 810h197" stroke="#35443B" stroke-width="12" stroke-linecap="round"/>
+<path d="M682 706c-22-18-38 12-14 29l23 17 16-22c19-24-1-43-25-24z" fill="#E87950"/>
+<!-- croissant sticker -->
+<path d="M161 755c-15-87 87-135 146-80 44-58 132-3 99 65-25 52-76 94-127 87-62-8-104-25-118-72z" fill="#E8A74B" stroke="#35443B" stroke-width="10"/><path d="m209 694 53 105m-2-127 54 124m-6-95 39 70" fill="none" stroke="#C87942" stroke-width="10"/>
+<use href="#fox" x="727" y="738" width="143" height="143" transform="rotate(7 798 809)"/>
+<rect x="265" y="867" width="494" height="66" rx="12" fill="#35443B"/><text x="512" y="911" text-anchor="middle" font-family="sans-serif" font-size="27" letter-spacing="7" fill="#FFF9E9">RIVE GAUCHE · CAFÉ</text>
+</svg>

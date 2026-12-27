@@ -317,9 +317,20 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     @Published private(set) var timingLabel = "句子同步"
     /// 当前应跟随的位置（即 `followOffset`），变化时推送。
     let followPublisher = CurrentValueSubject<Int?, Never>(nil)
+    private var followPublishingSuspensionCount = 0
     private func publishFollow() {
+        guard followPublishingSuspensionCount == 0 else { return }
         let value = followOffset
         if followPublisher.value != value { followPublisher.send(value) }
+    }
+    /// 句子、章节和字光标必须作为一个跟读快照发布，避免订阅者看到新旧状态拼成的位置。
+    private func performFollowMutation(_ mutation: () -> Void) {
+        followPublishingSuspensionCount += 1
+        defer {
+            followPublishingSuspensionCount -= 1
+            if followPublishingSuspensionCount == 0 { publishFollow() }
+        }
+        mutation()
     }
     private var spokenOffset = 0
     /// 系统语音预排队：当前句之后再排两句，合成器连续播放。短段落句子切换频繁，
@@ -356,7 +367,12 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 阅读页跟随朗读时应显示的位置；整句结束由播放器回调推进，字幕只用于逐字高亮。
     var followOffset: Int? {
         guard let sentence = sentenceRange else { return nil }
-        return wordRange?.location ?? sentence.location
+        // 句尾允许落在 NSMaxRange：页末翻页依赖这个结束光标，不能回退到句首。
+        if let range = wordRange, range.location != NSNotFound,
+           range.location >= sentence.location, range.location <= NSMaxRange(sentence) {
+            return range.location
+        }
+        return sentence.location
     }
     var allSentences: [Sentence] { sentences }
     @Published private(set) var rate: Double = 1
@@ -622,25 +638,27 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     func seek(_ index: Int) { seek(index, emptyChapterDirection: 1) }
     private func seek(_ index: Int, emptyChapterDirection: Int) {
         guard let book else { return }
-        let chapters = chapterList
-        cancelPlaybackTasks()
-        utterance = nil; synth?.stopSpeaking(at: .immediate); queued = [:]; audio?.delegate = nil; audio?.stop(); audio = nil
-        cloudClockContext = nil; spokenOffset = 0; wordRange = nil; cloudWords = []
-        systemSlice = nil; systemPausedAt = nil; stopAt = nil
-        if index >= sentences.count {
-            if sleepAtChapterEnd || chapter + 1 >= chapters.count {
-                let reason: PauseReason = sleepAtChapterEnd ? .sleep : .end
-                sleepAtChapterEnd = false; preparedAudio = nil
-                position = max(0, sentences.count - 1)
-                pause(reason: reason)
-                onProgress?(book.id, chapter, position)
-                return
-            }
-            chapter += 1; sentences = split(chapter); position = 0
-        } else if index < 0, chapter > 0 { chapter -= 1; sentences = Sentence.split(chapters[chapter].text); position = max(0, sentences.count - 1) }
-        else { position = min(max(0, index), max(0, sentences.count - 1)) }
-        onProgress?(book.id, chapter, position)
-        if playing { playSentence(emptyChapterDirection: emptyChapterDirection) } else { buffering = false; cloudRequests.retainOnly(); updateNowPlaying() }
+        performFollowMutation {
+            let chapters = chapterList
+            cancelPlaybackTasks()
+            utterance = nil; synth?.stopSpeaking(at: .immediate); queued = [:]; audio?.delegate = nil; audio?.stop(); audio = nil
+            cloudClockContext = nil; spokenOffset = 0; wordRange = nil; cloudWords = []
+            systemSlice = nil; systemPausedAt = nil; stopAt = nil
+            if index >= sentences.count {
+                if sleepAtChapterEnd || chapter + 1 >= chapters.count {
+                    let reason: PauseReason = sleepAtChapterEnd ? .sleep : .end
+                    sleepAtChapterEnd = false; preparedAudio = nil
+                    position = max(0, sentences.count - 1)
+                    pause(reason: reason)
+                    onProgress?(book.id, chapter, position)
+                    return
+                }
+                chapter += 1; sentences = split(chapter); position = 0
+            } else if index < 0, chapter > 0 { chapter -= 1; sentences = Sentence.split(chapters[chapter].text); position = max(0, sentences.count - 1) }
+            else { position = min(max(0, index), max(0, sentences.count - 1)) }
+            onProgress?(book.id, chapter, position)
+            if playing { playSentence(emptyChapterDirection: emptyChapterDirection) } else { buffering = false; cloudRequests.retainOnly(); updateNowPlaying() }
+        }
     }
     func changeRate(_ value: Double) {
         let clamped = min(2.0, max(0.5, value))
@@ -1070,11 +1088,13 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             guard let self, let book = self.book, self.playing, utterance !== self.utterance,
                   let index = self.queued[ObjectIdentifier(utterance)]?.index else { return }
             if let sleepUntil = self.sleepUntil, sleepUntil <= Date() { self.pause(reason: .sleep); self.setSleep(minutes: 0); return }
-            self.clockTask?.cancel(); self.clockTask = nil
-            self.utterance = utterance; self.position = index
-            self.spokenOffset = 0; self.wordRange = nil; self.systemSlice = nil; self.systemPausedAt = nil
-            self.onProgress?(book.id, self.chapter, index); self.updateNowPlaying()
-            self.enqueueAhead()
+            self.performFollowMutation {
+                self.clockTask?.cancel(); self.clockTask = nil
+                self.utterance = utterance; self.position = index
+                self.spokenOffset = 0; self.wordRange = nil; self.systemSlice = nil; self.systemPausedAt = nil
+                self.onProgress?(book.id, self.chapter, index); self.updateNowPlaying()
+                self.enqueueAhead()
+            }
         }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {

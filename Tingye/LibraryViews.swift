@@ -708,7 +708,7 @@ struct AppThemePicker: View {
 
     private var columnCount: Int { typeSize >= .xxxLarge ? 1 : 2 }
 
-    // 精品四款 + 漫画四款，共十二张卡片。Render eagerly so the complete selection
+    // 基础四款 + 精品八款 + 漫画四款，共十六张卡片。Render eagerly so the complete selection
     // remains in the accessibility tree while changing the app's appearance.
     private func themeGrid(_ themes: [AppThemeDirection]) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
@@ -735,7 +735,7 @@ struct AppThemePicker: View {
                         RomanticMottoBadge(theme: Theme.direction)
                     }
                 }
-                Text("四种书房，同一座书库。切换外观会保留书籍、笔记和进度。")
+                Text("多款精品书房，同一座书库。切换外观与图标会保留书籍、笔记和进度。")
                     .font(.footnote).foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
             }

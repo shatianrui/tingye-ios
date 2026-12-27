@@ -15,6 +15,16 @@ enum EPUBApproximateProgress {
     }
 }
 
+/// 跟读导航的纯判定：句内只由可见页末触发翻页，强制对齐与跨章才走完整定位。
+enum ReadiumSpeechNavigation {
+    static func shouldReconcile(force: Bool, speechChapter: Int, readingChapter: Int) -> Bool {
+        force || speechChapter != readingChapter
+    }
+    static func shouldTurnPage(offset: Int, visibleEnd: Int, attemptedEnd: Int?, navigationPending: Bool) -> Bool {
+        offset >= visibleEnd && attemptedEnd != visibleEnd && !navigationPending
+    }
+}
+
 @MainActor
 final class ReadiumReaderSession: ObservableObject {
     struct ContentsItem: Identifiable {
@@ -147,6 +157,7 @@ struct ReadiumReaderView: View {
     @State private var audioActive = false
     @State private var audioPlaying = false
     @State private var speechNavigation = false
+    @State private var speechReconcilePending = false
     @State private var pendingSearch: Decoration?
     @State private var unresolvedAnnotations: [UUID] = []
     @State private var draft: Highlight?
@@ -298,9 +309,12 @@ struct ReadiumReaderView: View {
             if phase != .active { persist() }
             else { refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position) }
         }
-        .onChange(of: sheet) { _, value in
+        .onChange(of: sheet) { previous, value in
             updateVisibility()
-            if value == nil { refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position) }
+            if value == nil {
+                refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position,
+                              reconcile: previous == .player)
+            }
         }
         .task(id: annotationKey) { await refreshAnnotations() }
         .onChange(of: model.publicationGeneration[book.id]) { _, _ in
@@ -448,7 +462,7 @@ struct ReadiumReaderView: View {
                     speechNavigation = false
                 } else if model.player.playing {
                     following = true
-                    refreshSpeech(playing: true, chapter: model.player.chapter, position: model.player.position)
+                    refreshSpeech(playing: true, chapter: model.player.chapter, position: model.player.position, reconcile: true)
                 } else {
                     jumpTo(ReadiumSpeechBridge.sentence(book: book, chapter: model.player.chapter, position: model.player.position))
                 }
@@ -562,7 +576,7 @@ struct ReadiumReaderView: View {
     }
     @MainActor private func open() async {
         ready = false; mappedChapter = false
-        speechDecorations = []; searchDecorations = []; pendingSearch = nil; speechNavigation = false
+        speechDecorations = []; searchDecorations = []; pendingSearch = nil; speechNavigation = false; speechReconcilePending = false
         visibleNativeEnd = nil; visibleSpeechChapter = nil; speechTurnAttempt = nil
         locationTask?.cancel(); jumpTask?.cancel(); speechTask?.cancel(); startSpeechTask?.cancel(); searchTask?.cancel()
         visibleEndTask?.cancel(); speechPageTask?.cancel(); locationGeneration = UUID()
@@ -675,6 +689,10 @@ struct ReadiumReaderView: View {
                 pendingJump = nil
                 if !ready { model.recordActivity(.reading, for: book.id) }
                 ready = true; updateVisibility(); persist()
+                // 跨章对齐若因前一次跳转在途而暂缓，位置确认后再核对一次。
+                if following, model.player.chapter != chapter {
+                    refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position)
+                }
             } catch is CancellationError {} catch { model.message = error.localizedDescription }
         }
     }
@@ -799,11 +817,16 @@ struct ReadiumReaderView: View {
             } catch is CancellationError {} catch { model.message = error.localizedDescription }
         }
     }
-    private func refreshSpeech(playing: Bool, chapter c: Int, position p: Int) {
+    private func refreshSpeech(playing: Bool, chapter c: Int, position p: Int, reconcile: Bool = false) {
         speechTask?.cancel()
         audioActive = model.player.book?.id == book.id
         audioPlaying = playing && audioActive
-        guard playing, audioActive, let bridge = session.bridge else { speechDecorations = []; return }
+        if reconcile { speechReconcilePending = true }
+        guard playing, audioActive, let bridge = session.bridge else {
+            speechDecorations = []; speechReconcilePending = false
+            return
+        }
+        if !following { speechReconcilePending = false }
         let mode = convert
         speechTask = Task { @MainActor in
             do {
@@ -811,7 +834,12 @@ struct ReadiumReaderView: View {
                 try Task.checkCancellation()
                 guard visible, session.bridge === bridge, sessionEpoch == model.publicationGeneration[book.id] else { return }
                 speechDecorations = mark.map { [$0] } ?? []
-                if following, sheet != .player, scenePhase == .active {
+                let force = speechReconcilePending
+                let shouldReconcile = ReadiumSpeechNavigation.shouldReconcile(
+                    force: force, speechChapter: result.target.chapter, readingChapter: chapter)
+                // 普通句内进度只更新高亮；页末翻页统一交给 turnSpeechPageIfNeeded。
+                if following, sheet != .player, scenePhase == .active, shouldReconcile,
+                   force || expectedLocation == nil {
                     var destination = locator
                     var original = result.locator
                     if let offset = model.player.followOffset,
@@ -820,7 +848,11 @@ struct ReadiumReaderView: View {
                         original = page.original ?? original
                     }
                     try Task.checkCancellation()
+                    guard following, sheet != .player, scenePhase == .active,
+                          model.player.book?.id == book.id, model.player.playing else { return }
+                    speechPageTask?.cancel()
                     speechNavigation = true
+                    speechReconcilePending = false
                     expectedOriginal = original; expectedLocation = destination; expectedChapter = result.target.chapter
                     request = .init(locator: destination, silentOnFailure: true)
                 }
@@ -851,25 +883,38 @@ struct ReadiumReaderView: View {
               model.player.book?.id == book.id, model.player.playing,
               let offset = model.player.followOffset,
               let end = visibleNativeEnd, let pageChapter = visibleSpeechChapter,
-              model.player.chapter == pageChapter, offset >= end,
+              model.player.chapter == pageChapter,
               let bridge = session.bridge else { return }
-        if speechTurnAttempt?.end == end, speechTurnAttempt?.offset == offset { return }
+        guard ReadiumSpeechNavigation.shouldTurnPage(
+            offset: offset, visibleEnd: end, attemptedEnd: speechTurnAttempt?.end,
+            navigationPending: expectedLocation != nil) else { return }
         speechTurnAttempt = (end, offset)
         let mode = convert
         speechPageTask?.cancel()
         speechPageTask = Task { @MainActor in
+            var submitted = false
+            defer {
+                // 定位失败或被取消时允许下一次光标事件重试；已提交则等导航失败回调清理。
+                if !submitted, speechTurnAttempt?.end == end, speechTurnAttempt?.offset == offset {
+                    speechTurnAttempt = nil
+                }
+            }
             do {
                 guard let page = try await ReadiumSpeechBridge.pageLocator(chapter: pageChapter, offset: offset, bridge: bridge, mode: mode) else { return }
                 try Task.checkCancellation()
-                guard following, model.player.followOffset == offset, visibleNativeEnd == end else { return }
+                guard following, sheet != .player, scenePhase == .active,
+                      model.player.book?.id == book.id, model.player.playing,
+                      model.player.chapter == pageChapter, session.bridge === bridge,
+                      let currentOffset = model.player.followOffset, currentOffset >= end,
+                      visibleNativeEnd == end, visibleSpeechChapter == pageChapter,
+                      expectedLocation == nil else { return }
                 speechNavigation = true
                 expectedOriginal = page.original
                 expectedLocation = page.display
                 expectedChapter = pageChapter
                 request = .init(locator: page.display, silentOnFailure: true)
-            } catch is CancellationError {} catch {
-                if speechTurnAttempt?.end == end, speechTurnAttempt?.offset == offset { speechTurnAttempt = nil }
-            }
+                submitted = true
+            } catch is CancellationError {} catch {}
         }
     }
     private func showSearch(_ decoration: Decoration) {

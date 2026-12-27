@@ -187,9 +187,10 @@ struct PlayerView: View {
                 }
                 .onReceive(player.followPublisher) { offset in
                     updateFollow(offset)
-                    // 长句随朗读滚动；手动翻阅后暂停 5 秒，不打断主动阅读。
+                    // 长句随朗读滚动；逐字更新直接定位，避免 0.3 秒动画反复被下一字打断。
+                    // 手动翻阅后暂停 5 秒，不打断主动阅读；换句仍保留一次柔和动画。
                     guard sentenceOverflows, Date().timeIntervalSince(follow.manualAt) > 5 else { return }
-                    revealCurrent(proxy)
+                    revealCurrent(proxy, animated: false)
                 }
             }
         }

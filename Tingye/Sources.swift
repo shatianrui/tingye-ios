@@ -1602,8 +1602,12 @@ private final class TransferConnection: @unchecked Sendable {
             ("bg", Theme.bg), ("card", Theme.surface), ("ink", Theme.ink), ("ink3", Theme.ink3),
             ("accent", Theme.accent), ("on-accent", Theme.onClay), ("marker", Theme.marker),
             ("soft", Theme.accentSoft), ("danger", Theme.danger), ("line", Theme.line),
-            ("hero", activeTheme == .swissGrid ? Theme.accent : Theme.hero),
-            ("hero-ink", activeTheme == .swissGrid ? Theme.onClay : Theme.heroInk)
+            ("accent-2", activeTheme.isFrenchStickerbook ? activeTheme.stickerSecondary : Theme.accent),
+            ("accent-3", activeTheme.isFrenchStickerbook ? activeTheme.stickerTertiary : Theme.accentSoft),
+            ("sky", activeTheme.isFrenchStickerbook ? activeTheme.stickerSky : Theme.hero),
+            ("sticker-ink", activeTheme.stickerInk),
+            ("hero", activeTheme.isFrenchStickerbook ? activeTheme.stickerSky : (activeTheme == .swissGrid ? Theme.accent : Theme.hero)),
+            ("hero-ink", activeTheme.isFrenchStickerbook ? Theme.ink : (activeTheme == .swissGrid ? Theme.onClay : Theme.heroInk))
         ]
         func variables(_ style: UIUserInterfaceStyle) -> String {
             let traits = UITraitCollection(userInterfaceStyle: style)
@@ -1617,6 +1621,19 @@ private final class TransferConnection: @unchecked Sendable {
         default: schemeCSS = ":root{color-scheme:light dark;\(variables(.light))}@media(prefers-color-scheme:dark){:root{\(variables(.dark))}}"
         }
         let layoutCSS: String = switch activeTheme {
+        case .parisLove, .leftBankCafe, .seineNight, .provenceHoliday:
+            // 与手机端一致的法式漫画贴纸：彩色场景头、模切边框、网点和硬边错位色块。
+            """
+            body{padding:52px 40px;background-image:radial-gradient(circle,var(--soft) 1.4px,transparent 1.6px);background-size:22px 22px}
+            header{background:var(--sky);color:var(--hero-ink);border:1.5px solid var(--ink);box-shadow:5px 5px 0 var(--accent-2);position:relative;overflow:hidden}
+            header::after{content:"\(activeTheme.motto)";display:inline-block;margin-top:16px;padding:4px 9px;background:var(--accent-3);color:var(--sticker-ink);border:1px solid var(--ink);border-radius:6px;transform:rotate(-2deg);font:600 13px \(headFont)}
+            .eyebrow{display:inline-flex;background:var(--soft);border:1px solid currentColor;border-radius:99px;padding:5px 9px}
+            .eyebrow::before{content:"✦";width:auto;height:auto;background:transparent;color:var(--accent-2);border-radius:0}
+            #drop,#list li{background:var(--card);border:1.4px solid var(--ink);box-shadow:4px 4px 0 var(--soft)}
+            #drop{background-image:radial-gradient(circle,var(--accent-2) 1px,transparent 1.3px);background-size:18px 18px}
+            button{border:1.2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+            .bar{border:1px solid var(--ink);background:var(--card)}.bar i{background:repeating-linear-gradient(135deg,var(--accent) 0 8px,var(--accent-2) 8px 12px)}
+            """
         case .paperEdit, .distantPeaks, .swissGrid, .soundField:
             // 法式浪漫主义：宋体眉题 + 金色菱形饰块、发丝线卡片、柔和圆角。
             """

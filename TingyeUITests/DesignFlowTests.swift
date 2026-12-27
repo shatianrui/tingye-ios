@@ -1247,7 +1247,10 @@ final class DesignFlowTests: XCTestCase {
         reveal(firstTheme, in: app)
         XCTAssertTrue(firstTheme.isSelected)
         let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
-                      ("paperEdit", "波尔多"), ("distantPeaks", "凡尔赛"), ("swissGrid", "塞纳河"), ("soundField", "午夜巴黎")]
+                      ("paperEdit", "波尔多"), ("distantPeaks", "凡尔赛"), ("swissGrid", "塞纳河"), ("soundField", "午夜巴黎"),
+                      ("parisLove", "巴黎情书"), ("leftBankCafe", "左岸咖啡"), ("seineNight", "塞纳星夜"), ("provenceHoliday", "普罗旺斯假日"),
+                      ("mangaShonen", "热血少年"), ("mangaShojo", "少女星光"), ("mangaNoir", "暗夜推理"), ("mangaPop", "波普涂鸦")]
+        XCTAssertEqual(themes.count, 16)
         for (theme, name) in themes {
             let option = app.buttons.matching(identifier: "appearance.theme.\(theme)").firstMatch
             reveal(option, in: app)
@@ -1263,9 +1266,23 @@ final class DesignFlowTests: XCTestCase {
         }
     }
 
-    func testFourEditionsRetainShelfActionsThroughSettings() {
+    func testSeineNightForcesDarkAndOtherFrenchThemesRestoreAppearanceChoices() {
+        let app = launch("settings")
+        let navigation = app.navigationBars["设置"]
+        XCTAssertTrue(navigation.waitForExistence(timeout: 20))
+        XCTAssertTrue(tapOptionUntilSelected("appearance.theme.seineNight", in: app, landmark: navigation))
+        let dark = app.buttons["appearance.dark"].firstMatch
+        reveal(dark, in: app)
+        XCTAssertFalse(dark.isEnabled, "塞纳星夜必须锁定深色界面")
+        screenshot(app, "巴黎贴纸-塞纳星夜-强制深色")
+        XCTAssertTrue(tapOptionUntilSelected("appearance.theme.provenceHoliday", in: app, landmark: navigation))
+        reveal(dark, in: app)
+        XCTAssertTrue(dark.isEnabled, "切到普罗旺斯假日后应恢复明暗模式选择")
+    }
+
+    func testEightEditionsRetainShelfActionsThroughSettings() {
         let app = launch("shelf")
-        for id in ["paperEdit", "distantPeaks", "soundField", "swissGrid"] {
+        for id in ["paperEdit", "distantPeaks", "swissGrid", "soundField", "parisLove", "leftBankCafe", "seineNight", "provenceHoliday"] {
             selectEditionFromShelf(id, in: app)
             let add = app.buttons["import.book"]
             XCTAssertTrue(add.waitForExistence(timeout: 10), "\(id) · 应提供添书入口")
@@ -1407,13 +1424,13 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "先留下第二章断点")
         let fontSize = saveManualReadingPreferences(in: app)
         app.buttons["reader.back"].tap()
-        selectEditionFromShelf("paperEdit", in: app)
+        selectEditionFromShelf("parisLove", in: app)
         let resume = app.buttons["study.heroContinue"]
         reveal(resume, in: app)
         resume.tap()
         waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "从书房应重开同一本 TXT")
         setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
-        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "波尔多应恢复已保存的章节")
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "巴黎情书应恢复已保存的章节")
         assertManualReadingPreferences(fontSize, in: app)
     }
 
@@ -1426,13 +1443,13 @@ final class DesignFlowTests: XCTestCase {
         let fontSize = saveManualReadingPreferences(in: app)
         waitForOriginalChapter(title, in: web, app: app)
         app.buttons["reader.back"].tap()
-        selectEditionFromShelf("swissGrid", in: app)
+        selectEditionFromShelf("provenceHoliday", in: app)
         let resume = app.buttons["study.heroContinue"]
         reveal(resume, in: app)
         resume.tap()
         let reopened = epubWeb(in: app)
         waitForOriginalChapter(title, in: reopened, app: app)
-        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "塞纳河应恢复已保存的 EPUB 章节")
+        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "普罗旺斯假日应恢复已保存的 EPUB 章节")
         assertManualReadingPreferences(fontSize, in: app)
     }
 

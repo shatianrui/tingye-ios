@@ -3,6 +3,7 @@ import SwiftUI
 import AVFoundation
 import CoreText
 import CoreSpotlight
+import Combine
 @testable import Tingye
 
 final class NativeCoreTests: XCTestCase {
@@ -53,6 +54,10 @@ final class NativeCoreTests: XCTestCase {
             case .distantPeaks: dark ? (0x1B1917, 0xE3C878) : (0xFAF5E9, 0x7A5A16)
             case .soundField: (0x14101B, 0xE8C26A)
             case .swissGrid: dark ? (0x121826, 0x9DB9EC) : (0xF7F9FB, 0x2E4E8F)
+            case .parisLove: dark ? (0x2C1A2B, 0xFF9EB9) : (0xFFF1E8, 0x9C2F54)
+            case .leftBankCafe: dark ? (0x1D2B27, 0x8FD0A4) : (0xF6EFCF, 0x38694B)
+            case .seineNight: (0x181C3D, 0xFFCA58)
+            case .provenceHoliday: dark ? (0x271B32, 0xC9A0F0) : (0xF6EFDC, 0x6F3E96)
             case .mangaShonen: dark ? (0x1A1512, 0xFF6B5E) : (0xFFF9EC, 0xC81E1E)
             case .mangaShojo: dark ? (0x1E1419, 0xFF8FBB) : (0xFFF5F8, 0xC2255C)
             case .mangaNoir: (0x0E0E14, 0xFFD43B)
@@ -88,12 +93,20 @@ final class NativeCoreTests: XCTestCase {
             defaults.removeObject(forKey: key)
             XCTAssertEqual(AppThemeDirection.current, .terracotta)
             XCTAssertEqual(AppThemeDirection.essentials, [.terracotta, .moss, .press, .night])
-            XCTAssertEqual(AppThemeDirection.collection, [.paperEdit, .distantPeaks, .swissGrid, .soundField])
+            XCTAssertEqual(AppThemeDirection.allCases.count, 16)
+            XCTAssertEqual(AppThemeDirection.collection.count, 8)
+            XCTAssertEqual(AppThemeDirection.manga.count, 4)
+            XCTAssertEqual(AppThemeDirection.collection, [.paperEdit, .distantPeaks, .swissGrid, .soundField, .parisLove, .leftBankCafe, .seineNight, .provenceHoliday])
             XCTAssertEqual(AppThemeDirection.essentials + AppThemeDirection.collection + AppThemeDirection.manga, AppThemeDirection.allCases)
-            XCTAssertEqual(AppThemeDirection.collection.compactMap(\.collectionIndex), Array(1...4))
-            XCTAssertEqual(Set(AppThemeDirection.collection.map(\.collectionTag)).count, 4)
+            XCTAssertEqual(AppThemeDirection.collection.compactMap(\.collectionIndex), Array(1...8))
+            XCTAssertEqual(AppThemeDirection.manga.compactMap(\.collectionIndex), Array(9...12))
+            XCTAssertEqual(Set(AppThemeDirection.collection.map(\.collectionTag)).count, 8)
+            XCTAssertEqual((AppThemeDirection.collection + AppThemeDirection.manga).map(\.collectionNumeral),
+                           ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ", "Ⅸ", "Ⅹ", "Ⅺ", "Ⅻ"])
             XCTAssertTrue(AppThemeDirection.essentials.allSatisfy { $0.collectionIndex == nil })
-            XCTAssertEqual(AppThemeDirection.allCases.filter(\.forcesDarkAppearance), [.night, .soundField, .mangaNoir])
+            XCTAssertEqual(AppThemeDirection.frenchStickerbook, [.parisLove, .leftBankCafe, .seineNight, .provenceHoliday])
+            XCTAssertTrue(AppThemeDirection.frenchStickerbook.allSatisfy { $0.isFrenchStickerbook && !$0.isManga })
+            XCTAssertEqual(AppThemeDirection.allCases.filter(\.forcesDarkAppearance), [.night, .soundField, .seineNight, .mangaNoir])
             let legacy: [String: AppThemeDirection] = [
                 "warmPaper": .terracotta, "editorial": .terracotta, "teaSmoke": .moss,
                 "systemClear": .press, "moonWhite": .press, "nightInkGold": .night,
@@ -108,7 +121,9 @@ final class NativeCoreTests: XCTestCase {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            for (theme, radius) in zip(AppThemeDirection.allCases, [CGFloat(12), 21, 2, 16, 14, 18, 10, 22, 2, 12, 2, 0]) {
+            let radii: [CGFloat] = [12, 21, 2, 16, 14, 18, 10, 22, 22, 7, 26, 24, 2, 12, 2, 0]
+            XCTAssertEqual(radii.count, AppThemeDirection.allCases.count, "防止 zip 截断遗漏新增主题")
+            for (theme, radius) in zip(AppThemeDirection.allCases, radii) {
                 defaults.set(theme.rawValue, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme)
                 XCTAssertEqual(Theme.radius, radius)
@@ -303,17 +318,24 @@ final class NativeCoreTests: XCTestCase {
         }
     }
 
-    @MainActor func testFourEditionsKeepLegacyPapersAndBundleTheirArt() {
+    @MainActor func testEightEditionsKeepLegacyPapersAndBundleTheirArt() {
         let current = ReaderPaper.choices(selected: ReaderPaper.followTheme)
+        XCTAssertEqual(AppThemeDirection.allCases.count, 16)
+        XCTAssertEqual(current.count, 16)
         XCTAssertEqual(current.map(\.rawValue), AppThemeDirection.allCases.map(\.rawValue))
         for old in ReaderPaper.allCases where !current.contains(old) {
             XCTAssertEqual(ReaderPaper.choices(selected: old.rawValue), current + [old])
             XCTAssertEqual(ReaderPreferences(paper: old.rawValue).kind, old)
         }
-        XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle), ["波尔多", "凡尔赛", "塞纳河", "午夜巴黎"])
-        for theme in AppThemeDirection.collection {
+        XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle),
+                       ["波尔多", "凡尔赛", "塞纳河", "午夜巴黎", "巴黎情书", "左岸咖啡", "塞纳星夜", "普罗旺斯假日"])
+        XCTAssertEqual(AppThemeDirection.allCases.map(\.directionTitle),
+                       ["赤陶书刊", "苔庭", "铅字", "夜航", "波尔多", "凡尔赛", "塞纳河", "午夜巴黎",
+                        "巴黎情书", "左岸咖啡", "塞纳星夜", "普罗旺斯假日", "热血少年", "少女星光", "暗夜推理", "波普涂鸦"])
+        for theme in AppThemeDirection.collection + AppThemeDirection.manga {
             XCTAssertNotNil(UIImage(named: theme.artworkName), theme.rawValue)
         }
+        XCTAssertEqual(AppThemeDirection.seineNight.previewColorScheme, .dark)
         withDirectionDefaults { defaults, key in
             defaults.set(AppThemeDirection.paperEdit.rawValue, forKey: key)
             let original = UIImage()
@@ -323,6 +345,30 @@ final class NativeCoreTests: XCTestCase {
             }
             XCTAssertNil(Theme.jacket(nil, bookID: "imported-book"))
         }
+    }
+
+    @MainActor func testFrenchThemesExposeUniqueBundledAlternateIconsWithoutSwitchingThem() {
+        let expected: [AppThemeDirection: String] = [
+            .parisLove: "AppIcon-ParisLove", .leftBankCafe: "AppIcon-LeftBankCafe",
+            .seineNight: "AppIcon-SeineNight", .provenceHoliday: "AppIcon-ProvenceHoliday"
+        ]
+        for theme in AppThemeDirection.allCases {
+            XCTAssertEqual(AppIconController.iconName(for: theme), expected[theme], theme.rawValue)
+        }
+        let names = AppThemeDirection.allCases.compactMap { AppIconController.iconName(for: $0) }
+        XCTAssertEqual(names.count, 4)
+        XCTAssertEqual(Set(names).count, 4, "每套法式主题必须对应不同图标，其余主题恢复默认图标")
+        #if !targetEnvironment(macCatalyst)
+        var bundled = Set<String>()
+        for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+            guard let icons = Bundle.main.object(forInfoDictionaryKey: key) as? [String: Any],
+                  let alternates = icons["CFBundleAlternateIcons"] as? [String: Any] else { continue }
+            bundled.formUnion(alternates.keys)
+        }
+        for name in names {
+            XCTAssertTrue(bundled.contains(name), "生成的应用包缺少 alternate icon：\(name)")
+        }
+        #endif
     }
 
     @MainActor func testCollectionPaperMatchesAppTokensAndResolvesIndependently() {
@@ -367,11 +413,16 @@ final class NativeCoreTests: XCTestCase {
     }
 
     @MainActor func testEveryCoverAndImageBackdropHasReadableSmallText() {
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            let traits = UITraitCollection(userInterfaceStyle: style)
-            for name in ["green", "red", "vermilion", "purple", "blue", "ink", "gold", "cream", "unknown"] {
-                let foreground = UIColor(Theme.coverForeground(name)).resolvedColor(with: traits)
-                XCTAssertGreaterThanOrEqual(foreground.contrastRatio(with: Theme.coverUIColor(name).resolvedColor(with: traits)), 4.5, name)
+        withDirectionDefaults { defaults, key in
+            for direction in AppThemeDirection.allCases {
+                defaults.set(direction.rawValue, forKey: key)
+                for style in [UIUserInterfaceStyle.light, .dark] {
+                    let traits = UITraitCollection(userInterfaceStyle: style)
+                    for name in ["green", "red", "vermilion", "purple", "blue", "ink", "gold", "cream", "unknown"] {
+                        let foreground = UIColor(Theme.coverForeground(name)).resolvedColor(with: traits)
+                        XCTAssertGreaterThanOrEqual(foreground.contrastRatio(with: Theme.coverUIColor(name).resolvedColor(with: traits)), 4.5, "\(direction.rawValue) / \(name)")
+                    }
+                }
             }
         }
         for color in [UIColor.white, .yellow, .green, .red, .black, UIColor(hex: 0xFAF0E8)] {
@@ -2730,6 +2781,7 @@ extension NativeCoreTests {
         let sentences = Sentence.split(firstText + nextText)
         XCTAssertEqual(sentences.map(\.text), [firstText, nextText])
         let firstRange = try XCTUnwrap(sentences.first?.range)
+        let secondRange = try XCTUnwrap(sentences.last?.range)
         // Leave enough real playback time for a loaded CI simulator to resume the main actor
         // (4.0 s -> 2.0 s at 2x rate, >4x the 450 ms observation window) without wasting 12 s per test.
         let clipDuration = 4.0
@@ -2762,6 +2814,11 @@ extension NativeCoreTests {
 
         let player = SpeechPlayer()
         defer { player.stop() }
+        var followEvents: [(chapter: Int, position: Int, offset: Int?)] = []
+        let subscription = player.followPublisher.sink { offset in
+            followEvents.append((player.chapter, player.position, offset))
+        }
+        defer { subscription.cancel() }
         let book = Book(id: "tail-\(unique)", title: "句尾回归", format: "TXT",
                         chapters: [Chapter(title: "正文", text: firstText + nextText)])
         player.start(book: book, chapter: 0, position: 0)
@@ -2776,11 +2833,30 @@ extension NativeCoreTests {
         XCTAssertEqual(player.position, 0, "字幕提前结束或末词未匹配时，仍须播放完整音频")
         let followed = try XCTUnwrap(player.followOffset)
         XCTAssertGreaterThanOrEqual(followed, firstRange.location)
-        XCTAssertLessThan(followed, NSMaxRange(firstRange), "音频未结束前不得提前跟随到下一句")
+        XCTAssertLessThanOrEqual(followed, NSMaxRange(firstRange), "音频未结束前不得提前跟随到下一句；句尾结束光标仍属于当前句")
+        followEvents.removeAll()
 
         let advanced = try await miniMaxTailWait(timeout: clipDuration / rate + 5) { player.position == 1 }
         XCTAssertTrue(advanced, "音频自然结束后应进入已缓存的下一句：\(player.error ?? "无错误信息")")
         XCTAssertEqual(player.position, 1)
+        let receivedSecondSentence = try await miniMaxTailWait(timeout: 1) {
+            followEvents.contains { $0.chapter == 0 && $0.position == 1 }
+        }
+        XCTAssertTrue(receivedSecondSentence, "进入下一句时必须发布原子跟读快照")
+        XCTAssertFalse(followEvents.contains {
+            $0.chapter == 0 && $0.position == 0 && $0.offset == firstRange.location
+        }, "自然换句不得先回发第一句起点，造成原文跳闪")
+        let secondSentenceEvents = followEvents.filter { $0.position == 1 }
+        let firstSecondSentenceEvent = try XCTUnwrap(secondSentenceEvents.first)
+        XCTAssertEqual(firstSecondSentenceEvent.chapter, 0)
+        XCTAssertEqual(firstSecondSentenceEvent.offset, secondRange.location,
+                       "下一句的首个跟读事件必须直接落在第二句起点")
+        for event in secondSentenceEvents {
+            XCTAssertEqual(event.chapter, 0)
+            let offset = try XCTUnwrap(event.offset, "下一句跟读事件不能携带 nil 或旧句偏移")
+            XCTAssertTrue(NSLocationInRange(offset, secondRange) || offset == NSMaxRange(secondRange),
+                          "下一句偏移越界：chapter \(event.chapter), offset \(offset), range \(secondRange)")
+        }
     }
 
     @MainActor private func miniMaxTailWait(timeout: TimeInterval, until predicate: () -> Bool) async throws -> Bool {

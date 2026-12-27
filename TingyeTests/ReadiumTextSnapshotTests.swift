@@ -123,6 +123,26 @@ final class ReadiumTextSnapshotTests: XCTestCase {
         XCTAssertNotNil(unresolved.anchor)
     }
 
+    func testSpeechNavigationDoesNotReconcileSameChapterOrResubmitPendingPageTurn() {
+        XCTAssertFalse(ReadiumSpeechNavigation.shouldReconcile(force: false, speechChapter: 1, readingChapter: 1),
+                       "同章换句只更新高亮，不得再次 go(to:)")
+        XCTAssertTrue(ReadiumSpeechNavigation.shouldReconcile(force: true, speechChapter: 1, readingChapter: 1),
+                      "用户显式回到朗读时，同章也必须能够向前或向后定位")
+        XCTAssertTrue(ReadiumSpeechNavigation.shouldReconcile(force: false, speechChapter: 2, readingChapter: 1))
+        XCTAssertFalse(ReadiumSpeechNavigation.shouldReconcile(force: false, speechChapter: 1, readingChapter: 2))
+
+        XCTAssertFalse(ReadiumSpeechNavigation.shouldTurnPage(offset: 41, visibleEnd: 42, attemptedEnd: nil, navigationPending: false))
+        XCTAssertTrue(ReadiumSpeechNavigation.shouldTurnPage(offset: 42, visibleEnd: 42, attemptedEnd: nil, navigationPending: false))
+        XCTAssertFalse(ReadiumSpeechNavigation.shouldTurnPage(offset: 43, visibleEnd: 42, attemptedEnd: 42, navigationPending: false),
+                       "同一页末的逐字 offset 前进不得重复提交导航")
+        XCTAssertFalse(ReadiumSpeechNavigation.shouldTurnPage(offset: 44, visibleEnd: 42, attemptedEnd: nil, navigationPending: true),
+                       "已有导航待确认时不得让另一通路覆盖目标")
+        XCTAssertTrue(ReadiumSpeechNavigation.shouldTurnPage(offset: 44, visibleEnd: 42, attemptedEnd: nil, navigationPending: false),
+                      "失败清理 attemptedEnd 后允许下一次光标事件重试")
+        XCTAssertTrue(ReadiumSpeechNavigation.shouldTurnPage(offset: 53, visibleEnd: 52, attemptedEnd: 42, navigationPending: false),
+                      "确认新页后允许越过新的页末")
+    }
+
     func testRepeatedSearchResultsKeepTheirExactUTF16Ranges() async throws {
         let book = LocatorTestSupport.book(["甲😀目标。乙😀目标。"]), bridge = try await LocatorTestSupport.bridge(book, self)
         let hits = ReaderSearch.matches(in: book.chapters, query: "😀目标")

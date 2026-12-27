@@ -3,13 +3,13 @@
 
 Functional control boundaries (controlTrack, derived from ink3) must reach 3:1.
 Decorative `line` separators are reported for information only, not failed.
-Handles both pair(light, dark) themes and fixed-color themes (night / soundField).
+Handles both pair(light, dark) themes and fixed-color themes (night / soundField / seineNight).
 """
 from pathlib import Path
 import re
 
 SOURCE = Path(__file__).resolve().parents[1] / "Tingye/Theme.swift"
-THEMES = "terracotta moss press night paperEdit distantPeaks soundField swissGrid".split()
+THEMES = "terracotta moss press night paperEdit distantPeaks soundField swissGrid parisLove leftBankCafe seineNight provenceHoliday".split()
 TEXT_PAIRS = [
     ("ink", "bg"), ("ink2", "bg"), ("ink3", "bg"), ("accent", "bg"),
     ("ink", "surface"), ("ink2", "surface"), ("ink3", "surface"),
@@ -53,7 +53,7 @@ def main():
             print(f"SKIP {theme}: palette block not found")
             continue
         ui = theme_colors(match.group(1))
-        modes = ("light", "dark") if theme not in ("night", "soundField") else ("dark",)
+        modes = ("light", "dark") if theme not in ("night", "soundField", "seineNight") else ("dark",)
         for i, mode in enumerate(modes):
             for fg, bg in TEXT_PAIRS:
                 if fg in ui and bg in ui:

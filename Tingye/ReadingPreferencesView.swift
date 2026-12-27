@@ -80,6 +80,14 @@ struct ReaderLayoutSettings: DynamicProperty {
                 prefs.font = "serif"; prefs.lineSpacing = 12; prefs.paragraphSpacing = 17; prefs.margin = 22
             case .swissGrid:
                 prefs.font = "serif"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 18; prefs.margin = 21
+            case .parisLove:
+                prefs.font = "serif"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 19; prefs.margin = 23
+            case .leftBankCafe:
+                prefs.font = "serif"; prefs.lineSpacing = 12; prefs.paragraphSpacing = 18; prefs.margin = 24
+            case .seineNight:
+                prefs.font = "serif"; prefs.lineSpacing = 13; prefs.paragraphSpacing = 18; prefs.margin = 23
+            case .provenceHoliday:
+                prefs.font = "serif"; prefs.lineSpacing = 14; prefs.paragraphSpacing = 20; prefs.margin = 25
             default: break
             }
         }

@@ -5,8 +5,10 @@ import CoreImage
 enum AppThemeDirection: String, CaseIterable, Identifiable {
     case terracotta, moss, press, night
     // Persisted IDs stay stable so saved themes and reader papers still resolve.
-    // paperEdit 青瓷, distantPeaks 取色, swissGrid 日报, soundField 夜听.
+    // paperEdit 波尔多, distantPeaks 凡尔赛, swissGrid 塞纳河, soundField 午夜巴黎.
     case paperEdit, distantPeaks, swissGrid, soundField
+    // 法式漫画贴纸：独立全彩插画与对应的应用图标，仍属于精品主题。
+    case parisLove, leftBankCafe, seineNight, provenceHoliday
     // 漫画分区：四款连环画主题，全软件启用网点 / 分格 / 速度线 / 拟声词装饰。
     case mangaShonen, mangaShojo, mangaNoir, mangaPop
     var id: String { rawValue }
@@ -20,6 +22,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .distantPeaks: "凡尔赛"
         case .soundField: "午夜巴黎"
         case .swissGrid: "塞纳河"
+        case .parisLove: "巴黎情书"
+        case .leftBankCafe: "左岸咖啡"
+        case .seineNight: "塞纳星夜"
+        case .provenceHoliday: "普罗旺斯假日"
         case .mangaShonen: "热血少年"
         case .mangaShojo: "少女星光"
         case .mangaNoir: "暗夜推理"
@@ -28,6 +34,8 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     }
     /// 漫画主题：界面整体换成漫画分镜语言（粗墨线面板、网点、拟声词）。
     var isManga: Bool { Self.manga.contains(self) }
+    /// 法式漫画贴纸使用完整的彩色插画、硬边贴纸与多彩装饰，不归入黑白漫画分区。
+    var isFrenchStickerbook: Bool { Self.frenchStickerbook.contains(self) }
 
     static let storageKey = "app.uiDirection"
     static let defaultDirection: Self = .terracotta
@@ -48,18 +56,19 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     }
 
     static var current: Self { Self(storedValue: UserDefaults.standard.string(forKey: storageKey)) }
-    var forcesDarkAppearance: Bool { self == .night || self == .soundField || self == .mangaNoir }
+    var forcesDarkAppearance: Bool { self == .night || self == .soundField || self == .seineNight || self == .mangaNoir }
     static let essentials: [Self] = [.terracotta, .moss, .press, .night]
-    /// 青瓷、取色、日报、夜听。存储值不按这个显示顺序排列。
-    static let collection: [Self] = [.paperEdit, .distantPeaks, .swissGrid, .soundField]
+    /// 八款精品主题：保留既有四款的 ID 和顺序，再追加四款法式漫画贴纸。
+    static let collection: [Self] = [.paperEdit, .distantPeaks, .swissGrid, .soundField, .parisLove, .leftBankCafe, .seineNight, .provenceHoliday]
+    static let frenchStickerbook: [Self] = [.parisLove, .leftBankCafe, .seineNight, .provenceHoliday]
     /// 漫画分区：热血少年、少女星光、暗夜推理、波普涂鸦。
     static let manga: [Self] = [.mangaShonen, .mangaShojo, .mangaNoir, .mangaPop]
-    /// 精品 + 漫画两组「版藏」主题共用编号：漫画主题为 NO.05–NO.08。
+    /// 精品 + 漫画两组「版藏」主题共用编号：精品为 NO.01–NO.08，漫画为 NO.09–NO.12。
     var collectionIndex: Int? { (Self.collection + Self.manga).firstIndex(of: self).map { $0 + 1 } }
-    /// 版藏编号的罗马数字（Ⅰ–Ⅷ），用于外观选择器与扉页。
+    /// 版藏编号的罗马数字（Ⅰ–Ⅻ），用于外观选择器与扉页。
     var collectionNumeral: String {
         guard let idx = collectionIndex else { return "" }
-        return ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ"][min(idx, 8) - 1]
+        return ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ", "Ⅸ", "Ⅹ", "Ⅺ", "Ⅻ"][min(idx, 12) - 1]
     }
     var collectionTag: String {
         switch self {
@@ -67,6 +76,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .distantPeaks: "Versailles"
         case .soundField: "Minuit à Paris"
         case .swissGrid: "La Seine"
+        case .parisLove: "Lettre d’amour"
+        case .leftBankCafe: "Café Rive Gauche"
+        case .seineNight: "Nuit sur la Seine"
+        case .provenceHoliday: "Dimanche en Provence"
         case .mangaShonen: "Shonen Burst"
         case .mangaShojo: "Shojo Sparkle"
         case .mangaNoir: "Noir Panel"
@@ -80,6 +93,10 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .distantPeaks: "古董金描边 · 奶油纸面"
         case .soundField: "烛金午夜 · 深紫黑纸"
         case .swissGrid: "塞纳河蓝 · 副刊版式"
+        case .parisLove: "玫瑰粉 × 鸢尾紫 · 情书贴纸"
+        case .leftBankCafe: "开心果绿 × 焦糖橙 · 咖啡漫画"
+        case .seineNight: "月光金 × 星海蓝 · 强制深色"
+        case .provenceHoliday: "薰衣草紫 × 向日葵黄 · 假日明信片"
         case .mangaShonen: "朱砂网点 · 放射分格"
         case .mangaShojo: "樱粉星光 · 圆角对话框"
         case .mangaNoir: "黑夜黄线 · 强制深色"
@@ -88,7 +105,7 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         }
     }
     var brandEyebrow: String { collectionIndex == nil ? "TINGYE · LIBRARY" : L("听页") }
-    var previewColorScheme: ColorScheme { (self == .soundField || self == .mangaNoir) ? .dark : .light }
+    var previewColorScheme: ColorScheme { forcesDarkAppearance ? .dark : .light }
     /// 漫画主题的拟声词装饰，出现在栏目标题与空状态旁。
     var sfxWord: String {
         switch self {
@@ -106,9 +123,42 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
         case .distantPeaks: "Joie de vivre"
         case .swissGrid: "Lumière"
         case .soundField: "Bonne nuit"
+        case .parisLove: "Une lettre pour toi"
+        case .leftBankCafe: "À la carte, avec douceur"
+        case .seineNight: "La lune écoute avec toi"
+        case .provenceHoliday: "Un dimanche au soleil"
         default: ""
         }
     }
+    /// 额外的贴纸色只用于插画和装饰，文字仍使用通过 WCAG 的 palette.accent。
+    var stickerSecondary: Color {
+        switch self {
+        case .parisLove: .dynamicLight(0x8650A5, 0xC7A1E4)
+        case .leftBankCafe: .dynamicLight(0xE87950, 0xF0A07D)
+        case .seineNight: Color(hex: 0xEE82AE)
+        case .provenceHoliday: .dynamicLight(0xE77560, 0xF0A18E)
+        default: ThemePalette.palette(for: self).accent
+        }
+    }
+    var stickerTertiary: Color {
+        switch self {
+        case .parisLove: .dynamicLight(0xF7BD47, 0xF7BD47)
+        case .leftBankCafe: .dynamicLight(0x72B5D0, 0x8CCBE0)
+        case .seineNight: Color(hex: 0x79C4E3)
+        case .provenceHoliday: .dynamicLight(0xF2BF3E, 0xF2BF3E)
+        default: ThemePalette.palette(for: self).accentSoft
+        }
+    }
+    var stickerSky: Color {
+        switch self {
+        case .parisLove: .dynamicLight(0xF5A4BA, 0x713C63)
+        case .leftBankCafe: .dynamicLight(0xADD8D2, 0x365D5A)
+        case .seineNight: Color(hex: 0x343B70)
+        case .provenceHoliday: .dynamicLight(0xB9DEED, 0x36566B)
+        default: ThemePalette.palette(for: self).surface2
+        }
+    }
+    var stickerInk: Color { isFrenchStickerbook ? Color(hex: 0x382A3D) : ThemePalette.palette(for: self).ink }
     var artworkName: String { "Edition-" + rawValue }
     var plateColor: Color {
         switch self {
@@ -131,6 +181,8 @@ struct ThemeBrandEmblem: View {
             case .paperEdit, .distantPeaks, .soundField, .swissGrid:
                 // 法式浪漫主义：四枚花饰徽章，颜色与主题主色一致。
                 EditionBloom(index: (theme.collectionIndex ?? 1) - 1).frame(width: size, height: size)
+            case .parisLove, .leftBankCafe, .seineNight, .provenceHoliday:
+                FrenchStickerGlyph(theme: theme, size: size)
             case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
                 MangaSpeechGlyph(size: size)
             default:
@@ -138,6 +190,34 @@ struct ThemeBrandEmblem: View {
             }
         }
         .foregroundStyle(tint ?? ThemePalette.palette(for: theme).accent)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 法式漫画贴纸徽章：奶白模切边、第二主题色底与一枚小图案。
+struct FrenchStickerGlyph: View {
+    let theme: AppThemeDirection
+    var size: CGFloat = 11
+    private var symbol: String {
+        switch theme {
+        case .parisLove: Icon.parisLove
+        case .leftBankCafe: Icon.cafe
+        case .seineNight: Icon.starryNight
+        case .provenceHoliday: Icon.lavender
+        default: Icon.sparkle
+        }
+    }
+    var body: some View {
+        ZStack {
+            Circle().fill(ThemePalette.palette(for: theme).ink)
+                .frame(width: size, height: size)
+            Circle().fill(theme.stickerTertiary)
+                .frame(width: max(1, size - 2), height: max(1, size - 2))
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.54, weight: .bold))
+                .foregroundStyle(theme.stickerInk)
+        }
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }
@@ -289,6 +369,33 @@ struct RomanticBackdrop: View {
     }
 }
 
+/// 法式贴纸书的整页底纹：双色网点、漫画星光与淡淡的大号场景徽章。
+struct FrenchStickerbookBackdrop: View {
+    var body: some View {
+        let theme = Theme.direction
+        ZStack {
+            ScreentoneView(color: theme.stickerSecondary.opacity(0.10), spacing: 19)
+                .ignoresSafeArea()
+            GeometryReader { geo in
+                let side = min(geo.size.width, geo.size.height)
+                ThemeBrandEmblem(theme: theme, size: side * 0.55)
+                    .opacity(0.07)
+                    .rotationEffect(.degrees(-8))
+                    .position(x: geo.size.width * 0.87, y: geo.size.height * 0.78)
+                Text(theme.motto)
+                    .font(Theme.serif(max(28, side * 0.085)).italic())
+                    .foregroundStyle(theme.stickerSecondary)
+                    .opacity(0.08)
+                    .rotationEffect(.degrees(-7))
+                    .position(x: geo.size.width * 0.48, y: min(160, geo.size.height * 0.22))
+            }
+            .ignoresSafeArea()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct EditionArtwork: View {
     let theme: AppThemeDirection
     var animated = false
@@ -300,10 +407,10 @@ struct EditionArtwork: View {
             if animated && !reduceMotion && phase == .active {
                 illustration.phaseAnimator([false, true]) { content, lifted in
                     content
-                        .offset(y: lifted && theme == .paperEdit ? -4 : 0)
-                        .rotationEffect(.degrees(lifted && theme == .swissGrid ? 1.6 : 0), anchor: .bottom)
-                        .scaleEffect(lifted && theme == .distantPeaks ? 1.025 : 1)
-                        .brightness(lifted && theme == .soundField ? 0.045 : 0)
+                        .offset(y: lifted && (theme == .paperEdit || theme == .parisLove) ? -4 : 0)
+                        .rotationEffect(.degrees(lifted && (theme == .swissGrid || theme == .leftBankCafe) ? 1.6 : 0), anchor: .bottom)
+                        .scaleEffect(lifted && (theme == .distantPeaks || theme == .provenceHoliday) ? 1.025 : 1)
+                        .brightness(lifted && (theme == .soundField || theme == .seineNight) ? 0.045 : 0)
                 } animation: { _ in .easeInOut(duration: 3.6) }
             } else {
                 illustration
@@ -315,8 +422,8 @@ struct EditionArtwork: View {
     private var illustration: some View {
         let art = Image(theme.artworkName).resizable().scaledToFit()
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        // 漫画插画的速度线/色块一直画到画布边缘，径向渐隐 mask 会把边缘糊掉，漫画主题整图清晰显示。
-        if theme.isManga { return AnyView(art) }
+        // 漫画与法式贴纸插画的色块一直画到画布边缘；整图清晰显示，不使用径向渐隐 mask。
+        if theme.isManga || theme.isFrenchStickerbook { return AnyView(art) }
         return AnyView(art.mask {
             GeometryReader { geo in
                 let side = min(geo.size.width, geo.size.height)
@@ -334,7 +441,31 @@ struct CollectionThemeBanner: View {
         EditionArtwork(theme: theme)
             .frame(height: 84).frame(maxWidth: .infinity)
             .background(theme.plateColor)
+            .overlay(alignment: .bottomLeading) {
+                if theme.isFrenchStickerbook {
+                    Text(theme.motto)
+                        .font(.system(size: 8, weight: .semibold, design: .rounded))
+                        .foregroundStyle(theme.stickerInk)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(theme.stickerTertiary, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(ThemePalette.palette(for: theme).ink, lineWidth: 0.8) }
+                        .rotationEffect(.degrees(-3))
+                        .padding(7)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if theme.isFrenchStickerbook {
+                    FrenchStickerGlyph(theme: theme, size: 24).rotationEffect(.degrees(8)).padding(7)
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: radius * 0.6, style: .continuous))
+            .overlay {
+                if theme.isFrenchStickerbook {
+                    RoundedRectangle(cornerRadius: radius * 0.6, style: .continuous)
+                        .strokeBorder(ThemePalette.palette(for: theme).ink, lineWidth: 1.2)
+                }
+            }
             .accessibilityHidden(true)
     }
 }
@@ -451,6 +582,36 @@ struct ThemePalette {
         line: pair(0xC9D3DF, 0x33405C), accent: pair(0x2E4E8F, 0x9DB9EC),
         accentSoft: pair(0xE0E8F5, 0x22304E), onAccent: pair(0xF7FAFF, 0x0E1626))
 
+    // MARK: - 法式漫画贴纸（亮色插画 + 可读性更高的深色文字主色）
+
+    private static let parisLove = Self(
+        bg: pair(0xFFF1E8, 0x2C1A2B), surface: pair(0xFFF9F1, 0x3B2239),
+        surface2: pair(0xFFE4EC, 0x4A2A45), surfaceSunken: pair(0xF9E2DC, 0x211222),
+        ink: pair(0x4C2B41, 0xFFF1E8), ink2: pair(0x704557, 0xF0CBD8), ink3: pair(0x795465, 0xDCB3C5),
+        line: pair(0xDD8DA2, 0x75506F), accent: pair(0x9C2F54, 0xFF9EB9),
+        accentSoft: pair(0xFFD4DF, 0x56304A), onAccent: pair(0xFFF9F1, 0x321624))
+
+    private static let leftBankCafe = Self(
+        bg: pair(0xF6EFCF, 0x1D2B27), surface: pair(0xFFF9E9, 0x263A31),
+        surface2: pair(0xDCE9B2, 0x344B38), surfaceSunken: pair(0xEBE4C8, 0x14211C),
+        ink: pair(0x35443B, 0xF6F0D9), ink2: pair(0x4F6150, 0xCDDDBF), ink3: pair(0x56634F, 0xB5C9A6),
+        line: pair(0x91A77C, 0x4E6651), accent: pair(0x38694B, 0x8FD0A4),
+        accentSoft: pair(0xDCE9B2, 0x304A37), onAccent: pair(0xFFF9E9, 0x14251A))
+
+    private static let seineNight = Self(
+        bg: Color(UIColor(hex: 0x181C3D)), surface: Color(UIColor(hex: 0x292C55)),
+        surface2: Color(UIColor(hex: 0x343B70)), surfaceSunken: Color(UIColor(hex: 0x10132C)),
+        ink: Color(UIColor(hex: 0xFFF0D1)), ink2: Color(UIColor(hex: 0xD8C9ED)), ink3: Color(UIColor(hex: 0xCDBFE0)),
+        line: Color(UIColor(hex: 0x6868A0)), accent: Color(UIColor(hex: 0xFFCA58)),
+        accentSoft: Color(UIColor(hex: 0x514477)), onAccent: Color(UIColor(hex: 0x302543)), alwaysDark: true)
+
+    private static let provenceHoliday = Self(
+        bg: pair(0xF6EFDC, 0x271B32), surface: pair(0xFFF9E9, 0x33243F),
+        surface2: pair(0xE5CFF4, 0x443052), surfaceSunken: pair(0xEDE3CC, 0x1C1325),
+        ink: pair(0x493354, 0xFBF0E3), ink2: pair(0x674C70, 0xE0CDE8), ink3: pair(0x684D71, 0xCBB2D8),
+        line: pair(0xB49AC9, 0x675174), accent: pair(0x6F3E96, 0xC9A0F0),
+        accentSoft: pair(0xE5CFF4, 0x513865), onAccent: pair(0xFFF9E9, 0x291533))
+
     // MARK: - 漫画主题（白纸黑墨 + 主色网点）
 
     private static let mangaShonen = Self(
@@ -491,6 +652,10 @@ struct ThemePalette {
         case .distantPeaks: distantPeaks
         case .soundField: soundField
         case .swissGrid: swissGrid
+        case .parisLove: parisLove
+        case .leftBankCafe: leftBankCafe
+        case .seineNight: seineNight
+        case .provenceHoliday: provenceHoliday
         case .mangaShonen: mangaShonen
         case .mangaShojo: mangaShojo
         case .mangaNoir: mangaNoir
@@ -517,6 +682,10 @@ struct ThemeMetrics {
     private static let distantPeaks = build(for: .distantPeaks)
     private static let soundField = build(for: .soundField)
     private static let swissGrid = build(for: .swissGrid)
+    private static let parisLove = build(for: .parisLove)
+    private static let leftBankCafe = build(for: .leftBankCafe)
+    private static let seineNight = build(for: .seineNight)
+    private static let provenceHoliday = build(for: .provenceHoliday)
     private static let mangaShonen = build(for: .mangaShonen)
     private static let mangaShojo = build(for: .mangaShojo)
     private static let mangaNoir = build(for: .mangaNoir)
@@ -532,6 +701,10 @@ struct ThemeMetrics {
         case .distantPeaks: distantPeaks
         case .soundField: soundField
         case .swissGrid: swissGrid
+        case .parisLove: parisLove
+        case .leftBankCafe: leftBankCafe
+        case .seineNight: seineNight
+        case .provenceHoliday: provenceHoliday
         case .mangaShonen: mangaShonen
         case .mangaShojo: mangaShojo
         case .mangaNoir: mangaNoir
@@ -549,23 +722,33 @@ struct ThemeMetrics {
         case .distantPeaks: 18
         case .soundField: 22
         case .swissGrid: 10
+        case .parisLove: 22               // 情书圆角 + 一角折页感
+        case .leftBankCafe: 7             // 咖啡馆菜单的紧凑边框
+        case .seineNight: 26              // 星夜柔软大圆角
+        case .provenceHoliday: 24         // 假日明信片
         case .mangaShonen, .mangaNoir: 2   // 直角分格
         case .mangaShojo: 12                // 圆润少女对话框
         case .mangaPop: 0                   // 波普直角面板
         }
-        // 法式浪漫主义：四套精品主题统一胶囊按钮与柔和圆角。
+        // 既有法式精品使用胶囊按钮；新增贴纸主题在下方保留各自按钮轮廓。
         let pill = direction.collectionIndex != nil
-        let buttonRadius: CGFloat = pill ? 28 : radius * 0.65
-        let inset: CGFloat = direction == .swissGrid ? 19 : (direction.collectionIndex == nil ? 26 : 22)
+        let buttonRadius: CGFloat = switch direction {
+        case .parisLove: 10
+        case .leftBankCafe: 4
+        case .seineNight: 28
+        case .provenceHoliday: 14
+        default: pill ? 28 : radius * 0.65
+        }
+        let inset: CGFloat = direction == .swissGrid ? 19 : (direction.isFrenchStickerbook ? 20 : (direction.collectionIndex == nil ? 26 : 22))
         return Self(
             radius: radius, heroRadius: radius,
             buttonRadius: buttonRadius, radiusField: buttonRadius,
-            radiusSmall: max(4, radius * 0.45), radiusPill: pill ? 28 : buttonRadius, buttonRadiusSmall: direction.collectionIndex == nil ? radius * 0.5 : buttonRadius,
+            radiusSmall: max(4, radius * 0.45), radiusPill: direction.isFrenchStickerbook ? buttonRadius : (pill ? 28 : buttonRadius), buttonRadiusSmall: direction.collectionIndex == nil ? radius * 0.5 : buttonRadius,
             coverMin: min(2, radius), coverMax: direction.collectionIndex == nil ? 4 : min(8, radius * 0.5), coverWidthMultiplier: 0.04,
             inset: inset, insetCompact: min(inset, 20),
             cardInset: direction.collectionIndex == nil ? 22 : 16, sectionSpacing: direction.collectionIndex == nil ? 32 : 22, hairline: 0.5, rule: 0.75, ruleMedium: 1.5,
             ruleHeavy: direction.isManga ? 3.5 : (direction == .press ? 2.5 : 3),
-            progressHeight: direction == .paperEdit ? 3 : 4,
+            progressHeight: direction == .paperEdit ? 3 : (direction.isFrenchStickerbook ? 5 : 4),
             mastheadTracking: direction.collectionIndex == nil ? 1.6 : 1.35)
     }
 }
@@ -687,7 +870,7 @@ enum Theme {
     /// Font 不承载 tracking；配合 .mastheadStyle() 应用完整眉题样式。
     static var masthead: Font {
         switch direction {
-        case .paperEdit, .distantPeaks, .swissGrid, .soundField:
+        case .paperEdit, .distantPeaks, .swissGrid, .soundField, .parisLove, .leftBankCafe, .seineNight, .provenceHoliday:
             serif(12, relativeTo: .caption)
         case .mangaShonen, .mangaNoir, .mangaPop: .system(.caption, design: .monospaced).weight(.bold)
         case .mangaShojo: .system(.caption).weight(.heavy)
@@ -696,7 +879,7 @@ enum Theme {
     }
     static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
         switch direction {
-        case .paperEdit, .distantPeaks, .swissGrid, .soundField:
+        case .paperEdit, .distantPeaks, .swissGrid, .soundField, .parisLove, .leftBankCafe, .seineNight, .provenceHoliday:
             return serif(size, relativeTo: style)   // 浪漫主义：衬线大标题
         case .mangaShonen, .mangaNoir, .mangaPop:
             return .system(style).weight(.black)   // 漫画标题用最粗黑体
@@ -735,6 +918,10 @@ enum Theme {
         case .distantPeaks: (0xF0E0B8, 0xF5EDCF, 0xC9C2A8)
         case .soundField: (0xE8C9A0, 0xE8C26A, 0x8F84A8)
         case .swissGrid: (0xB9C9E8, 0xDCE4F0, 0xC4CDDA)
+        case .parisLove: (0xF5B5C5, 0xF7D780, 0xD8C6EA)
+        case .leftBankCafe: (0xF3B391, 0xE8D998, 0xB9DDE5)
+        case .seineNight: (0xEFA3C4, 0xFFCA58, 0xA8D9ED)
+        case .provenceHoliday: (0xF1B5A8, 0xF4D77D, 0xCBB9E3)
         case .mangaShonen: (0xF5B8B0, 0xF8DE9E, 0xD9E4EC)
         case .mangaShojo: (0xF5B8D4, 0xF8E3B0, 0xD9D0F0)
         case .mangaNoir: (0x8A8F9E, 0xFFD43B, 0x4A4A58)
@@ -763,8 +950,8 @@ enum Theme {
 
     static var pageBackground: Color { bg }
 
-    static var chromeStrokeColor: Color { lineField }
-    static var chromeStrokeWidth: CGFloat { hairline }
+    static var chromeStrokeColor: Color { direction.isFrenchStickerbook ? ink : lineField }
+    static var chromeStrokeWidth: CGFloat { direction.isFrenchStickerbook ? 1.2 : hairline }
 
 }
 
@@ -797,6 +984,24 @@ extension View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 .overlay { CornerOrnaments(inset: 6, length: 16).allowsHitTesting(false) }
+        case .parisLove, .leftBankCafe, .seineNight, .provenceHoliday:
+            // 法式漫画贴纸：白色模切边、彩色错位底与一枚角标，不让阴影污染文字。
+            self.background {
+                ZStack {
+                    shape.fill(Theme.direction.stickerSecondary.opacity(0.34)).offset(x: 4, y: 4)
+                    ZStack(alignment: .bottomTrailing) {
+                        shape.fill(Theme.surface)
+                        MangaHalftoneCorner()
+                    }
+                    .clipShape(shape)
+                }
+                .allowsHitTesting(false)
+            }
+            .overlay { shape.strokeBorder(Theme.ink, lineWidth: 1.4).allowsHitTesting(false) }
+            .overlay(alignment: .topTrailing) {
+                FrenchStickerGlyph(theme: Theme.direction, size: 22)
+                    .rotationEffect(.degrees(7)).padding(7).allowsHitTesting(false)
+            }
         case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
             // 漫画分格：粗墨线面板 + 错位实心墨影 + 右下角网点。
             // 错位实心影与网点角都放在背景层：不可对整个容器挂 .shadow(radius: 0)，
@@ -828,6 +1033,16 @@ extension View {
 
     func floatingPanel(cornerRadius: CGFloat = Theme.radius) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if Theme.direction.isFrenchStickerbook {
+            return AnyView(self.background {
+                ZStack {
+                    shape.fill(Theme.direction.stickerTertiary.opacity(0.65)).offset(x: 5, y: 5)
+                    shape.fill(Theme.surface)
+                }
+                .allowsHitTesting(false)
+            }
+            .overlay { shape.strokeBorder(Theme.ink, lineWidth: 1.5).allowsHitTesting(false) })
+        }
         if Theme.direction.isManga {
             // 漫画浮层：粗墨线 + 错位实心影，影画在背景形状层避免子内容重影。
             return AnyView(self.background {
@@ -868,8 +1083,10 @@ extension View {
     func paperBackground() -> some View {
         self.background {
             Theme.pageBackground.ignoresSafeArea()
-            // 浪漫主义：纸面微晕 + 巨型花饰水印 + 四角卷草，纯矢量绘制不依赖图片资源。
-            if Theme.direction.collectionIndex != nil {
+            // 法式贴纸有独立的多色底纹；既有精品仍保留花饰与卷草。
+            if Theme.direction.isFrenchStickerbook {
+                FrenchStickerbookBackdrop()
+            } else if Theme.direction.collectionIndex != nil {
                 RomanticBackdrop()
             }
             // 漫画主题：整页铺极淡网点，右上角一枚巨型拟声词水印，漫画随处可见。
@@ -1039,6 +1256,11 @@ enum Icon {
     static func dayNight(isDark: Bool) -> String { isDark ? "sun.max" : "moon" }
     static let nightBadge     = "moon.fill"
     static let appearance     = "circle.lefthalf.filled"
+    static let parisLove      = "heart.fill"
+    static let cafe           = "cup.and.saucer.fill"
+    static let starryNight    = "moon.stars.fill"
+    static let lavender       = "leaf.fill"
+    static let sparkle        = "sparkles"
     static let help           = "questionmark.circle"
     static let autoTurn       = "timer"
 
@@ -1145,6 +1367,8 @@ private struct FloatingPanelShadow: ViewModifier {
         switch Theme.direction {
         case .soundField:
             content.shadow(color: Color.black.opacity(0.34), radius: 18, x: 0, y: 8)
+        case .seineNight:
+            content.shadow(color: Theme.direction.stickerTertiary.opacity(0.16), radius: 18, x: 0, y: 8)
         case .distantPeaks:
             content.shadow(color: Theme.ink.opacity(0.10), radius: 16, x: 0, y: 6)
         default:
@@ -1191,7 +1415,12 @@ struct PrimaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(foreground)
             .background {
-                if Theme.direction.collectionIndex != nil && fill == Theme.primaryFill {
+                if Theme.direction.isFrenchStickerbook && fill == Theme.primaryFill {
+                    ZStack {
+                        shape.fill(Theme.ink).offset(x: 2, y: 2)
+                        shape.fill(fill)
+                    }
+                } else if Theme.direction.collectionIndex != nil && fill == Theme.primaryFill {
                     // 精品主题主按钮：主色渐变 + 内缘金线，更有仪式感。
                     LinearGradient(colors: [fill, fill.opacity(0.78)], startPoint: .top, endPoint: .bottom)
                         .clipShape(shape)
@@ -1200,6 +1429,10 @@ struct PrimaryButtonStyle: ButtonStyle {
                 }
             }
             .overlay {
+                if Theme.direction.isFrenchStickerbook {
+                    shape.strokeBorder(Theme.ink, lineWidth: 1.2)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
                 if Theme.direction == .distantPeaks {
                     shape.strokeBorder(
                         LinearGradient(colors: [Color.white.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom),
@@ -1236,7 +1469,8 @@ struct SecondaryButtonStyle: ButtonStyle {
             .foregroundStyle(emphasized ? Theme.accent : Theme.ink)
             .background(emphasized ? Theme.accentSoft : baseFill, in: shape)
             .overlay {
-                shape.strokeBorder(emphasized ? Theme.clay : Theme.lineField, lineWidth: Theme.rule)
+                shape.strokeBorder(Theme.direction.isFrenchStickerbook ? Theme.ink : (emphasized ? Theme.clay : Theme.lineField),
+                                   lineWidth: Theme.direction.isFrenchStickerbook ? 1.2 : Theme.rule)
             }
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .contentShape(shape)
@@ -1462,6 +1696,16 @@ struct ThemeSignature<Content: View>: View {
                 case .paperEdit, .distantPeaks, .soundField, .swissGrid:
                     // 栏目标题下：居中花饰分隔线，浪漫主义落款。
                     FleuronDivider()
+                case .parisLove, .leftBankCafe, .seineNight, .provenceHoliday:
+                    HStack(spacing: Theme.space2) {
+                        FrenchStickerGlyph(theme: Theme.direction, size: 16)
+                        MangaSpeedTicks()
+                        InkRule(height: 1.5, color: Theme.accent)
+                        Text(Theme.direction.motto)
+                            .font(.caption.italic()).foregroundStyle(Theme.accent)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .accessibilityHidden(true)
                 case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
                     // 漫画栏目标题下加一条粗墨线 + 速度线簇。
                     HStack(spacing: Theme.space2) {
@@ -1544,8 +1788,11 @@ struct ProgressBar: View {
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: corner).fill(track)
                 RoundedRectangle(cornerRadius: corner).fill(tint).frame(width: filled)
-                if Theme.direction.collectionIndex != nil && filled > 0 {
-                    // 精品主题：进度末端一枚菱形金珠。
+                if Theme.direction.isFrenchStickerbook && filled > 0 {
+                    FrenchStickerGlyph(theme: Theme.direction, size: height + 8)
+                        .position(x: min(filled, geo.size.width - (height + 8) / 2), y: height / 2)
+                } else if Theme.direction.collectionIndex != nil && filled > 0 {
+                    // 既有精品主题：进度末端一枚菱形金珠。
                     Rectangle()
                         .fill(tint)
                         .frame(width: height + 3, height: height + 3)
@@ -1593,6 +1840,7 @@ struct BookCoverView: View {
                 case .distantPeaks: blockPlaceholder(fg)
                 case .swissGrid: indexPlaceholder(fg)
                 case .soundField: wavePlaceholder
+                case .parisLove, .leftBankCafe, .seineNight, .provenceHoliday: frenchStickerPlaceholder(fg)
                 case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop: mangaPlaceholder(fg)
                 default: slipPlaceholder(fg)
                 }
@@ -1616,8 +1864,8 @@ struct BookCoverView: View {
             let cr = Theme.coverRadius(width)
             ZStack {
                 RoundedRectangle(cornerRadius: cr, style: .continuous)
-                    .strokeBorder(Theme.direction.isManga ? Theme.ink : Theme.lineField,
-                                  lineWidth: Theme.direction.isManga ? Theme.ruleHeavy : 0.5)
+                    .strokeBorder((Theme.direction.isManga || Theme.direction.isFrenchStickerbook) ? Theme.ink : Theme.lineField,
+                                  lineWidth: Theme.direction.isManga ? Theme.ruleHeavy : (Theme.direction.isFrenchStickerbook ? 1.2 : 0.5))
                 if Theme.direction.collectionIndex != nil {
                     // 精品主题：占位封面内嵌一道金线，像精装封面的烫金框。
                     RoundedRectangle(cornerRadius: max(0, cr - 3), style: .continuous)
@@ -1628,7 +1876,11 @@ struct BookCoverView: View {
         }
         // 漫画主题：书封是一格分镜，错位实心墨影画在背景形状层，避免 .shadow(radius: 0) 透传到封面标题与边框产生重影。
         .background {
-            if Theme.direction.isManga {
+            if Theme.direction.isFrenchStickerbook {
+                let coverShape = RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous)
+                coverShape.fill(Theme.direction.stickerTertiary.opacity(0.7)).offset(x: 3, y: 3)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            } else if Theme.direction.isManga {
                 let coverShape = RoundedRectangle(cornerRadius: Theme.coverRadius(width), style: .continuous)
                 ZStack {
                     coverShape.fill(Theme.ink.opacity(0.9)).offset(x: 3, y: 3)
@@ -1639,6 +1891,44 @@ struct BookCoverView: View {
         }
         .accessibilityElement()
         .accessibilityLabel("《\(title)》封面")
+    }
+
+    /// 法式贴纸占位封面：真书封仍在上方提前返回；这里只装饰没有封面的书。
+    private func frenchStickerPlaceholder(_ fg: Color) -> some View {
+        let theme = Theme.direction
+        return ZStack(alignment: .topLeading) {
+            Theme.coverColor(color)
+            theme.stickerSky.opacity(0.48)
+                .clipShape(RoundedRectangle(cornerRadius: max(3, width * 0.08)))
+                .frame(width: width * 0.72, height: width * 0.35)
+                .rotationEffect(.degrees(-5))
+                .offset(x: width * 0.2, y: width * 0.1)
+            VStack(alignment: .leading, spacing: max(3, width * 0.04)) {
+                HStack {
+                    FrenchStickerGlyph(theme: theme, size: max(16, width * 0.2))
+                    Spacer()
+                    Text("ÉDITION")
+                        .font(.system(size: max(6, width * 0.06), weight: .bold, design: .monospaced))
+                        .foregroundStyle(fg)
+                        .padding(3)
+                        .background(theme.stickerTertiary, in: RoundedRectangle(cornerRadius: 3))
+                        .rotationEffect(.degrees(6))
+                }
+                Spacer(minLength: 0)
+                Text(L(title))
+                    .font(Theme.serif(min(22, max(11, width * 0.14))))
+                    .foregroundStyle(fg).lineLimit(3).minimumScaleFactor(0.7)
+                if width >= 72 && !author.isEmpty {
+                    Text(author).font(.system(size: max(8, width * 0.07)))
+                        .foregroundStyle(fg).lineLimit(1)
+                }
+                Text(theme.motto).font(.system(size: max(7, width * 0.065), weight: .semibold, design: .rounded))
+                    .foregroundStyle(fg).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .padding(width * 0.08)
+            MangaHalftoneCorner()
+        }
+        .frame(width: width, height: width / 0.75)
     }
 
     /// 漫画占位封面：主题色底 + 网点角 + 拟声词小泡 + 黑体书名，像一格迷你漫画。
@@ -2127,6 +2417,7 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
     case pineWorkshop, terracottaSteps, mintGallery, deepSpaceRadio
 
     case paperEdit, distantPeaks, soundField, swissGrid
+    case parisLove, leftBankCafe, seineNight, provenceHoliday
 
     // 漫画分区主题同样可以作为阅读纸面（跟随主题时与界面配色一致）。
     case mangaShonen, mangaShojo, mangaNoir, mangaPop
@@ -2205,6 +2496,13 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.soundField, _): (0x14101B, 0xF4ECDF, 0xCBBFA9, 0x322840, 0xE8C26A)
             case (.swissGrid, false): (0xF7F9FB, 0x1C2836, 0x44546A, 0xE0E8F5, 0x2E4E8F)
             case (.swissGrid, true): (0x121826, 0xEAF0F9, 0xC2CEE0, 0x22304E, 0x9DB9EC)
+            case (.parisLove, false): (0xFFF1E8, 0x4C2B41, 0x704557, 0xFFD4DF, 0x9C2F54)
+            case (.parisLove, true): (0x2C1A2B, 0xFFF1E8, 0xF0CBD8, 0x56304A, 0xFF9EB9)
+            case (.leftBankCafe, false): (0xF6EFCF, 0x35443B, 0x4F6150, 0xDCE9B2, 0x38694B)
+            case (.leftBankCafe, true): (0x1D2B27, 0xF6F0D9, 0xCDDDBF, 0x304A37, 0x8FD0A4)
+            case (.seineNight, _): (0x181C3D, 0xFFF0D1, 0xD8C9ED, 0x514477, 0xFFCA58)
+            case (.provenceHoliday, false): (0xF6EFDC, 0x493354, 0x674C70, 0xE5CFF4, 0x6F3E96)
+            case (.provenceHoliday, true): (0x271B32, 0xFBF0E3, 0xE0CDE8, 0x513865, 0xC9A0F0)
             case (.mangaShonen, false): (0xFFF9EC, 0x191512, 0x4A423A, 0xFBE3E0, 0xC81E1E)
             case (.mangaShonen, true): (0x1A1512, 0xFFF3E0, 0xE8D5BC, 0x4A1F1D, 0xFF6B5E)
             case (.mangaShojo, false): (0xFFF5F8, 0x2B1622, 0x5C3A4A, 0xFDE3EE, 0xC2255C)
@@ -2715,7 +3013,11 @@ struct RomanticNumeralBadge: View {
     let numeral: String
     var body: some View {
         HStack(spacing: 4) {
-            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1).frame(width: 9, height: 9)
+            if Theme.direction.isFrenchStickerbook {
+                FrenchStickerGlyph(theme: Theme.direction, size: 12)
+            } else {
+                EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1).frame(width: 9, height: 9)
+            }
             Text(numeral).font(Theme.serif(11).italic()).foregroundStyle(Theme.accent)
         }
         .padding(.horizontal, 7).padding(.vertical, 3)
@@ -2734,7 +3036,11 @@ struct RomanticMottoBadge: View {
     let theme: AppThemeDirection
     var body: some View {
         HStack(spacing: 5) {
-            EditionBloom(index: (theme.collectionIndex ?? 1) - 1).frame(width: 11, height: 11)
+            if theme.isFrenchStickerbook {
+                FrenchStickerGlyph(theme: theme, size: 14)
+            } else {
+                EditionBloom(index: (theme.collectionIndex ?? 1) - 1).frame(width: 11, height: 11)
+            }
             Text(theme.motto)
                 .font(Theme.serif(12).italic())
                 .foregroundStyle(Theme.accent)
