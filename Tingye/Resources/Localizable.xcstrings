@@ -33,36 +33,100 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "普羅旺斯假日" } }
       }
     },
-    "玫瑰粉 × 鸢尾紫 · 情书贴纸": {
+    "赤褐酒红 · 火漆玫瑰 · 象牙信笺": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Rose pink × iris purple · love-letter stickers" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "ローズピンク × アイリス紫 · 恋文ステッカー" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "玫瑰粉 × 鸢尾紫 · 情书贴纸" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "玫瑰粉 × 鳶尾紫 · 情書貼紙" } }
+        "en": { "stringUnit": { "state": "translated", "value": "Oxblood · Wax-Seal Rose · Ivory Stationery" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "オックスブラッド · 蝋封の薔薇 · アイボリー便箋" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "赤褐酒红 · 火漆玫瑰 · 象牙信笺" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "赤褐酒紅 · 火漆玫瑰 · 象牙信箋" } }
       }
     },
-    "开心果绿 × 焦糖橙 · 咖啡漫画": {
+    "古董描金 · 鸢尾钥匙 · 奶油宫纸": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Pistachio × caramel orange · café manga" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "ピスタチオ × キャラメルオレンジ · カフェ漫画" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "开心果绿 × 焦糖橙 · 咖啡漫画" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開心果綠 × 焦糖橙 · 咖啡漫畫" } }
+        "en": { "stringUnit": { "state": "translated", "value": "Antique Gilding · Iris Key · Cream Palace Paper" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "アンティーク金箔 · アイリスの鍵 · クリーム宮紙" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "古董描金 · 鸢尾钥匙 · 奶油宫纸" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "古董描金 · 鳶尾鑰匙 · 奶油宮紙" } }
       }
     },
-    "月光金 × 星海蓝 · 强制深色": {
+    "塞纳河蓝 · 纸雕河桥 · 网格副刊": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Moonlight gold × starry blue · always dark" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "月光ゴールド × 星の青 · 常にダーク" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "月光金 × 星海蓝 · 强制深色" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "月光金 × 星海藍 · 強制深色" } }
+        "en": { "stringUnit": { "state": "translated", "value": "Seine Blue · Paper-Cut Bridge · Grid Supplement" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "セーヌブルー · 切り絵の橋 · グリッド付録" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "塞纳河蓝 · 纸雕河桥 · 网格副刊" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "塞納河藍 · 紙雕河橋 · 網格副刊" } }
       }
     },
-    "薰衣草紫 × 向日葵黄 · 假日明信片": {
+    "靛黑午夜 · 弯月睡猫 · 烛金星子": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Lavender × sunflower yellow · holiday postcard" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "ラベンダー紫 × ひまわり黄 · 休日の絵葉書" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "薰衣草紫 × 向日葵黄 · 假日明信片" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "薰衣草紫 × 向日葵黃 · 假日明信片" } }
+        "en": { "stringUnit": { "state": "translated", "value": "Indigo Midnight · Sleeping Moon Cat · Candle-Gold Stars" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "藍黒の真夜中 · 眠る三日月の猫 · 燭金の星々" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "靛黑午夜 · 弯月睡猫 · 烛金星子" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "靛黑午夜 · 彎月睡貓 · 燭金星子" } }
+      }
+    },
+    "蜜桃粉 × 鸢尾紫 · 情书火漆贴纸": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Peach Pink × Iris Purple · Love-Letter Wax Stickers" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ピーチピンク × アイリスパープル · 恋文の蝋封ステッカー" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "蜜桃粉 × 鸢尾紫 · 情书火漆贴纸" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "蜜桃粉 × 鳶尾紫 · 情書火漆貼紙" } }
+      }
+    },
+    "开心果绿 × 焦糖橙 · 雨棚咖啡馆": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Pistachio Green × Caramel Orange · Awning Café" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ピスタチオグリーン × キャラメルオレンジ · 雨覆いカフェ" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "开心果绿 × 焦糖橙 · 雨棚咖啡馆" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開心果綠 × 焦糖橙 · 雨棚咖啡館" } }
+      }
+    },
+    "午夜蓝 × 月光金 · 星夜河波（强制深色）": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Midnight Blue × Moonlight Gold · Starry River Waves (forced dark)" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ミッドナイトブルー × 月光ゴールド · 星夜の川波（強制ダーク）" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "午夜蓝 × 月光金 · 星夜河波（强制深色）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "午夜藍 × 月光金 · 星夜河波（強制深色）" } }
+      }
+    },
+    "薰衣草紫 × 向日葵黄 · 田园明信片": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Lavender Purple × Sunflower Yellow · Countryside Postcard" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ラベンダー紫 × ひまわり黄 · 田園のポストカード" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "薰衣草紫 × 向日葵黄 · 田园明信片" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "薰衣草紫 × 向日葵黃 · 田園明信片" } }
+      }
+    },
+    "朱砂爆裂 · 放射速度线": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Vermilion Burst · Radial Speed Lines" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "朱砂の炸裂 · 放射スピード線" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "朱砂爆裂 · 放射速度线" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "朱砂爆裂 · 放射速度線" } }
+      }
+    },
+    "樱粉爱心 · 星光闪烁": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Sakura-Pink Heart · Twinkling Stars" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "桜ピンクのハート · きらめく星" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "樱粉爱心 · 星光闪烁" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "櫻粉愛心 · 星光閃爍" } }
+      }
+    },
+    "墨夜黄线 · 静默推理（强制深色）": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Ink-Night Yellow Lines · Silent Deduction (forced dark)" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "墨夜の黄線 · 静かな推理（強制ダーク）" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "墨夜黄线 · 静默推理（强制深色）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "墨夜黃線 · 靜默推理（強制深色）" } }
+      }
+    },
+    "撞色涂鸦 · Ben-Day 网点": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Clashing-Color Graffiti · Ben-Day Dots" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "撞色の落書き · ベンデイ網点" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "撞色涂鸦 · Ben-Day 网点" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "撞色塗鴉 · Ben-Day 網點" } }
       }
     },
     "纸航": {

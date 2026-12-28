@@ -15,14 +15,14 @@
 
 | 主题 | 存储值 | 视觉与操作 | 兼容的旧偏好 |
 | --- | --- | --- | --- |
-| 波尔多 | paperEdit | 象牙纸 + 酒红；独立玫瑰情书与火漆图标 `AppIcon-PaperEdit` | letterpress、terracottaSteps、sakura、orbit |
-| 凡尔赛 | distantPeaks | 奶油纸 + 古董金；独立鸢尾钥匙图标 `AppIcon-DistantPeaks` | mintGallery、pineWorkshop、glass、porcelain |
-| 塞纳河 | swissGrid | 冷纸白 + 河蓝；独立纸雕河桥图标 `AppIcon-SwissGrid` | cyanotype、grapeGallery、witch、film |
-| 午夜巴黎 | soundField | 深紫黑纸 + 烛金，始终深色；独立弯月睡猫图标 `AppIcon-SoundField` | deepSpaceRadio、beeswaxRoom、pixel、manga |
-| 巴黎情书 | parisLove | 玫瑰粉 + 鸢尾紫、巴黎场景、爱心与情书贴纸；自动使用 `AppIcon-ParisLove` | 新增 |
-| 左岸咖啡 | leftBankCafe | 开心果绿 + 焦糖橙、条纹雨棚、咖啡与可颂漫画；自动使用 `AppIcon-LeftBankCafe` | 新增 |
-| 塞纳星夜 | seineNight | 午夜蓝 + 月光金、星月音符与河波，始终深色；自动使用 `AppIcon-SeineNight` | 新增 |
-| 普罗旺斯假日 | provenceHoliday | 薰衣草紫 + 向日葵黄、花田与假日明信片；自动使用 `AppIcon-ProvenceHoliday` | 新增 |
+| 波尔多 | paperEdit | 象牙信笺 + 赤褐酒红火漆（v38）；独立玫瑰情书与火漆图标 `AppIcon-PaperEdit` | letterpress、terracottaSteps、sakura、orbit |
+| 凡尔赛 | distantPeaks | 奶油宫纸 + 古董描金鸢尾钥匙（v38）；独立鸢尾钥匙图标 `AppIcon-DistantPeaks` | mintGallery、pineWorkshop、glass、porcelain |
+| 塞纳河 | swissGrid | 冷纸白 + 塞纳河蓝纸雕河桥（v38）；独立纸雕河桥图标 `AppIcon-SwissGrid` | cyanotype、grapeGallery、witch、film |
+| 午夜巴黎 | soundField | 靛黑午夜纸 + 烛金，始终深色（v38）；独立弯月睡猫图标 `AppIcon-SoundField` | deepSpaceRadio、beeswaxRoom、pixel、manga |
+| 巴黎情书 | parisLove | 蜜桃粉 + 鸢尾紫、情书火漆与邮票贴纸（v38）；自动使用 `AppIcon-ParisLove` | 新增 |
+| 左岸咖啡 | leftBankCafe | 开心果绿 + 焦糖橙、雨棚咖啡馆（v38）；自动使用 `AppIcon-LeftBankCafe` | 新增 |
+| 塞纳星夜 | seineNight | 午夜蓝 + 月光金、星夜河波，始终深色（v38）；自动使用 `AppIcon-SeineNight` | 新增 |
+| 普罗旺斯假日 | provenceHoliday | 薰衣草紫 + 向日葵黄、田园明信片（v38）；自动使用 `AppIcon-ProvenceHoliday` | 新增 |
 
 ## 4 套漫画主题
 

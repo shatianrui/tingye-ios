@@ -89,18 +89,18 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     }
     var collectionDescription: String {
         switch self {
-        case .paperEdit: "波尔多酒红 · 象牙信纸"
-        case .distantPeaks: "古董金描边 · 奶油纸面"
-        case .soundField: "烛金午夜 · 深紫黑纸"
-        case .swissGrid: "塞纳河蓝 · 副刊版式"
-        case .parisLove: "玫瑰粉 × 鸢尾紫 · 情书贴纸"
-        case .leftBankCafe: "开心果绿 × 焦糖橙 · 咖啡漫画"
-        case .seineNight: "月光金 × 星海蓝 · 强制深色"
-        case .provenceHoliday: "薰衣草紫 × 向日葵黄 · 假日明信片"
-        case .mangaShonen: "朱砂网点 · 放射分格"
-        case .mangaShojo: "樱粉星光 · 圆角对话框"
-        case .mangaNoir: "黑夜黄线 · 强制深色"
-        case .mangaPop: "黄蓝撞色 · 直角涂鸦"
+        case .paperEdit: "赤褐酒红 · 火漆玫瑰 · 象牙信笺"
+        case .distantPeaks: "古董描金 · 鸢尾钥匙 · 奶油宫纸"
+        case .soundField: "靛黑午夜 · 弯月睡猫 · 烛金星子"
+        case .swissGrid: "塞纳河蓝 · 纸雕河桥 · 网格副刊"
+        case .parisLove: "蜜桃粉 × 鸢尾紫 · 情书火漆贴纸"
+        case .leftBankCafe: "开心果绿 × 焦糖橙 · 雨棚咖啡馆"
+        case .seineNight: "午夜蓝 × 月光金 · 星夜河波（强制深色）"
+        case .provenceHoliday: "薰衣草紫 × 向日葵黄 · 田园明信片"
+        case .mangaShonen: "朱砂爆裂 · 放射速度线"
+        case .mangaShojo: "樱粉爱心 · 星光闪烁"
+        case .mangaNoir: "墨夜黄线 · 静默推理（强制深色）"
+        case .mangaPop: "撞色涂鸦 · Ben-Day 网点"
         default: ""
         }
     }
@@ -133,41 +133,49 @@ enum AppThemeDirection: String, CaseIterable, Identifiable {
     /// 额外的贴纸色只用于插画和装饰，文字仍使用通过 WCAG 的 palette.accent。
     var stickerSecondary: Color {
         switch self {
-        case .parisLove: .dynamicLight(0x8650A5, 0xC7A1E4)
-        case .leftBankCafe: .dynamicLight(0xE87950, 0xF0A07D)
+        case .parisLove: .dynamicLight(0x7A4FB0, 0xC7A1E4)
+        case .leftBankCafe: .dynamicLight(0xD96C3F, 0xF0A07D)
         case .seineNight: Color(hex: 0xEE82AE)
-        case .provenceHoliday: .dynamicLight(0xE77560, 0xF0A18E)
+        case .provenceHoliday: .dynamicLight(0xD96A5B, 0xF0A18E)
         default: ThemePalette.palette(for: self).accent
         }
     }
     var stickerTertiary: Color {
         switch self {
         case .parisLove: .dynamicLight(0xF7BD47, 0xF7BD47)
-        case .leftBankCafe: .dynamicLight(0x72B5D0, 0x8CCBE0)
+        case .leftBankCafe: .dynamicLight(0x5FA8CC, 0x8CCBE0)
         case .seineNight: Color(hex: 0x79C4E3)
-        case .provenceHoliday: .dynamicLight(0xF2BF3E, 0xF2BF3E)
+        case .provenceHoliday: .dynamicLight(0xF5C542, 0xF5C542)
         default: ThemePalette.palette(for: self).accentSoft
         }
     }
     var stickerSky: Color {
         switch self {
-        case .parisLove: .dynamicLight(0xF5A4BA, 0x713C63)
-        case .leftBankCafe: .dynamicLight(0xADD8D2, 0x365D5A)
-        case .seineNight: Color(hex: 0x343B70)
-        case .provenceHoliday: .dynamicLight(0xB9DEED, 0x36566B)
+        case .parisLove: .dynamicLight(0xF7A8C4, 0x6E3A5E)
+        case .leftBankCafe: .dynamicLight(0xA8DCD6, 0x33584F)
+        case .seineNight: Color(hex: 0x2E3468)
+        case .provenceHoliday: .dynamicLight(0xBFE3F0, 0x334F63)
         default: ThemePalette.palette(for: self).surface2
         }
     }
-    var stickerInk: Color { isFrenchStickerbook ? Color(hex: 0x382A3D) : ThemePalette.palette(for: self).ink }
+    var stickerInk: Color {
+        switch self {
+        case .parisLove: Color(hex: 0x382A3D)
+        case .leftBankCafe: Color(hex: 0x33443C)
+        case .seineNight: Color(hex: 0xFFF0D1)
+        case .provenceHoliday: Color(hex: 0x483253)
+        default: ThemePalette.palette(for: self).ink
+        }
+    }
     var artworkName: String { "Edition-" + rawValue }
     var plateColor: Color {
         switch self {
-        case .soundField: Color(hex: 0x14101B)
+        case .soundField: Color(hex: 0x0E0B18)
         case .swissGrid: ThemePalette.palette(for: self).accentSoft
         default: ThemePalette.palette(for: self).bg
         }
     }
-    var plateInk: Color { self == .soundField ? Color(hex: 0xF4ECDF) : ThemePalette.palette(for: self).ink }
+    var plateInk: Color { self == .soundField ? Color(hex: 0xF5EDDF) : ThemePalette.palette(for: self).ink }
 }
 
 struct ThemeBrandEmblem: View {
@@ -180,7 +188,8 @@ struct ThemeBrandEmblem: View {
             switch theme {
             case .paperEdit, .distantPeaks, .soundField, .swissGrid:
                 // 法式浪漫主义：四枚花饰徽章，颜色与主题主色一致。
-                EditionBloom(index: (theme.collectionIndex ?? 1) - 1).frame(width: size, height: size)
+                EditionBloom(index: (theme.collectionIndex ?? 1) - 1,
+                             color: theme.collectionIndex == nil ? nil : ThemePalette.palette(for: theme).accent).frame(width: size, height: size)
             case .parisLove, .leftBankCafe, .seineNight, .provenceHoliday:
                 FrenchStickerGlyph(theme: theme, size: size)
             case .mangaShonen, .mangaShojo, .mangaNoir, .mangaPop:
@@ -244,9 +253,10 @@ struct ThemeSpectrumGlyph: View {
 /// Ink and flowers are interface decorations, never written to the book or its cover.
 struct EditionBloom: View {
     let index: Int
+    var color: Color? = nil
     static let colors: [UInt32] = [0x8E3A4C, 0xA8842C, 0x2E4E8F, 0xE8C26A, 0xC43743, 0x46765C]
     var body: some View {
-        let petal = Color(hex: Self.colors[index % Self.colors.count])
+        let petal = color ?? Color(hex: Self.colors[index % Self.colors.count])
         ZStack {
             // 外层十二瓣 + 内层八瓣 + 金环，浪漫主义花饰。
             ForEach(0..<12, id: \.self) { n in
@@ -273,7 +283,8 @@ struct FleuronDivider: View {
     var body: some View {
         HStack(spacing: Theme.space2) {
             InkRule(height: Theme.hairline, color: Theme.lineField)
-            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1,
+                             color: Theme.direction.collectionIndex == nil ? nil : ThemePalette.palette(for: Theme.direction).accent)
                 .frame(width: 12, height: 12)
             InkRule(height: Theme.hairline, color: Theme.lineField)
         }
@@ -341,12 +352,14 @@ struct RomanticBackdrop: View {
             RadialGradient(colors: [Theme.surface.opacity(0.5), .clear],
                            center: .center, startRadius: 40, endRadius: 560)
             .ignoresSafeArea()
-            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1,
+                             color: Theme.direction.collectionIndex == nil ? nil : ThemePalette.palette(for: Theme.direction).accent)
                 .frame(width: 460, height: 460)
                 .opacity(0.08)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .offset(x: 60, y: 70)
-            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1)
+            EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1,
+                             color: Theme.direction.collectionIndex == nil ? nil : ThemePalette.palette(for: Theme.direction).accent)
                 .frame(width: 190, height: 190)
                 .opacity(0.07)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -552,95 +565,95 @@ struct ThemePalette {
 
     // 法式浪漫主义 · 波尔多：象牙纸 + 酒红主色，夜间为深茄皮纸。
     private static let paperEdit = Self(
-        bg: pair(0xF6EFE3, 0x211A20), surface: pair(0xFCF8EE, 0x2B2229),
-        surface2: pair(0xEFE6D3, 0x372B33), surfaceSunken: pair(0xEAE0C9, 0x171216),
-        ink: pair(0x2B2126, 0xF1E6DC), ink2: pair(0x5C4A52, 0xD3BFC6), ink3: pair(0x75606A, 0xB39AA5),
-        line: pair(0xD9CBB6, 0x4E3D46), accent: pair(0x7A2E3C, 0xE493A3),
-        accentSoft: pair(0xF2DFD9, 0x46303A), onAccent: pair(0xFBF3EA, 0x2A1218))
+        bg: pair(0xF6EEE0, 0x211722), surface: pair(0xFCF7EC, 0x2B212A),
+        surface2: pair(0xF0E6D2, 0x382C36), surfaceSunken: pair(0xEAE0C6, 0x181117),
+        ink: pair(0x2E1F26, 0xF3E6DC), ink2: pair(0x5D4A52, 0xD8C2C9), ink3: pair(0x6E5862, 0xB79FA9),
+        line: pair(0xD9C7B2, 0x4F3C46), accent: pair(0x701F30, 0xEFA3B2),
+        accentSoft: pair(0xF2DFD8, 0x473039), onAccent: pair(0xFBF4EA, 0x2A1218))
 
     // 法式浪漫主义 · 凡尔赛：奶油纸 + 古董金，夜间为暖调墨纸。
     private static let distantPeaks = Self(
-        bg: pair(0xFAF5E9, 0x1B1917), surface: pair(0xFFFDF4, 0x262320),
-        surface2: pair(0xF1E9D2, 0x322E27), surfaceSunken: pair(0xF5EEDD, 0x12110F),
-        ink: pair(0x26221A, 0xF2ECDC), ink2: pair(0x57503F, 0xD6CDB6), ink3: pair(0x6E6650, 0xB3A98E),
-        line: pair(0xDCD2B8, 0x453F33), accent: pair(0x7A5A16, 0xE3C878),
-        accentSoft: pair(0xF0E6C4, 0x3C3524), onAccent: pair(0xFFFDF4, 0x241D0C))
+        bg: pair(0xFAF4E6, 0x1C1815), surface: pair(0xFFFDF4, 0x26231F),
+        surface2: pair(0xF1E8CE, 0x332E27), surfaceSunken: pair(0xF4ECD8, 0x12110E),
+        ink: pair(0x262117, 0xF2ECDC), ink2: pair(0x575040, 0xD8CFB8), ink3: pair(0x6F6752, 0xB4AA8E),
+        line: pair(0xDCD2B6, 0x464034), accent: pair(0x7A5510, 0xE8C96F),
+        accentSoft: pair(0xF0E5C0, 0x3C3524), onAccent: pair(0xFFFDF4, 0x241D0C))
 
     // 法式浪漫主义 · 午夜巴黎：深紫黑纸 + 烛金，始终深色。
     private static let soundField = Self(
-        bg: Color(UIColor(hex: 0x14101B)), surface: Color(UIColor(hex: 0x1E1828)),
-        surface2: Color(UIColor(hex: 0x2A2138)), surfaceSunken: Color(UIColor(hex: 0x0D0A12)),
-        ink: Color(UIColor(hex: 0xF4ECDF)), ink2: Color(UIColor(hex: 0xCBBFA9)), ink3: Color(UIColor(hex: 0xA79A83)),
-        line: Color(UIColor(hex: 0x3B3049)), accent: Color(UIColor(hex: 0xE8C26A)),
-        accentSoft: Color(UIColor(hex: 0x322840)), onAccent: Color(UIColor(hex: 0x2A1F0A)), alwaysDark: true)
+        bg: Color(UIColor(hex: 0x131022)), surface: Color(UIColor(hex: 0x1D1730)),
+        surface2: Color(UIColor(hex: 0x2A2140)), surfaceSunken: Color(UIColor(hex: 0x0C0916)),
+        ink: Color(UIColor(hex: 0xF5EDDF)), ink2: Color(UIColor(hex: 0xCFC3AC)), ink3: Color(UIColor(hex: 0xA89C86)),
+        line: Color(UIColor(hex: 0x3B3152)), accent: Color(UIColor(hex: 0xEFC96E)),
+        accentSoft: Color(UIColor(hex: 0x332A48)), onAccent: Color(UIColor(hex: 0x2A1F0A)), alwaysDark: true)
 
     // 法式浪漫主义 · 塞纳河：冷纸白 + 河蓝，夜间为墨蓝河岸。
     private static let swissGrid = Self(
-        bg: pair(0xF7F9FB, 0x121826), surface: pair(0xFFFFFF, 0x1A2233),
-        surface2: pair(0xE9EEF4, 0x232D42), surfaceSunken: pair(0xF2F5F9, 0x0C111C),
-        ink: pair(0x1C2836, 0xEAF0F9), ink2: pair(0x44546A, 0xC2CEE0), ink3: pair(0x56667C, 0x9AAAC4),
-        line: pair(0xC9D3DF, 0x33405C), accent: pair(0x2E4E8F, 0x9DB9EC),
-        accentSoft: pair(0xE0E8F5, 0x22304E), onAccent: pair(0xF7FAFF, 0x0E1626))
+        bg: pair(0xF5F8FC, 0x111827), surface: pair(0xFFFFFF, 0x192233),
+        surface2: pair(0xE8EFF7, 0x222D45), surfaceSunken: pair(0xF0F4FA, 0x0B101C),
+        ink: pair(0x1A2434, 0xEAF1FA), ink2: pair(0x42526A, 0xC4D0E2), ink3: pair(0x54647E, 0x9CACC6),
+        line: pair(0xC6D2E2, 0x33415C), accent: pair(0x1D4FA3, 0xA9C6F2),
+        accentSoft: pair(0xDFE9F8, 0x1F2C4E), onAccent: pair(0xF7FAFF, 0x0E1626))
 
     // MARK: - 法式漫画贴纸（亮色插画 + 可读性更高的深色文字主色）
 
     private static let parisLove = Self(
-        bg: pair(0xFFF1E8, 0x2C1A2B), surface: pair(0xFFF9F1, 0x3B2239),
-        surface2: pair(0xFFE4EC, 0x4A2A45), surfaceSunken: pair(0xF9E2DC, 0x211222),
-        ink: pair(0x4C2B41, 0xFFF1E8), ink2: pair(0x704557, 0xF0CBD8), ink3: pair(0x795465, 0xDCB3C5),
-        line: pair(0xDD8DA2, 0x75506F), accent: pair(0x9C2F54, 0xFF9EB9),
-        accentSoft: pair(0xFFD4DF, 0x56304A), onAccent: pair(0xFFF9F1, 0x321624))
+        bg: pair(0xFFF0EA, 0x2C1A2C), surface: pair(0xFFF9F3, 0x3A2340),
+        surface2: pair(0xFFE3EC, 0x4A2C50), surfaceSunken: pair(0xF9E2DA, 0x201224),
+        ink: pair(0x4A2740, 0xFFF0E8), ink2: pair(0x6E4459, 0xF0CBD8), ink3: pair(0x7C5568, 0xDCB3C6),
+        line: pair(0xDE8FA4, 0x75506F), accent: pair(0xA12C55, 0xFF9EB9),
+        accentSoft: pair(0xFFD6E0, 0x57304B), onAccent: pair(0xFFF9F3, 0x321624))
 
     private static let leftBankCafe = Self(
-        bg: pair(0xF6EFCF, 0x1D2B27), surface: pair(0xFFF9E9, 0x263A31),
-        surface2: pair(0xDCE9B2, 0x344B38), surfaceSunken: pair(0xEBE4C8, 0x14211C),
-        ink: pair(0x35443B, 0xF6F0D9), ink2: pair(0x4F6150, 0xCDDDBF), ink3: pair(0x56634F, 0xB5C9A6),
-        line: pair(0x91A77C, 0x4E6651), accent: pair(0x38694B, 0x8FD0A4),
-        accentSoft: pair(0xDCE9B2, 0x304A37), onAccent: pair(0xFFF9E9, 0x14251A))
+        bg: pair(0xF5F0DB, 0x1C2A25), surface: pair(0xFFF9E7, 0x253830),
+        surface2: pair(0xDFE9B4, 0x334A38), surfaceSunken: pair(0xEAE3C6, 0x131F1B),
+        ink: pair(0x33443C, 0xF6F0D9), ink2: pair(0x4C6050, 0xCDDDBF), ink3: pair(0x55634E, 0xB5C9A6),
+        line: pair(0x8FA678, 0x4D6551), accent: pair(0x2F6B4A, 0x93D6AC),
+        accentSoft: pair(0xDFE9B4, 0x2F4A38), onAccent: pair(0xFFF9E7, 0x14251A))
 
     private static let seineNight = Self(
-        bg: Color(UIColor(hex: 0x181C3D)), surface: Color(UIColor(hex: 0x292C55)),
-        surface2: Color(UIColor(hex: 0x343B70)), surfaceSunken: Color(UIColor(hex: 0x10132C)),
+        bg: Color(UIColor(hex: 0x151A3E)), surface: Color(UIColor(hex: 0x272B58)),
+        surface2: Color(UIColor(hex: 0x323670)), surfaceSunken: Color(UIColor(hex: 0x0F122E)),
         ink: Color(UIColor(hex: 0xFFF0D1)), ink2: Color(UIColor(hex: 0xD8C9ED)), ink3: Color(UIColor(hex: 0xCDBFE0)),
-        line: Color(UIColor(hex: 0x6868A0)), accent: Color(UIColor(hex: 0xFFCA58)),
-        accentSoft: Color(UIColor(hex: 0x514477)), onAccent: Color(UIColor(hex: 0x302543)), alwaysDark: true)
+        line: Color(UIColor(hex: 0x6A6AA6)), accent: Color(UIColor(hex: 0xFFCB5C)),
+        accentSoft: Color(UIColor(hex: 0x524578)), onAccent: Color(UIColor(hex: 0x302543)), alwaysDark: true)
 
     private static let provenceHoliday = Self(
-        bg: pair(0xF6EFDC, 0x271B32), surface: pair(0xFFF9E9, 0x33243F),
-        surface2: pair(0xE5CFF4, 0x443052), surfaceSunken: pair(0xEDE3CC, 0x1C1325),
-        ink: pair(0x493354, 0xFBF0E3), ink2: pair(0x674C70, 0xE0CDE8), ink3: pair(0x684D71, 0xCBB2D8),
-        line: pair(0xB49AC9, 0x675174), accent: pair(0x6F3E96, 0xC9A0F0),
-        accentSoft: pair(0xE5CFF4, 0x513865), onAccent: pair(0xFFF9E9, 0x291533))
+        bg: pair(0xF6EFDD, 0x261B33), surface: pair(0xFFF9E9, 0x332441),
+        surface2: pair(0xE6D0F5, 0x453054), surfaceSunken: pair(0xEDE2CB, 0x1B1226),
+        ink: pair(0x483253, 0xFBF0E3), ink2: pair(0x654C6F, 0xE0CDE8), ink3: pair(0x6A4E72, 0xCBB2D8),
+        line: pair(0xB59BCA, 0x665074), accent: pair(0x7442A8, 0xC9A0F0),
+        accentSoft: pair(0xE6D0F5, 0x523866), onAccent: pair(0xFFF9E9, 0x291533))
 
     // MARK: - 漫画主题（白纸黑墨 + 主色网点）
 
     private static let mangaShonen = Self(
-        bg: pair(0xFFF9EC, 0x1A1512), surface: pair(0xFFFFFF, 0x241E18),
-        surface2: pair(0xF6ECDA, 0x2E2620), surfaceSunken: pair(0xEFE2CC, 0x14100C),
-        ink: pair(0x191512, 0xFFF3E0), ink2: pair(0x4A423A, 0xE8D5BC), ink3: pair(0x6E6255, 0xC9B294),
-        line: pair(0xD9CCB4, 0x4A3E33), accent: pair(0xC81E1E, 0xFF6B5E),
-        accentSoft: pair(0xFBE3E0, 0x4A1F1D), onAccent: pair(0xFFFFFF, 0x1A0B0A))
+        bg: pair(0xFFF8EA, 0x1A1512), surface: pair(0xFFFFFF, 0x241E18),
+        surface2: pair(0xF7EDD8, 0x2E2620), surfaceSunken: pair(0xF0E3CA, 0x140F0B),
+        ink: pair(0x1A1512, 0xFFF3E0), ink2: pair(0x4A423A, 0xE8D5BC), ink3: pair(0x6E6255, 0xC9B294),
+        line: pair(0xD9CCB2, 0x4A3E33), accent: pair(0xC42517, 0xFF6B52),
+        accentSoft: pair(0xFCE9E4, 0x4A1F1A), onAccent: pair(0xFFFFFF, 0x1A0B0A))
 
     private static let mangaShojo = Self(
-        bg: pair(0xFFF5F8, 0x1E1419), surface: pair(0xFFFFFF, 0x2A1B22),
-        surface2: pair(0xFBE4EC, 0x3A2430), surfaceSunken: pair(0xF6D9E3, 0x170E13),
+        bg: pair(0xFFF5F9, 0x1E1419), surface: pair(0xFFFFFF, 0x2A1B22),
+        surface2: pair(0xFBE3EE, 0x3A2430), surfaceSunken: pair(0xF6D8E4, 0x170E13),
         ink: pair(0x2B1622, 0xFFEFF5), ink2: pair(0x5C3A4A, 0xE8C3D2), ink3: pair(0x7A5568, 0xC79FB2),
-        line: pair(0xEAC4D3, 0x4A2E3B), accent: pair(0xC2255C, 0xFF8FBB),
+        line: pair(0xEAC3D2, 0x4A2E3B), accent: pair(0xC22556, 0xFF8FBB),
         accentSoft: pair(0xFDE3EE, 0x472033), onAccent: pair(0xFFFFFF, 0x2A0E1C))
 
     private static let mangaNoir = Self(
-        bg: Color(UIColor(hex: 0x0E0E14)), surface: Color(UIColor(hex: 0x191922)),
-        surface2: Color(UIColor(hex: 0x23232F)), surfaceSunken: Color(UIColor(hex: 0x08080C)),
+        bg: Color(UIColor(hex: 0x0F0F16)), surface: Color(UIColor(hex: 0x1A1A24)),
+        surface2: Color(UIColor(hex: 0x24242F)), surfaceSunken: Color(UIColor(hex: 0x08080D)),
         ink: Color(UIColor(hex: 0xF2F0E9)), ink2: Color(UIColor(hex: 0xC9C6BC)), ink3: Color(UIColor(hex: 0x9B988F)),
-        line: Color(UIColor(hex: 0x3A3A48)), accent: Color(UIColor(hex: 0xFFD43B)),
+        line: Color(UIColor(hex: 0x3B3B4A)), accent: Color(UIColor(hex: 0xFFC93C)),
         accentSoft: Color(UIColor(hex: 0x2E2A18)), onAccent: Color(UIColor(hex: 0x1A1405)), alwaysDark: true)
 
     private static let mangaPop = Self(
-        bg: pair(0xFFDE59, 0x191919), surface: pair(0xFFF6D6, 0x232323),
-        surface2: pair(0xF5CD3E, 0x2E2E2E), surfaceSunken: pair(0xEDC22F, 0x111111),
+        bg: pair(0xFFDF4E, 0x191919), surface: pair(0xFFF7D9, 0x232323),
+        surface2: pair(0xF6D03F, 0x2E2E2E), surfaceSunken: pair(0xEDC32F, 0x111111),
         ink: pair(0x141414, 0xFFF3C4), ink2: pair(0x3D3D3D, 0xE8DCA8), ink3: pair(0x525252, 0xC4B878),
-        line: pair(0x141414, 0x4A4A4A), accent: pair(0x0F5CB0, 0x74C0FC),
-        accentSoft: pair(0xD6E9FB, 0x12315A), onAccent: pair(0xFFFFFF, 0x0B2545))
+        line: pair(0x141414, 0x4A4A4A), accent: pair(0x0F53A8, 0x74C0FC),
+        accentSoft: pair(0xD9EAFC, 0x12315A), onAccent: pair(0xFFFFFF, 0x0B2545))
 
     static func palette(for direction: AppThemeDirection) -> Self {
         switch direction {
@@ -925,18 +938,18 @@ enum Theme {
         case .moss: (0xD8B8A3, 0xDCD1AD, 0xB9C89B)
         case .press: (0xD8C8BF, 0xDCCCA5, 0xE6E1D2)
         case .night: (0xD0A18E, 0xEFC483, 0xA9BECE)
-        case .paperEdit: (0xE8A7B0, 0xE8D9A8, 0xB9A8C4)
-        case .distantPeaks: (0xF0E0B8, 0xF5EDCF, 0xC9C2A8)
-        case .soundField: (0xE8C9A0, 0xE8C26A, 0x8F84A8)
-        case .swissGrid: (0xB9C9E8, 0xDCE4F0, 0xC4CDDA)
-        case .parisLove: (0xF5B5C5, 0xF7D780, 0xD8C6EA)
-        case .leftBankCafe: (0xF3B391, 0xE8D998, 0xB9DDE5)
-        case .seineNight: (0xEFA3C4, 0xFFCA58, 0xA8D9ED)
-        case .provenceHoliday: (0xF1B5A8, 0xF4D77D, 0xCBB9E3)
-        case .mangaShonen: (0xF5B8B0, 0xF8DE9E, 0xD9E4EC)
+        case .paperEdit: (0xE9A3AE, 0xEAD9A4, 0xC2B2BE)
+        case .distantPeaks: (0xEFDDB0, 0xF5EDCF, 0xC9C2A8)
+        case .soundField: (0xE8C9A0, 0xEFC96E, 0x8F84A8)
+        case .swissGrid: (0xB4C8EA, 0xDCE4F0, 0xC4CDDA)
+        case .parisLove: (0xF7B8CC, 0xF7D780, 0xD8C6EA)
+        case .leftBankCafe: (0xF0B48E, 0xE8D998, 0xB9DDE5)
+        case .seineNight: (0xEFA3C4, 0xFFCB5C, 0xA8D9ED)
+        case .provenceHoliday: (0xF1B5A8, 0xF5D77D, 0xCDBCE6)
+        case .mangaShonen: (0xF5B0A8, 0xF8DE9E, 0xD9E4EC)
         case .mangaShojo: (0xF5B8D4, 0xF8E3B0, 0xD9D0F0)
-        case .mangaNoir: (0x8A8F9E, 0xFFD43B, 0x4A4A58)
-        case .mangaPop: (0xFA5252, 0xFFF3C4, 0x74C0FC)
+        case .mangaNoir: (0x8A8F9E, 0xFFC93C, 0x4A4A58)
+        case .mangaPop: (0xFA5252, 0xFFF3C4, 0x6FB6F0)
         }
         switch color {
         case "red", "vermilion": return UIColor(hex: tones.red)
@@ -1982,12 +1995,12 @@ struct BookCoverView: View {
     }
     private func collagePlaceholder(_ fg: Color) -> some View {
         ZStack(alignment: .bottomLeading) {
-            Color(hex: 0xF6EFE3)
-            RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xE8D9A8))
+            Color(hex: 0xF6EEE0)
+            RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xEAD9A4))
                 .frame(width: width * 0.42, height: width * 0.28)
                 .rotationEffect(.degrees(-8))
                 .offset(x: width * 0.46, y: -width * 0.55)
-            RoundedRectangle(cornerRadius: 2).fill(Color(hex: 0xE8A7B0))
+            RoundedRectangle(cornerRadius: 2).fill(Color(hex: 0xE9A3AE))
                 .frame(width: width * 0.7, height: width * 0.18)
                 .offset(x: width * 0.08, y: -width * 0.22)
             VStack(alignment: .leading, spacing: 4) {
@@ -2005,7 +2018,7 @@ struct BookCoverView: View {
         let fill = blocks[abs(title.hashValue) % blocks.count]
         return ZStack(alignment: .topLeading) {
             Color(hex: fill)
-            Rectangle().fill(Color(hex: 0x7A5A16)).frame(height: max(4, width * 0.06))
+            Rectangle().fill(Color(hex: 0x7A5510)).frame(height: max(4, width * 0.06))
             VStack(alignment: .leading, spacing: 6) {
                 Spacer()
                 Text(L(title)).font(.system(size: min(20, max(11, width * 0.13)), weight: .bold)).foregroundStyle(fg)
@@ -2017,7 +2030,7 @@ struct BookCoverView: View {
 
     private func indexPlaceholder(_ fg: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Rectangle().fill(Color(hex: 0x2E4E8F)).frame(height: max(6, width * 0.08))
+            Rectangle().fill(Color(hex: 0x1D4FA3)).frame(height: max(6, width * 0.08))
             VStack(alignment: .leading, spacing: 6) {
                 Text(L(title)).font(.system(size: min(18, max(11, width * 0.12)), weight: .light)).foregroundStyle(fg)
                     .lineLimit(3).minimumScaleFactor(0.7)
@@ -2028,15 +2041,15 @@ struct BookCoverView: View {
             .padding(width * 0.08)
             Spacer(minLength: 0)
         }
-        .background(Color(hex: 0xF7F9FB))
+        .background(Color(hex: 0xF5F8FC))
     }
 
     private var wavePlaceholder: some View {
         ZStack {
-            Color(hex: 0x14101B)
+            Color(hex: 0x131022)
             HStack(alignment: .center, spacing: max(2, width * 0.03)) {
                 ForEach(0..<7, id: \.self) { index in
-                    Capsule().fill(Color(hex: 0xE8C26A))
+                    Capsule().fill(Color(hex: 0xEFC96E))
                         .frame(width: max(3, width * 0.045), height: width * [0.22, 0.48, 0.32, 0.62, 0.28, 0.5, 0.18][index])
                 }
             }
@@ -2507,26 +2520,26 @@ enum ReaderPaper: String, CaseIterable, Identifiable {
             case (.pineWorkshop, true): (0x0F1D18, 0xEBF4EE, 0xB2CEBF, 0x20392F, 0x7AD1A6)
             case (.deepSpaceRadio, false): (0xF5EFFA, 0x2F1D45, 0x594370, 0xE6DAFA, 0x5E3484)
             case (.deepSpaceRadio, true): (0x0B0914, 0xF3EEFF, 0xBEB3D8, 0x211B36, 0xC29BFF)
-            case (.paperEdit, false): (0xF6EFE3, 0x2B2126, 0x5C4A52, 0xF2DFD9, 0x7A2E3C)
-            case (.paperEdit, true): (0x211A20, 0xF1E6DC, 0xD3BFC6, 0x46303A, 0xE493A3)
-            case (.distantPeaks, false): (0xFAF5E9, 0x26221A, 0x57503F, 0xF0E6C4, 0x7A5A16)
-            case (.distantPeaks, true): (0x1B1917, 0xF2ECDC, 0xD6CDB6, 0x3C3524, 0xE3C878)
-            case (.soundField, _): (0x14101B, 0xF4ECDF, 0xCBBFA9, 0x322840, 0xE8C26A)
-            case (.swissGrid, false): (0xF7F9FB, 0x1C2836, 0x44546A, 0xE0E8F5, 0x2E4E8F)
-            case (.swissGrid, true): (0x121826, 0xEAF0F9, 0xC2CEE0, 0x22304E, 0x9DB9EC)
-            case (.parisLove, false): (0xFFF1E8, 0x4C2B41, 0x704557, 0xFFD4DF, 0x9C2F54)
-            case (.parisLove, true): (0x2C1A2B, 0xFFF1E8, 0xF0CBD8, 0x56304A, 0xFF9EB9)
-            case (.leftBankCafe, false): (0xF6EFCF, 0x35443B, 0x4F6150, 0xDCE9B2, 0x38694B)
-            case (.leftBankCafe, true): (0x1D2B27, 0xF6F0D9, 0xCDDDBF, 0x304A37, 0x8FD0A4)
-            case (.seineNight, _): (0x181C3D, 0xFFF0D1, 0xD8C9ED, 0x514477, 0xFFCA58)
-            case (.provenceHoliday, false): (0xF6EFDC, 0x493354, 0x674C70, 0xE5CFF4, 0x6F3E96)
-            case (.provenceHoliday, true): (0x271B32, 0xFBF0E3, 0xE0CDE8, 0x513865, 0xC9A0F0)
-            case (.mangaShonen, false): (0xFFF9EC, 0x191512, 0x4A423A, 0xFBE3E0, 0xC81E1E)
-            case (.mangaShonen, true): (0x1A1512, 0xFFF3E0, 0xE8D5BC, 0x4A1F1D, 0xFF6B5E)
-            case (.mangaShojo, false): (0xFFF5F8, 0x2B1622, 0x5C3A4A, 0xFDE3EE, 0xC2255C)
+            case (.paperEdit, false): (0xF6EEE0, 0x2E1F26, 0x5D4A52, 0xF2DFD8, 0x701F30)
+            case (.paperEdit, true): (0x211722, 0xF3E6DC, 0xD8C2C9, 0x473039, 0xEFA3B2)
+            case (.distantPeaks, false): (0xFAF4E6, 0x262117, 0x575040, 0xF0E5C0, 0x7A5510)
+            case (.distantPeaks, true): (0x1C1815, 0xF2ECDC, 0xD8CFB8, 0x3C3524, 0xE8C96F)
+            case (.soundField, _): (0x131022, 0xF5EDDF, 0xCFC3AC, 0x332A48, 0xEFC96E)
+            case (.swissGrid, false): (0xF5F8FC, 0x1A2434, 0x42526A, 0xDFE9F8, 0x1D4FA3)
+            case (.swissGrid, true): (0x111827, 0xEAF1FA, 0xC4D0E2, 0x1F2C4E, 0xA9C6F2)
+            case (.parisLove, false): (0xFFF0EA, 0x4A2740, 0x6E4459, 0xFFD6E0, 0xA12C55)
+            case (.parisLove, true): (0x2C1A2C, 0xFFF0E8, 0xF0CBD8, 0x57304B, 0xFF9EB9)
+            case (.leftBankCafe, false): (0xF5F0DB, 0x33443C, 0x4C6050, 0xDFE9B4, 0x2F6B4A)
+            case (.leftBankCafe, true): (0x1C2A25, 0xF6F0D9, 0xCDDDBF, 0x2F4A38, 0x93D6AC)
+            case (.seineNight, _): (0x151A3E, 0xFFF0D1, 0xD8C9ED, 0x524578, 0xFFCB5C)
+            case (.provenceHoliday, false): (0xF6EFDD, 0x483253, 0x654C6F, 0xE6D0F5, 0x7442A8)
+            case (.provenceHoliday, true): (0x261B33, 0xFBF0E3, 0xE0CDE8, 0x523866, 0xC9A0F0)
+            case (.mangaShonen, false): (0xFFF8EA, 0x1A1512, 0x4A423A, 0xFCE9E4, 0xC42517)
+            case (.mangaShonen, true): (0x1A1512, 0xFFF3E0, 0xE8D5BC, 0x4A1F1A, 0xFF6B52)
+            case (.mangaShojo, false): (0xFFF5F9, 0x2B1622, 0x5C3A4A, 0xFDE3EE, 0xC22556)
             case (.mangaShojo, true): (0x1E1419, 0xFFEFF5, 0xE8C3D2, 0x472033, 0xFF8FBB)
-            case (.mangaNoir, _): (0x0E0E14, 0xF2F0E9, 0xC9C6BC, 0x2E2A18, 0xFFD43B)
-            case (.mangaPop, false): (0xFFDE59, 0x141414, 0x3D3D3D, 0xD6E9FB, 0x0F5CB0)
+            case (.mangaNoir, _): (0x0F0F16, 0xF2F0E9, 0xC9C6BC, 0x2E2A18, 0xFFC93C)
+            case (.mangaPop, false): (0xFFDF4E, 0x141414, 0x3D3D3D, 0xD9EAFC, 0x0F53A8)
             case (.mangaPop, true): (0x191919, 0xFFF3C4, 0xE8DCA8, 0x12315A, 0x74C0FC)
             }
         return Palette(background: values.background, foreground: values.foreground, secondary: values.secondary,
@@ -3034,7 +3047,8 @@ struct RomanticNumeralBadge: View {
             if Theme.direction.isFrenchStickerbook {
                 FrenchStickerGlyph(theme: Theme.direction, size: 12)
             } else {
-                EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1).frame(width: 9, height: 9)
+                EditionBloom(index: (Theme.direction.collectionIndex ?? 1) - 1,
+                             color: Theme.direction.collectionIndex == nil ? nil : ThemePalette.palette(for: Theme.direction).accent).frame(width: 9, height: 9)
             }
             Text(numeral).font(Theme.serif(11).italic()).foregroundStyle(Theme.accent)
         }
@@ -3057,7 +3071,8 @@ struct RomanticMottoBadge: View {
             if theme.isFrenchStickerbook {
                 FrenchStickerGlyph(theme: theme, size: 14)
             } else {
-                EditionBloom(index: (theme.collectionIndex ?? 1) - 1).frame(width: 11, height: 11)
+                EditionBloom(index: (theme.collectionIndex ?? 1) - 1,
+                             color: theme.collectionIndex == nil ? nil : ThemePalette.palette(for: theme).accent).frame(width: 11, height: 11)
             }
             Text(theme.motto)
                 .font(Theme.serif(12).italic())
