@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#E84935"/>
+<!-- impact burst -->
+<path d="M515 46 582 212 716 89 715 251 894 188 803 342 979 362 827 458 965 579 792 566 823 746 673 638 620 812 524 655 385 782 378 605 199 659 282 499 72 480 234 372 123 229 313 280 292 93 438 214z" fill="#F8D34F" stroke="#191512" stroke-width="13" stroke-linejoin="round"/>
+<!-- speed lines -->
+<g stroke="#191512" stroke-width="15" stroke-linecap="round"><path d="M85 117 283 272M53 216l194 98M890 99 743 243m190-56-154 111M61 809l217-161M917 846 741 682"/></g>
+<!-- rocket-pen: writing instrument as adventure rocket -->
+<g transform="rotate(39 512 527)" stroke="#191512" stroke-linejoin="round"><path d="M444 711 299 788l43-154m155 77 146 77-43-154" fill="#3568B8" stroke-width="13"/>
+<path d="M512 120c-124 134-147 338-87 535h174c60-197 37-401-87-535z" fill="#FFF7DE" stroke-width="14"/>
+<path d="M512 120c-42 46-70 95-86 152h172c-16-57-44-106-86-152z" fill="#3568B8" stroke-width="11"/>
+<path d="M432 382h160" stroke-width="13"/><path d="M448 423h128v106H448z" fill="#E84935" stroke-width="10"/><circle cx="512" cy="337" r="49" fill="#78C5DB" stroke-width="11"/>
+<!-- nib at the tail makes it a pen -->
+<path d="M429 655h166l-83 158z" fill="#191512" stroke-width="10"/><path d="M512 655v104" stroke="#F8D34F" stroke-width="9"/></g>
+<!-- flames -->
+<path d="M258 755q-91 105-57 188 33-68 81-78-12 70 43 93 56-92-17-169-14 56-37 63 15-55-30-97z" fill="#F8D34F" stroke="#191512" stroke-width="11"/>
+<text x="124" y="321" font-family="sans-serif" font-size="82" font-weight="900" fill="#191512" transform="rotate(-12 124 321)">ドンッ!</text>
+<rect x="262" y="887" width="500" height="67" rx="12" fill="#191512"/><text x="512" y="931" text-anchor="middle" font-family="sans-serif" font-size="25" font-weight="800" letter-spacing="7" fill="#FFF7DE">SHONEN · LAUNCH!</text>
+</svg>

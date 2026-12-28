@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#F8C6DC"/><circle cx="512" cy="482" r="380" fill="#FDE9F1"/><circle cx="512" cy="482" r="352" fill="none" stroke="#C88CC8" stroke-width="5" stroke-dasharray="8 15"/>
+<!-- magical star wand -->
+<g transform="rotate(34 512 540)"><path d="M493 453h74v437c0 56-74 56-74 0z" fill="#8E78D1" stroke="#552B46" stroke-width="11"/><path d="M507 497h19v337" fill="none" stroke="#CDB9F0" stroke-width="10" stroke-linecap="round"/>
+<path d="m530 97 83 169 188 27-136 132 33 187-168-88-168 88 33-187-136-132 188-27z" fill="#F5C85C" stroke="#552B46" stroke-width="13" stroke-linejoin="round"/>
+<path d="m530 166 57 117 130 19-94 91 23 130-116-61-116 61 23-130-94-91 130-19z" fill="#FFF0A9"/>
+<!-- heart jewel -->
+<path d="M530 291c-75-58-128 35-48 91l63 44 46-58c55-65-5-117-61-77z" fill="#E86F9C" stroke="#552B46" stroke-width="9"/></g>
+<!-- flowing ribbons -->
+<path d="M405 498c-174 45-230 161-135 213 74 41 126-27 93-71-31-40-87-11-71 26" fill="none" stroke="#C2255C" stroke-width="28" stroke-linecap="round"/>
+<path d="M641 511c166 73 173 205 70 226-76 16-109-52-67-88 39-34 87 4 63 36" fill="none" stroke="#8E78D1" stroke-width="28" stroke-linecap="round"/>
+<path d="M283 717q-46 120 51 164l33-62 58 21q-3-104-112-123z" fill="#C2255C" stroke="#552B46" stroke-width="8"/>
+<!-- hearts and sparkles -->
+<path d="M194 224c-52-39-88 27-33 64l45 32 33-43c37-46-4-81-45-53z" fill="#C2255C" stroke="#552B46" stroke-width="7"/>
+<path d="M801 187c-42-31-71 22-27 51l36 26 27-35c30-36-4-64-37-42z" fill="#8E78D1" stroke="#552B46" stroke-width="6"/>
+<g fill="#F5C85C" stroke="#552B46" stroke-width="4"><path d="m287 112 13 30 31 12-31 12-13 31-12-31-31-12 31-12z"/><path d="m790 689 12 27 28 11-28 11-12 28-11-28-28-11 28-11z"/></g>
+<text x="115" y="395" font-family="sans-serif" font-size="62" font-weight="800" fill="#C2255C" transform="rotate(-10 115 395)">キラッ☆</text>
+<text x="512" y="948" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" letter-spacing="8" fill="#552B46">SHOJO · KIRAKIRA</text>
+</svg>

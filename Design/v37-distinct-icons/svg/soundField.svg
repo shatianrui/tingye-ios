@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#14101B"/>
+<!-- arched Paris window -->
+<path d="M159 902V385C159 93 365 60 512 60s353 33 353 325v517z" fill="#211A31" stroke="#E8C26A" stroke-width="8"/>
+<path d="M191 900V390c0-251 179-296 321-296s321 45 321 296v510z" fill="none" stroke="#6C567F" stroke-width="4"/>
+<!-- stars -->
+<g fill="#E8C26A"><path d="m271 208 11 25 25 10-25 11-11 25-10-25-25-11 25-10z"/><path d="m737 289 9 21 22 9-22 9-9 22-9-22-22-9 22-9z"/><circle cx="346" cy="154" r="7"/><circle cx="666" cy="163" r="6"/><circle cx="230" cy="424" r="6"/></g>
+<!-- crescent moon -->
+<path d="M625 167c-178 33-224 243-81 347 79 58 167 47 223 19-67 110-198 137-287 52C326 434 379 190 554 130c27-9 52-3 71 37z" fill="#E8C26A"/>
+<path d="M632 184c-138 50-174 208-63 289-75-15-116-77-116-144 0-107 80-177 179-145z" fill="#F4D992"/>
+<!-- sleeping black cat on the moon -->
+<path d="M387 550c54-85 202-98 292-34 54 38 69 89 28 120-65 50-251 51-320-16-25-25-23-43 0-70z" fill="#292334" stroke="#F4ECDF" stroke-width="7"/>
+<path d="M630 511 645 423l55 51 62-38 5 90c9 74-48 112-104 91-44-17-47-66-33-106z" fill="#292334" stroke="#F4ECDF" stroke-width="7" stroke-linejoin="round"/>
+<path d="m654 468 8-23 23 28m42 3 18-19 1 31" fill="#D97B88"/>
+<path d="M665 533q17 16 34 0m27 0q17 16 34 0" fill="none" stroke="#E8C26A" stroke-width="7" stroke-linecap="round"/><path d="M698 559q13-9 25 0-12 15-25 0z" fill="#D97B88"/>
+<path d="M423 617q-112 66-80 133 24 52 90 3" fill="none" stroke="#292334" stroke-width="41" stroke-linecap="round"/><path d="M423 617q-112 66-80 133 24 52 90 3" fill="none" stroke="#F4ECDF" stroke-width="6" stroke-linecap="round"/>
+<!-- skyline outside the window -->
+<path d="M159 840h706M214 840v-93h68v93m-31-93v-45h45v45m423 93v-77h67v77" fill="#14101B" stroke="#6C567F" stroke-width="6"/>
+<text x="512" y="944" text-anchor="middle" font-family="serif" font-size="29" letter-spacing="9" fill="#F4ECDF">MINUIT À PARIS</text>
+</svg>

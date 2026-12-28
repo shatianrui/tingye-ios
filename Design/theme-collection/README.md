@@ -15,14 +15,25 @@
 
 | 主题 | 存储值 | 视觉与操作 | 兼容的旧偏好 |
 | --- | --- | --- | --- |
-| 波尔多 | paperEdit | v33 浪漫主义：象牙纸 + 酒红、玫瑰花饰徽章、胶囊按钮 | letterpress、terracottaSteps、sakura、orbit |
-| 凡尔赛 | distantPeaks | v33 浪漫主义：奶油纸 + 古董金、鸢尾花徽章、居中章题 | mintGallery、pineWorkshop、glass、porcelain |
-| 塞纳河 | swissGrid | v33 浪漫主义：冷纸白 + 河蓝、河波徽章、副刊版式 | cyanotype、grapeGallery、witch、film |
-| 午夜巴黎 | soundField | v33 浪漫主义：深紫黑纸 + 烛金、星月徽章，始终深色 | deepSpaceRadio、beeswaxRoom、pixel、manga |
+| 波尔多 | paperEdit | 象牙纸 + 酒红；独立玫瑰情书与火漆图标 `AppIcon-PaperEdit` | letterpress、terracottaSteps、sakura、orbit |
+| 凡尔赛 | distantPeaks | 奶油纸 + 古董金；独立鸢尾钥匙图标 `AppIcon-DistantPeaks` | mintGallery、pineWorkshop、glass、porcelain |
+| 塞纳河 | swissGrid | 冷纸白 + 河蓝；独立纸雕河桥图标 `AppIcon-SwissGrid` | cyanotype、grapeGallery、witch、film |
+| 午夜巴黎 | soundField | 深紫黑纸 + 烛金，始终深色；独立弯月睡猫图标 `AppIcon-SoundField` | deepSpaceRadio、beeswaxRoom、pixel、manga |
 | 巴黎情书 | parisLove | 玫瑰粉 + 鸢尾紫、巴黎场景、爱心与情书贴纸；自动使用 `AppIcon-ParisLove` | 新增 |
 | 左岸咖啡 | leftBankCafe | 开心果绿 + 焦糖橙、条纹雨棚、咖啡与可颂漫画；自动使用 `AppIcon-LeftBankCafe` | 新增 |
 | 塞纳星夜 | seineNight | 午夜蓝 + 月光金、星月音符与河波，始终深色；自动使用 `AppIcon-SeineNight` | 新增 |
 | 普罗旺斯假日 | provenceHoliday | 薰衣草紫 + 向日葵黄、花田与假日明信片；自动使用 `AppIcon-ProvenceHoliday` | 新增 |
+
+## 4 套漫画主题
+
+| 主题 | 存储值 | 独立 App 图标 |
+| --- | --- | --- |
+| 热血少年 | mangaShonen | 火箭钢笔与爆炸速度线 `AppIcon-MangaShonen` |
+| 少女星光 | mangaShojo | 爱心魔法星杖与双色飘带 `AppIcon-MangaShojo` |
+| 暗夜推理 | mangaNoir | 侦探帽与指纹放大镜 `AppIcon-MangaNoir` |
+| 波普涂鸦 | mangaPop | 黑胶音响与闪电贴纸 `AppIcon-MangaPop` |
+
+四套基础主题共用 v37「耳机小听」默认图标。上述八套既有精品／漫画图标不使用共同的书本、「听」字、吉祥物角标或对话框；四套法式漫画贴纸图标保持 v35 设计。全部备用图标均为 1024×1024、RGB、无 alpha PNG。
 
 读取旧界面偏好时解析对应新主题。用户主动选择后才写入新 ID，新安装仍默认赤陶书刊。未指定书架布局时，精品主题采用封面网格；无障碍字号优先使用列表。既有四套精品主题保持 v33 的存储值、顺序与迁移关系；新增法式漫画贴纸主题位于精品区第 5–8 位，漫画区编号顺延为 Ⅸ–Ⅻ。
 
@@ -30,4 +41,4 @@
 
 正文采用实色纸面，纯文本与可重排 EPUB 共用阅读颜色，单独选择的纸色继续优先。旧版手选纸色以「原选纸色」显示，保留原始日夜配色，重新选择后退出列表。固定版式出版物保留原页面。
 
-本地运行 `python3 scripts/verify-collection-contrast.py` 检查 Swift 中的明暗配色，运行 `python3 scripts/verify-swift-sources.py` 检查 Xcode target 源文件清单。设计与导出说明见 `Design/v35-french-stickerbook/README.md`。
+本地运行 `python3 scripts/verify-collection-contrast.py` 检查 Swift 中的明暗配色，运行 `python3 scripts/verify-swift-sources.py` 检查 Xcode target 源文件清单。法式贴纸设计见 `Design/v35-french-stickerbook/README.md`；九款独立主体图标与生产安装说明见 `Design/v37-distinct-icons/README.md`。

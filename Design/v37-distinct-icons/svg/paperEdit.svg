@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#D98CA0"/><pattern id="p" width="48" height="48" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="4" fill="#7A2E3C" opacity=".17"/></pattern><rect width="1024" height="1024" fill="url(#p)"/>
+<!-- A love letter and a rose -->
+<g transform="rotate(-9 512 540)"><rect x="164" y="329" width="696" height="459" rx="28" fill="#7A2E3C" transform="translate(18 20)"/><rect x="164" y="309" width="696" height="459" rx="28" fill="#FFF4E4" stroke="#4D2330" stroke-width="13"/><path d="m177 330 335 257 335-257" fill="#F3D8D2" stroke="#4D2330" stroke-width="12" stroke-linejoin="round"/><path d="m179 746 231-237c62-55 141-55 204 0l231 237" fill="#FFF9ED" stroke="#4D2330" stroke-width="10"/><path d="M181 329 364 512m315-183L496 512" fill="none" stroke="#D5A4A3" stroke-width="6"/></g>
+<!-- postage stamp -->
+<g transform="rotate(8 752 268)"><rect x="682" y="182" width="148" height="175" fill="#FFF4E4" stroke="#4D2330" stroke-width="7" stroke-dasharray="12 8"/><rect x="700" y="201" width="112" height="111" fill="#C9A227"/><path d="M721 276q34-74 67 0-34 28-67 0z" fill="#7A2E3C"/><text x="756" y="338" text-anchor="middle" font-family="sans-serif" font-size="20" letter-spacing="4" fill="#4D2330">PARIS</text></g>
+<!-- wax heart seal -->
+<circle cx="514" cy="591" r="105" fill="#4D2330" opacity=".18" transform="translate(10 13)"/><circle cx="514" cy="591" r="105" fill="#7A2E3C" stroke="#4D2330" stroke-width="10"/><circle cx="514" cy="591" r="80" fill="none" stroke="#C98491" stroke-width="5"/><path d="M514 552c-45-37-79 22-30 56l39 28 29-37c34-41-3-72-39-47z" fill="#FFF4E4"/>
+<!-- rose -->
+<path d="M688 732Q624 473 648 246" fill="none" stroke="#4C633D" stroke-width="16" stroke-linecap="round"/><path d="M653 522q-130-55-118 51 79 36 118-51zm7 86q114-69 122 26-69 51-122-26z" fill="#7B8B58" stroke="#4D2330" stroke-width="8"/>
+<g stroke="#4D2330" stroke-width="9" stroke-linejoin="round"><path d="M649 280c-78-19-123-85-77-137 23-27 55-14 70 4 9-46 70-59 95-21 72-10 95 59 49 104-24 65-90 78-137 50z" fill="#A8455D"/><path d="M606 174q31-67 75-17 63-9 52 40-32 63-92 37-46-4-35-60z" fill="#E9A4B4"/><path d="M644 173q42-28 58 10-12 44-54 28z" fill="#7A2E3C"/></g>
+<text x="251" y="258" font-family="cursive" font-size="47" font-weight="700" fill="#4D2330" transform="rotate(-9 251 258)">Pour toi</text>
+<text x="512" y="925" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" letter-spacing="8" fill="#FFF4E4">BORDEAUX · AMOUR</text>
+</svg>

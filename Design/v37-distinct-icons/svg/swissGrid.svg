@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#D7E9F4"/>
+<!-- paper-cut sun and distant banks -->
+<circle cx="762" cy="244" r="122" fill="#E88C65"/>
+<path d="M0 432 176 326l131 92 160-126 163 116 153-94 241 143v211H0z" fill="#A8C8D8"/>
+<path d="M0 485 201 407l153 73 201-92 197 88 147-55 125 55v162H0z" fill="#77A9BA"/>
+<!-- graphic bridge: unique central silhouette -->
+<path d="M82 401h860v108H82z" fill="#1F4778"/>
+<path d="M129 498h124v191H129zm333 0h124v191H462zm333 0h124v191H795z" fill="#1F4778"/>
+<path d="M253 686V612c0-181 209-181 209 0v74zm333 0V612c0-181 209-181 209 0v74z" fill="#D7E9F4"/>
+<path d="M65 391h894" stroke="#F7F9FB" stroke-width="16"/><path d="M117 356h806" stroke="#1F4778" stroke-width="12"/><g stroke="#1F4778" stroke-width="9"><path d="M155 356v42m104-42v42m104-42v42m104-42v42m104-42v42m104-42v42m104-42v42m104-42v42"/></g>
+<!-- river collage -->
+<path d="M0 670q128-66 256 0t256 0 256 0 256 0v354H0z" fill="#2E6C91"/>
+<path d="M0 746q128-66 256 0t256 0 256 0 256 0v70q-128 66-256 0t-256 0-256 0-256 0z" fill="#5FA7BE"/>
+<path d="M0 863q128-66 256 0t256 0 256 0 256 0v161H0z" fill="#174568"/>
+<path d="M97 751q64-32 128 0m-39 92q64-32 128 0m373-78q64-32 128 0m-65 93q64-32 128 0" fill="none" stroke="#D7E9F4" stroke-width="13" stroke-linecap="round"/>
+<!-- editorial typography, no book -->
+<text x="85" y="160" font-family="sans-serif" font-size="68" font-weight="800" letter-spacing="3" fill="#1C2836">LA SEINE</text><text x="91" y="209" font-family="sans-serif" font-size="22" letter-spacing="8" fill="#1C2836">PARIS · RIVE GAUCHE</text>
+<rect x="89" y="243" width="211" height="18" fill="#1F4778"/>
+</svg>

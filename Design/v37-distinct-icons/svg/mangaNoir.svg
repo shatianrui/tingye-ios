@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#0E0E14"/>
+<!-- venetian blind shadows -->
+<path d="M0 148 1024 18v73L0 221zM0 333 1024 203v73L0 406zM0 824l1024-130v73L0 897z" fill="#2D2D38"/>
+<!-- detective hat -->
+<path d="M272 342q18-204 239-213 223-9 245 213l-94 58H364z" fill="#5E5E70" stroke="#FFD43B" stroke-width="10"/>
+<path d="M330 282h364l-20 77H350z" fill="#24242E" stroke="#FFD43B" stroke-width="8"/>
+<path d="M167 355q344-92 690 0c18 56-64 94-148 71-111-28-285-28-396 0-84 23-166-15-146-71z" fill="#3B3B47" stroke="#FFD43B" stroke-width="11"/>
+<!-- magnifier and fingerprint -->
+<circle cx="466" cy="569" r="244" fill="#FFD43B" opacity=".15"/><circle cx="466" cy="569" r="222" fill="#F2F0E9" stroke="#FFD43B" stroke-width="22"/><circle cx="466" cy="569" r="193" fill="#D7D0B8" stroke="#0E0E14" stroke-width="7"/>
+<g fill="none" stroke="#34333A" stroke-width="10" stroke-linecap="round"><path d="M466 420c-101 0-147 85-125 162 15 54 57 85 107 104M466 455c-79 0-116 62-102 124 10 47 42 75 79 94M467 493c-53 0-78 42-71 83 6 37 29 57 54 72M467 530c-27 0-37 24-32 46 4 22 17 34 31 43"/><path d="M491 429c94 23 136 97 111 171-17 50-55 81-101 103M493 467c69 23 98 77 82 130-12 40-40 67-74 85M490 505c43 18 60 54 50 88-8 28-28 46-51 59M490 545c19 12 24 31 18 48-5 17-15 26-28 35"/></g>
+<path d="m624 731 226 226" stroke="#FFD43B" stroke-width="72" stroke-linecap="round"/><path d="m630 736 215 215" stroke="#5E5E70" stroke-width="36" stroke-linecap="round"/>
+<!-- mystery marks -->
+<path d="M790 133q113 37 46 125-35 39-35 79" fill="none" stroke="#FFD43B" stroke-width="23" stroke-linecap="round"/><circle cx="795" cy="391" r="17" fill="#FFD43B"/>
+<path d="M94 686h212M65 724h173" stroke="#FFD43B" stroke-width="13"/>
+<text x="512" y="948" text-anchor="middle" font-family="sans-serif" font-size="29" font-weight="800" letter-spacing="12" fill="#FFD43B">NOIR · MYSTÈRE</text>
+</svg>

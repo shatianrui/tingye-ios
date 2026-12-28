@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#5C4A72"/><rect x="58" y="58" width="908" height="908" rx="205" fill="none" stroke="#C9A75D" stroke-width="8"/><rect x="83" y="83" width="858" height="858" rx="184" fill="none" stroke="#F4E8C7" stroke-width="3"/>
+<circle cx="512" cy="420" r="313" fill="#77628F"/><circle cx="512" cy="420" r="284" fill="none" stroke="#C9A75D" stroke-width="5"/>
+<!-- An ornamental Versailles key -->
+<g fill="none" stroke="#3E3323" stroke-width="35" stroke-linejoin="round" stroke-linecap="round" transform="translate(10 13)" opacity=".35"><path d="M512 408v382m0-70h125v-74h-60v-70h60"/><path d="M512 161c-105 0-177 65-177 152 0 86 72 139 177 139s177-53 177-139c0-87-72-152-177-152z"/></g>
+<g fill="none" stroke="#E7C66F" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"><path d="M512 408v382m0-70h125v-74h-60v-70h60"/><path d="M512 161c-105 0-177 65-177 152 0 86 72 139 177 139s177-53 177-139c0-87-72-152-177-152z"/></g>
+<path d="M512 213c-35 55-94 61-85 122 6 44 47 49 85 12 38 37 79 32 85-12 9-61-50-67-85-122z" fill="#E7C66F"/><path d="M512 269v135m-48-52q-62 14-33 66 41 17 81-32m48-34q62 14 33 66-41 17-81-32" fill="none" stroke="#F4E8C7" stroke-width="17" stroke-linecap="round"/>
+<!-- symmetrical baroque curls -->
+<g fill="none" stroke="#C9A75D" stroke-width="9" stroke-linecap="round"><path d="M273 213q-104 52-47 112 39 28 60-12-4-38-39-25M751 213q104 52 47 112-39 28-60-12 4-38 39-25M261 529q-99 95-19 136 54 16 63-40-14-40-48-16M763 529q99 95 19 136-54 16-63-40 14-40 48-16"/></g>
+<g fill="#F4E8C7"><path d="m208 155 10 24 25 10-25 10-10 25-10-25-25-10 25-10z"/><path d="m817 155 10 24 25 10-25 10-10 25-10-25-25-10 25-10z"/></g>
+<path d="M512 799v37" stroke="#E7C66F" stroke-width="8"/><path d="m512 811 19 25-19 25-19-25z" fill="#F4E8C7"/>
+<text x="512" y="924" text-anchor="middle" font-family="serif" font-size="31" letter-spacing="10" fill="#F4E8C7">VERSAILLES</text>
+</svg>

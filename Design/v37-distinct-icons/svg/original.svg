@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#F6E7C8"/>
+<g fill="#D86C4A" opacity=".18"><circle cx="108" cy="142" r="8"/><circle cx="881" cy="177" r="7"/><circle cx="123" cy="817" r="7"/><circle cx="876" cy="843" r="8"/></g>
+<path d="M178 198c83-100 222-87 332-71 133-41 263 0 323 104 68 117 39 221 65 334 32 140-23 256-139 303-104 43-208 4-311 17-133 16-246-26-297-126-48-94-12-191-36-293-25-106-15-179 37-268z" fill="#FFF8E9"/>
+<!-- Little Ting: a mascot, not a book -->
+<path d="M278 358 245 119l206 151M746 358l33-239-206 151" fill="#E9A37C" stroke="#303C3A" stroke-width="15" stroke-linejoin="round"/>
+<path d="m280 294-15-114 102 103m377 11 15-114-102 103" fill="#F7C7B2"/>
+<path d="M247 443c0-161 110-231 265-231s265 70 265 231c0 177-102 314-265 314S247 620 247 443z" fill="#F3C39E" stroke="#303C3A" stroke-width="15"/>
+<path d="M305 468c25-93 89-117 207-117s182 24 207 117c22 112-45 238-207 238S285 580 305 468z" fill="#FFF1DA"/>
+<!-- oversized headphones -->
+<path d="M248 438c-37-236 565-236 528 0" fill="none" stroke="#303C3A" stroke-width="42" stroke-linecap="round"/>
+<path d="M254 426c-23-192 537-192 514 0" fill="none" stroke="#4F8F85" stroke-width="25" stroke-linecap="round"/>
+<rect x="197" y="391" width="116" height="202" rx="55" fill="#4F8F85" stroke="#303C3A" stroke-width="14"/><rect x="711" y="391" width="116" height="202" rx="55" fill="#4F8F85" stroke="#303C3A" stroke-width="14"/>
+<rect x="218" y="417" width="42" height="150" rx="21" fill="#83B4A3"/><rect x="764" y="417" width="42" height="150" rx="21" fill="#83B4A3"/>
+<!-- happy face -->
+<path d="M361 481q45 48 90 0m122 0q45 48 90 0" fill="none" stroke="#303C3A" stroke-width="15" stroke-linecap="round"/>
+<ellipse cx="359" cy="557" rx="47" ry="23" fill="#E88C80"/><ellipse cx="665" cy="557" rx="47" ry="23" fill="#E88C80"/>
+<path d="M485 548q27-24 54 0-27 39-54 0z" fill="#D86C4A" stroke="#303C3A" stroke-width="7"/><path d="M447 599q65 73 130 0" fill="none" stroke="#303C3A" stroke-width="12" stroke-linecap="round"/>
+<!-- scarf and small decorative marks -->
+<path d="M345 720q167 73 334 0l44 117q-209 91-422 0z" fill="#D86C4A" stroke="#303C3A" stroke-width="13"/><path d="m614 803 94 128-78 18-72-123" fill="#B9533B" stroke="#303C3A" stroke-width="11"/>
+<path d="m187 229 18 40 41 15-41 18-18 41-17-41-41-18 41-15z" fill="#F2B94E" stroke="#303C3A" stroke-width="6"/>
+<path d="M810 250c-48-37-80 25-28 59l42 30 31-40c37-43-4-74-45-49z" fill="#D86C4A" stroke="#303C3A" stroke-width="7"/>
+<text x="512" y="948" text-anchor="middle" font-family="sans-serif" font-size="28" font-weight="700" letter-spacing="12" fill="#303C3A">TINGYE</text>
+</svg>
