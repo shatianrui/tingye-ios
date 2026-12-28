@@ -1,0 +1,4 @@
+module CSherpaOnnx {
+    umbrella header "shim.h"
+    export *
+}

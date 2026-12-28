@@ -1,0 +1,5 @@
+ECDICT-mini.csv 派生自 ECDICT 英汉词典数据库
+项目: https://github.com/skywind3000/ECDICT (MIT License)
+本文件为按词频（frq）取前 30,000 词条、且保留有中文释义的子集，
+列: word,phonetic,translation,pos
+完整数据库与许可证见上游项目。

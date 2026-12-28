@@ -5,7 +5,7 @@ import sys, re, secrets, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
 pbx = root / "Tingye.xcodeproj" / "project.pbxproj"
 s = pbx.read_text()
-anchor = "DailyQuoteCard.swift"  # 同组、同 target 的参照文件
+anchor = "Theme.swift"  # 同组、同 target 的参照文件
 ref_id = re.search(r"(\w{24}) /\* %s \*/ = \{isa = PBXFileReference" % re.escape(anchor), s).group(1)
 build_id = re.search(r"(\w{24}) /\* %s in Sources \*/ = \{isa = PBXBuildFile" % re.escape(anchor), s).group(1)
 for name in sys.argv[1:]:

@@ -207,6 +207,10 @@ enum CloudSpeech {
     }
 
     static func synthesize(_ text: String, provider: String, model: String, voice: String, key: String, groupID: String) async throws -> Result {
+        if provider == OfflineSpeech.providerID {
+            let audio = try await OfflineSpeech.synthesizeWAV(text, model: model, voice: voice, speed: 1.0)
+            return Result(audio: audio, words: [])
+        }
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty || provider == "custom" else { throw ReaderError.message("请先在「听书与声音」中填写自己的 \(VoiceOptions.providerName(provider)) API Key，或改用系统声音。") }
         let voice = voice.trimmingCharacters(in: .whitespacesAndNewlines), model = model.trimmingCharacters(in: .whitespacesAndNewlines)

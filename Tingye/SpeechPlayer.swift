@@ -111,7 +111,7 @@ struct VoiceOptions {
     /// 自定义 TTS 的服务地址（OpenAI 兼容，如 https://example.com/v1 或局域网 http://192.168.1.2:8000/v1）。
     static let customURLKey = "voice.customURL"
     static func providerName(_ provider: String) -> String {
-        ["system": "系统声音", "glm": "智谱 GLM", "minimax": "MiniMax", "azure": "Microsoft Azure", "elevenlabs": "ElevenLabs", "gemini": "Google Gemini", "openrouter": "OpenRouter", "custom": "自定义 TTS"][provider] ?? provider
+        ["system": "系统声音", "offline": "离线神经语音（本机）", "glm": "智谱 GLM", "minimax": "MiniMax", "azure": "Microsoft Azure", "elevenlabs": "ElevenLabs", "gemini": "Google Gemini", "openrouter": "OpenRouter", "custom": "自定义 TTS"][provider] ?? provider
     }
 
     // MARK: 按服务商分开保存（设置页与播放器共用同一套键）
@@ -138,10 +138,10 @@ struct VoiceOptions {
     private static let minimaxPresetPrefixes = ["male-qn-", "female-", "presenter_", "audiobook_"]
     private static let elevenPresetVoices: Set<String> = ["21m00Tcm4TlvDq8ikWAM", "pNInz6obpgDQGcFmaJgB", "EXAVITQu4vr4xnSDxMaL", "onwK4e9ZLuTAKqWW03F9"]
     static func defaultModel(_ provider: String) -> String {
-        ["minimax": "speech-2.8-hd", "glm": "glm-tts", "elevenlabs": "eleven_multilingual_v2", "gemini": "gemini-3.8-flash-tts", "openrouter": OpenRouterSpeech.recommendedModel, "custom": "tts-1"][provider] ?? ""
+        ["offline": OfflineSpeech.bundled.id, "minimax": "speech-2.8-hd", "glm": "glm-tts", "elevenlabs": "eleven_multilingual_v2", "gemini": "gemini-3.8-flash-tts", "openrouter": OpenRouterSpeech.recommendedModel, "custom": "tts-1"][provider] ?? ""
     }
     static func defaultVoice(_ provider: String) -> String {
-        ["minimax": "male-qn-qingse", "glm": "tongtong", "azure": "zh-CN-XiaoxiaoNeural", "elevenlabs": "21m00Tcm4TlvDq8ikWAM", "gemini": "Kore", "custom": "alloy"][provider] ?? ""
+        ["offline": "0", "minimax": "male-qn-qingse", "glm": "tongtong", "azure": "zh-CN-XiaoxiaoNeural", "elevenlabs": "21m00Tcm4TlvDq8ikWAM", "gemini": "Kore", "custom": "alloy"][provider] ?? ""
     }
     /// 各服务商的模型与音色不通用：切换或迁移时将串用的旧值回到各自默认值，避免发错参数导致合成失败。
     static func sanitized(provider: String, model: String?, voice: String?) -> (model: String, voice: String) {
@@ -171,6 +171,10 @@ struct VoiceOptions {
             // 自建服务的模型与音色名由服务决定，只补空值。
             if model.isEmpty { model = defaultModel("custom") }
             if voice.isEmpty || voice.hasPrefix("com.apple.") { voice = defaultVoice("custom") }
+        case "offline":
+            // 离线模型：model 为模型 id，voice 为说话人序号。
+            if model.isEmpty || OfflineSpeech.catalog.allSatisfy({ $0.id != model }) { model = defaultModel("offline") }
+            if voice.isEmpty || Int(voice) == nil { voice = defaultVoice("offline") }
         case "elevenlabs":
             if !model.hasPrefix("eleven_") { model = defaultModel("elevenlabs") }
             if voice.isEmpty || voice.hasPrefix("com.apple.") || voice.hasSuffix("Neural") || glmVoices.contains(voice) || GeminiVoices.prebuiltIDs.contains(voice) { voice = defaultVoice("elevenlabs") }

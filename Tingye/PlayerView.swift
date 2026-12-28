@@ -1017,7 +1017,7 @@ struct VoiceSettingsView: View {
         Form {
             providerSection.listRowBackground(Theme.surface)
             if provider != "system" {
-                AnyView(connectionSection).listRowBackground(Theme.surface)
+                if provider != "offline" { AnyView(connectionSection).listRowBackground(Theme.surface) }
                 if provider != "azure" { AnyView(modelSection).listRowBackground(Theme.surface) }
             }
             AnyView(voiceSection).listRowBackground(Theme.surface)
@@ -1078,6 +1078,7 @@ struct VoiceSettingsView: View {
         Section {
             Picker("提供方", selection: $provider) {
                 Text("系统声音 · 离线").tag("system")
+                Text("离线神经语音（本机 sherpa-onnx）").tag("offline")
                 Text("智谱 GLM").tag("glm")
                 Text("MiniMax").tag("minimax")
                 Text("Microsoft Azure").tag("azure")
@@ -1207,6 +1208,20 @@ struct VoiceSettingsView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
+        } else if provider == "offline" {
+            Picker("说话人", selection: $voice) {
+                ForEach(OfflineSpeech.catalog) { m in
+                    Text("\(m.name)").tag("\(m.speakerID)")
+                }
+                if !OfflineSpeech.catalog.contains(where: { "\($0.speakerID)" == voice }) {
+                    Text("自定义序号 \(voice)").tag(voice)
+                }
+            }
+            .accessibilityIdentifier("voice.voice")
+            DisclosureGroup("自定义说话人序号") {
+                TextField("模型内置说话人 id，默认 0", text: $voice)
+                    .keyboardType(.numberPad).autocorrectionDisabled()
+            }
         } else if provider == "custom" {
             Picker("音色", selection: $voice) {
                 ForEach(customVoices, id: \.value) { Text($0.label).tag($0.value) }
@@ -1274,6 +1289,7 @@ struct VoiceSettingsView: View {
         case "openrouter": return "通过 OpenRouter API Key 使用中文语音模型，优先展示低成本选项。"
         case "gemini": return "使用你自己的 Google Gemini API Key，支持所有 Gemini API 可用模型与 30 种预置音色及扩展音色库。"
         case "custom": return "连接任何兼容 OpenAI /audio/speech 接口的朗读服务，包括自建或本机运行的 TTS。"
+        case "offline": return "完全在手机本机运行的神经语音模型（sherpa-onnx，开源 Apache-2.0），无需联网、无需密钥、不计费。内置中文女声模型，约 20 MB。"
         default: return "使用你自己的 API Key 直连服务商，音质更自然，按服务商计费。"
         }
     }
@@ -1295,6 +1311,7 @@ struct VoiceSettingsView: View {
         case "elevenlabs": return ["eleven_multilingual_v2", "eleven_turbo_v2_5", "eleven_flash_v2_5", "eleven_v3"]
         case "gemini": return CloudSpeech.geminiPresetModels.map(\.id)
         case "custom": return ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"]
+        case "offline": return OfflineSpeech.catalog.map(\.id)
         default: return ["speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-2.6-turbo", "speech-02-hd", "speech-02-turbo", "speech-01-hd", "speech-01-turbo", "t2a-01-hd", "t2a-01"]
         }
     }
@@ -1425,6 +1442,7 @@ struct VoiceSettingsView: View {
     }
 
     private var configurationIssue: String? {
+        if provider == "offline" { return nil }
         if provider == "custom" { return CloudSpeech.customSpeechEndpoint(customURL) == nil ? "请填写有效的自定义 TTS 地址（https，或局域网 / 本机 http）。" : nil }
         if provider != "system" && apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请先填写提供方密钥，或选择系统声音。" }
         if provider == "azure" && azureRegion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请填写 Azure 语音资源所在区域。" }

@@ -768,6 +768,8 @@ struct OPDSFeed: Sendable {
     var searchDescription: URL?
 
     static func parse(_ data: Data, base: URL) -> OPDSFeed {
+        // OPDS 2.0 为 JSON；检测到 JSON 时走 OPDS2，否则走 OPDS 1.x Atom（XMLParser）。
+        if let json = OPDS2.parseIfJSON(data, base: base) { return json }
         let handler = Parser(base: base)
         let parser = XMLParser(data: data)
         parser.shouldProcessNamespaces = true

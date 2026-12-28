@@ -192,12 +192,11 @@ struct BookDetailView: View {
             SectionHeader(title: "关于这本书")
             Button { showingIntro = true } label: {
                 VStack(alignment: .leading, spacing: Theme.space2) {
-                    Text(intro ?? (entry.local ? "这本书未提供简介。" : "还原到本机后可查看简介与目录。"))
+                    RichOrPlainText(text: intro ?? (entry.local ? "这本书未提供简介。" : "还原到本机后可查看简介与目录。"), fontSize: 14)
                         .font(.subheadline)
-                        .lineSpacing(6)
-                        .foregroundStyle(Theme.ink2)
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
+                        .foregroundStyle(Theme.ink2)
                     if intro != nil { Text("全文 →").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -210,7 +209,7 @@ struct BookDetailView: View {
 
     private func introSection(_ entry: ShelfEntry) -> some View {
         VStack(alignment: .leading, spacing: Theme.space4) {
-            Text(intro ?? (entry.local ? "这本书未提供简介。" : "还原到本机后可查看简介与目录。"))
+            RichOrPlainText(text: intro ?? (entry.local ? "这本书未提供简介。" : "还原到本机后可查看简介与目录。"), fontSize: 15)
                 .font(.body)
                 .lineSpacing(7)
                 .foregroundStyle(Theme.ink2)

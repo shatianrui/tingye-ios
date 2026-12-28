@@ -43,6 +43,7 @@
 		1ED9015CFECF4875B5539290 /* ShelfOrganization.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE51752B75F54DB8A706C20F /* ShelfOrganization.swift */; };
 		132BCF7C1F294C94AFA3135C /* BookFileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE2A8CA3C5674385B5A8B927 /* BookFileViews.swift */; };
 		AE75465C480DC32013DD5422 /* Noto-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 19276B899D183EF8BB8323BF /* Noto-OFL.txt */; };
+		3CD41D161BB18BA6D1C9A734 /* OfflineFeaturesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3664F7D797852C17534E9F71 /* OfflineFeaturesTests.swift */; };
 		B98242C06DF6DF5D521BDE65 /* NativeCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C449FA0D833452AFBC72DFF /* NativeCoreTests.swift */; };
 		47B5941B92C44693BD26A26D /* ImportPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6A85DF9CD44642A4E77B24 /* ImportPipelineTests.swift */; };
 		BA57495726CA809E81AA3395 /* NotoSerifCJKsc-Regular.otf in Resources */ = {isa = PBXBuildFile; fileRef = CDE03B62D068FC7E20501AFD /* NotoSerifCJKsc-Regular.otf */; };
@@ -64,6 +65,10 @@
 		CF16399775D2CE0E50A07621 /* Services.swift in Sources */ = {isa = PBXBuildFile; fileRef = 592AEADDD9E4899FEBD06BFE /* Services.swift */; };
 		D06882DB410C35EFAB4BA492 /* LXGWWenKaiLite-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9FDB79BAE9C9561CDBD833C2 /* LXGWWenKaiLite-Regular.ttf */; };
 		D4A124753E28AB40F12D83E0 /* ReaderAnnotations.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFE534536161AFC801B0359 /* ReaderAnnotations.swift */; };
+		1996A18403A75FB5639BF5EF /* OfflineSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60CB04A5A5CF9B01B8F85532 /* OfflineSpeech.swift */; };
+		442DB5E2B3D0514318207E53 /* Dictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B48FF34472D14577C80B4F9 /* Dictionary.swift */; };
+		A6CEADB064AC440485C1D44F /* OPDS2.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0160D6DD263B2D036D9F3CF /* OPDS2.swift */; };
+		B360D8ABCA63C7D1815AC829 /* HTMLText.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAE214E5E51CE896D224BA62 /* HTMLText.swift */; };
 		D92714EFB66508E9A82461EA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16CECC27AA836CF92CEA7F18 /* Theme.swift */; };
 		DA453AB3B8F3B62BC16CD003 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 247E674DABAB45B90D02083D /* Foundation.framework */; };
 		FA30DD39307FD4F000C4C5F7 /* Lucide-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = FA30DD38307FD4F000C4C5F7 /* Lucide-LICENSE.txt */; };
@@ -101,6 +106,14 @@
 		C3569B488CA380F6274581A7 /* ReadiumBackupSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04239F8D03EA0A09AC8735EF /* ReadiumBackupSourceTests.swift */; };
 		0FB11ED18F54D11464A42C8F /* Pow-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5C3CC94C0E572A1542C0B99F /* Pow-LICENSE.txt */; };
 		5A1C0B2E8F4D6A7B9C3E1D28 /* Pow-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5C3CC94C0E572A1542C0B99F /* Pow-LICENSE.txt */; };
+		69C541A2AABD41DB804BF8CF /* SherpaOnnx in Frameworks */ = {isa = PBXBuildFile; productRef = F093062A08EE470EBD6B4168 /* SherpaOnnx */; };
+		F02B31A19BD44130BA9EA466 /* SherpaOnnx in Frameworks */ = {isa = PBXBuildFile; productRef = F093062A08EE470EBD6B4168 /* SherpaOnnx */; };
+		BBA709A173FF44DE9A30BE9A /* DTCoreText in Frameworks */ = {isa = PBXBuildFile; productRef = DCA71F408D1546418BE1D781 /* DTCoreText */; };
+		6DBC928321404A9E99A3E17D /* DTCoreText in Frameworks */ = {isa = PBXBuildFile; productRef = DCA71F408D1546418BE1D781 /* DTCoreText */; };
+		518967BF7D2E72494F856A2B /* ecdict-mini.csv in Resources */ = {isa = PBXBuildFile; fileRef = E914F2367ED147E54EDA6BCB /* ecdict-mini.csv */; };
+		2C7A56957B278DFA40831F13 /* ECDICT-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9DDF6D6BA6982204EE201B84 /* ECDICT-NOTICE.txt */; };
+		9866BCABA623BF9FA2E1983C /* espeak-ng-data.zip in Resources */ = {isa = PBXBuildFile; fileRef = C18F0E0505256ADD7CF42439 /* espeak-ng-data.zip */; };
+		91C7F0F17EF8BCD549DC65F6 /* piper-zh-xiaoya in Resources */ = {isa = PBXBuildFile; fileRef = 7BD0777B951AAE33404C5C8A /* piper-zh-xiaoya */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -120,6 +133,10 @@
 		D35100000000000000000002 /* DesignFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignFlowTests.swift; sourceTree = "<group>"; };
 		D35100000000000000000004 /* TingyeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = TingyeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		162E18902DAA19DBE7F6872F /* SpeechPlayer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeechPlayer.swift; sourceTree = "<group>"; };
+		60CB04A5A5CF9B01B8F85532 /* OfflineSpeech.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OfflineSpeech.swift; sourceTree = "<group>"; };
+		4B48FF34472D14577C80B4F9 /* Dictionary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Dictionary.swift; sourceTree = "<group>"; };
+		E0160D6DD263B2D036D9F3CF /* OPDS2.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OPDS2.swift; sourceTree = "<group>"; };
+		CAE214E5E51CE896D224BA62 /* HTMLText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HTMLText.swift; sourceTree = "<group>"; };
 		16CECC27AA836CF92CEA7F18 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		19276B899D183EF8BB8323BF /* Noto-OFL.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "Noto-OFL.txt"; sourceTree = "<group>"; };
 		247E674DABAB45B90D02083D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -143,6 +160,7 @@
 		6AF95B5E4D9E43527996555A /* TingyeApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TingyeApp.swift; sourceTree = "<group>"; };
 		77B7B44EE7FAEF491B3B2936 /* Sources.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Sources.swift; sourceTree = "<group>"; };
 		7A96F10061380F5BBA4FB87B /* StatsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
+		3664F7D797852C17534E9F71 /* OfflineFeaturesTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OfflineFeaturesTests.swift; sourceTree = "<group>"; };
 		7C449FA0D833452AFBC72DFF /* NativeCoreTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NativeCoreTests.swift; sourceTree = "<group>"; };
 		5A6A85DF9CD44642A4E77B24 /* ImportPipelineTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ImportPipelineTests.swift; sourceTree = "<group>"; };
 		7E8E361E43EA7D18829ABAAB /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -200,6 +218,10 @@
 		AE519586B1B4DDC9F7836692 /* ReadiumTextSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReadiumTextSnapshotTests.swift"; sourceTree = "<group>"; };
 		04239F8D03EA0A09AC8735EF /* ReadiumBackupSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReadiumBackupSourceTests.swift"; sourceTree = "<group>"; };
 		5C3CC94C0E572A1542C0B99F /* Pow-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Pow-LICENSE.txt"; sourceTree = "<group>"; };
+		E914F2367ED147E54EDA6BCB /* ecdict-mini.csv */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "ecdict-mini.csv"; sourceTree = "<group>"; };
+		9DDF6D6BA6982204EE201B84 /* ECDICT-NOTICE.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "ECDICT-NOTICE.txt"; sourceTree = "<group>"; };
+		C18F0E0505256ADD7CF42439 /* espeak-ng-data.zip */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = archive.zip; path = "espeak-ng-data.zip"; sourceTree = "<group>"; };
+		7BD0777B951AAE33404C5C8A /* piper-zh-xiaoya */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "piper-zh-xiaoya"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -215,6 +237,8 @@
 				C6445530EE283916136190B5 /* ReadiumZIPFoundation in Frameworks */,
 				5A1C0B2E8F4D6A7B9C3E1D22 /* SMBClient in Frameworks */,
 				0F1E2D3C4B5A69788796A501 /* Pow in Frameworks */,
+				69C541A2AABD41DB804BF8CF /* SherpaOnnx in Frameworks */,
+				BBA709A173FF44DE9A30BE9A /* DTCoreText in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -226,6 +250,8 @@
 				A73403E3E1E62BB83CF8D78D /* ReadiumZIPFoundation in Frameworks */,
 				71F703DDB5BED7A3C54499E7 /* ReadiumShared in Frameworks */,
 				DA453AB3B8F3B62BC16CD003 /* Foundation.framework in Frameworks */,
+				F02B31A19BD44130BA9EA466 /* SherpaOnnx in Frameworks */,
+				6DBC928321404A9E99A3E17D /* DTCoreText in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -252,6 +278,10 @@
 				5A1C0B2E8F4D6A7B9C3E1D25 /* Localizable.xcstrings */,
 				371FB21F4691205F1F79CA34 /* samples.json */,
 				FA30DD38307FD4F000C4C5F7 /* Lucide-LICENSE.txt */,
+				E914F2367ED147E54EDA6BCB /* ecdict-mini.csv */,
+				9DDF6D6BA6982204EE201B84 /* ECDICT-NOTICE.txt */,
+				C18F0E0505256ADD7CF42439 /* espeak-ng-data.zip */,
+				7BD0777B951AAE33404C5C8A /* piper-zh-xiaoya */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -303,6 +333,10 @@
 				5BE2C01E67FCC9B7463FE3F1 /* GeneralSettingsView.swift */,
 				162E18902DAA19DBE7F6872F /* SpeechPlayer.swift */,
 				16CECC27AA836CF92CEA7F18 /* Theme.swift */,
+				CAE214E5E51CE896D224BA62 /* HTMLText.swift */,
+				E0160D6DD263B2D036D9F3CF /* OPDS2.swift */,
+				4B48FF34472D14577C80B4F9 /* Dictionary.swift */,
+				60CB04A5A5CF9B01B8F85532 /* OfflineSpeech.swift */,
 				6AF95B5E4D9E43527996555A /* TingyeApp.swift */,
 				F0FC7B9BB7E54A04A498992A /* Tingye.entitlements */,
 				B276805479DE453491C3A04A /* Tingye-macOS.entitlements */,
@@ -321,6 +355,7 @@
 				E0BE24F677BBC6E6003A765E /* ReadiumPreferencesTests.swift */,
 				00FFF9AECE6193CFC6B548C4 /* ReadiumPublicationTests.swift */,
 				7C449FA0D833452AFBC72DFF /* NativeCoreTests.swift */,
+				3664F7D797852C17534E9F71 /* OfflineFeaturesTests.swift */,
 				5A6A85DF9CD44642A4E77B24 /* ImportPipelineTests.swift */,
 				A839E16D3CC3AB497E0E251A /* Fixtures */,
 			);
@@ -388,6 +423,8 @@
 				6FE489BB458EF17E5D382BBF /* ReadiumZIPFoundation */,
 				95E9BE46D0556A43FED0CF94 /* ReadiumNavigator */,
 				7F2766429B7B9CC3B70F43A2 /* ReadiumShared */,
+				DCA71F408D1546418BE1D781 /* DTCoreText */,
+				F093062A08EE470EBD6B4168 /* SherpaOnnx */,
 			);
 			name = TingyeTests;
 			productName = TingyeTests;
@@ -415,6 +452,8 @@
 				31276E7AB39C1785F675F44F /* ReadiumZIPFoundation */,
 				5A1C0B2E8F4D6A7B9C3E1D21 /* SMBClient */,
 				0F1E2D3C4B5A69788796A502 /* Pow */,
+				DCA71F408D1546418BE1D781 /* DTCoreText */,
+				F093062A08EE470EBD6B4168 /* SherpaOnnx */,
 			);
 			productName = Tingye;
 			productReference = C7D54437CCEED905AA440076 /* Tingye.app */;
@@ -447,6 +486,8 @@
 				1E964A218AB648A323745C7F /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
 				5A1C0B2E8F4D6A7B9C3E1D20 /* XCRemoteSwiftPackageReference "SMBClient" */,
 				0F1E2D3C4B5A69788796A503 /* XCRemoteSwiftPackageReference "Pow" */,
+				EFDA02A43E864653921E3FA2 /* XCLocalSwiftPackageReference "DTCoreText" */,
+				F05833CE8ADB4797BE20042B /* XCLocalSwiftPackageReference "SherpaOnnx" */,
 			);
 			productRefGroup = 6D8230328C08195A4C088D81 /* Products */;
 			projectDirPath = "";
@@ -491,6 +532,10 @@
 				5A1C0B2E8F4D6A7B9C3E1D28 /* Pow-LICENSE.txt in Resources */,
 				5A1C0B2E8F4D6A7B9C3E1D26 /* Localizable.xcstrings in Resources */,
 				C55BE1C7BCD4A86B59B1F27D /* samples.json in Resources */,
+				518967BF7D2E72494F856A2B /* ecdict-mini.csv in Resources */,
+				2C7A56957B278DFA40831F13 /* ECDICT-NOTICE.txt in Resources */,
+				9866BCABA623BF9FA2E1983C /* espeak-ng-data.zip in Resources */,
+				91C7F0F17EF8BCD549DC65F6 /* piper-zh-xiaoya in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -507,6 +552,7 @@
 				6F8494E81BC623EB4698103A /* ReadiumPreferencesTests.swift in Sources */,
 				80EE7426B420AD1363C1B66C /* ReadiumPublicationTests.swift in Sources */,
 				B98242C06DF6DF5D521BDE65 /* NativeCoreTests.swift in Sources */,
+				3CD41D161BB18BA6D1C9A734 /* OfflineFeaturesTests.swift in Sources */,
 				47B5941B92C44693BD26A26D /* ImportPipelineTests.swift in Sources */,
 				C3569B488CA380F6274581A7 /* ReadiumBackupSourceTests.swift in Sources */,
 				D5A24B35262CBB9B835A8729 /* ReadiumTextSnapshotTests.swift in Sources */,
@@ -569,6 +615,10 @@
 				5C1C07FF4DEA72D348F0BA55 /* GeneralSettingsView.swift in Sources */,
 				3354972A2291F173916C442F /* SpeechPlayer.swift in Sources */,
 				D92714EFB66508E9A82461EA /* Theme.swift in Sources */,
+				B360D8ABCA63C7D1815AC829 /* HTMLText.swift in Sources */,
+				A6CEADB064AC440485C1D44F /* OPDS2.swift in Sources */,
+				442DB5E2B3D0514318207E53 /* Dictionary.swift in Sources */,
+				1996A18403A75FB5639BF5EF /* OfflineSpeech.swift in Sources */,
 				15CAE64644780454A9F20606 /* TingyeApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -872,6 +922,17 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		F05833CE8ADB4797BE20042B /* XCLocalSwiftPackageReference "SherpaOnnx" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "Vendor/SherpaOnnx";
+		};
+		EFDA02A43E864653921E3FA2 /* XCLocalSwiftPackageReference "DTCoreText" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "Vendor/DTCoreText";
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		1E964A218AB648A323745C7F /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -924,6 +985,16 @@
 		7F2766429B7B9CC3B70F43A2 /* ReadiumShared */ = {isa = XCSwiftPackageProductDependency; package = 9132BE6BE3494C6A8D3F5E83; productName = ReadiumShared; };
 		6FE489BB458EF17E5D382BBF /* ReadiumZIPFoundation */ = {isa = XCSwiftPackageProductDependency; package = 1E964A218AB648A323745C7F; productName = ReadiumZIPFoundation; };
 		95E9BE46D0556A43FED0CF94 /* ReadiumNavigator */ = {isa = XCSwiftPackageProductDependency; package = 9132BE6BE3494C6A8D3F5E83; productName = ReadiumNavigator; };
+		F093062A08EE470EBD6B4168 /* SherpaOnnx */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F05833CE8ADB4797BE20042B /* XCLocalSwiftPackageReference "SherpaOnnx" */;
+			productName = SherpaOnnx;
+		};
+		DCA71F408D1546418BE1D781 /* DTCoreText */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EFDA02A43E864653921E3FA2 /* XCLocalSwiftPackageReference "DTCoreText" */;
+			productName = DTCoreText;
+		};
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 10A97ADF49E2D26FD1505CC9 /* Project object */;

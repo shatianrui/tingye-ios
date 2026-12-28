@@ -319,6 +319,8 @@ struct ReaderView: View {
                 case .preferences: NavigationStack { ReadingPreferencesView(allowsEdition: !document.isPDF) }.presentationDetents([.large]).presentationDragIndicator(.visible)
                 case .voice: NavigationStack { VoiceSettingsView() }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
                 case .focus: PlayerView(player: player, fromReader: true)
+                case .dictionary:
+                    DictionarySheet().presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
                 case .contents, .notes, .search:
                     NavigationStack {
                         ContentsView(book: book, chapters: chapters, currentChapter: chapter,
@@ -600,6 +602,8 @@ struct ReaderView: View {
             moreSectionHeader("阅读方式")
             moreRow(Icon.autoTurn, "自动翻页", trailing: autoTurn == 0 ? "关闭" : "每 \(autoTurn) 秒", closesPanel: false) { moreShowsAutoTurn = true }
         }
+        moreSectionHeader("工具")
+        moreRow(Icon.search, "查词典（离线 ECDICT）", identifier: "reader.dictionary") { sheet = .dictionary }
         moreSectionHeader("书籍")
         moreRow(Icon.share, shareInProgress ? "正在准备备份…" : "导出备份", identifier: "reader.export") { shareBook() }
         Text("备份只含原书与阅读进度，不含书签、摘记与听书位置。")
@@ -1044,4 +1048,4 @@ enum ReaderBookExport {
     }
 }
 private struct RebuildKey: Equatable { let chapter: Int; let size: CGSize; let prefs: ReaderPreferences; let automaticDouble: Bool }
-enum ReaderSheet: String, Identifiable { case contents, notes, search, preferences, voice, focus; var id: String { rawValue } }
+enum ReaderSheet: String, Identifiable { case contents, notes, search, preferences, voice, focus, dictionary; var id: String { rawValue } }

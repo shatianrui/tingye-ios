@@ -91,6 +91,11 @@ def verify():
             assert path not in memberships, f'Design tooling compiled into app: {relative}'
             standalone.append(relative)
             continue
+        if expected == 'Vendor':
+            # Vendored SPM packages（SherpaOnnx / DTCoreText / DTFoundation）由包自己编译，不入 app target。
+            assert path not in memberships, f'Vendored package compiled into app target: {relative}'
+            standalone.append(relative)
+            continue
         assert expected in counts, f'No owning target rule: {relative}'
         target_files.append(path)
         assert memberships.get(path) == {expected}, (
