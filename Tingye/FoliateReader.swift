@@ -14,10 +14,15 @@ struct FoliateReaderView: View {
     @State private var error: String?
     @State private var pageLabel = ""
     @State private var host = FoliateWebViewHost()
+    @State private var ready = false
+    @State private var useNative = false
 
     private var progress: ReadingProgress { model.entries.first(where: { $0.id == book.id })?.progress ?? .init() }
 
     var body: some View {
+        if useNative {
+            ReaderView(book: book, player: model.player)
+        } else {
         ZStack {
             Theme.bg.ignoresSafeArea()
             FoliateWebView(host: host)
@@ -58,11 +63,17 @@ struct FoliateReaderView: View {
             }
         }
         .task { await start() }
+        }
     }
 
     private func start() async {
         guard let disk = model.disk, let url = try? disk.sourceURL(for: book) else {
-            error = "找不到原始书籍文件。"
+            if !book.chapters.isEmpty {
+                useNative = true
+                model.message = "无原件可供网页渲染，已使用原生排版。"
+            } else {
+                error = "找不到原始书籍文件。"
+            }
             return
         }
         host.bookURL = url
@@ -75,6 +86,7 @@ struct FoliateReaderView: View {
         guard let type = msg["type"] as? String else { return }
         switch type {
         case "bookReady":
+            ready = true
             if let items = msg["toc"] as? [[String: String]] {
                 toc = items.compactMap { FoliateTocItem(id: UUID(), title: $0["title"] ?? "", href: $0["href"] ?? "") }
             }
@@ -85,7 +97,13 @@ struct FoliateReaderView: View {
             let locator: JSONValue = .object(["foliate": .number(fraction)])
             model.saveProgress(book.id, chapter: 0, position: 0, locator: locator)
         case "error":
-            error = msg["message"] as? String
+            if !ready {
+                // 网页渲染打不开（真机 fetch/进程问题）：MOBI/AZW3/FB2 都有原生章节，自动回退保证可读。
+                useNative = true
+                model.message = "网页渲染失败，已改用原生排版。"
+            } else {
+                error = msg["message"] as? String
+            }
         default: break
         }
     }
@@ -105,6 +123,7 @@ final class FoliateWebViewHost: ObservableObject {
     private(set) var webView: WKWebView?
     private var loaded = false
     private var pendingOpen = false
+    private let navDelegate = FoliateNavDelegate()
 
     func ensureWebView() -> WKWebView {
         if let webView { return webView }
@@ -119,6 +138,8 @@ final class FoliateWebViewHost: ObservableObject {
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
         web.backgroundColor = .white
         web.scrollView.bounces = false
+        navDelegate.host = self
+        web.navigationDelegate = navDelegate
         webView = web
         return web
     }
@@ -149,6 +170,16 @@ final class FoliateWebViewHost: ObservableObject {
             .replacingOccurrences(of: "\"", with: "\\\"")
             .replacingOccurrences(of: "\n", with: "\\n")
         return "\"\(escaped)\""
+    }
+}
+
+private final class FoliateNavDelegate: NSObject, WKNavigationDelegate {
+    weak var host: FoliateWebViewHost?
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        host?.onMessage?(["type": "error", "message": "页面加载失败：\(error.localizedDescription)"])
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        host?.onMessage?(["type": "error", "message": "渲染进程终止"])
     }
 }
 

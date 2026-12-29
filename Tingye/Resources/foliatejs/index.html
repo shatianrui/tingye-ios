@@ -36,7 +36,19 @@ view.addEventListener('load', e => {
 })
 window.openBook = async (path, fraction) => {
   try {
-    await view.open(path)
+    // 宿主预取（同源），拿到明确状态码诊断；再以 File 交给 foliate，避免其内部二次 fetch。
+    const res = await fetch(path)
+    if (!res.ok) {
+      send({ type: 'error', message: '书籍请求失败 HTTP ' + res.status })
+      return
+    }
+    const blob = await res.blob()
+    if (!blob.size) {
+      send({ type: 'error', message: '书籍文件为空' })
+      return
+    }
+    const name = decodeURIComponent(path.split('/').pop() || 'book')
+    await view.open(new File([blob], name))
     try {
       view.renderer.setStyles({
         fontSize: '19px', lineHeight: '1.85', color: '#2b2620',

@@ -73,6 +73,50 @@ final class FoliateTests: XCTestCase {
     }
 
     @MainActor
+    func testRealMOBIRendersIfPresent() throws {
+        let url = URL(fileURLWithPath: "/tmp/real-books/b.mobi")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: url.path), "无真书样本")
+        try renderSmokeURL(url)
+    }
+
+    @MainActor
+    func testRealAZW3RendersIfPresent() throws {
+        let url = URL(fileURLWithPath: "/tmp/real-books/y.azw3")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: url.path), "无真书样本")
+        try renderSmokeURL(url)
+    }
+
+    func testRealBooksImportWithNativeFallback() async throws {
+        for path in ["/tmp/real-books/b.mobi", "/tmp/real-books/y.azw3"] {
+            let url = URL(fileURLWithPath: path)
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            let imported = try await BookImporter.read(url)
+            XCTAssertNotNil(imported.source, path)
+            XCTAssertFalse(imported.book.chapters.isEmpty, path)
+        }
+    }
+
+    @MainActor
+    private func renderSmokeURL(_ url: URL) throws {
+        let host = FoliateWebViewHost()
+        host.bookURL = url
+        let ready = expectation(description: "bookReady")
+        ready.assertForOverFulfill = false
+        host.onMessage = { msg in
+            print("REALBOOK MSG:", msg)
+            switch msg["type"] as? String {
+            case "bookReady":
+                XCTAssertGreaterThan(msg["sections"] as? Int ?? 0, 0)
+                ready.fulfill()
+            case "error": XCTFail("foliate 报错：\(msg["message"] ?? "")")
+            default: break
+            }
+        }
+        host.load()
+        wait(for: [ready], timeout: 60)
+    }
+
+    @MainActor
     private func renderSmoke(fixture name: String) throws {
         let host = FoliateWebViewHost()
         host.bookURL = try fixture(name)

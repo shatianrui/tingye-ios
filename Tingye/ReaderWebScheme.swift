@@ -12,15 +12,29 @@ final class ReaderSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url, url.scheme == Self.scheme,
-              let host = url.host, let root = roots[host] else {
+              let host = url.host else {
             task.didFailWithError(URLError(.badURL))
             return
         }
-        let rel = String(url.path.dropFirst())
+        var rel = String(url.path.dropFirst())
+        var root = roots[host]
+        // 书籍与宿主页同源（res host 下的 __book__/ 前缀），避免真机自定义 scheme 跨源 fetch 的不确定性。
+        if host == "res", rel.hasPrefix("__book__/") {
+            rel = String(rel.dropFirst("__book__/".count))
+            root = roots["book"]
+        }
+        guard let root else {
+            task.didFailWithError(URLError(.badURL))
+            return
+        }
         let file = root.appendingPathComponent(rel).standardizedFileURL
         guard file.path.hasPrefix(root.standardizedFileURL.path),
               let data = try? Data(contentsOf: file) else {
-            task.didFailWithError(URLError(.fileDoesNotExist))
+            // 404 + CORS：让 JS 拿到可读的状态码而不是笼统的 Load failed。
+            let missing = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1",
+                                          headerFields: ["Access-Control-Allow-Origin": "*", "Content-Length": "0"])
+            task.didReceive(missing ?? URLResponse(url: url, mimeType: nil, expectedContentLength: 0, textEncodingName: nil))
+            task.didFinish()
             return
         }
         // res 与 book 不同 host，fetch 书籍需 CORS 头。
@@ -59,10 +73,10 @@ final class ReaderSchemeHandler: NSObject, WKURLSchemeHandler {
         }
     }
 
-    /// 书籍文件的 scheme URL（文件名百分号编码）。
+    /// 书籍文件的 scheme URL（与宿主页同源；文件名百分号编码）。
     static func bookURL(for fileURL: URL) -> String {
         let raw = fileURL.lastPathComponent
         let name = raw.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? raw
-        return "\(scheme)://book/\(name)"
+        return "\(scheme)://res/__book__/\(name)"
     }
 }
