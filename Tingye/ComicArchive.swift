@@ -1,18 +1,18 @@
 import Foundation
 import ReadiumZIPFoundation
 
-// MARK: - 漫画压缩包分发（CBZ / CBT 已落地；CBR / CB7 留接口）
+// MARK: - 漫画压缩包分发（CBZ / CBT / CBR / CB7）
 
 /// 漫画导入的统一归档接口：只暴露 ComicImporter 需要的两件事——普通文件条目
 /// 路径列表与按路径批量取数据，语义与 SafeArchive 对齐（缺失路径抛
 /// 「压缩书籍缺少资源」、同名条目先到先得）。
-/// 后端：CBZ / 图片 ZIP 走既有 SafeArchive（ZIPFoundation，本轮导入优化的
-/// 批量流式提取）；CBT 走仓内纯 Swift 的 TarArchive；CBR（RAR）与 CB7（7z）
-/// 暂未接入解码库，在 open 时给出明确的未支持报错，不静默失败。
+/// 后端：CBZ / 图片 ZIP 走既有 SafeArchive（ZIPFoundation）；CBT 走仓内纯 Swift
+/// 的 TarArchive；CBR（RAR/RAR5）与 CB7（7z）走 vendored libarchive（BSD-2）。
 final class ComicArchive {
     private enum Backend {
         case zip(SafeArchive)
         case tar(TarArchive)
+        case libarchive(LibarchiveReader)
     }
 
     private let backend: Backend
@@ -30,6 +30,9 @@ final class ComicArchive {
         case "cbt":
             let tar = try TarArchive(url: url)
             return ComicArchive(backend: .tar(tar), filePaths: tar.entries.map(\.path))
+        case "cbr", "cb7", "rar", "7z":
+            let reader = try LibarchiveReader(url: url)
+            return ComicArchive(backend: .libarchive(reader), filePaths: try reader.listPaths())
         default:
             let zip = try SafeArchive(url: url)
             return ComicArchive(backend: .zip(zip), filePaths: zip.archive.filter { $0.type == .file }.map(\.path))
@@ -40,6 +43,7 @@ final class ComicArchive {
         switch backend {
         case .zip(let zip): return try zip.data(for: paths)
         case .tar(let tar): return try tar.data(for: paths)
+        case .libarchive(let reader): return try reader.data(for: paths)
         }
     }
 }

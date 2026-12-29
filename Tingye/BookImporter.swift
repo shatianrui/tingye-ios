@@ -28,7 +28,7 @@ enum ImportableFile {
         "epub": .epub, "docx": .docx, "pdf": .pdf, "json": .json,
         "mobi": .mobi, "azw": .mobi, "azw3": .mobi, "prc": .mobi,
         "cbz": .comic, "zip": .comic, "cbt": .comic,
-        "cbr": .convert("CBR（RAR）"), "cb7": .convert("CB7（7z）"),
+        "cbr": .comic, "cb7": .comic, "rar": .comic, "7z": .comic,
         "html": .html, "htm": .html, "xhtml": .html,
         "md": .markdown, "markdown": .markdown, "txt": .text, "text": .text
     ]
