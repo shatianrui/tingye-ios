@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+<description><title-info><book-title>FB2 测试书</book-title><author><first-name>听</first-name><last-name>叶</last-name></author></title-info></description>
+<body><title><p>FB2 测试书</p></title>
+<section><title><p>第一节</p></title><p>这是第一节的第一段。</p><p>第二段内容。</p></section>
+<section><title><p>第二节</p></title><p>第二节正文。</p></section>
+</body></FictionBook>

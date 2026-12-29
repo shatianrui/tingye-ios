@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #fbf7ee; }
+  foliate-view { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<foliate-view id="view"></foliate-view>
+<!-- esbuild 将 foliate-js（ESM）打包为 IIFE：WKWebView file:// 下模块受 CORS 限制，经典脚本无此问题。 -->
+<script src="foliate.bundle.js"></script>
+<script>
+const view = document.getElementById('view')
+const send = m => window.webkit.messageHandlers.foliate.postMessage(m)
+window.addEventListener('error', e => send({ type: 'error', message: 'window: ' + e.message }))
+window.addEventListener('unhandledrejection', e => send({ type: 'error', message: 'promise: ' + String(e.reason && e.reason.message || e.reason) }))
+send({ type: 'boot' })
+const flat = (items, out = []) => {
+  for (const it of items ?? []) {
+    out.push({ title: it.label ?? '', href: it.href ?? '' })
+    if (it.subitems) flat(it.subitems, out)
+  }
+  return out
+}
+view.addEventListener('relocate', e => {
+  const d = e.detail ?? {}
+  send({ type: 'relocated', fraction: d.fraction ?? 0,
+         label: d.tocItem?.label ?? '', page: d.pageItem?.label ?? '' })
+})
+view.addEventListener('load', e => {
+  // 内链跳转在宿主内完成，避免 WKWebView 顶层导航离开宿主页。
+  try { e.preventDefault?.() } catch {}
+})
+window.openBook = async (path, fraction) => {
+  try {
+    await view.open(path)
+    try {
+      view.renderer.setStyles({
+        fontSize: '19px', lineHeight: '1.85', color: '#2b2620',
+        background: '#fbf7ee', fontFamily: 'serif',
+        paddingLeft: '24px', paddingRight: '24px',
+      })
+    } catch {}
+    send({ type: 'bookReady', toc: flat(view.book?.toc),
+           sections: view.book?.sections?.length ?? 0 })
+    if (fraction > 0) { try { await view.goToFraction(fraction) } catch {} }
+  } catch (e) {
+    send({ type: 'error', message: String(e && e.message || e) })
+  }
+}
+window.jumpTo = href => view.goTo(href).catch(e => send({ type: 'error', message: String(e) }))
+window.goToFraction = f => view.goToFraction(f).catch(() => {})
+</script>
+</body>
+</html>

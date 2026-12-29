@@ -1381,8 +1381,11 @@ struct LibraryDisk: Sendable {
         guard UUID(uuidString: value) != nil else { throw ReaderError.message("Publication 缓存版本无效。") }
         return value
     }
+    /// 保留原件的格式：EPUB 默认；MOBI/AZW3/FB2 供 foliate-js 网页渲染。
+    static let retainedSourceFormats: Set<String> = ["EPUB", "MOBI", "AZW", "AZW3", "PRC", "FB2"]
+
     func sourceURL(for book: Book) throws -> URL? {
-        guard book.format.uppercased() == "EPUB", let source = book.epubSource, source.isValid(for: book.id) else { return nil }
+        guard Self.retainedSourceFormats.contains(book.format.uppercased()), let source = book.epubSource, source.isValid(for: book.id) else { return nil }
         let url = root.appendingPathComponent(source.relativePath)
         let sidecar = try publicationDirectory(book.id).appendingPathComponent("source.json")
         guard let saved = try? JSONDecoder().decode(EPUBSource.self, from: Data(contentsOf: sidecar)), saved == source,
@@ -1399,7 +1402,7 @@ struct LibraryDisk: Sendable {
         book.fields.removeValue(forKey: Self.originalManifestField); readable.fields.removeValue(forKey: Self.originalManifestField)
         book.epubSource = nil; readable.epubSource = nil
         if source == nil { book.fields.removeValue(forKey: "epubTextMap"); readable.fields.removeValue(forKey: "epubTextMap") }
-        if book.format.uppercased() == "EPUB", let source {
+        if Self.retainedSourceFormats.contains(book.format.uppercased()), let source {
             book.epubSource = EPUBSource(relativePath: EPUBSource.path(book.id), sha256: source.sha256,
                                          origin: origin, mappingVersion: EPUBSource.currentMappingVersion)
             readable.epubSource = book.epubSource

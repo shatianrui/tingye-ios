@@ -124,13 +124,20 @@ final class EPUBJSWebViewHost: ObservableObject {
     var onMessage: (([String: Any]) -> Void)?
     private(set) var webView: WKWebView?
     private var loaded = false
+    private var pendingOpen = false
 
     /// 创建并返回唯一的 WKWebView（SwiftUI makeUIView 与 task 共用）。
     func ensureWebView() -> WKWebView {
         if let webView { return webView }
         let config = WKWebViewConfiguration()
         config.userContentController.add(EPUBJSMessageHandler(host: self), name: "epubjs")
-        let web = WKWebView(frame: .zero, configuration: config)
+        let handler = ReaderSchemeHandler()
+        handler.roots = [
+            "res": Bundle.main.resourceURL!.appendingPathComponent("epubjs", isDirectory: true),
+            "book": bookURL?.deletingLastPathComponent() ?? FileManager.default.temporaryDirectory,
+        ]
+        config.setURLSchemeHandler(handler, forURLScheme: ReaderSchemeHandler.scheme)
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
         web.backgroundColor = .white
         web.scrollView.bounces = false
         webView = web
@@ -141,14 +148,18 @@ final class EPUBJSWebViewHost: ObservableObject {
         guard !loaded, let bookURL else { return }
         loaded = true
         let web = ensureWebView()
-        guard let html = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "epubjs") else { return }
-        // 允许读取宿主页目录与书籍文件目录（仅本地文件，无网络权限）
-        web.loadFileURL(html, allowingReadAccessTo: bookURL.deletingLastPathComponent())
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self, weak web] in
-            guard let self, let web else { return }
-            let cfi = self.initialCFI ?? ""
-            web.evaluateJavaScript("window.openBook(\(jsString(bookURL.path)), \(jsString(cfi)))", completionHandler: nil)
+        // 自定义 scheme 同源供给宿主资源与书籍原件（仅本地文件，无网络权限）
+        web.load(URLRequest(url: URL(string: "\(ReaderSchemeHandler.scheme)://res/index.html")!))
+        pendingOpen = true
+    }
+
+    fileprivate func receive(_ msg: [String: Any]) {
+        if (msg["type"] as? String) == "boot", pendingOpen, let bookURL {
+            pendingOpen = false
+            let cfi = initialCFI ?? ""
+            webView?.evaluateJavaScript("window.openBook(\(jsString(ReaderSchemeHandler.bookURL(for: bookURL))), \(jsString(cfi)))", completionHandler: nil)
         }
+        onMessage?(msg)
     }
 
     func jump(href: String) {
@@ -167,7 +178,7 @@ private final class EPUBJSMessageHandler: NSObject, WKScriptMessageHandler {
     weak var host: EPUBJSWebViewHost?
     init(host: EPUBJSWebViewHost) { self.host = host }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        if let dict = message.body as? [String: Any] { host?.onMessage?(dict) }
+        if let dict = message.body as? [String: Any] { host?.receive(dict) }
     }
 }
 

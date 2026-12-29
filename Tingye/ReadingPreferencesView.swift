@@ -433,6 +433,7 @@ struct ReaderPreferenceSlider: View {
 /// 不常用的排版项：行距、段距、边距、缩进、对齐、双页、恢复默认。
 private struct MoreTypographyView: View {
     @AppStorage("reader.epubjs") private var epubjsExperimental = false
+    @AppStorage("reader.foliate") private var foliateEnabled = true
     var allowsEdition = true
     private var layout = ReaderLayoutSettings()
     @AppStorage("reader.doublePage") private var doublePage = true
@@ -445,6 +446,10 @@ private struct MoreTypographyView: View {
                 Toggle("网页渲染 EPUB（epub.js）", isOn: $epubjsExperimental)
                     .accessibilityIdentifier("prefs.epubjs")
                 Text("用 WKWebView + 本地 epub.js 渲染可重排 EPUB，与默认 Readium 渲染并存；仅本地文件，不联网。进度与默认阅读器共用。")
+                    .font(.caption2).foregroundStyle(Theme.ink3)
+                Toggle("网页渲染 MOBI/FB2（foliate-js）", isOn: $foliateEnabled)
+                    .accessibilityIdentifier("prefs.foliate")
+                Text("Foliate 同款渲染器接管 MOBI/AZW3/FB2（含 KF8）；关闭后 MOBI 回退自研解析。FB2 始终由 foliate-js 渲染。")
                     .font(.caption2).foregroundStyle(Theme.ink3)
             }
             Section("护眼与握持") {

@@ -1,0 +1,11 @@
+foliate-js — MIT License — Copyright (c) 2024 John Factotum
+https://github.com/johnfactotum/foliate-js
+Used to render MOBI/AZW3 (KF8) and FB2 books in the experimental web reader.
+
+vendor/zip.js — BSD-3-Clause — Copyright (c) 2023 Gildas Lormeau
+https://github.com/gildas-lormeau/zip.js (vendored by foliate-js)
+
+vendor/fflate.js — MIT License — Copyright (c) 2023 Arjun Barrett
+https://github.com/101arrowz/fflate (vendored by foliate-js)
+
+Full license texts: see LICENSE (foliate-js MIT) and upstream repositories.

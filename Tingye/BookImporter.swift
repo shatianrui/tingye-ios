@@ -2,6 +2,7 @@ import Foundation
 import CoreFoundation
 import PDFKit
 import ReadiumZIPFoundation
+import SwiftSoup
 
 /// 本地、远程和 WiFi 统一按此分发；识别格式不代表可以直接导入。
 enum ImportableFile {
@@ -12,7 +13,7 @@ enum ImportableFile {
         var rejection: String? {
             switch self {
             case .convert(let name): return "暂不支持 \(name) 漫画包，请先转换为 CBZ 后重新导入。"
-            case .unknown: return "不支持此文件格式。支持 EPUB、MOBI、AZW、AZW3、PRC、TXT、PDF、HTML、Markdown、DOCX、CBZ、图片 ZIP、CBT 和听页备份 JSON。"
+            case .unknown: return "不支持此文件格式。支持 EPUB、MOBI、AZW、AZW3、PRC、FB2、TXT、PDF、HTML、Markdown、DOCX、CBZ、CBR、CB7、图片 ZIP、CBT 和听页备份 JSON。"
             default: return nil
             }
         }
@@ -29,6 +30,7 @@ enum ImportableFile {
         "mobi": .mobi, "azw": .mobi, "azw3": .mobi, "prc": .mobi,
         "cbz": .comic, "zip": .comic, "cbt": .comic,
         "cbr": .comic, "cb7": .comic, "rar": .comic, "7z": .comic,
+        "fb2": .text,
         "html": .html, "htm": .html, "xhtml": .html,
         "md": .markdown, "markdown": .markdown, "txt": .text, "text": .text
     ]
@@ -67,7 +69,15 @@ enum BookImporter {
             return Imported(book: try snapshot.book.validated(), source: source)
         }
         if format == .docx { return Imported(book: try docx(url, title: title).validated()) }
-        if format == .mobi { return Imported(book: try MobiReader.book(url, fallbackTitle: title).validated()) }
+        if format == .mobi {
+            // 保留原件供 foliate-js 渲染 KF8/AZW3；老 MOBI 仍转原生章节作回退。
+            let source = try EPUBSourceStaging(copying: url)
+            return Imported(book: try MobiReader.book(url, fallbackTitle: title).validated(), source: source)
+        }
+        if ext == "fb2" {
+            let source = try EPUBSourceStaging(copying: url)
+            return Imported(book: try fb2(url, title: title).validated(), source: source)
+        }
         if format == .comic { return Imported(book: try ComicImporter.book(url, title: title).validated()) }
         // Mapped when possible: decoding/JSON parsing below fault pages in on demand instead of
         // charging the whole file to resident memory up front (matters for 100 MB+ books).
@@ -96,6 +106,26 @@ enum BookImporter {
         guard chapters.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { throw ReaderError.message("未找到可阅读的文字。") }
         return Imported(book: try Book(title: title, format: ext.uppercased(), chapters: chapters).validated())
     }
+    /// FB2（FictionBook 2）原生回退解析：顶层 section 分章；默认渲染走 foliate-js。
+    static func fb2(_ url: URL, title: String) throws -> Book {
+        let text = try decode(try Data(contentsOf: url, options: .mappedIfSafe))
+        let doc = try SwiftSoup.parse(text)
+        let bookTitle = (try? doc.select("title-info book-title").first()?.text()) ?? title
+        var chapters: [Chapter] = []
+        for sec in try doc.select("body > section").array() {
+            let secTitle = (try? sec.select("> title").first()?.text()) ?? "正文"
+            let body = try sec.select("p").array().map { try $0.text() }.joined(separator: "\n")
+            chapters.append(Chapter(title: secTitle, text: body))
+        }
+        if chapters.isEmpty {
+            chapters = [Chapter(title: bookTitle, text: (try? doc.select("body").text()) ?? "")]
+        }
+        guard chapters.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            throw ReaderError.message("未找到可阅读的文字。")
+        }
+        return Book(title: bookTitle.isEmpty ? title : bookTitle, format: "FB2", chapters: chapters)
+    }
+
     static func decode(_ data: Data) throws -> String {
         if let text = String(data: data, encoding: .utf8) { return normalize(text) }
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let text = String(data: data, encoding: .utf16) { return normalize(text) }
