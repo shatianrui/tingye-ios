@@ -17,6 +17,7 @@ struct ShelfView: View {
     @State private var importResultsToken = UUID()
     @State private var showingImportResults = false
     @State private var searching = false
+    @State private var showingFullText = false
     @State private var showingGroups = false
     @State private var showingViewOptions = false
     @AppStorage("shelf.recentSearches") private var savedSearches = ""
@@ -747,9 +748,18 @@ struct ShelfView: View {
             Text(kind == "comics" ? "搜索所有分组中的漫画" : "搜索所有分组中的书籍")
                 .font(.caption)
                 .foregroundStyle(Theme.ink3)
+            Button { showingFullText = true } label: {
+                Label("全文搜索正文", systemImage: "text.viewfinder")
+                    .font(.subheadline.weight(.medium))
+                    .frame(minHeight: Theme.iconButtonSize)
+            }
+            .accessibilityIdentifier("shelf.fulltext")
         }
         .frame(maxWidth: .infinity)
         .onAppear { searchFocused = true }
+        .sheet(isPresented: $showingFullText) {
+            NavigationStack { FullTextSearchView().environmentObject(model) }
+        }
     }
 
     private func consumeSearchRequest() {
