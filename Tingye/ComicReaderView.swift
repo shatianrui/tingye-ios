@@ -24,6 +24,7 @@ struct ComicReaderView: View {
     @State private var showingPages = false
     @State private var pagesGrid = false
     @State private var ocrItem: OCRScanItem?
+    @State private var showingServerSync = false
     @State private var showingHelp = false
     @State private var onlyBookmarks = false
     @State private var pageJumpRevision = 0
@@ -181,6 +182,9 @@ struct ComicReaderView: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: chrome)
         .sheet(isPresented: $showingPages) { pageDirectory }
         .sheet(item: $ocrItem) { item in OCRScanView(image: item.image) }
+        .sheet(isPresented: $showingServerSync) {
+            ServerSyncView(bookTitle: book.title, currentPage: page) { goToPage($0) }
+        }
         .alert("漫画阅读操作", isPresented: $showingHelp) {
             Button("知道了", role: .cancel) {}
         } message: {
@@ -242,6 +246,10 @@ struct ComicReaderView: View {
                     ReaderMenuLabel(icon: "text.viewfinder", title: "识别")
                 }
                 .accessibilityIdentifier("comic.ocr")
+                Button { showingServerSync = true } label: {
+                    ReaderMenuLabel(icon: "arrow.triangle.2.circlepath", title: "同步")
+                }
+                .accessibilityIdentifier("comic.serversync")
             }
             .buttonStyle(.plain)
         } playback: {

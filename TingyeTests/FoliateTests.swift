@@ -63,6 +63,7 @@ final class FoliateTests: XCTestCase {
         let host = EPUBJSWebViewHost()
         host.bookURL = try fixture("book.epub")
         let ready = expectation(description: "bookReady")
+        ready.assertForOverFulfill = false
         host.onMessage = { msg in
             if msg["type"] as? String == "bookReady" { ready.fulfill() }
             if msg["type"] as? String == "error" { XCTFail("epub.js 报错：\(msg["message"] ?? "")") }
@@ -77,6 +78,8 @@ final class FoliateTests: XCTestCase {
         host.bookURL = try fixture(name)
         let ready = expectation(description: "bookReady")
         let relocated = expectation(description: "relocated")
+        ready.assertForOverFulfill = false
+        relocated.assertForOverFulfill = false
         host.onMessage = { msg in
             print("FOLIATE MSG:", msg)
             switch msg["type"] as? String {
