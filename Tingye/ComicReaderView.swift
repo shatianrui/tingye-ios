@@ -22,6 +22,7 @@ struct ComicReaderView: View {
     @State private var chrome = false
     @State private var menuHeight: CGFloat = 210
     @State private var showingPages = false
+    @State private var pagesGrid = false
     @State private var showingHelp = false
     @State private var onlyBookmarks = false
     @State private var pageJumpRevision = 0
@@ -75,6 +76,28 @@ struct ComicReaderView: View {
                         releaseRestore()
                     }
                 }
+                .padding(.bottom, chrome ? menuHeight + 12 : 0)
+                .ignoresSafeArea(edges: chrome ? [] : .all)
+            } else if mode == "double" {
+                // 双页连看：每屏一对页（左偶右奇），page 记录该对的左页。
+                let pairs = (count + 1) / 2
+                TabView(selection: Binding(get: { min(page / 2, max(0, pairs - 1)) },
+                                            set: { page = min($0 * 2, max(0, count - 1)) })) {
+                    ForEach(0..<pairs, id: \.self) { p in
+                        HStack(spacing: 0) {
+                            ComicPage(book: book, index: p * 2, fit: .width, onTap: toggle, version: contentVersion)
+                                .frame(maxWidth: .infinity)
+                            if p * 2 + 1 < count {
+                                ComicPage(book: book, index: p * 2 + 1, fit: .width, onTap: toggle, version: contentVersion)
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity)
+                            }
+                        }
+                        .tag(p)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
                 .padding(.bottom, chrome ? menuHeight + 12 : 0)
                 .ignoresSafeArea(edges: chrome ? [] : .all)
             } else {
@@ -234,10 +257,12 @@ struct ComicReaderView: View {
                                  title: { $0 ? "书签 \(bookmarks.count)" : "全部页面" },
                                  onSelect: { onlyBookmarks = $0 })
                         .accessibilityLabel("页面类型").listRowBackground(Color.clear)
+                    if pagesGrid { pagesGridBody }
                     if onlyBookmarks && directoryPages.isEmpty {
                         Text("还没有书签。阅读时轻点顶部的书签图标，保存当前页。")
                             .font(.subheadline).foregroundStyle(Theme.ink2).listRowBackground(Color.clear)
                     }
+                    if !pagesGrid {
                     ForEach(directoryPages, id: \.self) { index in
                         Button { goToPage(index); showingPages = false } label: {
                             PaperCard(padding: Theme.space3) {
@@ -256,19 +281,56 @@ struct ComicReaderView: View {
                         }
                         .buttonStyle(.plain).listRowBackground(Color.clear).id(index)
                     }
+                    }
                 }
                 .editorialList()
                 .navigationTitle("页面目录").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showingPages = false } } }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { pagesGrid.toggle() } label: {
+                            ThemeIcon(symbol: pagesGrid ? "list.bullet" : "square.grid.2x2", size: 20)
+                        }
+                        .accessibilityLabel(pagesGrid ? "切换为列表" : "切换为缩略图网格")
+                    }
+                    ToolbarItem(placement: .confirmationAction) { Button("完成") { showingPages = false } }
+                }
                 .onAppear { proxy.scrollTo(page, anchor: .center) }
             }
         }
         .tint(Theme.clayDeep).presentationDetents([.medium, .large])
     }
+    /// 缩略图网格（poji 式）：4 列小图 + 页码，点按跳转。
+    private var pagesGridBody: some View {
+        let columns = [GridItem(.adaptive(minimum: 72), spacing: 10)]
+        return LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(directoryPages, id: \.self) { index in
+                Button { goToPage(index); showingPages = false } label: {
+                    ZStack(alignment: .bottomLeading) {
+                        ComicPage(book: book, index: index, fit: .thumbnail, version: contentVersion)
+                            .frame(height: 110).clipped()
+                            .overlay {
+                                if index == page { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent, lineWidth: 2) }
+                            }
+                        Text(String(format: "%02d", index + 1))
+                            .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Color.black.opacity(0.55), in: Capsule())
+                            .padding(4)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("第 \(index + 1) 页")
+            }
+        }
+        .listRowBackground(Color.clear)
+    }
+
     private var modeLabel: String {
         switch mode {
         case "rtl": "从右向左"
         case "vertical": "上下滚动"
+        case "double": "双页连看"
         default: "从左向右"
         }
     }
@@ -477,7 +539,7 @@ private struct ZoomableComicImage: UIViewRepresentable {
 /// 漫画阅读方式：全局默认（新加入的漫画使用）+ 每部漫画自己的选择。
 enum ComicPreset {
     static let defaultKey = "comic.mode"
-    static let modes: [(value: String, label: String)] = [("ltr", "左右翻页（从左到右）"), ("rtl", "左右翻页（日漫，从右到左）"), ("vertical", "上下滚动（条漫）")]
+    static let modes: [(value: String, label: String)] = [("ltr", "左右翻页（从左到右）"), ("rtl", "左右翻页（日漫，从右到左）"), ("vertical", "上下滚动（条漫）"), ("double", "双页连看")]
     static func key(_ id: String) -> String { "comic.mode." + id }
     static var defaultMode: String { UserDefaults.standard.string(forKey: defaultKey) ?? "ltr" }
     static func mode(for id: String) -> String { UserDefaults.standard.string(forKey: key(id)) ?? defaultMode }

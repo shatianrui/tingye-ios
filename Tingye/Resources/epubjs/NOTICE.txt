@@ -1,0 +1,3 @@
+epubjs/epub.min.js  — epub.js v0.3.93 (futurepress/epub.js), BSD-2-Clause, https://github.com/futurepress/epub.js
+jszip.min.js       — JSZip v3.10.1, MIT, https://github.com/Stuk/jszip
+均为本地离线渲染用，不联网。

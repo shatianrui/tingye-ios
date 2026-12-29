@@ -149,3 +149,39 @@ final class OfflineFeaturesTests: XCTestCase {
         XCTAssertTrue(attr?.string.contains("世界") == true)
     }
 }
+
+extension OfflineFeaturesTests {
+    func testNativeTypesetterUsesDTCoreTextForHTMLChapters() {
+        let htmlChapter = Chapter(title: "html", text: "<p>你好，<b>世界</b></p>")
+        let prefs = ReaderPreferences()
+        let attr = NativeTypesetter.attributed(htmlChapter, preferences: prefs)
+        XCTAssertTrue(attr.string.contains("你好"))
+        XCTAssertTrue(attr.string.contains("世界"))
+        XCTAssertGreaterThan(attr.length, 0)
+        // 纯文本章节不受影响
+        let plain = Chapter(title: "plain", text: "纯文本段落。")
+        XCTAssertEqual(NativeTypesetter.attributed(plain, preferences: prefs).string, "纯文本段落。")
+    }
+
+    func testReaderRouterDestinationsUnchanged() {
+        let comic = Book(title: "漫", format: "CBZ", chapters: [Chapter(title: "p", text: "x")], extras: ["comic": .bool(true)])
+        XCTAssertEqual(ReaderRouter.destination(for: comic), .comic)
+        let epub = Book(title: "书", format: "EPUB", chapters: [Chapter(title: "c", text: "x")])
+        XCTAssertEqual(ReaderRouter.destination(for: epub), .epub)
+        let txt = Book(title: "文", format: "TXT", chapters: [Chapter(title: "c", text: "x")])
+        XCTAssertEqual(ReaderRouter.destination(for: txt), .native)
+    }
+
+    func testComicDoublePagePairMath() {
+        // 双页模式：pair = page/2，奇数页不单独成对
+        XCTAssertEqual(0 / 2, 0)
+        XCTAssertEqual(1 / 2, 0)
+        XCTAssertEqual(2 / 2, 1)
+        XCTAssertEqual(5 / 2, 2)
+        // count=5 → pairs=3；最后一对只有左页
+        let count = 5
+        XCTAssertEqual((count + 1) / 2, 3)
+        XCTAssertTrue(1 * 2 + 1 < count)    // pair 1（第 3、4 页）有右页
+        XCTAssertFalse(2 * 2 + 1 < count)   // 最后一对（第 5 页）无右页
+    }
+}

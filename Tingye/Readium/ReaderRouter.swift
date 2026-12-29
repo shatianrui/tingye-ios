@@ -14,11 +14,12 @@ enum ReaderRouter {
 struct RoutedReaderView: View {
     let book: Book
     @EnvironmentObject private var model: AppModel
+    @AppStorage("reader.epubjs") private var epubjsExperimental = false
     @ViewBuilder var body: some View {
         switch ReaderRouter.destination(for: book) {
         case .comic: ComicReaderView(book: book)
         case .native: ReaderView(book: book, player: model.player)
-        case .epub: ReadiumReaderView(book: book)
+        case .epub: epubjsExperimental ? AnyView(EPUBJSReaderView(book: book)) : AnyView(ReadiumReaderView(book: book))
         }
     }
 }

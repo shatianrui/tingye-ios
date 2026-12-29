@@ -47,13 +47,20 @@ enum ReadiumFontProvider {
         let face: String?
         var fontFamily: FontFamily { base.fontFamily }
         var alternates: [FontFamily] { base.alternates }
-        func inject(in html: String, servingFile: (FileURL) throws -> any AbsoluteURL) throws -> String {
-            try base.inject(in: html) { source -> any AbsoluteURL in
-                let served = try servingFile(source)
-                guard let face, var components = URLComponents(string: served.string) else { return served }
-                components.fragment = face
-                return components.string.flatMap { AnyURL(string: $0)?.absoluteURL } ?? served
+        var fontFiles: [FileURL] { base.fontFiles }
+        func inject(in html: String, servedFiles: [FileURL: any AbsoluteURL]) throws -> String {
+            // Toolkit 4.0 把 servingFile 闭包改成了 servedFiles 字典；TTC face fragment 仍在改写后附上。
+            var served = servedFiles
+            if let face, let source = base.fontFiles.first {
+                if let url = served[source] {
+                    var components = URLComponents(string: url.string)
+                    components?.fragment = face
+                    if let rewritten = components?.string.flatMap({ AnyURL(string: $0)?.absoluteURL }) {
+                        served[source] = rewritten
+                    }
+                }
             }
+            return try base.inject(in: html, servedFiles: served)
         }
     }
     static func lineHeight(for key: String, size: Double, files: [FontFile]) -> Double {

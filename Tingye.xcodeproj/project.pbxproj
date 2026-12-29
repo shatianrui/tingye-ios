@@ -69,6 +69,7 @@
 		442DB5E2B3D0514318207E53 /* Dictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B48FF34472D14577C80B4F9 /* Dictionary.swift */; };
 		A6CEADB064AC440485C1D44F /* OPDS2.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0160D6DD263B2D036D9F3CF /* OPDS2.swift */; };
 		B360D8ABCA63C7D1815AC829 /* HTMLText.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAE214E5E51CE896D224BA62 /* HTMLText.swift */; };
+		C967B7AE2584C62128B43499 /* EPUBJSReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FADDA6E58F04A9C81FE414D4 /* EPUBJSReader.swift */; };
 		D92714EFB66508E9A82461EA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16CECC27AA836CF92CEA7F18 /* Theme.swift */; };
 		DA453AB3B8F3B62BC16CD003 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 247E674DABAB45B90D02083D /* Foundation.framework */; };
 		FA30DD39307FD4F000C4C5F7 /* Lucide-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = FA30DD38307FD4F000C4C5F7 /* Lucide-LICENSE.txt */; };
@@ -114,6 +115,7 @@
 		2C7A56957B278DFA40831F13 /* ECDICT-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9DDF6D6BA6982204EE201B84 /* ECDICT-NOTICE.txt */; };
 		9866BCABA623BF9FA2E1983C /* espeak-ng-data.zip in Resources */ = {isa = PBXBuildFile; fileRef = C18F0E0505256ADD7CF42439 /* espeak-ng-data.zip */; };
 		91C7F0F17EF8BCD549DC65F6 /* piper-zh-xiaoya in Resources */ = {isa = PBXBuildFile; fileRef = 7BD0777B951AAE33404C5C8A /* piper-zh-xiaoya */; };
+		2645DC9009BA1CAB9A7DD806 /* epubjs in Resources */ = {isa = PBXBuildFile; fileRef = D63C1D6FADDC14AAF0113147 /* epubjs */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -137,6 +139,7 @@
 		4B48FF34472D14577C80B4F9 /* Dictionary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Dictionary.swift; sourceTree = "<group>"; };
 		E0160D6DD263B2D036D9F3CF /* OPDS2.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OPDS2.swift; sourceTree = "<group>"; };
 		CAE214E5E51CE896D224BA62 /* HTMLText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HTMLText.swift; sourceTree = "<group>"; };
+		FADDA6E58F04A9C81FE414D4 /* EPUBJSReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EPUBJSReader.swift; sourceTree = "<group>"; };
 		16CECC27AA836CF92CEA7F18 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		19276B899D183EF8BB8323BF /* Noto-OFL.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "Noto-OFL.txt"; sourceTree = "<group>"; };
 		247E674DABAB45B90D02083D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -222,6 +225,7 @@
 		9DDF6D6BA6982204EE201B84 /* ECDICT-NOTICE.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "ECDICT-NOTICE.txt"; sourceTree = "<group>"; };
 		C18F0E0505256ADD7CF42439 /* espeak-ng-data.zip */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = archive.zip; path = "espeak-ng-data.zip"; sourceTree = "<group>"; };
 		7BD0777B951AAE33404C5C8A /* piper-zh-xiaoya */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "piper-zh-xiaoya"; sourceTree = "<group>"; };
+		D63C1D6FADDC14AAF0113147 /* epubjs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "epubjs"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -282,6 +286,7 @@
 				9DDF6D6BA6982204EE201B84 /* ECDICT-NOTICE.txt */,
 				C18F0E0505256ADD7CF42439 /* espeak-ng-data.zip */,
 				7BD0777B951AAE33404C5C8A /* piper-zh-xiaoya */,
+				D63C1D6FADDC14AAF0113147 /* epubjs */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -333,6 +338,7 @@
 				5BE2C01E67FCC9B7463FE3F1 /* GeneralSettingsView.swift */,
 				162E18902DAA19DBE7F6872F /* SpeechPlayer.swift */,
 				16CECC27AA836CF92CEA7F18 /* Theme.swift */,
+				FADDA6E58F04A9C81FE414D4 /* EPUBJSReader.swift */,
 				CAE214E5E51CE896D224BA62 /* HTMLText.swift */,
 				E0160D6DD263B2D036D9F3CF /* OPDS2.swift */,
 				4B48FF34472D14577C80B4F9 /* Dictionary.swift */,
@@ -536,6 +542,7 @@
 				2C7A56957B278DFA40831F13 /* ECDICT-NOTICE.txt in Resources */,
 				9866BCABA623BF9FA2E1983C /* espeak-ng-data.zip in Resources */,
 				91C7F0F17EF8BCD549DC65F6 /* piper-zh-xiaoya in Resources */,
+				2645DC9009BA1CAB9A7DD806 /* epubjs in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -615,6 +622,7 @@
 				5C1C07FF4DEA72D348F0BA55 /* GeneralSettingsView.swift in Sources */,
 				3354972A2291F173916C442F /* SpeechPlayer.swift in Sources */,
 				D92714EFB66508E9A82461EA /* Theme.swift in Sources */,
+				C967B7AE2584C62128B43499 /* EPUBJSReader.swift in Sources */,
 				B360D8ABCA63C7D1815AC829 /* HTMLText.swift in Sources */,
 				A6CEADB064AC440485C1D44F /* OPDS2.swift in Sources */,
 				442DB5E2B3D0514318207E53 /* Dictionary.swift in Sources */,
@@ -958,7 +966,7 @@
 				minimumVersion = 1.0.6;
 			};
 		};
-		9132BE6BE3494C6A8D3F5E83 /* XCRemoteSwiftPackageReference "Readium" */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/readium/swift-toolkit.git"; requirement = {kind = exactVersion; version = 3.11.1; }; };
+		9132BE6BE3494C6A8D3F5E83 /* XCRemoteSwiftPackageReference "Readium" */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/readium/swift-toolkit.git"; requirement = {kind = exactVersion; version = 4.0.0-alpha.3; }; };
 		11D452ADCA43E69068C7D770 /* XCRemoteSwiftPackageReference "SwiftSoup" */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/scinfu/SwiftSoup.git"; requirement = {kind = exactVersion; version = 2.13.5; }; };
 /* End XCRemoteSwiftPackageReference section */
 

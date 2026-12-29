@@ -201,7 +201,9 @@ final class ReadiumPreferencesTests: XCTestCase {
         let file = ReadiumFontProvider.FontFile(key: "custom:FaceOne", url: URL(fileURLWithPath: "/tmp/test.ttc"), postScript: "FaceOne")
         let declaration = try XCTUnwrap(ReadiumFontProvider.declarations(files: [file]).first)
         let served = try XCTUnwrap(AnyURL(string: "readium://assets/fonts/test.ttc")?.absoluteURL)
-        let html = try declaration.inject(in: "<html><head></head><body>字体</body></html>") { _ in served }
+        // Toolkit 4.0 起 inject 改用 servedFiles 字典
+        let source = try XCTUnwrap(FileURL(url: URL(fileURLWithPath: "/tmp/test.ttc")))
+        let html = try declaration.inject(in: "<html><head></head><body>字体</body></html>", servedFiles: [source: served])
         XCTAssertTrue(html.contains("test.ttc#FaceOne"))
         XCTAssertTrue(html.contains("FaceOne"))
         XCTAssertFalse(html.contains("file:///tmp"))

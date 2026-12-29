@@ -4,6 +4,12 @@ import UIKit
 
 enum NativeTypesetter {
     static func attributed(_ chapter: Chapter, preferences: ReaderPreferences) -> NSAttributedString {
+        let converted = ChineseConvert.apply(chapter.text, preferences.convert)
+        // HTML 化的 TXT/网文章节：走 DTCoreText 富文本排版（分页器对任意 NSAttributedString 生效）；
+        // marks 偏移基于纯文本，HTML 章节跳过划线覆盖。
+        if let rich = RichHTMLText.attributedIfHTML(converted, fontSize: CGFloat(preferences.fontSize)) {
+            return rich
+        }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = preferences.lineSpacing
         paragraph.paragraphSpacing = preferences.paragraphSpacing
@@ -11,7 +17,7 @@ enum NativeTypesetter {
         paragraph.alignment = preferences.justified ? .justified : .left
         var attributes: [NSAttributedString.Key: Any] = [.font: preferences.uiFont, .foregroundColor: UIColor(preferences.foreground), .paragraphStyle: paragraph]
         if preferences.letterSpacing != 0 { attributes[.kern] = preferences.letterSpacing }
-        let string = NSMutableAttributedString(string: ChineseConvert.apply(chapter.text, preferences.convert), attributes: attributes)
+        let string = NSMutableAttributedString(string: converted, attributes: attributes)
         for value in chapter.fields["marks"]?.array ?? [] {
             guard let mark = value.object, let start = mark["start"]?.int, let end = mark["end"]?.int, start >= 0, end > start, end <= string.length else { continue }
             var traits: UIFontDescriptor.SymbolicTraits = []

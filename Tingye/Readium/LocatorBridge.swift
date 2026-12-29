@@ -345,7 +345,7 @@ final class LocatorBridge {
         return result(.init(chapter: chapterHint ?? 0, position: 0), nil, .unresolved)
     }
     func resolve(link: ReadiumShared.Link) async -> LocatorResult? {
-        guard let publication, let locator = await publication.locate(link) else { return nil }
+        guard let publication, let locator = publication.locator(for: link) else { return nil }
         let chapter = map?.chapter(for: locator.href.string) ?? 0
         return result(.init(chapter: chapter, position: 0), StoredLocator.json(locator), .approximate)
     }

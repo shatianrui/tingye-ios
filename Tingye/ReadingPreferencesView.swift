@@ -432,6 +432,7 @@ struct ReaderPreferenceSlider: View {
 
 /// 不常用的排版项：行距、段距、边距、缩进、对齐、双页、恢复默认。
 private struct MoreTypographyView: View {
+    @AppStorage("reader.epubjs") private var epubjsExperimental = false
     var allowsEdition = true
     private var layout = ReaderLayoutSettings()
     @AppStorage("reader.doublePage") private var doublePage = true
@@ -440,6 +441,12 @@ private struct MoreTypographyView: View {
     var body: some View {
         Form {
             EditorialIntro(title: "细调阅读的节奏", detail: "字与字、段与段之间，留出适合自己的距离。")
+            Section("实验功能") {
+                Toggle("网页渲染 EPUB（epub.js）", isOn: $epubjsExperimental)
+                    .accessibilityIdentifier("prefs.epubjs")
+                Text("用 WKWebView + 本地 epub.js 渲染可重排 EPUB，与默认 Readium 渲染并存；仅本地文件，不联网。进度与默认阅读器共用。")
+                    .font(.caption2).foregroundStyle(Theme.ink3)
+            }
             Section("护眼与握持") {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
