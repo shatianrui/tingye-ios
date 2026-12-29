@@ -15,12 +15,15 @@ enum OfflineSpeech {
         let name: String
         let bundleDirectory: String   // Bundle 内目录，含 model.onnx 等
         let speakerID: Int
+        var kind: SherpaTTS.ModelKind = .vits
+        var installedDirectory: URL? = nil   // 按需下载的语音包目录（优先于 Bundle）
     }
 
     /// 内置模型：sherpa-onnx-vits-piper-zh_CN-xiao_ya-medium-int8（13MB→18.6MB onnx）
     static let bundled = ModelSpec(id: "zh-xiaoya-int8", name: "小雅 · 中文女声（内置离线模型）",
                                    bundleDirectory: "piper-zh-xiaoya", speakerID: 0)
-    static let catalog: [ModelSpec] = [bundled]
+    /// 内置 + 已安装的可选语音包（Kokoro 等）。
+    static var catalog: [ModelSpec] { [bundled] + VoicePacks.installedSpecs }
 
     static func model(id: String) -> ModelSpec {
         catalog.first { $0.id == id } ?? bundled
@@ -49,7 +52,8 @@ enum OfflineSpeech {
     }
 
     private static func modelDir(for spec: ModelSpec) -> URL? {
-        Bundle.main.url(forResource: spec.bundleDirectory, withExtension: nil)
+        if let installed = spec.installedDirectory { return installed }
+        return Bundle.main.url(forResource: spec.bundleDirectory, withExtension: nil)
     }
 
     // MARK: - 引擎缓存

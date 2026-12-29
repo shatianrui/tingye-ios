@@ -32,17 +32,52 @@ public struct SherpaModelConfig: Sendable {
     }
 }
 
-/// Offline neural TTS backed by sherpa-onnx vits models.
+/// Offline neural TTS backed by sherpa-onnx vits / kokoro models.
 public enum SherpaTTS {
     private static func cstr(_ path: String) -> UnsafePointer<CChar>? { UnsafePointer(strdup(path)) }
 
-    /// Create an engine for a vits model directory. Caller must release with `destroy(engine:)`.
+    public enum ModelKind: Sendable, Equatable { case vits, kokoro }
+
+    /// 目录含 voices.bin 即为 kokoro 多音色模型，否则 vits（piper）。
+    public static func modelKind(in dir: URL) -> ModelKind {
+        FileManager.default.fileExists(atPath: dir.appendingPathComponent("voices.bin").path) ? .kokoro : .vits
+    }
+
+    /// Create an engine for a vits/kokoro model directory. Caller must release with `destroy(engine:)`.
     public static func makeEngine(_ config: SherpaModelConfig) throws -> OpaquePointer {
         let dir = config.modelDir
-        let modelFile = dir.appendingPathComponent("model.onnx")
-        guard FileManager.default.fileExists(atPath: modelFile.path) else {
-            throw SherpaTTSError.modelMissing(modelFile.path)
+        let fm = FileManager.default
+        let modelFile = ["model.int8.onnx", "model.onnx"]
+            .map { dir.appendingPathComponent($0) }
+            .first { fm.fileExists(atPath: $0.path) }
+        guard let modelFile else {
+            throw SherpaTTSError.modelMissing(dir.appendingPathComponent("model.onnx").path)
         }
+        var model = SherpaOnnxOfflineTtsModelConfig()
+        model.num_threads = config.numThreads
+        model.debug = 0
+        if modelKind(in: dir) == .kokoro {
+            var kokoro = SherpaOnnxOfflineTtsKokoroModelConfig()
+            kokoro.model = cstr(modelFile.path)
+            kokoro.voices = cstr(dir.appendingPathComponent("voices.bin").path)
+            let tokens = dir.appendingPathComponent("tokens.txt")
+            if fm.fileExists(atPath: tokens.path) { kokoro.tokens = cstr(tokens.path) }
+            // 语音包自带 espeak-ng-data 优先，其次共享解压目录。
+            let ownEspeak = dir.appendingPathComponent("espeak-ng-data")
+            if fm.fileExists(atPath: ownEspeak.path) {
+                kokoro.data_dir = cstr(ownEspeak.path)
+            } else if let dataDir = config.dataDir, fm.fileExists(atPath: dataDir.path) {
+                kokoro.data_dir = cstr(dataDir.path)
+            }
+            let dict = dir.appendingPathComponent("dict")
+            if fm.fileExists(atPath: dict.path) { kokoro.dict_dir = cstr(dict.path) }
+            let lexicons = ["lexicon-zh.txt", "lexicon-us-en.txt", "lexicon-gb-en.txt"]
+                .map { dir.appendingPathComponent($0) }
+                .filter { fm.fileExists(atPath: $0.path) }
+            if !lexicons.isEmpty { kokoro.lexicon = cstr(lexicons.map(\.path).joined(separator: ",")) }
+            kokoro.length_scale = 1.0
+            model.kokoro = kokoro
+        } else {
         var vits = SherpaOnnxOfflineTtsVitsModelConfig()
         vits.model = cstr(modelFile.path)
         let tokens = dir.appendingPathComponent("tokens.txt")
@@ -63,16 +98,13 @@ public enum SherpaTTS {
         vits.noise_scale = 0.667
         vits.noise_scale_w = 0.8
         vits.length_scale = 1.0
-
-        var model = SherpaOnnxOfflineTtsModelConfig()
         model.vits = vits
-        model.num_threads = config.numThreads
-        model.debug = 0
+        }
 
         var ttsConfig = SherpaOnnxOfflineTtsConfig()
         ttsConfig.model = model
         ttsConfig.max_num_sentences = 2
-        let fsts = ["phone.fst", "number.fst", "date.fst", "rule.fst"]
+        let fsts = ["phone.fst", "number.fst", "date.fst", "rule.fst", "phone-zh.fst", "number-zh.fst", "date-zh.fst"]
             .map { dir.appendingPathComponent($0).path }
             .filter { FileManager.default.fileExists(atPath: $0) }
         if !fsts.isEmpty {

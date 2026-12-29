@@ -1138,6 +1138,13 @@ struct VoiceSettingsView: View {
                     TextField("例如 gemini-3.8-flash-tts", text: $modelName)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
+            } else if provider == "offline" {
+                Picker("模型", selection: $modelName) {
+                    ForEach(OfflineSpeech.catalog) { m in Text(m.name).tag(m.id) }
+                    if !OfflineSpeech.catalog.contains(where: { $0.id == modelName }) { Text(modelName).tag(modelName) }
+                }
+                .accessibilityIdentifier("voice.model")
+                VoicePackManager()
             } else {
                 Picker("模型", selection: $modelName) {
                     ForEach(presetModels, id: \.self) { Text($0).tag($0) }
@@ -1209,15 +1216,28 @@ struct VoiceSettingsView: View {
                     .autocorrectionDisabled()
             }
         } else if provider == "offline" {
-            Picker("说话人", selection: $voice) {
-                ForEach(OfflineSpeech.catalog) { m in
-                    Text("\(m.name)").tag("\(m.speakerID)")
+            if OfflineSpeech.catalog.first(where: { $0.id == modelName })?.kind == .kokoro {
+                Picker("说话人", selection: $voice) {
+                    ForEach(VoicePacks.kokoroChineseVoices, id: \.id) { v in
+                        Text("\(v.name.hasPrefix("zf") ? "中文女声" : "中文男声") \(v.name)").tag("\(v.id)")
+                    }
+                    ForEach(Array(VoicePacks.kokoroSpeakerNames.enumerated().prefix(3)), id: \.offset) { i, n in
+                        Text("英文 \(n)").tag("\(i)")
+                    }
+                    if Int(voice) == nil { Text("自定义序号 \(voice)").tag(voice) }
                 }
-                if !OfflineSpeech.catalog.contains(where: { "\($0.speakerID)" == voice }) {
-                    Text("自定义序号 \(voice)").tag(voice)
+                .accessibilityIdentifier("voice.voice")
+            } else {
+                Picker("说话人", selection: $voice) {
+                    ForEach(OfflineSpeech.catalog) { m in
+                        Text("\(m.name)").tag("\(m.speakerID)")
+                    }
+                    if !OfflineSpeech.catalog.contains(where: { "\($0.speakerID)" == voice }) {
+                        Text("自定义序号 \(voice)").tag(voice)
+                    }
                 }
+                .accessibilityIdentifier("voice.voice")
             }
-            .accessibilityIdentifier("voice.voice")
             DisclosureGroup("自定义说话人序号") {
                 TextField("模型内置说话人 id，默认 0", text: $voice)
                     .keyboardType(.numberPad).autocorrectionDisabled()
