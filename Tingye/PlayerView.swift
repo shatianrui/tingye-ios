@@ -1080,6 +1080,7 @@ struct VoiceSettingsView: View {
                 Text("系统声音 · 离线").tag("system")
                 Text("离线神经语音（本机 sherpa-onnx）").tag("offline")
                 Text("智谱 GLM").tag("glm")
+                Text("阿里百炼（DashScope）").tag("bailian")
                 Text("MiniMax").tag("minimax")
                 Text("Microsoft Azure").tag("azure")
                 Text("ElevenLabs").tag("elevenlabs")
@@ -1138,7 +1139,14 @@ struct VoiceSettingsView: View {
                     TextField("例如 gemini-3.8-flash-tts", text: $modelName)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
-            } else if provider == "offline" {
+            } else if provider == "bailian" {
+            Picker("音色", selection: $voice) {
+                ForEach(BailianSpeech.voices, id: \.value) { v in Text(v.label).tag(v.value) }
+                if !BailianSpeech.voices.contains(where: { $0.value == voice }) { Text(voice.isEmpty ? "未填写" : voice).tag(voice) }
+            }
+            TextField("音色 ID（如 Cherry，或方言音色）", text: $voice)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+        } else if provider == "offline" {
                 Picker("模型", selection: $modelName) {
                     ForEach(OfflineSpeech.catalog) { m in Text(m.name).tag(m.id) }
                     if !OfflineSpeech.catalog.contains(where: { $0.id == modelName }) { Text(modelName).tag(modelName) }
@@ -1308,6 +1316,7 @@ struct VoiceSettingsView: View {
         case "elevenlabs": return "使用你自己的 ElevenLabs API Key，多语言音色自然，带逐字时间戳。"
         case "openrouter": return "通过 OpenRouter API Key 使用中文语音模型，优先展示低成本选项。"
         case "gemini": return "使用你自己的 Google Gemini API Key，支持所有 Gemini API 可用模型与 30 种预置音色及扩展音色库。"
+        case "bailian": return "使用你自己的阿里云百炼 API Key 直连 DashScope Qwen-TTS；qwen3-tts-flash 有免费额度（以百炼控制台为准），含普通话与粤语/四川话等方言音色。"
         case "custom": return "连接任何兼容 OpenAI /audio/speech 接口的朗读服务，包括自建或本机运行的 TTS。"
         case "offline": return "完全在手机本机运行的神经语音模型（sherpa-onnx，开源 Apache-2.0），无需联网、无需密钥、不计费。内置中文女声模型，约 20 MB。"
         default: return "使用你自己的 API Key 直连服务商，音质更自然，按服务商计费。"
@@ -1321,6 +1330,7 @@ struct VoiceSettingsView: View {
         case "elevenlabs": return "Flash 与 Turbo 模型延迟更低，Multilingual 适合长篇听书。" + privacy
         case "openrouter": return "只列出支持中文且符合价格筛选的模型。试听和播放前会核验可用路由的报价。" + privacy
         case "gemini": return "直连 Google Gemini API（v1beta）。可点击「刷新 Gemini 模型列表」拉取当前密钥支持的全部模型，推荐优先选择带 tts 的语音模型（如 gemini-3.8-flash-tts、gemini-3.8-flash-lite-tts）。" + privacy
+        case "bailian": return "密钥在百炼控制台「API Key 管理」创建（sk- 开头）；软件不内置任何密钥，填写后仅存本机钥匙串。" + privacy
         case "custom": return "只接受 https 地址，或局域网 / 本机的 http 地址。模型与音色名以你的服务为准。" + privacy
         default: return "不经过听页服务器。" + privacy
         }
@@ -1328,6 +1338,7 @@ struct VoiceSettingsView: View {
     private var presetModels: [String] {
         switch provider {
         case "glm": return ["glm-tts"]
+        case "bailian": return BailianSpeech.presetModels
         case "elevenlabs": return ["eleven_multilingual_v2", "eleven_turbo_v2_5", "eleven_flash_v2_5", "eleven_v3"]
         case "gemini": return CloudSpeech.geminiPresetModels.map(\.id)
         case "custom": return ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"]

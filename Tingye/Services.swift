@@ -224,6 +224,7 @@ enum CloudSpeech {
         case "azure": return try await azure(text, voice: voice, key: key, region: groupID)
         case "elevenlabs": return try await elevenLabs(text, model: model.isEmpty ? "eleven_multilingual_v2" : model, voice: voice, key: key)
         case "gemini": return try await gemini(text, model: model.isEmpty ? VoiceOptions.defaultModel("gemini") : model, voice: voice, key: key)
+        case "bailian": return try await BailianSpeech.synthesize(text, model: model.isEmpty ? "qwen3-tts-flash" : model, voice: voice, key: key)
         case "custom": return try await openAICompatible(text, model: model.isEmpty ? "tts-1" : model, voice: voice, key: key, base: groupID)
         default: throw ReaderError.message("不支持的云语音服务商：\(provider)")
         }
