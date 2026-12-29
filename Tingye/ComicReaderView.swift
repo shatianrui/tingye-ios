@@ -23,6 +23,7 @@ struct ComicReaderView: View {
     @State private var menuHeight: CGFloat = 210
     @State private var showingPages = false
     @State private var pagesGrid = false
+    @State private var ocrItem: OCRScanItem?
     @State private var showingHelp = false
     @State private var onlyBookmarks = false
     @State private var pageJumpRevision = 0
@@ -179,6 +180,7 @@ struct ComicReaderView: View {
         .keepScreenAwake()
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: chrome)
         .sheet(isPresented: $showingPages) { pageDirectory }
+        .sheet(item: $ocrItem) { item in OCRScanView(image: item.image) }
         .alert("漫画阅读操作", isPresented: $showingHelp) {
             Button("知道了", role: .cancel) {}
         } message: {
@@ -228,6 +230,18 @@ struct ComicReaderView: View {
                 Button { onlyBookmarks = true; showingPages = true } label: {
                     ReaderMenuLabel(icon: Icon.bookmark(false), title: "书签")
                 }
+                Button {
+                    Task {
+                        let screen = UIScreen.main
+                        let maxPixel = max(screen.bounds.width, screen.bounds.height) * screen.scale
+                        if let img = await BookImages.comicPage(book: book, index: page, version: contentVersion, maxPixel: maxPixel) {
+                            ocrItem = OCRScanItem(image: img)
+                        }
+                    }
+                } label: {
+                    ReaderMenuLabel(icon: "text.viewfinder", title: "识别")
+                }
+                .accessibilityIdentifier("comic.ocr")
             }
             .buttonStyle(.plain)
         } playback: {

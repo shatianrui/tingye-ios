@@ -231,6 +231,7 @@ struct ReaderMenuActions: View {
     let listen: () -> Void
     let notes: () -> Void
     let preferences: () -> Void
+    var ocr: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -239,7 +240,11 @@ struct ReaderMenuActions: View {
                 Grid(horizontalSpacing: 4, verticalSpacing: 8) {
                     GridRow { contentsButton; searchButton }
                     GridRow { notesButton; preferencesButton }
-                    listenButton.gridCellColumns(2)
+                    if let ocr {
+                        GridRow { ocrButton(ocr); listenButton }
+                    } else {
+                        listenButton.gridCellColumns(2)
+                    }
                 }
             } else {
                 HStack(spacing: 4) {
@@ -247,6 +252,7 @@ struct ReaderMenuActions: View {
                     searchButton
                     listenButton
                     notesButton
+                    if let ocr { ocrButton(ocr) }
                     preferencesButton
                 }
             }
@@ -277,6 +283,10 @@ struct ReaderMenuActions: View {
     private var preferencesButton: some View {
         Button(action: preferences) { ReaderMenuLabel(icon: Icon.typography, title: "排版") }
             .accessibilityIdentifier("reader.preferences")
+    }
+    private func ocrButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) { ReaderMenuLabel(icon: "text.viewfinder", title: "识别") }
+            .accessibilityLabel("识别本页文字").accessibilityIdentifier("reader.ocr")
     }
 }
 

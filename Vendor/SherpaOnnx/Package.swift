@@ -8,6 +8,7 @@ let package = Package(
     name: "SherpaOnnx",
     products: [
         .library(name: "SherpaOnnx", targets: ["SherpaOnnx"]),
+        .library(name: "COnnxRuntime", targets: ["COnnxRuntime"]),
     ],
     targets: [
         .binaryTarget(
@@ -29,6 +30,12 @@ let package = Package(
         .target(
             name: "SherpaOnnx",
             dependencies: ["CSherpaOnnx"]
+        ),
+        // ORT 官方头文件（MIT）+ 既有 onnxruntime 静态库：供 PaddleOCR 直接推理。
+        .target(
+            name: "COnnxRuntime",
+            dependencies: ["onnxruntime"],
+            publicHeadersPath: "include"
         ),
     ]
 )

@@ -1,4 +1,5 @@
 import SwiftUI
+import PDFKit
 import Pow
 import UIKit
 
@@ -19,6 +20,7 @@ struct ReaderView: View {
     /// PDF 书的阅读表面：false = 原版页面（PDFView），true = 文字阅读（重排正文）。
     /// 按书记忆、默认原版（与旧行为一致）；文字模式走 textContent，与 EPUB/TXT 共用同一套跟读机制。
     @State private var pdfTextMode = false
+    @State private var ocrItem: OCRScanItem?
     @State private var chapter = 0
     @State private var sentencePosition = 0
     @State private var jumpRevision = 0
@@ -69,6 +71,12 @@ struct ReaderView: View {
         _pdfTextMode = State(initialValue: UserDefaults.standard.bool(forKey: "reader.pdfText." + book.id))
     }
     /// 正在显示 PDF 原版页面（文字模式下为 false，跟读/翻页按文字书处理）。
+    private func startOCR() {
+        guard let data = document.pdf, let doc = PDFDocument(data: data),
+              let page = doc.page(at: max(0, min(chapter, doc.pageCount - 1))) else { return }
+        ocrItem = OCRScanItem(image: page.thumbnail(of: CGSize(width: 1400, height: 1900), for: .cropBox))
+    }
+
     private var showsPDFPages: Bool { document.isPDF && !pdfTextMode }
     private func setPDFTextMode(_ enabled: Bool) {
         pdfTextMode = enabled
@@ -347,6 +355,7 @@ struct ReaderView: View {
             }.environmentObject(model).tint(Theme.accent)
         }
         .sheet(item: $shareItem) { item in ShareSheet(items: [item.url], onFinish: { $0.removeTemporaryFile() }) }
+        .sheet(item: $ocrItem) { item in OCRScanView(image: item.image) }
         .confirmationDialog("结束这次听书？", isPresented: $endingListening, titleVisibility: .visible) {
             Button("结束听书", role: .destructive) { player.stop(); following = false }
             Button("取消", role: .cancel) {}
@@ -536,7 +545,8 @@ struct ReaderView: View {
                 listening: active, listenID: active ? "reader.openPlayer" : "reader.startListening",
                 contents: { sheet = .contents }, search: { sheet = .search },
                 listen: { if active { sheet = .focus } else { startReadingAloud() } },
-                notes: { sheet = .notes }, preferences: { sheet = .preferences }
+                notes: { sheet = .notes }, preferences: { sheet = .preferences },
+                ocr: document.isPDF ? { startOCR() } : nil
             )
         } playback: {
             if active {
