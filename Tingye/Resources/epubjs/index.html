@@ -38,6 +38,7 @@ window.openBook = function(path, cfi) {
   } catch (e) { post({ type: "error", message: String(e) }); }
 };
 window.jumpTo = function(target) { if (rendition) { rendition.display(target).catch(function(e){ post({type:"error", message:String(e)}); }); } };
+post({ type: "boot" });
 window.nextPage = function(){ if (rendition) rendition.next(); };
 window.prevPage = function(){ if (rendition) rendition.prev(); };
 </script>
