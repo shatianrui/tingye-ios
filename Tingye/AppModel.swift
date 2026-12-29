@@ -123,10 +123,18 @@ final class AppModel: ObservableObject {
     struct ReaderJump: Equatable {
         let id: String
         let target: LocatorTarget
+        var followsSpeech = false
         var chapter: Int { target.chapter }
         var position: Int { target.position }
     }
     @Published var readerJump: ReaderJump?
+
+    /// 普通打开跟随同书正在播放的声音；明确的书签/搜索跳转优先。「看原文」在暂停时也能归位。
+    func shouldFollowSpeech(onOpening id: String) -> Bool {
+        guard player.book?.id == id else { return false }
+        if let jump = readerJump, jump.id == id { return jump.followsSpeech }
+        return player.playing
+    }
     @Published var readingSeconds: [String: Double] = [:]
     /// 逐次阅读 / 听书记录（统计页的时段与排行），按书库保存在本机
     @Published var sessions: [ReadingSession] = []

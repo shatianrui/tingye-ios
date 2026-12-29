@@ -10,7 +10,7 @@ struct PlayerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingCover = false
     @ObservedObject var player: SpeechPlayer
-    /// 从阅读页打开时，「看原文」只需收起；从迷你播放器打开时要翻开这本书。
+    /// 从阅读页打开时，「看原文」通知现有阅读器跟读；从迷你播放器打开时要翻开这本书。
     var fromReader = false
     @State private var settings = false
     @State private var chaptersSheet = false
@@ -436,20 +436,11 @@ struct PlayerView: View {
     private func returnToReader(_ book: Book) -> some View {
         Button {
             Haptics.light()
-            if book.format.uppercased() != "EPUB" {
-                if fromReader { dismiss() }
-                else { dismiss(); model.showingPlayer = false; model.selectedBook = book }
-                return
-            }
-            if let entry = model.entries.first(where: { $0.id == book.id }) {
-                let stored = entry.listeningProgress
-                var target = ReadiumSpeechBridge.sentence(book: book, chapter: player.chapter, position: player.position)
-                if stored?.chapter == player.chapter && stored?.position == player.position {
-                    target.locator = stored?.locator; target.publicationRevision = stored?.publicationRevision
-                }
-                model.open(entry, target: target)
-            }
-            dismiss(); model.showingPlayer = false
+            // 「看原文」明确请求跟读；单纯收起播放器则保留手动浏览位置。
+            let target = LocatorTarget(chapter: player.chapter, position: player.position)
+            model.readerJump = .init(id: book.id, target: target, followsSpeech: true)
+            dismiss()
+            if !fromReader { model.showingPlayer = false; model.selectedBook = book }
         } label: {
             footerItem(Icon.read, "原文", primary: true)
         }

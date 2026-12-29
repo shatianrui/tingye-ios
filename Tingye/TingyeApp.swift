@@ -414,7 +414,7 @@ struct StudyRootView: View {
             model.releaseFileImportPresentation(readerImportToken)
         }) { book in
             NavigationStack {
-                RoutedReaderView(book: book)
+                RoutedReaderView(book: book, speechSession: model.shouldFollowSpeech(onOpening: book.id))
             }
                 .environmentObject(model)
                 .tint(Theme.clayDeep)

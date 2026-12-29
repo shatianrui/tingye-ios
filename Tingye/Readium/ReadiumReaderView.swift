@@ -198,7 +198,8 @@ struct ReadiumReaderView: View {
             GeometryReader { geometry in
                 if let publication = session.publication, let initial = session.initialLocation {
                     let prefs = layout.rendered(allowsEdition: !fixedLayout)
-                    ReaderPageWindow(bottomInset: chrome ? menuHeight + 12 : footerHeight + 8,
+                    // 听书菜单只覆盖原书，不调整滚动窗口，避免 WKWebView 把当前句顶上去。
+                    ReaderPageWindow(bottomInset: audioActive ? 0 : (chrome ? menuHeight + 12 : footerHeight + 8),
                                      pageID: epubPageToken) {
                         EPUBNavigatorHost(
                             publication: publication, initialLocation: initial,
@@ -307,7 +308,7 @@ struct ReadiumReaderView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { persist() }
-            else { refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position) }
+            else { refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position, reconcile: following) }
         }
         .onChange(of: sheet) { previous, value in
             updateVisibility()
@@ -327,7 +328,7 @@ struct ReadiumReaderView: View {
         }
         .onChange(of: model.readerJump) { _, jump in
             guard let jump, jump.id == book.id, session.bridge != nil else { return }
-            jumpTo(jump.target, explicit: true)
+            handleReaderJump(jump)
         }
         .onReceive(model.player.$playing.combineLatest(model.player.$chapter, model.player.$position).receive(on: DispatchQueue.main)) { _ in
             refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position)
@@ -338,7 +339,7 @@ struct ReadiumReaderView: View {
         .onChange(of: layout.fontOverride) { _, _ in fonts = ReadiumFontProvider.files() }
         .onReceive(model.$selectedBook) { selected in
             guard selected?.id == book.id, session.publication != nil, let jump = model.readerJump, jump.id == book.id else { return }
-            jumpTo(jump.target, explicit: true)
+            handleReaderJump(jump)
         }
         .sheet(item: $sheet, onDismiss: {
             fonts = ReadiumFontProvider.files()
@@ -464,7 +465,7 @@ struct ReadiumReaderView: View {
                     following = true
                     refreshSpeech(playing: true, chapter: model.player.chapter, position: model.player.position, reconcile: true)
                 } else {
-                    jumpTo(ReadiumSpeechBridge.sentence(book: book, chapter: model.player.chapter, position: model.player.position))
+                    jumpTo(ReadiumSpeechBridge.sentence(book: book, chapter: model.player.chapter, position: model.player.position), follow: true)
                 }
             } label: {
                 Label(following ? "停止跟随" : "回到朗读", systemImage: Icon.listening)
@@ -586,15 +587,19 @@ struct ReadiumReaderView: View {
             sessionEpoch = model.publicationGeneration[book.id]
             let stored = entry?.displayProgress ?? .init()
             let jump = model.readerJump.flatMap { $0.id == book.id ? $0 : nil }
+            following = model.shouldFollowSpeech(onOpening: book.id)
+            let initialTarget = following ? LocatorTarget(chapter: model.player.chapter, position: model.player.position) : jump?.target
             pendingJump = jump.map { ($0.chapter, $0.position) }
             chapter = stored.chapter; position = stored.position
             readingCounts = counts
             await session.open(book: book, store: try model.publicationStore(), progress: stored, counts: readingCounts,
-                               target: jump?.target, displayMode: convert)
+                               target: initialTarget, displayMode: convert)
             guard !Task.isCancelled, session.publication != nil else { return }
             expectedLocation = session.initialLocation; expectedChapter = session.initialChapter
+            // 打开原书期间可能已换句，等首屏导航确认后再按最新光标对齐。
+            speechReconcilePending = following && model.player.playing
             expectedOriginal = session.initialOriginal; originalLocation = session.initialOriginal
-            if let latest = model.readerJump, latest.id == book.id, latest != jump { jumpTo(latest.target, explicit: true) }
+            if let latest = model.readerJump, latest.id == book.id, latest != jump { handleReaderJump(latest) }
             await refreshAnnotations()
             refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position)
         } catch { session.error = error.localizedDescription }
@@ -611,11 +616,21 @@ struct ReadiumReaderView: View {
             request = .init(locator: locator)
         }
     }
+    private func handleReaderJump(_ jump: AppModel.ReaderJump) {
+        // 播放器收起时会再次核对实时光标，不再并发投递一个可能已过期的普通跳转。
+        if jump.followsSpeech, model.player.book?.id == book.id, model.player.playing {
+            model.readerJump = nil
+            following = true
+            refreshSpeech(playing: true, chapter: model.player.chapter, position: model.player.position, reconcile: true)
+        } else {
+            jumpTo(jump.target, explicit: true, follow: jump.followsSpeech)
+        }
+    }
     private func jumpTo(chapter: Int, position: Int, explicit: Bool = false) {
         jumpTo(.init(chapter: chapter, position: position), explicit: explicit)
     }
-    private func jumpTo(_ target: LocatorTarget, explicit: Bool = false, search: Bool = false) {
-        following = false
+    private func jumpTo(_ target: LocatorTarget, explicit: Bool = false, search: Bool = false, follow: Bool = false) {
+        following = follow && model.player.book?.id == book.id
         guard let bridge = session.bridge else { return }
         jumpTask?.cancel()
         jumpTask = Task { @MainActor in
@@ -792,7 +807,11 @@ struct ReadiumReaderView: View {
                            onMark: { color, style in var changed = draft; changed.color = color; changed.style = style; saveAnnotation(changed) },
                            onRemove: { model.removeHighlight(book.id, id: draft.id); sheet = nil },
                            onNote: { sheet = .note },
-                           onListen: { model.startListening(book, showPlayer: false, from: .init(chapter: draft.chapter, position: draft.start)); sheet = .player },
+                           onListen: {
+                               following = true
+                               model.startListening(book, showPlayer: false, from: .init(chapter: draft.chapter, position: draft.start))
+                               sheet = .player
+                           },
                            onCopy: { UIPasteboard.general.string = draft.text }, onExtend: { _ in }, onClose: { sheet = nil })
         }
     }
@@ -840,7 +859,7 @@ struct ReadiumReaderView: View {
                     force: force, speechChapter: result.target.chapter, readingChapter: chapter)
                 // 普通句内进度只更新高亮；页末翻页统一交给 turnSpeechPageIfNeeded。
                 if following, sheet != .player, scenePhase == .active, shouldReconcile,
-                   force || expectedLocation == nil {
+                   ready, expectedLocation == nil {
                     var destination = locator
                     var original = result.locator
                     if let offset = model.player.followOffset,

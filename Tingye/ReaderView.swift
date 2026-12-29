@@ -7,7 +7,7 @@ struct ReaderView: View {
     @AppStorage(GeneralSettings.hideHomeIndicatorKey) private var hideHomeIndicator = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var measuredStripHeight: CGFloat = 52
+    @State private var measuredStripHeight: CGFloat = 54 + 4 * Theme.space2
     @State private var measuredToolsHeight: CGFloat = 240
     @State private var measuredTopBarHeight: CGFloat = 76
     private var layout = ReaderLayoutSettings()
@@ -155,11 +155,11 @@ struct ReaderView: View {
                 let minimumReadingHeight = min(160.0, geometry.size.height * 0.35)
                 let toolsHeight = min(measuredToolsHeight, max(80, geometry.size.height - measuredTopBarHeight - minimumReadingHeight - 12))
                 let stripInset = active ? max(66, measuredStripHeight + 12) : 0
-                let menuInset = chrome && selection == nil ? toolsHeight + 12 : 0
-                let bottomInset = max(0, menuInset - stripInset)
+                // 听书时只为常驻播放条留位，展开菜单覆盖纸面，不改变正文高度或滚动锚点。
+                let bottomInset = !active && chrome && selection == nil ? toolsHeight + 12 : 0
                 Group {
                     if let pdf = document.pdf, !pdfTextMode {
-                        ReaderPageWindow(bottomInset: chrome ? bottomInset : 36, pageID: book.id) {
+                        ReaderPageWindow(bottomInset: active || chrome ? bottomInset : 36, pageID: book.id) {
                             PDFReader(data: pdf, bookID: book.id, page: $chapter, onPageChange: { value in
                                 // TY-18：手动翻原版页时页码与页内句序号一起写入；书签与退出持久化不再读到旧句序号。
                                 chapter = value
@@ -193,7 +193,8 @@ struct ReaderView: View {
                             .buttonStyle(.plain).foregroundStyle(Theme.ink3)
                             .padding(.bottom, 26)
                         }
-                        if !(chrome && selection == nil) && showsListeningStrip {
+                        if showsListeningStrip {
+                            // 只记录独立听条的尺寸，菜单中的内嵌控件不能反向改变正文高度。
                             listeningStrip
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredStripHeight = $0 }
                         }
@@ -265,8 +266,10 @@ struct ReaderView: View {
         }
         .onChange(of: model.readerJump) { _, jumpTarget in
             guard let jumpTarget, jumpTarget.id == book.id else { return }
+            model.readerJump = nil
+            if jumpTarget.followsSpeech && active { resumeFollowing(); return }
             let target = LocatorBridge.textTarget(jumpTarget.target, in: book).0
-            model.readerJump = nil; following = false
+            following = false
             jump(chapter: target.chapter, position: target.position)
         }
         .task(id: searchHitRevision) {
@@ -279,6 +282,11 @@ struct ReaderView: View {
         .onAppear {
             model.setReadingSurface(book.id, visible: true)
             model.recordActivity(.reading, for: book.id)
+            if model.shouldFollowSpeech(onOpening: book.id) {
+                if model.readerJump?.id == book.id { model.readerJump = nil }
+                resumeFollowing()
+                return
+            }
             let progress = entry?.displayProgress ?? .init()
             chapter = min(max(0, progress.chapter), chapters.count - 1)
             // 构建 142：有锚点时先校验坐标处的句子，不一致就在本章内按文本重定位；
@@ -286,7 +294,6 @@ struct ReaderView: View {
             // 结果连同新锚点写回，阅读进度在每次打开时自愈，不需要批量迁移旧数据。
             sentencePosition = Locator.resolve(position: progress.position, anchor: progress.anchor, in: document.sentences(chapter))
             jumpRevision += 1
-            // 翻开书先恢复阅读位置；后台音频不能把正文拉去另一章。
             following = false
             if let jump = model.readerJump, jump.id == book.id, chapters.indices.contains(jump.chapter) {
                 // 今日一句「从这句读」：一次性定位，不打断正在进行的朗读跟随之外的东西。
@@ -553,7 +560,6 @@ struct ReaderView: View {
                 VStack(spacing: 0) {
                     if !following { returnPill }
                     listeningControls(showsPlayerLink: true)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredStripHeight = $0 }
                 }
             }
         }
@@ -707,6 +713,7 @@ struct ReaderView: View {
             .buttonStyle(PressButtonStyle(scale: 0.94))
             .accessibilityLabel(player.playing ? "暂停朗读" : "继续朗读")
             .accessibilityIdentifier("reader.toggle")
+            .accessibilityValue(highlightRange == nil ? "无跟读高亮" : "跟读高亮")
             Button { endingListening = true } label: {
                 ThemeIcon(symbol: Icon.stopListening, size: 20)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -734,7 +741,7 @@ struct ReaderView: View {
     }
 
     private var returnPill: some View {
-        Button { following = true; followSpeech() } label: {
+        Button { resumeFollowing() } label: {
             Label(player.chapter == chapter ? "回到朗读处" : "回到朗读处 · 第 \(player.chapter + 1) 章", systemImage: Icon.listening)
                 .font(.caption.weight(.medium)).foregroundStyle(Theme.accent)
                 .padding(.horizontal, 12).frame(minHeight: 44)
@@ -746,7 +753,7 @@ struct ReaderView: View {
     private func startReadingAloud() {
         persist()
         model.startListening(book, showPlayer: false, from: .init(chapter: chapter, position: sentencePosition))
-        following = true
+        resumeFollowing()
     }
 
     // MARK: 行为
@@ -856,7 +863,7 @@ struct ReaderView: View {
         }
         guard !Task.isCancelled else { return }
         let offset: Int
-        if active && following && player.chapter == chapter { offset = highlightRange?.location ?? currentOffset }
+        if active && following && player.chapter == chapter { offset = player.followOffset ?? currentOffset }
         else if let hit = searchHit { offset = hit.location }
         else { offset = preservesPageStart ? pageStart(pageIndex) : currentOffset }
         doublePage = double; attributed = string; displayBlocks = blocks ?? []; pages = result
@@ -877,15 +884,25 @@ struct ReaderView: View {
         let found = index ?? (offset >= attributed.length ? max(0, pages.count - 1) : 0)
         pageIndex = doublePage ? found / 2 * 2 : found
     }
+    /// 启动或重新跟读时直接使用播放器快照，不能依赖下一次换句（同句重听不会发变化通知）。
+    private func resumeFollowing() {
+        guard active else { return }
+        if showsPDFPages { pdfTextMode = true; ready = false }
+        following = true
+        scrollVisibleOffset = nil; searchHit = nil
+        followSpeech()
+    }
     private func followSpeech() {
         guard following, active, scenePhase == .active else { return }
         if chapter != player.chapter, chapters.indices.contains(player.chapter) { ready = false; scrollVisibleOffset = nil; chapter = player.chapter }
         sentencePosition = player.position
         if ready, !scrolling { locate(player.followOffset ?? currentOffset) }
-        persist()
     }
     /// 阅读只保存眼前的正文位置；听书回调保存另一份位置。
-    private func persist() { model.saveProgress(book.id, chapter: chapter, position: sentencePosition) }
+    private func persist() {
+        guard !following || !active else { return }
+        model.saveProgress(book.id, chapter: chapter, position: sentencePosition)
+    }
 
     /// 手动打开读完收尾页（「更多」菜单）。
     private func toggleChrome() { withAnimation(.snappy(duration: 0.24)) { chrome.toggle() } }
@@ -899,7 +916,7 @@ struct ReaderView: View {
         model.saveProgress(book.id, chapter: chapter, position: sentencePosition)
         if active { player.seek(chapter: chapter, position: sentencePosition); if !player.playing { player.resume() } }
         else { model.startListening(book, showPlayer: false, from: .init(chapter: chapter, position: sentencePosition)) }
-        following = true
+        resumeFollowing()
     }
     // MARK: 划线与笔记
 
