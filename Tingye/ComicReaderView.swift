@@ -190,12 +190,18 @@ struct ComicReaderView: View {
             let saved = model.entries.first { $0.id == book.id }?.progress.chapter ?? 0
             page = min(max(0, saved), max(0, count - 1))
         }
-        .onChange(of: page) { _, value in model.saveProgress(book.id, chapter: value, position: 0) }
+        .onChange(of: page) { _, value in
+            model.saveProgress(book.id, chapter: value, position: 0)
+            BookImages.prefetch(book: book, around: value, version: contentVersion)
+        }
         .onChange(of: mode) { _, value in
             ComicPreset.save(value, for: book.id)
             if value == "vertical" { restoring = true; releaseRestore() }
         }
-        .onDisappear { model.setReadingSurface(book.id, visible: false) }
+        .onDisappear {
+            model.setReadingSurface(book.id, visible: false)
+            BookImages.stopPrefetch()
+        }
     }
     private var pageMenu: some View {
         ReaderBottomMenu(progress: ReaderProgress(page: page, count: count)) {
@@ -340,22 +346,6 @@ struct ComicReaderView: View {
 /// 一页漫画：后台按屏幕尺寸降采样解码，避免几十张原图同时占满内存；双击放大 / 还原。
 private struct ComicPage: View {
     enum Fit { case page, width, thumbnail }
-    private static let cache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        c.countLimit = 12
-        c.totalCostLimit = 80 * 1024 * 1024
-        return c
-    }()
-    private static let thumbnailCache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        c.countLimit = 48
-        c.totalCostLimit = 12 * 1024 * 1024
-        return c
-    }()
-    private static func imageCost(_ image: UIImage) -> Int {
-        if let cg = image.cgImage { return cg.bytesPerRow * cg.height }
-        return Int(image.size.width * image.scale * image.size.height * image.scale * 4)
-    }
     let book: Book
     let index: Int
     let fit: Fit
@@ -412,32 +402,18 @@ private struct ComicPage: View {
         .onChange(of: version) { _, _ in image = nil; attempted = false }
         .task(id: "\(index)-\(version)") {
             defer { if !Task.isCancelled { attempted = true } }
-            let cacheKey = "\(book.id)-\(version)-\(index)-\(fit)" as NSString
-            let targetCache = fit == .thumbnail ? Self.thumbnailCache : Self.cache
-            if let cached = targetCache.object(forKey: cacheKey) {
-                image = cached
-                return
-            }
-            let ref = book.chapters.indices.contains(index) ? book.chapters[index].fields["nativeImages"]?.array?.first?.string : nil
-            let box = BookBox(book: book)
             let screen = UIApplication.shared.connectedScenes
                 .compactMap { ($0 as? UIWindowScene)?.screen }
                 .first
             let screenBounds = screen?.bounds ?? CGRect(x: 0, y: 0, width: 430, height: 932)
             let screenScale = screen?.scale ?? 3
             let maxPixel = fit == .thumbnail ? 180 : max(screenBounds.width, screenBounds.height) * screenScale
-            let decoded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-                guard let ref, let data = box.book.resourceData(ref), let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-                let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: maxPixel]
-                return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
-            }.value
-            if let decoded {
-                targetCache.setObject(decoded, forKey: cacheKey, cost: Self.imageCost(decoded))
+            // Nuke 统一管线：后台降采样解码、内存缓存、请求合并；版本参与缓存键。
+            if let decoded = await BookImages.comicPage(book: book, index: index, version: version, maxPixel: maxPixel) {
                 image = decoded
             }
         }
     }
-    private struct BookBox: @unchecked Sendable { let book: Book }
 }
 
 /// 原生 UIScrollView 缩放容器：支持双指缩放、放大后自由拖拽平移、双击按触点放大/还原、单击显隐工具栏。

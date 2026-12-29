@@ -686,7 +686,7 @@ struct OPDSBrowser: View {
         HairlineRow {
             HStack(spacing: Theme.space4) {
                 // 缩略书封沿用 44×63pt 排版尺寸，不用于间距或圆角。
-                AsyncImage(url: entry.thumbnail) { image in image.resizable().scaledToFill() } placeholder: { CoverView(title: entry.title, color: "gray", width: 44) }
+                CachedRemoteImage(url: entry.thumbnail) { CoverView(title: entry.title, color: "gray", width: 44) }
                 .frame(width: 44, height: 63)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.coverRadius(44), style: .continuous))
                 VStack(alignment: .leading, spacing: Theme.space2) {

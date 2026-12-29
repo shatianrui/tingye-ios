@@ -1,0 +1,52 @@
+import XCTest
+import UIKit
+@testable import Tingye
+
+/// Nuke 统一图像管线：漫画资源降采样、缓存键版本失效、预取不崩溃。
+final class ImagePipelineTests: XCTestCase {
+    private func makeBook() -> Book {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300))
+        let img = renderer.image { ctx in
+            UIColor.red.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+        }
+        let resource = "data:image/png;base64," + img.pngData()!.base64EncodedString()
+        let chapter = Chapter(title: "第 1 页", text: "", extras: ["nativeImages": .array([.string("img0")])])
+        var book = Book(title: "管线测试漫画", format: "CBZ", chapters: [chapter])
+        book.fields["resources"] = .object(["img0": .string(resource)])
+        book.fields["comic"] = .bool(true)
+        return book
+    }
+
+    func testComicPageDownsamplesToPixelCap() async throws {
+        let book = makeBook()
+        let loaded = await BookImages.comicPage(book: book, index: 0, version: "v1", maxPixel: 100)
+        let image = try XCTUnwrap(loaded)
+        let cg = try XCTUnwrap(image.cgImage)
+        XCTAssertLessThanOrEqual(cg.width, 100)
+        XCTAssertLessThanOrEqual(cg.height, 100)
+        // 同键二次加载命中缓存，仍返回同尺寸图。
+        let loadedAgain = await BookImages.comicPage(book: book, index: 0, version: "v1", maxPixel: 100)
+        let again = try XCTUnwrap(loadedAgain)
+        XCTAssertEqual(again.cgImage?.width, cg.width)
+    }
+
+    func testVersionParticipatesInCacheKey() {
+        let book = makeBook()
+        let a = BookImages.comicRequest(book: book, index: 0, version: "v1", maxPixel: 100)
+        let b = BookImages.comicRequest(book: book, index: 0, version: "v2", maxPixel: 100)
+        XCTAssertNotEqual(a.url, b.url)
+    }
+
+    func testMissingPageReturnsNilWithoutCrash() async {
+        let book = makeBook()
+        let missing = await BookImages.comicPage(book: book, index: 9, version: "v1", maxPixel: 100)
+        XCTAssertNil(missing)
+    }
+
+    func testPrefetchStartsAndStops() {
+        let book = makeBook()
+        BookImages.prefetch(book: book, around: 0, version: "v1")
+        BookImages.stopPrefetch()
+    }
+}
