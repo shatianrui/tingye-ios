@@ -279,7 +279,7 @@ struct ReaderView: View {
         .onAppear {
             model.setReadingSurface(book.id, visible: true)
             model.recordActivity(.reading, for: book.id)
-            let progress = entry?.progress ?? .init()
+            let progress = entry?.displayProgress ?? .init()
             chapter = min(max(0, progress.chapter), chapters.count - 1)
             // 构建 142：有锚点时先校验坐标处的句子，不一致就在本章内按文本重定位；
             // 无锚点 / 全部失败时回落原句序号钳制（旧行为）。随后 persist() 会把解析

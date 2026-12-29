@@ -1100,7 +1100,7 @@ struct ShelfView: View {
         if entry.finishedAt != nil { return "已读完 · 全书进度 \(entry.percentText)" }
         guard entry.started else { return "待读" }
         let unit = entry.isComic ? "页" : "章"
-        let chapter = min(max(1, entry.progress.chapter + 1), max(1, entry.chapterCount))
+        let chapter = min(max(1, entry.displayProgress.chapter + 1), max(1, entry.chapterCount))
         return "已读 \(entry.percentText) · 第 \(chapter) / \(max(1, entry.chapterCount)) \(unit)"
     }
 

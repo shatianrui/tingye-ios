@@ -584,7 +584,7 @@ struct ReadiumReaderView: View {
         updateVisibility()
         do {
             sessionEpoch = model.publicationGeneration[book.id]
-            let stored = entry?.progress ?? .init()
+            let stored = entry?.displayProgress ?? .init()
             let jump = model.readerJump.flatMap { $0.id == book.id ? $0 : nil }
             pendingJump = jump.map { ($0.chapter, $0.position) }
             chapter = stored.chapter; position = stored.position

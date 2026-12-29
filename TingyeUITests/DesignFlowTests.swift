@@ -940,7 +940,8 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["study.heroContinue"].waitForExistence(timeout: 5))
         app.buttons["study.heroContinue"].tap()
         XCTAssertTrue(app.buttons["reader.contents"].waitForExistence(timeout: 5))
-        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "退出重开应恢复独立阅读断点")
+        // 新规则：听书断点比阅读断点新时，重开恢复到朗读记忆位置（displayProgress 取新者）。
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "1 / 2" }, "退出重开应恢复较新的听书断点")
         app.buttons["reader.returnToSpeech"].tap()
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2")
         screenshot(app, "阅读优先-固定阅读工具与独立听书进度")

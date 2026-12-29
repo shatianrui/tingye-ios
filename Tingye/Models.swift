@@ -183,6 +183,16 @@ struct TextAnchor: Codable, Equatable, Sendable {
     static let contextLimit = 40
 }
 
+extension ShelfEntry {
+    /// 显示/恢复用的阅读位置：听书与阅读取时间戳更新者。
+    /// 闭卷听书（播放器/后台）只写 listeningProgress；下次翻开书时以它为准，
+    /// 保证「下次显示的阅读进度 = 上次朗读记忆到的位置」。回调本身仍保持独立轻量。
+    var displayProgress: ReadingProgress {
+        if let listening = listeningProgress, listening.updatedAt > progress.updatedAt { return listening }
+        return progress
+    }
+}
+
 struct ReadingProgress: Codable, Equatable, Sendable {
     var chapter = 0
     /// Cross-platform protocol uses sentence index, not UTF-16 character offset.

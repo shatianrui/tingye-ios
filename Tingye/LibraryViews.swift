@@ -118,7 +118,7 @@ struct BookDetailView: View {
                 Text(entry.local ? (entry.isFinished ? "已读完" : entry.started ? "阅读中 · " + entry.percentText : "待读") : "iCloud 藏书")
                     .font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.clayDeep)
                 if entry.local && entry.started {
-                    Text("读至第 \(entry.progress.chapter + 1) \(chapterUnit(entry))")
+                    Text("读至第 \(entry.displayProgress.chapter + 1) \(chapterUnit(entry))")
                         .font(Theme.sans(13)).monospacedDigit().foregroundStyle(Theme.ink3)
                         .accessibilityIdentifier("detail.readingProgress")
                 }

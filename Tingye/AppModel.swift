@@ -62,10 +62,11 @@ extension ShelfEntry {
     var started: Bool { progress.updatedAt > 0 }
     var readFraction: Double {
         guard started else { return 0 }
+        let p = displayProgress
         if isComic || format.uppercased() == "PDF" {
-            return ReaderProgress(page: progress.chapter, count: chapterCount).whole
+            return ReaderProgress(page: p.chapter, count: chapterCount).whole
         }
-        return ReaderProgress(chapter: progress.chapter, count: chapterCount, position: progress.position,
+        return ReaderProgress(chapter: p.chapter, count: chapterCount, position: p.position,
                               counts: sentenceCounts, precomputed: sentenceCountIndex).whole
     }
     var percentText: String { started ? ReaderProgress.percent(readFraction) : "未开卷" }
@@ -805,6 +806,7 @@ final class AppModel: ObservableObject {
         if locator == nil { scheduleLocatorMigration(id, progressOnly: true) }
     }
     /// 听书进度独立存盘，不推送到 iCloud 的阅读位置，也不改变最近阅读排序。
+    /// 显示与恢复时经 ShelfEntry.displayProgress 与阅读位置取新者合并。
     func saveListeningProgress(_ id: String, chapter: Int, position: Int) {
         guard !restoringLibrary, let index = entries.firstIndex(where: { $0.id == id }), entries[index].local else { return }
         let chapter = min(max(0, chapter), max(0, entries[index].chapterCount - 1))

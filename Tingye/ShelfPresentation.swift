@@ -140,7 +140,7 @@ extension ShelfView {
                 .accessibilityIdentifier("study.heroTitle")
             Text(entry.author.isEmpty ? "作者未注明" : entry.author).font(.subheadline)
             if entry.started && entry.chapterCount > 0 {
-                Text("第 \(min(max(1, entry.progress.chapter + 1), entry.chapterCount)) / \(entry.chapterCount) \(entry.isComic ? "页" : "章")")
+                Text("第 \(min(max(1, entry.displayProgress.chapter + 1), entry.chapterCount)) / \(entry.chapterCount) \(entry.isComic ? "页" : "章")")
                     .font(.caption).accessibilityIdentifier("study.heroChapter")
             }
         }
@@ -299,7 +299,7 @@ private struct EditionFeature: View {
     private var author: String { entry.author.isEmpty ? "作者未注明" : entry.author }
     private var chapter: String {
         guard entry.started, entry.chapterCount > 0 else { return entry.format }
-        let page = min(max(1, entry.progress.chapter + 1), entry.chapterCount)
+        let page = min(max(1, entry.displayProgress.chapter + 1), entry.chapterCount)
         return "第 \(page) / \(entry.chapterCount) \(entry.isComic ? "页" : "章")"
     }
 
