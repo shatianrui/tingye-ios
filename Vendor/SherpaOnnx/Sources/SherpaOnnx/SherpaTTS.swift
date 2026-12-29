@@ -103,14 +103,16 @@ public enum SherpaTTS {
 
         var ttsConfig = SherpaOnnxOfflineTtsConfig()
         ttsConfig.model = model
-        ttsConfig.max_num_sentences = 2
+        // 小雅词典会在末尾句号后追加空句；分批时空句单独推理会触发 ORT 的零长度输入异常。
+        // 上层已按短句分段，VITS 一次合成当前段，Kokoro 保留分批。
+        ttsConfig.max_num_sentences = modelKind(in: dir) == .vits ? Int32.max : 2
         let fsts = ["phone.fst", "number.fst", "date.fst", "rule.fst", "phone-zh.fst", "number-zh.fst", "date-zh.fst"]
             .map { dir.appendingPathComponent($0).path }
             .filter { FileManager.default.fileExists(atPath: $0) }
         if !fsts.isEmpty {
             ttsConfig.rule_fsts = cstr(fsts.joined(separator: ","))
         }
-        guard let engine = SherpaOnnxCreateOfflineTts(&ttsConfig) else {
+        guard let engine = TingyeCreateTts(&ttsConfig) else {
             throw SherpaTTSError.engineCreateFailed
         }
         return engine
@@ -119,13 +121,14 @@ public enum SherpaTTS {
     /// Synthesize `text` to float PCM samples + sample rate.
     public static func generate(engine: OpaquePointer, text: String, speakerID: Int = 0, speed: Float = 1.0) throws -> GeneratedSpeech {
         let audio = text.withCString { cText in
-            SherpaOnnxOfflineTtsGenerate(engine, cText, Int32(speakerID), speed)
+            TingyeGenerateTts(engine, cText, Int32(speakerID), speed)
         }
         guard let audio else { throw SherpaTTSError.generateFailed }
+        defer { SherpaOnnxDestroyOfflineTtsGeneratedAudio(audio) }
         let n = Int(audio.pointee.n)
         let rate = Int(audio.pointee.sample_rate)
-        let samples = Array(UnsafeBufferPointer(start: audio.pointee.samples, count: n))
-        SherpaOnnxDestroyOfflineTtsGeneratedAudio(audio)
+        guard n > 0, rate > 0, let data = audio.pointee.samples else { throw SherpaTTSError.generateFailed }
+        let samples = Array(UnsafeBufferPointer(start: data, count: n))
         return GeneratedSpeech(samples: samples, sampleRate: rate)
     }
 

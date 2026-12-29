@@ -6,7 +6,7 @@ import ReadiumZIPFoundation
 ///
 /// 模型来源：k2-fsa/sherpa-onnx 的 tts-models 发布物（vits-piper 中文 int8 模型，MIT/Apache 系许可，
 /// 模型卡见资源目录）。内置一款中文女声模型（约 19 MB），espeak-ng-data 以 zip 形式内置，
-/// 首次使用时解压到 App Support。运行时不联网。
+/// 仅需 espeak 的语音包首次使用时解压到 App Support。运行时不联网。
 enum OfflineSpeech {
     static let providerID = "offline"
 
@@ -62,14 +62,27 @@ enum OfflineSpeech {
     private static var engines: [String: OpaquePointer] = [:]
 
     private static func engine(for spec: ModelSpec) throws -> OpaquePointer {
-        lock.lock(); defer { lock.unlock() }
         if let cached = engines[spec.id] { return cached }
         guard let dir = modelDir(for: spec) else {
             throw SherpaTTSError.modelMissing(spec.bundleDirectory)
         }
-        let engine = try SherpaTTS.makeEngine(.init(modelDir: dir, dataDir: espeakDataDir))
+        // 小雅用中文词典（has_espeak=0）。传 data_dir 会切到字符级前端，
+        // sherpa 遇到 zh/ch 等多字符音素会直接 exit，Swift 无法捕获。
+        if spec.kind == .vits {
+            for file in ["lexicon.txt", "tokens.txt"] {
+                let path = dir.appendingPathComponent(file).path
+                guard FileManager.default.isReadableFile(atPath: path) else { throw SherpaTTSError.modelMissing(path) }
+            }
+        }
+        let engine = try SherpaTTS.makeEngine(.init(modelDir: dir, dataDir: spec.kind == .kokoro ? espeakDataDir : nil))
         engines[spec.id] = engine
         return engine
+    }
+
+    // 同一引擎可能同时收到预取、播放与试听请求，创建和推理一起串行化。
+    private static func generate(_ text: String, spec: ModelSpec, sid: Int, speed: Float) throws -> GeneratedSpeech {
+        lock.lock(); defer { lock.unlock() }
+        return try SherpaTTS.generate(engine: engine(for: spec), text: text, speakerID: sid, speed: speed)
     }
 
     // MARK: - 合成
@@ -78,10 +91,9 @@ enum OfflineSpeech {
     static func synthesizeWAV(_ text: String, model: String, voice: String, speed: Float) async throws -> Data {
         let spec = Self.model(id: model.isEmpty ? bundled.id : model)
         let sid = Int(voice) ?? spec.speakerID
-        await prepareEspeakData()
+        if spec.kind == .kokoro { await prepareEspeakData() }
         return try await Task.detached(priority: .userInitiated) {
-            let engine = try self.engine(for: spec)
-            let speech = try SherpaTTS.generate(engine: engine, text: text, speakerID: sid, speed: speed)
+            let speech = try generate(text, spec: spec, sid: sid, speed: speed)
             return wavData(samples: speech.samples, sampleRate: speech.sampleRate)
         }.value
     }

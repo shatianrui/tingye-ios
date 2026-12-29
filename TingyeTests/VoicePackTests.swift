@@ -41,4 +41,23 @@ final class VoicePackTests: XCTestCase {
         XCTAssertGreaterThan(speech.samples.count, 1000)
         XCTAssertEqual(speech.sampleRate, 24000)
     }
+
+    func testBundledPiperSynthesizeWAV() async throws {
+        // 已解压共享 espeak 目录的老用户也必须使用中文词典。
+        await OfflineSpeech.prepareEspeakData()
+        XCTAssertNotNil(OfflineSpeech.espeakDataDir)
+        let wav = try await OfflineSpeech.synthesizeWAV("你好，这是听页的试听。选一种声音，让阅读慢慢继续。",
+                                                    model: OfflineSpeech.bundled.id, voice: "0", speed: 1.0)
+        XCTAssertEqual(wav.prefix(4), Data("RIFF".utf8))
+        XCTAssertGreaterThan(wav.count, 44100)
+        XCTAssertTrue(wav.dropFirst(44).contains { $0 != 0 })
+    }
+
+    func testPiperEmptyPhonemesDoNotTerminatePlayback() async throws {
+        do {
+            _ = try await OfflineSpeech.synthesizeWAV("。。", model: OfflineSpeech.bundled.id, voice: "0", speed: 1)
+        } catch SherpaTTSError.generateFailed { /* 无可朗读文字，允许引擎拒绝 */ }
+        let next = try await OfflineSpeech.synthesizeWAV("可以继续听书。", model: OfflineSpeech.bundled.id, voice: "0", speed: 1)
+        XCTAssertGreaterThan(next.count, 1000)
+    }
 }
