@@ -72,7 +72,11 @@ private struct StudyWindow: View {
             .onReceive(NotificationCenter.default.publisher(for: UIContentSizeCategory.didChangeNotification)) { _ in
                 AppBars.apply(.current)
             }
-            .onOpenURL { model.beginImport([$0]) }
+            .onOpenURL {
+                // 外部文件由用户明确打开，启动续读不能抢占导入界面。
+                didAttemptLaunchResume = true
+                model.beginImport([$0])
+            }
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
                 guard let id = SpotlightIndex.bookID(from: activity) else { return }
                 TingyeIntentRouter.dispatch(.openBook(id))
@@ -86,6 +90,11 @@ private struct StudyWindow: View {
 /// reader[-nochrome|-contents|-preferences|-voice|-listen] / player[-chapters|-voice] / miniplayer。
 enum UIReview {
     static var isolated: Bool { ProcessInfo.processInfo.arguments.contains("-ui-fixture") }
+    static var resumeEPUBFixture: UUID? {
+        let args = ProcessInfo.processInfo.arguments
+        guard isolated, let index = args.firstIndex(of: "-ui-resume-epub"), args.indices.contains(index + 1) else { return nil }
+        return UUID(uuidString: args[index + 1])
+    }
     static var showcase: Bool { isolated && ProcessInfo.processInfo.arguments.contains("-ui-showcase") }
     static var fileImportDirectory: URL? {
         guard isolated, screen == "sources-file-import" else { return nil }
@@ -110,8 +119,23 @@ enum UIReview {
                 UserDefaults.standard.set(args[i + 1], forKey: "app.appearance")
             }
         }
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ui-review-" + UUID().uuidString)
+        let resumeFixture = resumeEPUBFixture
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ui-review-" + (resumeFixture ?? UUID()).uuidString)
         let disk = try LibraryDisk(owner: "fixture", base: root)
+        let defaults = UserDefaults(suiteName: "ui-review.offline")!
+        defaults.set(false, forKey: ProgressSync.enabledKey)
+        let sync = ProgressSync(defaults: defaults, account: { false })
+        if resumeFixture != nil {
+            if try disk.catalog().isEmpty {
+                let book = originalReviewBook()
+                try disk.write(book)
+                try disk.saveCatalog([ShelfEntry(book: book, progress: .init(updatedAt: 100))])
+            }
+            let model = AppModel(disk: disk, progressSync: sync)
+            // 复现启动期间书库暂时繁忙。临时状态结束后应能继续首次打开，而不是永久停在书架。
+            model.run("正在准备书库") { try await Task.sleep(for: .seconds(3)) }
+            return model
+        }
         let text = (1...12).map { "第\($0)句，" + String(repeating: "安静读书，", count: 22) + "这一段结束。" }.joined()
         let first = Book(id: "ui-long", title: "一本用来检查长标题和阅读体验的书", author: "测试作者", format: "TXT", chapters: [.init(title: "第一章：长句与听书进度", text: text), .init(title: "第二章", text: text)])
         let second = Book(id: "ui-recent", title: "最近在读", format: "TXT", chapters: [.init(title: "正文", text: "另一段阅读。")])
@@ -139,9 +163,7 @@ enum UIReview {
             return row
         }
         try disk.saveCatalog(rows)
-        let defaults = UserDefaults(suiteName: "ui-review.offline")!
-        defaults.set(false, forKey: ProgressSync.enabledKey)
-        let model = AppModel(disk: disk, progressSync: ProgressSync(defaults: defaults, account: { false }))
+        let model = AppModel(disk: disk, progressSync: sync)
         if let documents = fileImportDirectory {
             // Files publishes this folder as the app's local documents location.
             try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
@@ -251,6 +273,9 @@ struct StudyRootView: View {
     let readerImportToken: UUID
     let playerImportToken: UUID
     @AppStorage(GeneralSettings.resumeOnLaunchKey) private var resumeOnLaunch = false
+    private var readyForLaunchNavigation: Bool {
+        scenePhase == .active && appUnlocked && !model.busy && !model.restoringLibrary
+    }
 
     init(
         path: Binding<[StudyRoute]>,
@@ -366,14 +391,11 @@ struct StudyRootView: View {
                 }
             }
         }
-        .onChange(of: appUnlocked, initial: true) { _, unlocked in
-            if unlocked { handleAppUnlocked() }
-        }
-        .onChange(of: model.restoringLibrary) { _, restoring in
-            if !restoring, appUnlocked { _ = consumePendingIntent() }
+        .onChange(of: readyForLaunchNavigation, initial: true) { _, ready in
+            if ready { handleLaunchNavigation() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .tingyePendingIntent)) { _ in
-            if appUnlocked { _ = consumePendingIntent() }
+            handleLaunchNavigation()
         }
         .task(id: scenePhase) {
             while !Task.isCancelled {
@@ -400,6 +422,7 @@ struct StudyRootView: View {
         }
         .onChange(of: model.fileImportRequested) { _, requested in
             guard requested else { return }
+            didAttemptLaunchResume = true
             // Close outer reading/listening surfaces as well; their onDismiss releases the gate.
             model.selectedBook = nil
             model.showingPlayer = false
@@ -433,7 +456,8 @@ struct StudyRootView: View {
         .respectReducedMotion()
     }
 
-    @MainActor private func handleAppUnlocked() {
+    @MainActor private func handleLaunchNavigation() {
+        guard readyForLaunchNavigation else { return }
         if consumePendingIntent() {
             didAttemptLaunchResume = true
             return
@@ -467,8 +491,8 @@ struct StudyRootView: View {
         #if DEBUG
         guard UIReview.screen == nil else { return }
         #endif
-        guard resumeOnLaunch, !model.busy, !model.restoringLibrary, !model.fileImportRequested,
-              model.fileImportPicker == nil, model.selectedBook == nil, !model.showingPlayer,
+        guard resumeOnLaunch, path.isEmpty, !model.fileImportRequested, model.fileImportPicker == nil,
+              model.selectedBook == nil, !model.showingPlayer,
               let entry = model.lastReadingBook else { return }
         model.open(entry)
     }

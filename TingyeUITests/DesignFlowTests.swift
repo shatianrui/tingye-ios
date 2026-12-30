@@ -24,8 +24,9 @@ final class DesignFlowTests: XCTestCase {
     }
 
     private func launch(_ scene: String?, largeType: Bool = false, appearance: String = "light", original: Bool = false,
-                        resumeOnLaunch: Bool = false) -> XCUIApplication {
+                        resumeOnLaunch: Bool = false, resumeEPUB: Bool = false) -> XCUIApplication {
         var arguments = ["-ui-fixture", "-ui-reset-preferences", "-launch.resume", resumeOnLaunch ? "YES" : "NO", "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", "NO", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        if resumeEPUB { arguments += ["-ui-resume-epub", UUID().uuidString] }
         if let scene { arguments += ["-uireview", scene] }
         if largeType { arguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
 
@@ -609,6 +610,26 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2", "应打开有两章的最近读过的书")
         app.buttons["reader.back"].tap()
         waitForReadingCondition({ app.buttons["study.heroContinue"].isHittable }, "退出阅读后应停在书库")
+    }
+
+    func testLaunchResumeKeepsEPUBOnRememberedChapter() {
+        let app = launch(nil, original: true, resumeOnLaunch: true, resumeEPUB: true)
+        let web = epubWeb(in: app)
+        waitForOriginalChapter("第一章 · 纸上的风景", in: web, app: app)
+        let chapter = "第二章 · 安静的回声"
+        openEPUBChapter(chapter, in: app)
+        waitForOriginalChapter(chapter, in: web, app: app)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        waitForOriginalChapter(chapter, in: epubWeb(in: app), app: app)
+        app.terminate()
+        app.launch()
+        waitForOriginalChapter(chapter, in: epubWeb(in: app), app: app)
+        app.buttons["reader.back"].tap()
+        waitForReadingCondition({ app.buttons["study.heroContinue"].isHittable }, "主动返回后应留在书架")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.buttons["study.heroContinue"].isHittable, "同次启动中回前台不应重新打开已经关闭的书")
     }
 
     func testRecentReadingStaysPrimaryWhileAnotherBookHasListeningProgress() {
