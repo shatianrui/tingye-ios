@@ -3,8 +3,8 @@ import SwiftUI
 
 /// 离线英汉词典（ECDICT 子集，MIT）。
 ///
-/// 数据：`Resources/ecdict-mini.csv`（ECDICT 按词频取前 3 万词条的子集，许可证见 ECDICT-NOTICE.txt）。
-/// 首次访问时解析为内存字典；30k 词条的全量加载约百毫秒量级，无需 SQLite。
+/// 数据：`Resources/ecdict-mini.csv`（ECDICT 英汉词典子集，许可证见 ECDICT-NOTICE.txt）。
+/// 首次访问时解析为内存字典；后续查词复用同一张表。
 enum WordDictionary {
     struct Entry: Equatable, Sendable {
         let word: String
@@ -42,22 +42,23 @@ enum WordDictionary {
     /// 解析整个 CSV 文本（多行字段允许引号内换行）。返回词条表。
     static func parse(_ text: String) -> [String: Entry] {
         var result: [String: Entry] = [:]
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        var i = 0
-        // 跳过表头
-        if i < lines.count, lines[i].hasPrefix("word,") { i += 1 }
+        // Swift 把 CSV 的 CRLF 视为一个 Character，按单独的 LF 切分会把整份词典当成表头。
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         var buf = ""
-        while i < lines.count {
-            buf += lines[i]
+        for (i, row) in lines.enumerated() {
+            if i == 0, row.hasPrefix("word,") { continue }
+            buf.append(contentsOf: row)
             // 引号未闭合则继续拼接下一行
             let openQuotes = buf.reduce(0) { $0 + ($1 == "\"" ? 1 : 0) }
-            i += 1
-            if openQuotes % 2 == 1, i < lines.count { buf += "\n"; continue }
+            if openQuotes % 2 == 1, i + 1 < lines.count { buf += "\n"; continue }
             var line = buf
             let f = parseLine(&line)
             buf = ""
             guard f.count >= 4, !f[0].isEmpty else { continue }
-            let entry = Entry(word: f[0], phonetic: f[1], translation: f[2].trimmingCharacters(in: .whitespacesAndNewlines), pos: f[3])
+            // ECDICT 在释义中用字面量 \n 分隔多条释义。
+            let translation = f[2].replacingOccurrences(of: "\\n", with: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let entry = Entry(word: f[0], phonetic: f[1], translation: translation, pos: f[3])
             result[entry.word.lowercased()] = entry
         }
         return result
@@ -65,7 +66,7 @@ enum WordDictionary {
 
     private static func ensureLoaded() {
         lock.lock(); defer { lock.unlock() }
-        if let table { return }
+        if table != nil { return }
         guard let url = Bundle.main.url(forResource: "ecdict-mini", withExtension: "csv"),
               let text = try? String(contentsOf: url, encoding: .utf8) else {
             table = [:]; sortedKeys = []; return
@@ -85,7 +86,7 @@ enum WordDictionary {
     static func suggest(_ prefix: String, limit: Int = 8) -> [Entry] {
         ensureLoaded()
         let p = prefix.lowercased()
-        guard !p.isEmpty, let table else { return [] }
+        guard limit > 0, !p.isEmpty, let table else { return [] }
         var out: [Entry] = []
         for key in sortedKeys where key.hasPrefix(p) {
             if let e = table[key] { out.append(e) }
@@ -138,7 +139,7 @@ struct DictionarySheet: View {
                         }
                     }
                 } else if searched {
-                    Text("词典未收录「\(query.trimmingCharacters(in: .whitespaces))」。内置词典为 ECDICT 高频 3 万词条子集（MIT）。")
+                    Text("词典未收录「\(query.trimmingCharacters(in: .whitespaces))」。内置词典为 ECDICT 词条子集（MIT）。")
                         .font(.footnote).foregroundStyle(Theme.ink3)
                 }
                 if !suggestions.isEmpty {

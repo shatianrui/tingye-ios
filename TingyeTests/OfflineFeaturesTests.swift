@@ -60,25 +60,28 @@ final class OfflineFeaturesTests: XCTestCase {
         XCTAssertEqual(table["say, hi"]?.translation, "打招呼, 说嗨")
     }
 
-    func testDictionaryLookupIsCaseInsensitiveAndSuggestsByPrefix() {
-        // 用内置资源时词条数应为 3 万；未加载（测试环境无 bundle）时优雅降级为空。
-        _ = WordDictionary.entryCount
-        let table = WordDictionary.parse("word,phonetic,translation,pos\nread,rɛd,\"v. 读；n. 阅读\",v.\nreader,,\"n. 读者\",n.\nredo,,\"v. 重做\",v.\n")
-        // parse 是纯函数，直接验证解析结果即可（不依赖全局表）
-        XCTAssertEqual(table["read"]?.translation, "v. 读；n. 阅读")
-        XCTAssertNotNil(table["READ"] == nil ? table["read"] : nil)
+    func testDictionaryCSVParserHandlesCRLFAndEscapedDefinitions() {
+        let csv = "word,phonetic,translation,pos\r\n" +
+                  "Read,,\"读\\n阅读\",v.\r\n" +
+                  "reader,,\"读者\r\n阅读器\",n.\r\n"
+        let table = WordDictionary.parse(csv)
+        XCTAssertEqual(table.count, 2)
+        XCTAssertEqual(table["read"]?.translation, "读\n阅读")
+        XCTAssertEqual(table["reader"]?.translation, "读者\n阅读器")
+        XCTAssertEqual(table["reader"]?.pos, "n.")
     }
 
     func testBundledDictionaryLoadsAndLooksUpCommonWord() throws {
-        // 真机/模拟器 bundle 内应有 ecdict-mini.csv；查一个高频词
-        guard WordDictionary.entryCount > 1000 else {
-            throw XCTSkip("测试 bundle 未包含 ecdict-mini.csv 资源")
+        XCTAssertEqual(WordDictionary.entryCount, 42_231)
+        XCTAssertTrue(try XCTUnwrap(WordDictionary.lookup(" Apple ")).translation.contains("苹果"))
+        for word in ["the", "hello", "book", "read", "world"] {
+            XCTAssertNotNil(WordDictionary.lookup(word), word)
         }
-        let entry = WordDictionary.lookup("Apple")
-        XCTAssertNotNil(entry)
-        XCTAssertFalse(entry?.translation.isEmpty ?? true)
-        let sugg = WordDictionary.suggest("rea", limit: 8)
-        XCTAssertFalse(sugg.isEmpty)
+        let entry = try XCTUnwrap(WordDictionary.lookup("Abacus"))
+        XCTAssertEqual(entry.word, "abacus")
+        XCTAssertTrue(entry.translation.contains("算盘"))
+        let sugg = WordDictionary.suggest("REA", limit: 8)
+        XCTAssertEqual(sugg.count, 8)
         XCTAssertTrue(sugg.allSatisfy { $0.word.lowercased().hasPrefix("rea") })
     }
 
