@@ -17,6 +17,13 @@ enum OfflineSpeech {
         let speakerID: Int
         var kind: SherpaTTS.ModelKind = .vits
         var installedDirectory: URL? = nil   // 按需下载的语音包目录（优先于 Bundle）
+
+        // SherpaTTS 最终会转成 Int32；自定义序号越界不能让试听或朗读崩溃。
+        func resolvedSpeakerID(_ voice: String) -> Int {
+            guard let id = Int32(voice), id >= 0 else { return speakerID }
+            if kind == .kokoro, !VoicePacks.kokoroSpeakerNames.indices.contains(Int(id)) { return speakerID }
+            return Int(id)
+        }
     }
 
     /// 内置模型：sherpa-onnx-vits-piper-zh_CN-xiao_ya-medium-int8（13MB→18.6MB onnx）
@@ -90,7 +97,7 @@ enum OfflineSpeech {
     /// 合成为 16-bit PCM mono WAV。在线程池外调用；内部会切到后台队列。
     static func synthesizeWAV(_ text: String, model: String, voice: String, speed: Float) async throws -> Data {
         let spec = Self.model(id: model.isEmpty ? bundled.id : model)
-        let sid = Int(voice) ?? spec.speakerID
+        let sid = spec.resolvedSpeakerID(voice)
         if spec.kind == .kokoro { await prepareEspeakData() }
         return try await Task.detached(priority: .userInitiated) {
             let speech = try generate(text, spec: spec, sid: sid, speed: speed)

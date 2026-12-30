@@ -363,7 +363,7 @@ struct PlayerView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { currentHeight = $0 }
                     .id(Self.currentSentenceID)
             } else {
-                Text(player.book?.chapters.first?.text ?? "暂无内容")
+                Text("本章暂无可朗读文字")
                     .font(.body).lineSpacing(7).lineLimit(4)
             }
             if showingContext {

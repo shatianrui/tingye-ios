@@ -179,8 +179,9 @@ struct VoiceOptions {
             if voice.isEmpty || voice.hasPrefix("com.apple.") { voice = defaultVoice("custom") }
         case "offline":
             // 离线模型：model 为模型 id，voice 为说话人序号。
-            if model.isEmpty || OfflineSpeech.catalog.allSatisfy({ $0.id != model }) { model = defaultModel("offline") }
-            if voice.isEmpty || Int(voice) == nil { voice = defaultVoice("offline") }
+            let spec = OfflineSpeech.model(id: model)
+            model = spec.id
+            voice = String(spec.resolvedSpeakerID(voice))
         case "elevenlabs":
             if !model.hasPrefix("eleven_") { model = defaultModel("elevenlabs") }
             if voice.isEmpty || voice.hasPrefix("com.apple.") || voice.hasSuffix("Neural") || glmVoices.contains(voice) || GeminiVoices.prebuiltIDs.contains(voice) { voice = defaultVoice("elevenlabs") }
@@ -549,6 +550,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         playing = true; playSentence()
     }
     #if DEBUG
+    var currentAudioRate: Float? { audio?.rate }
     func preparePausedForUIReview(book: Book, chapter: Int, position: Int) {
         guard prepare(book: book, chapter: chapter, position: position) else { return }
         onProgress?(book.id, self.chapter, self.position)
@@ -556,11 +558,12 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     }
     #endif
     private func prepare(book: Book, chapter: Int, position: Int) -> Bool {
-        // 先在阅读页设了定时再开始听，换书重建朗读时保留剩余时间。
+        // 保留原截止时间和面板选中的分钟档位，换书不能重新开始倒计时。
         let pendingSleep = sleepUntil
+        let pendingMinutes = sleepMinutes
         let pendingChapterSleep = sleepAtChapterEnd
         stop()
-        if let pendingSleep { setSleep(until: pendingSleep) }
+        if let pendingSleep { setSleep(until: pendingSleep, minutes: pendingMinutes) }
         else if pendingChapterSleep { sleepAtChapterEnd = true }
         self.book = book; options = .load(); chapterList = book.chapters
         guard !chapterList.isEmpty else { self.book = nil; return false }
@@ -647,18 +650,26 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         setSleep(minutes: 0); MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
-    func skip(_ delta: Int) { seek(position + delta, emptyChapterDirection: delta < 0 ? -1 : 1) }
-    func seek(_ index: Int) { seek(index, emptyChapterDirection: 1) }
-    private func seek(_ index: Int, emptyChapterDirection: Int) {
+    // 在提交进度前按原方向跳过插图/空章，暂停时也不能依赖 playSentence 再纠正位置。
+    private func readableChapter(from start: Int, direction: Int) -> (index: Int, sentences: [Sentence])? {
+        var index = start
+        while chapterList.indices.contains(index) {
+            let list = split(index)
+            if !list.isEmpty { return (index, list) }
+            index += direction
+        }
+        return nil
+    }
+    func skip(_ delta: Int) { seek(position + delta) }
+    func seek(_ index: Int) {
         guard let book else { return }
         performFollowMutation {
-            let chapters = chapterList
             cancelPlaybackTasks()
             utterance = nil; synth?.stopSpeaking(at: .immediate); queued = [:]; audio?.delegate = nil; audio?.stop(); audio = nil
             cloudClockContext = nil; spokenOffset = 0; wordRange = nil; cloudWords = []
             systemSlice = nil; systemPausedAt = nil; stopAt = nil
             if index >= sentences.count {
-                if sleepAtChapterEnd || chapter + 1 >= chapters.count {
+                guard !sleepAtChapterEnd, let next = readableChapter(from: chapter + 1, direction: 1) else {
                     let reason: PauseReason = sleepAtChapterEnd ? .sleep : .end
                     sleepAtChapterEnd = false; preparedAudio = nil
                     position = max(0, sentences.count - 1)
@@ -666,11 +677,12 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
                     onProgress?(book.id, chapter, position)
                     return
                 }
-                chapter += 1; sentences = split(chapter); position = 0
-            } else if index < 0, chapter > 0 { chapter -= 1; sentences = Sentence.split(chapters[chapter].text); position = max(0, sentences.count - 1) }
-            else { position = min(max(0, index), max(0, sentences.count - 1)) }
+                chapter = next.index; sentences = next.sentences; position = 0
+            } else if index < 0, let previous = readableChapter(from: chapter - 1, direction: -1) {
+                chapter = previous.index; sentences = previous.sentences; position = sentences.count - 1
+            } else { position = min(max(0, index), max(0, sentences.count - 1)) }
             onProgress?(book.id, chapter, position)
-            if playing { playSentence(emptyChapterDirection: emptyChapterDirection) } else { buffering = false; cloudRequests.retainOnly(); updateNowPlaying() }
+            if playing { playSentence() } else { buffering = false; cloudRequests.retainOnly(); updateNowPlaying() }
         }
     }
     func changeRate(_ value: Double) {
@@ -695,8 +707,8 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         if wasPlaying { playSentence() } else { cloudRequests.retainOnly() }
     }
     func skipChapter(_ delta: Int) {
-        guard book != nil, chapterList.indices.contains(chapter + delta) else { return }
-        chapter += delta; sentences = split(chapter); seek(0)
+        guard book != nil, let target = readableChapter(from: chapter + delta, direction: delta < 0 ? -1 : 1) else { return }
+        chapter = target.index; sentences = target.sentences; seek(0)
     }
     func seek(chapter target: Int, position: Int) {
         guard book != nil, chapterList.indices.contains(target) else { return }
@@ -704,8 +716,8 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     }
     func setSleep(minutes: Int) {
         if sleepAtChapterEnd { setSleepAtChapterEnd(false) }
-        sleepMinutes = minutes > 0 ? minutes : nil
-        setSleep(until: minutes > 0 ? Date().addingTimeInterval(Double(minutes * 60)) : nil)
+        let deadline = minutes > 0 ? Date().addingTimeInterval(Double(minutes) * 60) : nil
+        setSleep(until: deadline, minutes: minutes)
     }
     func setSleepAtChapterEnd(_ enabled: Bool) {
         sleepTask?.cancel()
@@ -723,9 +735,10 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         prefetch(after: position, options: options)
         prepareNext()
     }
-    private func setSleep(until date: Date?) {
+    private func setSleep(until date: Date?, minutes: Int?) {
         sleepTask?.cancel(); sleepUntil = date.flatMap { $0 > Date() ? $0 : nil }
         guard let until = sleepUntil else { sleepMinutes = nil; return }
+        sleepMinutes = minutes
         sleepTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(until.timeIntervalSinceNow)) } catch { return }
             await self?.fadeOutAndPause()
@@ -768,7 +781,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             return false
         }
     }
-    private func playSentence(emptyChapterDirection: Int = 1) {
+    private func playSentence() {
         guard playing, let book else { return }
         if let sleepUntil, sleepUntil <= Date() { pause(reason: .sleep); setSleep(minutes: 0); return }
         guard sentences.indices.contains(position) else {
@@ -776,11 +789,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             prefetchTask?.cancel(); cloudRequests.retainOnly()
             task = Task { [weak self] in
                 guard !Task.isCancelled, let self else { return }
-                if emptyChapterDirection < 0, self.chapter > 0 {
-                    self.seek(-1, emptyChapterDirection: -1)
-                } else {
-                    self.seek(self.sentences.count, emptyChapterDirection: 1)
-                }
+                self.seek(self.sentences.count)
             }; return
         }
         guard prepareAudioSession() else { return }
@@ -820,7 +829,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             // 已缓存（通常是预取好的下一句）：同步接上播放，不经过异步任务调度。
             if let key, let clip = audioCache[key] {
                 do {
-                    try startClip(clip, key: key, text: content, offset: offset, options: config)
+                    try startClip(clip, key: key, text: content, offset: offset)
                     prefetch(after: position, options: base)
                     return
                 } catch {
@@ -836,7 +845,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
                     try Task.checkCancellation()
                     guard self.generation == marker, self.playing else { return }
                     do {
-                        try self.startClip(clip, key: key, text: content, offset: offset, options: config)
+                        try self.startClip(clip, key: key, text: content, offset: offset)
                     } catch {
                         // 解码/播放失败：淘汰该条内存与磁盘缓存，明确重新合成一次；再失败才报错停下。
                         guard let key, self.generation == marker, self.playing else { throw error }
@@ -844,7 +853,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
                         let retried = try await self.cloudClip(content, options: config)
                         try Task.checkCancellation()
                         guard self.generation == marker, self.playing else { return }
-                        do { try self.startClip(retried, key: key, text: content, offset: offset, options: config) }
+                        do { try self.startClip(retried, key: key, text: content, offset: offset) }
                         catch { self.evictClip(forKey: key); throw error }
                     }
                 } catch is CancellationError {} catch {
@@ -870,12 +879,13 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         player.prepareToPlay()
         return player
     }
-    private func startClip(_ clip: CloudClip, key: String?, text: String, offset: Int, options config: VoiceOptions) throws {
+    private func startClip(_ clip: CloudClip, key: String?, text: String, offset: Int) throws {
         let player: AVAudioPlayer
         if let key, let prepared = preparedAudio, prepared.key == key { player = prepared.player }
         else { player = try makePlayer(clip, text: text) }
         preparedAudio = nil
-        player.rate = config.rate; player.delegate = self
+        // 合成期间可能调过速；音频本身不含倍率，开始播放时再取最新值。
+        player.rate = options.rate; player.delegate = self
         audio = player; cloudWords = clip.words; buffering = false; timingLabel = "句子同步"
         stopAt = Self.playWindow(clip, text: text, duration: player.duration).stop
         guard player.play() else { throw ReaderError.message("音频无法播放，请重试或切换系统声音。") }
@@ -908,7 +918,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     private func finishClip(_ player: AVAudioPlayer) {
         guard player === audio, playing else { return }
         player.delegate = nil; player.stop()
-        seek(position + 1, emptyChapterDirection: 1)
+        seek(position + 1)
     }
     /// 下一句已合成时提前建好播放器；跨章节同样适用。
     private func prepareNext() {
@@ -1118,7 +1128,7 @@ final class SpeechPlayer: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             // 后面还有预排的句子，合成器会接着读，由 didStart 推进位置。
             if self.queued.values.contains(where: { $0.index > self.position }) { return }
             self.utterance = nil
-            self.seek(self.position + 1, emptyChapterDirection: 1)
+            self.seek(self.position + 1)
         }
     }
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
