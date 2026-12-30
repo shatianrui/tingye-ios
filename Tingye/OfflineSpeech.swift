@@ -19,6 +19,7 @@ enum OfflineSpeech {
         var installedDirectory: URL? = nil   // 按需下载的语音包目录（优先于 Bundle）
 
         // SherpaTTS 最终会转成 Int32；自定义序号越界不能让试听或朗读崩溃。
+        // kokoro 说话人表有明确上界；vits 自定义序号按既有契约保留（单元测试固化）。
         func resolvedSpeakerID(_ voice: String) -> Int {
             guard let id = Int32(voice), id >= 0 else { return speakerID }
             if kind == .kokoro, !VoicePacks.kokoroSpeakerNames.indices.contains(Int(id)) { return speakerID }
@@ -50,12 +51,39 @@ enum OfflineSpeech {
     }
 
     /// 首次使用时从 Bundle 内 zip 解出 espeak-ng-data（异步，可重复调用）。
+    /// 用进行中的 Task 去重：并发合成同时首次使用时不能向同一目录重复解压写坏文件；
+    /// 解压到临时目录成功后再原子 rename，失败不留半截目录。
+    private static let prepareLock = NSLock()
+    private static var prepareTask: Task<Void, Never>?
+
     static func prepareEspeakData() async {
         if espeakDataDir != nil { return }
-        guard let zipURL = Bundle.main.url(forResource: "espeak-ng-data", withExtension: "zip") else { return }
-        try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
-        try? await FileManager.default.unzipItem(at: zipURL, to: appSupport, skipCRC32: false,
-                                                 allowUncontainedSymlinks: false, progress: nil, pathEncoding: .utf8)
+        prepareLock.lock()
+        if let task = prepareTask { prepareLock.unlock(); await task.value; return }
+        let task = Task {
+            defer { prepareLock.lock(); prepareTask = nil; prepareLock.unlock() }
+            guard let zipURL = Bundle.main.url(forResource: "espeak-ng-data", withExtension: "zip") else { return }
+            let fm = FileManager.default
+            try? fm.createDirectory(at: appSupport, withIntermediateDirectories: true)
+            let dest = appSupport.appendingPathComponent("espeak-ng-data", isDirectory: true)
+            if fm.fileExists(atPath: dest.appendingPathComponent("phontab").path) { return }
+            let staging = appSupport.appendingPathComponent("espeak-ng-data.tmp-\(UUID().uuidString)", isDirectory: true)
+            defer { try? fm.removeItem(at: staging) }
+            do {
+                try await fm.unzipItem(at: zipURL, to: staging, skipCRC32: false,
+                                       allowUncontainedSymlinks: false, progress: nil, pathEncoding: .utf8)
+                let inner = staging.appendingPathComponent("espeak-ng-data")
+                let source: URL
+                if fm.fileExists(atPath: inner.appendingPathComponent("phontab").path) { source = inner }
+                else if fm.fileExists(atPath: staging.appendingPathComponent("phontab").path) { source = staging }
+                else { return }
+                _ = try? fm.removeItem(at: dest)
+                try fm.moveItem(at: source, to: dest)
+            } catch { /* 解压失败时保留旧目录，下次调用重试 */ }
+        }
+        prepareTask = task
+        prepareLock.unlock()
+        await task.value
     }
 
     private static func modelDir(for spec: ModelSpec) -> URL? {

@@ -77,7 +77,8 @@ struct FoliateReaderView: View {
             return
         }
         host.bookURL = url
-        if case .number(let f)? = progress.locator?.object?["foliate"] { host.initialFraction = f }
+        // 持久化数据可能损坏：NaN/Inf/越界会拼进 JS 造成语法错误白屏，读取时钳制到 [0, 1]。
+        if case .number(let f)? = progress.locator?.object?["foliate"], f.isFinite { host.initialFraction = min(1, max(0, f)) }
         host.onMessage = { msg in handle(msg) }
         host.load()
     }

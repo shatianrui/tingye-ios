@@ -39,6 +39,13 @@ struct ICloudArchive: Codable, Sendable {
                     throw ReaderError.message("iCloud 备份中《\(packet.book.title)》的书签无效，本机书架未更改。")
                 }
             }
+            // 划线范围必须自洽且在章内：损坏数据（start > end / 负值 / 越界）会让
+            // 渲染侧 Range 构造与重定位溢出崩溃，还原前拒绝。
+            for highlight in highlights ?? [] {
+                guard packet.book.chapters.indices.contains(highlight.chapter), highlight.hasValidRange else {
+                    throw ReaderError.message("iCloud 备份中《\(packet.book.title)》的划线范围无效，本机书架未更改。")
+                }
+            }
             return self
         }
     }

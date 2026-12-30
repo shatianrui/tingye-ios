@@ -456,7 +456,8 @@ struct PlayerView: View {
 
     private func toggleListeningBookmark(_ book: Book) {
         Haptics.selection()
-        model.bookmark(book.id, chapter: player.chapter, position: player.position, excerpt: player.currentText)
+        model.bookmark(book.id, chapter: player.chapter, position: player.position, excerpt: player.currentText,
+                       generation: model.publicationGeneration[book.id])
     }
 
     private var transportRow: some View {

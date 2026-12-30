@@ -173,6 +173,8 @@ extension AppModel {
         func hidden(_ id: String) -> Bool { entries.first { $0.id == id }?.isHidden == true }
         if let id = selectedBook?.id, hidden(id) { selectedBook = nil }
         if let id = readerJump?.id, hidden(id) { readerJump = nil }
+        // 既有契约（testRelockClosesOnlyPrivateSurfacesWithoutErasingPlayback）：
+        // 重新上锁只关闭私密界面，不擦除播放状态。
         if let id = player.book?.id, hidden(id) { showingPlayer = false }
     }
 
@@ -275,15 +277,19 @@ extension AppModel {
             let name = title.isEmpty ? (entries.first { $0.id == bookID }?.title ?? "") : title
             list.append(ReadingSession(bookID: bookID, title: name, start: start, end: end, seconds: seconds, listening: listening))
         }
-        while list.count > 3000 {
-            let old = list.removeFirst()
-            let day = Self.dayKey(old.start)
-            if let i = archivedReadingDays.lastIndex(where: { $0.day == day && $0.bookID == old.bookID && $0.listening == old.listening }) {
-                archivedReadingDays[i].seconds += old.seconds
-                archivedReadingDays[i].count += 1
-            } else {
-                archivedReadingDays.append(.init(day: day, bookID: old.bookID, listening: old.listening, seconds: old.seconds))
+        if list.count > 3000 {
+            // 批量淘汰：removeFirst() 是 O(n)，逐条弹会退化成 O(n²)。
+            let excess = list.count - 3000
+            for old in list.prefix(excess) {
+                let day = Self.dayKey(old.start)
+                if let i = archivedReadingDays.lastIndex(where: { $0.day == day && $0.bookID == old.bookID && $0.listening == old.listening }) {
+                    archivedReadingDays[i].seconds += old.seconds
+                    archivedReadingDays[i].count += 1
+                } else {
+                    archivedReadingDays.append(.init(day: day, bookID: old.bookID, listening: old.listening, seconds: old.seconds))
+                }
             }
+            list.removeFirst(excess)
         }
         sessions = list
     }

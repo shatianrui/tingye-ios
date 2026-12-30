@@ -224,7 +224,12 @@ struct SentenceCountIndex: Codable, Equatable, Sendable {
     init(counts: [Int]) {
         var values = [0]
         values.reserveCapacity(counts.count + 1)
-        for count in counts { values.append(values[values.count - 1] + max(1, count)) }
+        for count in counts {
+            // 磁盘读出的 count 未校验，饱和加法避免 Int 溢出 trap。
+            let next = values[values.count - 1]
+            let weight = count > 0 ? count : 1
+            values.append(next > Int.max - weight ? Int.max : next + weight)
+        }
         cumulative = values
     }
 }
@@ -388,7 +393,12 @@ struct Highlight: Codable, Identifiable, Equatable, Sendable {
     var style: String = "background"
     var note: String?
     var date = Date()
-    func contains(chapter other: Int, sentence: Int) -> Bool { chapter == other && (start...end).contains(sentence) }
+    /// 不构造 Range：损坏数据 start > end 时 `start...end` 会直接 trap。
+    func contains(chapter other: Int, sentence: Int) -> Bool {
+        chapter == other && sentence >= start && sentence <= end
+    }
+    /// 范围是否自洽（start <= end 且非负），损坏数据在入库/渲染前先用它过滤。
+    var hasValidRange: Bool { start >= 0 && end >= start }
 }
 
 /// 一次阅读或听书：同一本书连续活动合并为一条，间隔超过 3 分钟另起一条。
@@ -560,7 +570,8 @@ enum Locator {
     static func resolve(_ highlight: Highlight, sentences: [Sentence]) -> Highlight {
         guard !sentences.isEmpty else { return highlight }
         var next = highlight
-        let span = max(0, highlight.end - highlight.start)
+        // 损坏数据（end=Int.max / start 为负）直接相减会溢出 trap；先用 wrapping 减再钳制到章长。
+        let span = min(max(0, highlight.end &- highlight.start), sentences.count)
         var start = resolve(position: highlight.start, anchor: highlight.anchor, in: sentences)
         var end = min(start + span, sentences.count - 1)
         if !highlight.text.isEmpty, let anchor = highlight.anchor, !anchor.quote.isEmpty,

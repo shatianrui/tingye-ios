@@ -28,6 +28,8 @@ struct ComicReaderView: View {
     @State private var showingHelp = false
     @State private var onlyBookmarks = false
     @State private var pageJumpRevision = 0
+    /// 打开本书时的内容代际；同 ID 换书后旧页码保存会被 AppModel 拒绝。
+    @State private var sessionEpoch: UUID?
     /// TY-19：恢复跳转完成前暂停可见页回写，避免中间页覆盖目标页。
     @State private var restoring = false
     @State private var stripHeight: CGFloat = 0
@@ -138,7 +140,7 @@ struct ComicReaderView: View {
                     // 与文字阅读页一致：书签放顶栏，底栏只放打开面板与切换方式
                     Button {
                         Haptics.selection()
-                        model.bookmark(book.id, chapter: page, position: 0, excerpt: "第 \(page + 1) 页")
+                        model.bookmark(book.id, chapter: page, position: 0, excerpt: "第 \(page + 1) 页", generation: sessionEpoch)
                     } label: {
                         ThemeIcon(symbol: Icon.bookmark(marked), size: 24)
                             .foregroundStyle(marked ? Theme.accent : Theme.ink)
@@ -193,11 +195,12 @@ struct ComicReaderView: View {
         .accessibilityAction(named: "显示阅读工具") { chrome = true }
         .onAppear {
             model.setReadingSurface(book.id, visible: true)
+            sessionEpoch = model.publicationGeneration[book.id]
             let saved = model.entries.first { $0.id == book.id }?.progress.chapter ?? 0
             page = min(max(0, saved), max(0, count - 1))
         }
         .onChange(of: page) { _, value in
-            model.saveProgress(book.id, chapter: value, position: 0)
+            model.saveProgress(book.id, chapter: value, position: 0, generation: sessionEpoch)
             BookImages.prefetch(book: book, around: value, version: contentVersion)
         }
         .onChange(of: mode) { _, value in

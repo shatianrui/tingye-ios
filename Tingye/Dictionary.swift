@@ -76,21 +76,40 @@ enum WordDictionary {
         sortedKeys = parsed.keys.sorted()
     }
 
+    /// 启动时后台预热：2.9MB CSV 解析挪出主线程，用户首次打开查词面板时表已就绪。
+    private static var preloadTask: Task<Void, Never>?
+    static func preload() {
+        lock.lock()
+        if table != nil || preloadTask != nil { lock.unlock(); return }
+        let task = Task.detached(priority: .background) { ensureLoaded() }
+        preloadTask = task
+        lock.unlock()
+        Task { await task.value; lock.lock(); preloadTask = nil; lock.unlock() }
+    }
+
     /// 精确查词（大小写不敏感）；未命中返回 nil。
     static func lookup(_ word: String) -> Entry? {
         ensureLoaded()
         return table?[word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()]
     }
 
-    /// 前缀联想，最多 `limit` 条。
+    /// 前缀联想，最多 `limit` 条。sortedKeys 有序，二分定位前缀区间，不再线性扫描全表。
     static func suggest(_ prefix: String, limit: Int = 8) -> [Entry] {
         ensureLoaded()
         let p = prefix.lowercased()
         guard limit > 0, !p.isEmpty, let table else { return [] }
+        var lo = 0, hi = sortedKeys.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if sortedKeys[mid] < p { lo = mid + 1 } else { hi = mid }
+        }
         var out: [Entry] = []
-        for key in sortedKeys where key.hasPrefix(p) {
+        var i = lo
+        while i < sortedKeys.count, out.count < limit {
+            let key = sortedKeys[i]
+            guard key.hasPrefix(p) else { break }
             if let e = table[key] { out.append(e) }
-            if out.count >= limit { break }
+            i += 1
         }
         return out
     }

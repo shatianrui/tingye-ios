@@ -1166,9 +1166,12 @@ final class WiFiTransferServer: ObservableObject {
             },
             onClose: { [weak self] id in
                 self?.activeConnections[id] = nil
-                if let transferID = self?.connectionJobs[id] { self?.jobs.disconnected(id: transferID) }
-                let importing = self?.connectionJobs[id].flatMap { self?.jobs.jobs[$0] }?.importing == true
+                let transferID = self?.connectionJobs[id]
+                if let transferID { self?.jobs.disconnected(id: transferID) }
+                let importing = transferID.flatMap { self?.jobs.jobs[$0] }?.importing == true
                 if self?.activeUpload == id, !importing { self?.activeUpload = nil }
+                // 连接已关闭且不在导入中：清理 connectionJobs 占位，避免会话期内字典持续增长。
+                if !importing { self?.connectionJobs[id] = nil }
                 self?.refreshStatus()
             },
             status: { [weak self] transferID in self?.jobs.jobs[transferID] },
@@ -1180,7 +1183,13 @@ final class WiFiTransferServer: ObservableObject {
                     self?.jobs.update(id: transferID, phase: phase); self?.refreshStatus()
                 }) ?? ""
                 self.jobs.finish(id: transferID, message: line, succeeded: line.hasPrefix("✓"))
-                self.received.append(line); self.refreshStatus()
+                self.received.append(line)
+                // 导入结束后清掉该 transferID 的连接占位（连接可能还保持打开）。
+                if let conn = self.connectionJobs.first(where: { $0.value == transferID })?.key {
+                    self.connectionJobs[conn] = nil
+                    if self.activeUpload == conn { self.activeUpload = nil }
+                }
+                self.refreshStatus()
                 return line
             }
         )

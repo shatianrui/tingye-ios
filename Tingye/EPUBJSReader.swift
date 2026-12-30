@@ -94,7 +94,8 @@ struct EPUBJSReaderView: View {
                 toc = items.compactMap { EPUBJSTocItem(id: UUID(), title: $0["title"] ?? "", href: $0["href"] ?? "") }
             }
         case "relocated":
-            let spineIndex = (msg["spine"] as? Int) ?? progress.chapter
+            // JS 回传的 spineIndex 可能越界，先钳制再用于显示与保存进度。
+            let spineIndex = min(max(0, (msg["spine"] as? Int) ?? progress.chapter), max(0, spine.count - 1))
             let href = msg["href"] as? String ?? ""
             let cfi = msg["cfi"] as? String
             let progression = msg["progression"] as? Double ?? 0

@@ -24,6 +24,8 @@ struct ReaderView: View {
     @State private var chapter = 0
     @State private var sentencePosition = 0
     @State private var jumpRevision = 0
+    /// 打开本书时的内容代际；同 ID 换书/修书后旧坐标保存会被 AppModel 拒绝。
+    @State private var sessionEpoch: UUID?
     @State private var pageIndex = 0
     /// 最近一次翻页方向，决定滑动动画进出场边。
     @State private var turnDelta = 1
@@ -91,7 +93,10 @@ struct ReaderView: View {
     private var readerAccent: Color { Theme.accent }
     private var readerPanelPaper: Color { Theme.surface }
     private var chapters: [Chapter] { document.chapters }
-    private var current: Chapter { chapters[min(max(0, chapter), chapters.count - 1)] }
+    /// 空章节的损坏书籍不能崩溃：返回占位章（validated() 正常会拒绝这类书，这里兜底）。
+    private var current: Chapter {
+        chapters.isEmpty ? Chapter(title: "", text: "") : chapters[min(max(0, chapter), chapters.count - 1)]
+    }
     private var sentences: [Sentence] { document.sentences(chapter) }
     private var active: Bool { player.book?.id == book.id }
     private var entry: ShelfEntry? { model.entries.first(where: { $0.id == book.id }) }
@@ -282,13 +287,14 @@ struct ReaderView: View {
         .onAppear {
             model.setReadingSurface(book.id, visible: true)
             model.recordActivity(.reading, for: book.id)
+            sessionEpoch = model.publicationGeneration[book.id]
             if model.shouldFollowSpeech(onOpening: book.id) {
                 if model.readerJump?.id == book.id { model.readerJump = nil }
                 resumeFollowing()
                 return
             }
             let progress = entry?.displayProgress ?? .init()
-            chapter = min(max(0, progress.chapter), chapters.count - 1)
+            chapter = chapters.isEmpty ? 0 : min(max(0, progress.chapter), chapters.count - 1)
             // 构建 142：有锚点时先校验坐标处的句子，不一致就在本章内按文本重定位；
             // 无锚点 / 全部失败时回落原句序号钳制（旧行为）。随后 persist() 会把解析
             // 结果连同新锚点写回，阅读进度在每次打开时自愈，不需要批量迁移旧数据。
@@ -499,7 +505,7 @@ struct ReaderView: View {
             // 书签只针对当前位置，放在顶栏随手可点；底栏留给打开面板类的操作
             Button {
                 Haptics.selection()
-                model.bookmark(book.id, chapter: chapter, position: sentencePosition, excerpt: sentences.indices.contains(sentencePosition) ? sentences[sentencePosition].text : String(current.text.prefix(80)))
+                model.bookmark(book.id, chapter: chapter, position: sentencePosition, excerpt: sentences.indices.contains(sentencePosition) ? sentences[sentencePosition].text : String(current.text.prefix(80)), generation: sessionEpoch)
             } label: {
                 barIcon(Icon.bookmark(marked))
                     .foregroundStyle(marked ? readerAccent : Theme.ink)
@@ -901,7 +907,7 @@ struct ReaderView: View {
     /// 阅读只保存眼前的正文位置；听书回调保存另一份位置。
     private func persist() {
         guard !following || !active else { return }
-        model.saveProgress(book.id, chapter: chapter, position: sentencePosition)
+        model.saveProgress(book.id, chapter: chapter, position: sentencePosition, generation: sessionEpoch)
     }
 
     /// 手动打开读完收尾页（「更多」菜单）。
@@ -913,7 +919,7 @@ struct ReaderView: View {
     }
     private func listenAt(offset: Int) {
         sentencePosition = Sentence.index(at: offset, in: sentences)
-        model.saveProgress(book.id, chapter: chapter, position: sentencePosition)
+        model.saveProgress(book.id, chapter: chapter, position: sentencePosition, generation: sessionEpoch)
         if active { player.seek(chapter: chapter, position: sentencePosition); if !player.playing { player.resume() } }
         else { model.startListening(book, showPlayer: false, from: .init(chapter: chapter, position: sentencePosition)) }
         resumeFollowing()

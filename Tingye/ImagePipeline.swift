@@ -131,7 +131,7 @@ struct CachedRemoteImage<Placeholder: View>: View {
             }
         }
         .task(id: url) {
-            guard let url else { return }
+            guard let url else { image = nil; return }
             image = await BookImages.thumbnail(url, maxPixel: maxPixel)
         }
     }

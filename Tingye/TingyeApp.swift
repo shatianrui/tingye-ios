@@ -19,6 +19,8 @@ struct TingyeApp: App {
     init() {
         FontLibrary.registerAll()
         AppBars.apply(.current)
+        // 后台预热离线词典，避免首次打开查词面板时在主线程解析整份 CSV 卡顿。
+        WordDictionary.preload()
     }
     var body: some Scene {
         WindowGroup { StudyWindow().environmentObject(model) }

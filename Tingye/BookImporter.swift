@@ -147,7 +147,8 @@ enum BookImporter {
         guard maxLength >= 1000 else { return chapters }
         return chapters.flatMap { chapter -> [Chapter] in
             let text = chapter.text
-            guard text.utf8.count > maxLength else { return [chapter] }
+            // 与内部 total/段落切分统一按 Character 计数；utf8 字节数会让 CJK 章节误判。
+            guard text.count > maxLength else { return [chapter] }
             var parts: [String] = [], current = "", used = 0
             var total = -1 // 段间有一个换行，首段前没有。
             for paragraph in text.components(separatedBy: "\n") {

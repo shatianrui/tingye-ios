@@ -27,7 +27,7 @@ struct ReaderProgress {
             if let precomputed, precomputed.cumulative.count == count + 1 {
                 let before = precomputed.cumulative[index]
                 let total = precomputed.cumulative[count]
-                whole = total > 0 ? (Double(before + current) / Double(total)) : 0
+                whole = total > 0 ? ((Double(before) + Double(current)) / Double(total)) : 0
             } else {
                 var before = 0.0, total = 0.0
                 for (i, n) in indexed.enumerated() {
@@ -418,7 +418,21 @@ final class AppModel: ObservableObject {
     func run(_ title: String, operation: @escaping @MainActor () async throws -> Void) {
         guard !busy else { notify("请等待当前操作完成后重试。"); return }
         busy = true; activity = title
-        Task { defer { busy = false; activity = "" }; do { try await operation() } catch is CancellationError {} catch { message = error.localizedDescription } }
+        Task {
+            defer {
+                busy = false; activity = ""
+                drainPendingExternalImports()
+            }
+            do { try await operation() } catch is CancellationError {} catch { message = error.localizedDescription }
+        }
+    }
+    /// 外部「用听页打开」的文件在 busy 时排队，当前操作结束后自动继续导入，不丢弃。
+    private var pendingExternalImports: [URL] = []
+    private func drainPendingExternalImports() {
+        guard !pendingExternalImports.isEmpty else { return }
+        let urls = pendingExternalImports
+        pendingExternalImports.removeAll()
+        beginImport(urls)
     }
     /// 请求可能来自旧列表或在后台读盘期间重新上锁，呈现时以当前目录为准。
     private func presentableEntry(_ id: String) -> ShelfEntry? {
@@ -615,7 +629,9 @@ final class AppModel: ObservableObject {
         while coverOrder.count > Self.maxCachedCovers || bytes > 48 * 1024 * 1024 {
             guard let index = coverOrder.firstIndex(where: { !protected.contains($0) && !recent.contains($0) })
                 ?? coverOrder.firstIndex(where: { !protected.contains($0) }) else { break }
-            bytes -= cost(images.removeValue(forKey: coverOrder.remove(at: index)))
+            let key = coverOrder.remove(at: index)
+            // 只按实际移除的图片扣减；key 不在表里时不存在可扣减额，避免把估算值当成已扣掉。
+            if let removed = images.removeValue(forKey: key) { bytes -= cost(removed) }
         }
     }
     private final class IndexResult { var saved = 0 }
@@ -813,10 +829,17 @@ final class AppModel: ObservableObject {
         return Locator.anchor(in: sentences, at: position)
     }
     func saveProgress(_ id: String, chapter: Int, position: Int, locator: JSONValue? = nil, revision: String? = nil, generation: UUID? = nil) {
-        if locator != nil, publicationGeneration[id] != generation { return }
+        // 代际保护对所有阅读器生效：带 locator 的调用一律要求代际一致（旧语义），
+        // 不带 locator 但传了 generation 的调用（原生/漫画阅读器）同样受保护。
+        if locator != nil || generation != nil, publicationGeneration[id] != generation { return }
         guard !restoringLibrary else { return }
-        guard let i = entries.firstIndex(where: { $0.id == id }), entries[i].local,
-              var progress = sync.update(entries[i], chapter: chapter, position: position, locator: locator, revision: revision) else { return }
+        guard let i = entries.firstIndex(where: { $0.id == id }), entries[i].local else { return }
+        // 坐标钳制到当前书籍范围：旧会话的越界坐标落到末章/末句，不写坏数据也不推送同步。
+        let chapter = min(max(0, chapter), max(0, entries[i].chapterCount - 1))
+        let counts = entries[i].sentenceCounts
+        let position = (counts != nil && counts!.indices.contains(chapter))
+            ? min(max(0, position), max(0, counts![chapter] - 1)) : max(0, position)
+        guard var progress = sync.update(entries[i], chapter: chapter, position: position, locator: locator, revision: revision) else { return }
         progress.anchor = locatorAnchor(bookID: id, chapter: chapter, position: position)
         if let locator { progress.locator = locator; progress.locatorVersion = LocatorBridge.version; progress.publicationRevision = revision }
         entries[i].progress = progress
@@ -844,9 +867,15 @@ final class AppModel: ObservableObject {
         }
     }
     func bookmark(_ id: String, chapter: Int, position: Int, excerpt: String, locator: JSONValue? = nil, revision: String? = nil, generation: UUID? = nil) {
-        if locator != nil, publicationGeneration[id] != generation { return }
+        // 同上：带 locator 或带 generation 的调用都要求代际一致，原生/漫画阅读器同样防护。
+        if locator != nil || generation != nil, publicationGeneration[id] != generation { return }
         guard !restoringLibrary else { return }
         guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        // 旧会话坐标钳制到当前书籍范围。
+        let chapter = min(max(0, chapter), max(0, entries[i].chapterCount - 1))
+        let counts = entries[i].sentenceCounts
+        let position = (counts != nil && counts!.indices.contains(chapter))
+            ? min(max(0, position), max(0, counts![chapter] - 1)) : max(0, position)
         var next = entries
         if let index = next[i].bookmarks.firstIndex(where: { $0.chapter == chapter && $0.position == position }) { next[i].bookmarks.remove(at: index) }
         else { next[i].bookmarks.append(Bookmark(chapter: chapter, position: position, excerpt: String(excerpt.prefix(80)),
@@ -931,7 +960,13 @@ final class AppModel: ObservableObject {
     }
     func beginImport(_ urls: [URL]) {
         guard !urls.isEmpty else { message = "没有选中可导入的文件，请重新选择。"; return }
-        if !busy { notice = nil; message = nil }
+        if busy {
+            // 外部打开的文件不能被静默丢弃：排队等当前操作结束后自动导入。
+            pendingExternalImports.append(contentsOf: urls)
+            notify("已加入导入队列，当前操作完成后自动开始。")
+            return
+        }
+        notice = nil; message = nil
         run("正在导入书籍") { [self] in try await importWithFeedback(urls) }
     }
     /// 可恢复的单项失败留在结果列表，其他文件继续，不弹出一串警告。

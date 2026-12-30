@@ -23,9 +23,14 @@ enum OCR {
     }
     static var isInstalled: Bool {
         let fm = FileManager.default
-        return fm.fileExists(atPath: modelDir.appendingPathComponent("det.onnx").path)
-            && fm.fileExists(atPath: modelDir.appendingPathComponent("rec.onnx").path)
-            && fm.fileExists(atPath: modelDir.appendingPathComponent("keys.txt").path)
+        // 空文件（下载中断残留）同样视为未安装，避免 native 读到空模型崩溃。
+        func nonEmpty(_ name: String) -> Bool {
+            let path = modelDir.appendingPathComponent(name).path
+            guard let attrs = try? fm.attributesOfItem(atPath: path),
+                  let size = attrs[.size] as? Int64 else { return false }
+            return size > 0
+        }
+        return nonEmpty("det.onnx") && nonEmpty("rec.onnx") && nonEmpty("keys.txt")
     }
     static let files: [(name: String, url: URL, bytes: Int64)] = [
         ("det.onnx", URL(string: "https://huggingface.co/webnn/PP-OCRv4-ONNX/resolve/main/ch_PP-OCRv4_det.onnx")!, 4_745_517),
@@ -202,6 +207,8 @@ enum OCR {
             }
             let det = try session("det")
             let (prob, pshape) = try run(det, input: chw(spx, dw, dh), shape: [1, 3, Int64(dh), Int64(dw)])
+            // 损坏/被截断的模型输出 shape 维度不足时会越界崩溃，先校验再取。
+            guard pshape.count >= 2 else { throw ReaderError.message("OCR 模型输出异常。") }
             let pw = pshape.last ?? dw, ph = pshape[pshape.count - 2]
             let boxes = detBoxes(prob, pw, ph, scaleX: CGFloat(w) / CGFloat(pw), scaleY: CGFloat(h) / CGFloat(ph))
             let rec = try session("rec")

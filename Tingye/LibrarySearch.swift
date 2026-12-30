@@ -28,6 +28,9 @@ final class FullTextIndex: @unchecked Sendable {
         guard sqlite3_open(url.path, &db) == SQLITE_OK else {
             throw ReaderError.message("无法打开搜索索引。")
         }
+        // 多个后台任务可能同时打开同一索引文件：设置 busy_timeout，
+        // 写事务拿不到锁时等待而不是直接 SQLITE_BUSY 让搜索失败。
+        sqlite3_busy_timeout(db, 5000)
         try exec("CREATE TABLE IF NOT EXISTS meta(bookID TEXT PRIMARY KEY, sig TEXT)")
         try exec("CREATE VIRTUAL TABLE IF NOT EXISTS pages USING fts5(bookID UNINDEXED, title UNINDEXED, chapter UNINDEXED, body, tokenize='trigram')")
     }
@@ -90,35 +93,34 @@ final class FullTextIndex: @unchecked Sendable {
         var committed = false
         defer { if !committed { try? exec("ROLLBACK") } }
         var known: [String: String] = [:]
-        var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "SELECT bookID, sig FROM meta", -1, &stmt, nil)
-        var status = sqlite3_step(stmt)
+        let select = try prepare("SELECT bookID, sig FROM meta")
+        var status = sqlite3_step(select)
         while status == SQLITE_ROW {
-            known[String(cString: sqlite3_column_text(stmt, 0))] = String(cString: sqlite3_column_text(stmt, 1))
-            status = sqlite3_step(stmt)
+            known[columnText(select, 0)] = columnText(select, 1)
+            status = sqlite3_step(select)
         }
-        sqlite3_finalize(stmt)
+        sqlite3_finalize(select)
         guard status == SQLITE_DONE else { throw ReaderError.message("无法读取全文索引。") }
         for book in books {
             try Task.checkCancellation()
             let sig = Self.signature(book)
             if known.removeValue(forKey: book.id) == sig { continue }
             try remove(bookID: book.id)
-            sqlite3_prepare_v2(db, "INSERT INTO pages(bookID, title, chapter, body) VALUES(?,?,?,?)", -1, &stmt, nil)
+            let insert = try prepare("INSERT INTO pages(bookID, title, chapter, body) VALUES(?,?,?,?)")
             for (i, ch) in book.chapters.enumerated() where !ch.text.isEmpty {
-                bind(stmt, 1, book.id)
-                bind(stmt, 2, book.title)
-                bind(stmt, 3, "\(i)|\(ch.title)")
-                bind(stmt, 4, ch.text)
-                try writeRow(stmt)
-                sqlite3_reset(stmt)
+                bind(insert, 1, book.id)
+                bind(insert, 2, book.title)
+                bind(insert, 3, "\(i)|\(ch.title)")
+                bind(insert, 4, ch.text)
+                try writeRow(insert)
+                sqlite3_reset(insert)
             }
-            sqlite3_finalize(stmt)
-            sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO meta(bookID, sig) VALUES(?,?)", -1, &stmt, nil)
-            bind(stmt, 1, book.id)
-            bind(stmt, 2, sig)
-            try writeRow(stmt)
-            sqlite3_finalize(stmt)
+            sqlite3_finalize(insert)
+            let meta = try prepare("INSERT OR REPLACE INTO meta(bookID, sig) VALUES(?,?)")
+            bind(meta, 1, book.id)
+            bind(meta, 2, sig)
+            try writeRow(meta)
+            sqlite3_finalize(meta)
         }
         try Task.checkCancellation()
         for id in known.keys { try remove(bookID: id) }
@@ -127,15 +129,28 @@ final class FullTextIndex: @unchecked Sendable {
     }
 
     private func remove(bookID: String) throws {
+        let pages = try prepare("DELETE FROM pages WHERE bookID = ?")
+        bind(pages, 1, bookID)
+        try writeRow(pages)
+        sqlite3_finalize(pages)
+        let meta = try prepare("DELETE FROM meta WHERE bookID = ?")
+        bind(meta, 1, bookID)
+        try writeRow(meta)
+        sqlite3_finalize(meta)
+    }
+
+    private func prepare(_ sql: String) throws -> OpaquePointer {
         var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "DELETE FROM pages WHERE bookID = ?", -1, &stmt, nil)
-        bind(stmt, 1, bookID)
-        try writeRow(stmt)
-        sqlite3_finalize(stmt)
-        sqlite3_prepare_v2(db, "DELETE FROM meta WHERE bookID = ?", -1, &stmt, nil)
-        bind(stmt, 1, bookID)
-        try writeRow(stmt)
-        sqlite3_finalize(stmt)
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {
+            sqlite3_finalize(stmt)
+            throw ReaderError.message("无法准备全文索引查询。")
+        }
+        return stmt
+    }
+
+    private func columnText(_ stmt: OpaquePointer?, _ i: Int32) -> String {
+        guard let c = sqlite3_column_text(stmt, i) else { return "" }
+        return String(cString: c)
     }
 
     /// trigram MATCH 需 ≥3 字符；短查询用 instr 按字面匹配（LIKE 会误把 % 和 _ 当作通配符）。
@@ -143,33 +158,34 @@ final class FullTextIndex: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
-        var stmt: OpaquePointer?
-        if q.count >= 3 {
+        // trigram 按 unicode scalar 分词，含代理对的 emoji 算多个 scalar；用 scalar 数判断 ≥3。
+        let stmt: OpaquePointer
+        if q.unicodeScalars.count >= 3 {
             let escaped = q.replacingOccurrences(of: "\"", with: "\"\"")
-            sqlite3_prepare_v2(db, """
+            stmt = try prepare("""
                 SELECT bookID, title, chapter, snippet(pages, 3, '【', '】', '…', 10)
                 FROM pages WHERE pages MATCH ? LIMIT ?
-                """, -1, &stmt, nil)
+                """)
             bind(stmt, 1, "\"\(escaped)\"")
             sqlite3_bind_int(stmt, 2, Int32(limit))
         } else {
-            sqlite3_prepare_v2(db, """
+            stmt = try prepare("""
                 SELECT bookID, title, chapter, substr(body, max(1, instr(lower(body), lower(?1)) - 12), 40)
                 FROM pages WHERE instr(lower(body), lower(?1)) > 0 LIMIT ?2
-                """, -1, &stmt, nil)
+                """)
             bind(stmt, 1, q)
             sqlite3_bind_int(stmt, 2, Int32(limit))
         }
         var hits: [Hit] = []
         var status = sqlite3_step(stmt)
         while status == SQLITE_ROW {
-            let chapterRaw = String(cString: sqlite3_column_text(stmt, 2))
+            let chapterRaw = columnText(stmt, 2)
             let parts = chapterRaw.split(separator: "|", maxSplits: 1).map(String.init)
-            hits.append(Hit(bookID: String(cString: sqlite3_column_text(stmt, 0)),
-                            bookTitle: String(cString: sqlite3_column_text(stmt, 1)),
+            hits.append(Hit(bookID: columnText(stmt, 0),
+                            bookTitle: columnText(stmt, 1),
                             chapterTitle: parts.count > 1 ? parts[1] : chapterRaw,
                             chapterIndex: Int(parts.first ?? "0") ?? 0,
-                            snippet: String(cString: sqlite3_column_text(stmt, 3))))
+                            snippet: columnText(stmt, 3)))
             status = sqlite3_step(stmt)
         }
         sqlite3_finalize(stmt)

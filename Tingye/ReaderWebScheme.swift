@@ -27,8 +27,16 @@ final class ReaderSchemeHandler: NSObject, WKURLSchemeHandler {
             task.didFailWithError(URLError(.badURL))
             return
         }
+        // 先拒路径段里的 ".."，再做前缀比较；前缀必须带路径边界（root + "/"），
+        // 否则与书目录同名前缀的兄弟目录（如 abc123evil）也能通过 hasPrefix 读取。
+        let rootPath = root.standardizedFileURL.path
+        let boundary = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        guard !rel.split(separator: "/").contains("..") else {
+            task.didFailWithError(URLError(.badURL))
+            return
+        }
         let file = root.appendingPathComponent(rel).standardizedFileURL
-        guard file.path.hasPrefix(root.standardizedFileURL.path),
+        guard file.path == rootPath || file.path.hasPrefix(boundary),
               let data = try? Data(contentsOf: file) else {
             // 404 + CORS：让 JS 拿到可读的状态码而不是笼统的 Load failed。
             let missing = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1",
