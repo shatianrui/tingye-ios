@@ -669,7 +669,10 @@ final class DesignFlowTests: XCTestCase {
         app.buttons["reader.back"].tap()
         waitForReadingCondition({ app.buttons["study.heroContinue"].isHittable }, "主动返回后应留在书架")
         backgroundAndReturn(app)
-        XCTAssertTrue(app.buttons["study.heroContinue"].isHittable, "同次启动中回前台不应重新打开已经关闭的书")
+        // activate() 可能在系统切换动画结束前返回；核对前台状态、书架交互和阅读器是否消失。
+        waitForReadingCondition({
+            app.state == .runningForeground && app.buttons["study.heroContinue"].isHittable && !app.buttons["reader.back"].exists
+        }, "同次启动中回前台不应重新打开已经关闭的书")
     }
 
     func testRecentReadingStaysPrimaryWhileAnotherBookHasListeningProgress() {
