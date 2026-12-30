@@ -153,7 +153,9 @@ final class DesignFlowTests: XCTestCase {
         }
         let viewport = CGRect(x: frame.minX, y: top, width: frame.width, height: bottom - top)
         let origin = app.coordinate(withNormalizedOffset: .zero)
-        let x = viewport.midX - app.frame.minX
+        // 大字号预览会把行距滑杆推到视口中央。在中间起拖会被滑杆截获，
+        // 甚至改动行距，而不是滚动到纸色。用卡片外侧的滚动留白起拖。
+        let x = viewport.minX - app.frame.minX + 26
         let upper = origin.withOffset(CGVector(dx: x, dy: viewport.midY - viewport.height * 0.18 - app.frame.minY))
         let lower = origin.withOffset(CGVector(dx: x, dy: viewport.midY + viewport.height * 0.18 - app.frame.minY))
         for _ in 0..<12 {
@@ -164,7 +166,7 @@ final class DesignFlowTests: XCTestCase {
             let end = above ? lower : upper
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        XCTFail("滚动后仍无法完整显示阅读排版控件：\(element.identifier)", file: file, line: line)
+        XCTFail("滚动后仍无法完整显示阅读排版控件：\(element)", file: file, line: line)
     }
 
     /// 系统路由按钮的标签随语言变化。优先认我们打上的标识，再认常见标签。
