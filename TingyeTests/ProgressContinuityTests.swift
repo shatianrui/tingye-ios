@@ -34,6 +34,79 @@ final class ProgressContinuityTests: XCTestCase {
     }
 
     @MainActor
+    func testSameTitleAndChapterCountDoNotShareProgressOrDeletion() throws {
+        let suite = "tests.continuity." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: ProgressSync.enabledKey)
+        let store = MemoryKeyValueStore()
+        let sync = ProgressSync(store: store, defaults: defaults, account: { true })
+        func edition(_ id: String) -> ShelfEntry {
+            ShelfEntry(book: Book(id: id, title: "同名", format: "TXT", chapters: [
+                Chapter(title: "一", text: "版本\(id)。第二句。第三句。")
+            ]))
+        }
+        var a = edition("a"), b = edition("b")
+        XCTAssertEqual(ProgressSync.legacyKey(a), ProgressSync.legacyKey(b))
+        store.values[ProgressSync.legacyKey(a)] = ["c": 0, "p": 1, "t": 100.0]
+        XCTAssertTrue(sync.merge([a, b], protected: []).applied.isEmpty)
+        XCTAssertEqual(sync.merge([a], protected: []).applied, [a.id], "旧客户端的唯一匹配仍兼容")
+        a.progress = .init(position: 1, updatedAt: 300)
+        XCTAssertTrue(sync.push(a))
+        XCTAssertNil(sync.newer(than: b), "只安装另一版本的设备也不能串书")
+        b.progress = .init(position: 2, updatedAt: 200)
+        XCTAssertTrue(sync.push(b), "另一版本更新的时间戳不能阻止本版本同步")
+        sync.removeProgress(a, now: 400)
+        XCTAssertEqual(sync.newer(than: edition("b"))?.position, 2, "删除同名版本不应屏蔽本书位置")
+    }
+
+    @MainActor
+    func testRelockingWhileOpeningRejectsStaleReaderAndListeningRequests() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "tests.continuity." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: base); defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: ProgressSync.enabledKey)
+        let disk = try LibraryDisk(owner: "continuity-test", base: base)
+        let book = Book(id: "private-book", title: "隐藏", format: "TXT", chapters: [Chapter(title: "一", text: "甲。乙。")])
+        let row = ShelfEntry(book: book)
+        var hidden = row; hidden.hidden = true
+        try disk.write(book); try disk.saveCatalog([hidden])
+        let model = AppModel(disk: disk, progressSync: ProgressSync(store: MemoryKeyValueStore(), defaults: defaults, account: { false }))
+        let target = LocatorTarget(chapter: 0, position: 1)
+        model.hiddenUnlocked = true
+        model.open(row, target: target)
+        XCTAssertTrue(model.busy)
+        model.hiddenUnlocked = false
+        let deadline = Date().addingTimeInterval(5)
+        while model.busy && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(model.busy)
+        XCTAssertNil(model.selectedBook)
+        XCTAssertNil(model.readerJump)
+        XCTAssertNil(model.entries.first?.lastReadAt)
+        // 再走缓存路径，传入的是隐藏前的旧快照。
+        _ = try await model.loadBook(book.id)
+        model.open(row)
+        model.startListening(book)
+        XCTAssertNil(model.selectedBook)
+        XCTAssertNil(model.player.book)
+        XCTAssertFalse(model.showingPlayer)
+        model.hiddenUnlocked = true
+        model.open(row, target: target, followsSpeech: true)
+        XCTAssertEqual(model.selectedBook?.id, book.id)
+        XCTAssertEqual(model.readerJump?.followsSpeech, true)
+        model.setHidden([book.id], false)
+        let generation = model.publicationGeneration[book.id]
+        model.setReadingSurface(book.id, visible: true)
+        try model.removeLocal(book.id)
+        XCTAssertNotEqual(generation, model.publicationGeneration[book.id])
+        XCTAssertNil(model.selectedBook)
+        XCTAssertNil(model.visibleReadingBookID)
+        XCTAssertNil(model.readerJump)
+        _ = try await model.beginLibraryRestore()
+    }
+
+    @MainActor
     func testListeningAheadSurvivesReloadAndBecomesVisualOnOpen() async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let suite = "tests.continuity." + UUID().uuidString

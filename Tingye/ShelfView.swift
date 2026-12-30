@@ -628,7 +628,7 @@ struct ShelfView: View {
                     }
                     optionGroup("隐藏书籍") {
                         if model.hiddenUnlocked {
-                            optionChip("收起隐藏书籍", selected: false, id: "shelf.hidden") { model.hiddenUnlocked = false }
+                            optionChip("收起隐藏书籍", selected: false, id: "shelf.hidden") { model.relockHiddenBooks() }
                         } else {
                             optionChip("显示隐藏书籍", selected: false, id: "shelf.hidden") { Task { await model.unlockHidden() } }
                         }

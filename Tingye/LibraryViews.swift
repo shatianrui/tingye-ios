@@ -20,9 +20,19 @@ struct BookDetailView: View {
     @State private var loadingPreview = true
     @State private var moving = false
     @State private var resplitPlan: TXTResplitPlan?
-    var entry: ShelfEntry? { model.entries.first { $0.id == entryID } }
+    var entry: ShelfEntry? { model.entries.first { $0.id == entryID && (!$0.isHidden || model.hiddenUnlocked) } }
 
     var body: some View {
+        if entry != nil {
+            detail
+        } else {
+            // 同时卸载详情上的目录和分享面板，不能保留解锁期间取得的正文快照。
+            EmptyState(title: "书籍暂不可用", detail: "请返回书架查看。")
+                .toolbar(.visible, for: .navigationBar)
+        }
+    }
+
+    private var detail: some View {
         ScrollView {
             if let entry {
                 VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
@@ -47,9 +57,6 @@ struct BookDetailView: View {
                 .padding(.bottom, Theme.space7)
                 .frame(maxWidth: Theme.pageWidth)
                 .frame(maxWidth: .infinity)
-            } else {
-                EmptyState(title: "这本书已不在书架上", detail: "")
-                    .padding(.top, Theme.space7)
             }
         }
         .paperBackground()
@@ -367,7 +374,7 @@ struct BookDetailView: View {
     }
     /// 读取与整本编码都在后台进行：多图书籍的备份文件可达上百 MB。
     private func exportBook(_ row: ShelfEntry) {
-        model.run("正在导出《\(row.title)》") { [model] in
+        model.run(row.isHidden ? "正在导出书籍" : "正在导出《\(row.title)》") { [model] in
             let book = try await model.loadBook(row.id)
             let url = ExportedBook.temporaryURL(prefix: "TingyeBook")
             let disk = model.disk
@@ -375,13 +382,15 @@ struct BookDetailView: View {
                 let packet = BackupPacket(book: book, progress: row.progress, epubAttachment: try disk?.backupAttachment(for: book))
                 try Integrity.encoder().encode(packet).write(to: url, options: .atomic)
             }.value
-            export = ExportedBook(url: url)
+            let file = ExportedBook(url: url)
+            guard entry != nil else { file.removeTemporaryFile(); return }
+            export = file
         }
     }
 
     /// 完整备份单本书：与整库导出同一归档格式（原书、进度、书签、划线、听书位置），经「从文件恢复」还原。
     private func exportFullBook(_ row: ShelfEntry) {
-        model.run("正在完整备份《\(row.title)》") { [model] in
+        model.run(row.isHidden ? "正在备份书籍" : "正在完整备份《\(row.title)》") { [model] in
             let book = try await model.loadBook(row.id)
             let disk = model.disk
             let owner = model.owner
@@ -392,7 +401,9 @@ struct BookDetailView: View {
                 let data = try Integrity.encoder().encode(ICloudArchive(owner: owner, books: [item]))
                 try data.write(to: url, options: .atomic)
             }.value
-            export = ExportedBook(url: url)
+            let file = ExportedBook(url: url)
+            guard entry != nil else { file.removeTemporaryFile(); return }
+            export = file
         }
     }
 }
@@ -628,12 +639,15 @@ struct ProfileView: View {
         SettingsPage(title: "隐私与关于", detail: "更细致的控制，放在这里。") {
             SettingsGroup(title: "隐私与保护", footer: "隐藏的书只在验证身份后显示，退出 App 后自动重新隐藏。") {
                 HairlineRow {
-                    Toggle(isOn: $appLock) {
+                    Toggle(isOn: Binding(get: { appLock }, set: { enabled in
+                        guard !enabled || PrivacyLock.available else { model.message = PrivacyLock.unavailableMessage; return }
+                        appLock = enabled
+                    })) {
                         EditorialRow(title: "应用锁", detail: "打开时使用\(PrivacyLock.biometryName)验证", symbol: Icon.lock(appLock), disclosure: false)
                     }.tint(Theme.accent)
                 }
                 Button {
-                    if model.hiddenUnlocked { model.hiddenUnlocked = false } else { Task { await model.unlockHidden() } }
+                    if model.hiddenUnlocked { model.relockHiddenBooks() } else { Task { await model.unlockHidden() } }
                 } label: {
                     HairlineRow(title: model.hiddenUnlocked ? "重新隐藏私密书籍" : "查看隐藏的书",
                                 value: "\(model.entries.filter(\.isHidden).count) 本",

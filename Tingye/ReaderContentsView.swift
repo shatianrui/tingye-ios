@@ -162,9 +162,7 @@ struct ContentsView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
             .confirmationDialog("移除这枚书签？", isPresented: Binding(get: { bookmarkToRemove != nil }, set: { if !$0 { bookmarkToRemove = nil } }), titleVisibility: .visible, presenting: bookmarkToRemove) { bookmark in
                 Button("移除书签", role: .destructive) {
-                    if model.entries.first(where: { $0.id == book.id })?.bookmarks.contains(where: { $0.id == bookmark.id }) == true {
-                        model.bookmark(book.id, chapter: bookmark.chapter, position: bookmark.position, excerpt: bookmark.excerpt)
-                    }
+                    model.removeBookmark(book.id, id: bookmark.id)
                     bookmarkToRemove = nil
                 }
                 Button("取消", role: .cancel) { bookmarkToRemove = nil }

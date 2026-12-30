@@ -28,43 +28,81 @@ final class FullTextIndex: @unchecked Sendable {
         guard sqlite3_open(url.path, &db) == SQLITE_OK else {
             throw ReaderError.message("无法打开搜索索引。")
         }
-        exec("CREATE TABLE IF NOT EXISTS meta(bookID TEXT PRIMARY KEY, sig TEXT)")
-        exec("CREATE VIRTUAL TABLE IF NOT EXISTS pages USING fts5(bookID UNINDEXED, title UNINDEXED, chapter UNINDEXED, body, tokenize='trigram')")
+        try exec("CREATE TABLE IF NOT EXISTS meta(bookID TEXT PRIMARY KEY, sig TEXT)")
+        try exec("CREATE VIRTUAL TABLE IF NOT EXISTS pages USING fts5(bookID UNINDEXED, title UNINDEXED, chapter UNINDEXED, body, tokenize='trigram')")
     }
 
     deinit { sqlite3_close(db) }
 
-    private func exec(_ sql: String) {
-        sqlite3_exec(db, sql, nil, nil, nil)
+    private func exec(_ sql: String) throws {
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            throw ReaderError.message("无法更新全文索引。")
+        }
+    }
+
+    private func writeRow(_ stmt: OpaquePointer?) throws {
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            sqlite3_finalize(stmt)
+            throw ReaderError.message("无法写入全文索引。")
+        }
     }
 
     private static func signature(_ book: Book) -> String {
         var hasher = SHA256()
-        hasher.update(data: Data(book.title.utf8))
+        // 把字段边界计入签名，否则把正文开头移入章名后，拼接文本相同会漏掉更新。
+        func append(_ value: String) {
+            let bytes = Data(value.utf8)
+            hasher.update(data: Data("\(bytes.count):".utf8))
+            hasher.update(data: bytes)
+        }
+        append(book.title)
         for ch in book.chapters {
-            hasher.update(data: Data(ch.title.utf8))
-            hasher.update(data: Data(ch.text.utf8))
+            append(ch.title)
+            append(ch.text)
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    /// 增量同步：新增/变更的书重建页索引，移除的书删除。
-    func sync(books: [Book]) throws {
+    /// 只读目录快照中的 JSON，不经 AppModel 缓存，也不触发 disk.read 的旧原件迁移或图片回填。
+    @discardableResult
+    func sync(ids: [String], disk: LibraryDisk) throws -> Set<String> {
+        var loaded: Set<String> = []
+        let books = ids.lazy.compactMap { id -> Book? in
+            guard !Task.isCancelled else { return nil }
+            return autoreleasepool {
+                guard let file = try? disk.file(id),
+                      let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+                      let book = try? JSONDecoder().decode(Book.self, from: data).validated(),
+                      book.id == id else { return nil }
+                loaded.insert(id)
+                return book
+            }
+        }
+        try sync(books: books)
+        return loaded
+    }
+
+    /// 逐本消费；未读到的书（包括已隐藏、已删除和读取失败）不保留旧索引。
+    func sync<Books: Sequence>(books: Books) throws where Books.Element == Book {
         lock.lock(); defer { lock.unlock() }
+        try Task.checkCancellation()
+        try exec("BEGIN IMMEDIATE")
+        var committed = false
+        defer { if !committed { try? exec("ROLLBACK") } }
         var known: [String: String] = [:]
         var stmt: OpaquePointer?
         sqlite3_prepare_v2(db, "SELECT bookID, sig FROM meta", -1, &stmt, nil)
-        while sqlite3_step(stmt) == SQLITE_ROW {
+        var status = sqlite3_step(stmt)
+        while status == SQLITE_ROW {
             known[String(cString: sqlite3_column_text(stmt, 0))] = String(cString: sqlite3_column_text(stmt, 1))
+            status = sqlite3_step(stmt)
         }
         sqlite3_finalize(stmt)
-        let live = Set(books.map(\.id))
-        for (id, _) in known where !live.contains(id) {
-            try remove(bookID: id)
-        }
+        guard status == SQLITE_DONE else { throw ReaderError.message("无法读取全文索引。") }
         for book in books {
+            try Task.checkCancellation()
             let sig = Self.signature(book)
-            if known[book.id] == sig { continue }
+            if known.removeValue(forKey: book.id) == sig { continue }
             try remove(bookID: book.id)
             sqlite3_prepare_v2(db, "INSERT INTO pages(bookID, title, chapter, body) VALUES(?,?,?,?)", -1, &stmt, nil)
             for (i, ch) in book.chapters.enumerated() where !ch.text.isEmpty {
@@ -72,31 +110,35 @@ final class FullTextIndex: @unchecked Sendable {
                 bind(stmt, 2, book.title)
                 bind(stmt, 3, "\(i)|\(ch.title)")
                 bind(stmt, 4, ch.text)
-                sqlite3_step(stmt)
+                try writeRow(stmt)
                 sqlite3_reset(stmt)
             }
             sqlite3_finalize(stmt)
             sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO meta(bookID, sig) VALUES(?,?)", -1, &stmt, nil)
             bind(stmt, 1, book.id)
             bind(stmt, 2, sig)
-            sqlite3_step(stmt)
+            try writeRow(stmt)
             sqlite3_finalize(stmt)
         }
+        try Task.checkCancellation()
+        for id in known.keys { try remove(bookID: id) }
+        try exec("COMMIT")
+        committed = true
     }
 
     private func remove(bookID: String) throws {
         var stmt: OpaquePointer?
         sqlite3_prepare_v2(db, "DELETE FROM pages WHERE bookID = ?", -1, &stmt, nil)
         bind(stmt, 1, bookID)
-        sqlite3_step(stmt)
+        try writeRow(stmt)
         sqlite3_finalize(stmt)
         sqlite3_prepare_v2(db, "DELETE FROM meta WHERE bookID = ?", -1, &stmt, nil)
         bind(stmt, 1, bookID)
-        sqlite3_step(stmt)
+        try writeRow(stmt)
         sqlite3_finalize(stmt)
     }
 
-    /// trigram MATCH 需 ≥3 字符；更短的查询回退 LIKE。
+    /// trigram MATCH 需 ≥3 字符；短查询用 instr 按字面匹配（LIKE 会误把 % 和 _ 当作通配符）。
     func search(_ query: String, limit: Int = 60) throws -> [Hit] {
         lock.lock(); defer { lock.unlock() }
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -112,15 +154,15 @@ final class FullTextIndex: @unchecked Sendable {
             sqlite3_bind_int(stmt, 2, Int32(limit))
         } else {
             sqlite3_prepare_v2(db, """
-                SELECT bookID, title, chapter, substr(body, max(1, instr(body, ?) - 12), 40)
-                FROM pages WHERE body LIKE ? LIMIT ?
+                SELECT bookID, title, chapter, substr(body, max(1, instr(lower(body), lower(?1)) - 12), 40)
+                FROM pages WHERE instr(lower(body), lower(?1)) > 0 LIMIT ?2
                 """, -1, &stmt, nil)
             bind(stmt, 1, q)
-            bind(stmt, 2, "%\(q)%")
-            sqlite3_bind_int(stmt, 3, Int32(limit))
+            sqlite3_bind_int(stmt, 2, Int32(limit))
         }
         var hits: [Hit] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
+        var status = sqlite3_step(stmt)
+        while status == SQLITE_ROW {
             let chapterRaw = String(cString: sqlite3_column_text(stmt, 2))
             let parts = chapterRaw.split(separator: "|", maxSplits: 1).map(String.init)
             hits.append(Hit(bookID: String(cString: sqlite3_column_text(stmt, 0)),
@@ -128,9 +170,39 @@ final class FullTextIndex: @unchecked Sendable {
                             chapterTitle: parts.count > 1 ? parts[1] : chapterRaw,
                             chapterIndex: Int(parts.first ?? "0") ?? 0,
                             snippet: String(cString: sqlite3_column_text(stmt, 3))))
+            status = sqlite3_step(stmt)
         }
         sqlite3_finalize(stmt)
+        guard status == SQLITE_DONE else { throw ReaderError.message("无法查询全文索引。") }
         return hits
+    }
+}
+
+/// 仅在主线程读取书架授权和版本；后台任务不能访问 AppModel。
+struct FullTextRequest: Equatable, Sendable {
+    let query: String
+    let root: URL
+    let ids: [String]
+    let unlocked: Bool
+    let versions: [String: UUID]
+
+    @MainActor init?(model: AppModel, query: String) {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty, !model.restoringLibrary, !model.libraryNeedsRecovery,
+              let disk = model.disk else { return nil }
+        self.query = term
+        root = disk.root
+        ids = model.visibleEntries.filter(\.local).map(\.id)
+        unlocked = model.hiddenUnlocked
+        versions = model.publicationGeneration
+    }
+
+    func search(disk: LibraryDisk, indexURL: URL) throws -> [FullTextIndex.Hit] {
+        guard disk.root == root else { throw CancellationError() }
+        let index = try FullTextIndex(url: indexURL)
+        let allowed = try index.sync(ids: ids, disk: disk)
+        try Task.checkCancellation()
+        return try index.search(query).filter { allowed.contains($0.bookID) }
     }
 }
 
@@ -140,10 +212,15 @@ struct FullTextSearchView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var hits: [FullTextIndex.Hit] = []
-    @State private var busy = false
+    @State private var worker: Task<[FullTextIndex.Hit], Error>?
+    @State private var displayed: FullTextRequest?
+    private var busy: Bool { worker != nil }
+    private var request: FullTextRequest? { FullTextRequest(model: model, query: query) }
     @State private var note = ""
 
     var body: some View {
+        let current = request
+        let visibleHits = displayed == current ? hits : []
         VStack(spacing: 0) {
             HStack(spacing: Theme.space2) {
                 ThemeIcon(symbol: Icon.search, size: 20).foregroundStyle(Theme.ink3)
@@ -156,14 +233,14 @@ struct FullTextSearchView: View {
                     .accessibilityIdentifier("fulltext.field")
                 Button("搜索") { run() }
                     .font(.subheadline.weight(.medium))
-                    .disabled(busy || query.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(busy || current == nil)
                     .accessibilityIdentifier("fulltext.go")
             }
             .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
             if busy {
                 ProgressView("正在建立/查询全文索引…").tint(Theme.accent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if hits.isEmpty {
+            } else if visibleHits.isEmpty {
                 VStack(spacing: 8) {
                     Text(note.isEmpty ? "输入关键词，搜索书库全部正文。" : note)
                         .font(.subheadline).foregroundStyle(Theme.ink3)
@@ -172,9 +249,9 @@ struct FullTextSearchView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(hits) { hit in
+                List(visibleHits) { hit in
                     NavigationLink {
-                        BookDetailView(entryID: hit.bookID)
+                        FullTextDestination(id: hit.bookID, snapshot: current)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(hit.bookTitle).font(.subheadline.weight(.medium)).lineLimit(1)
@@ -190,33 +267,55 @@ struct FullTextSearchView: View {
         .navigationTitle("全文搜索")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+        .onChange(of: current) { _, _ in
+            worker?.cancel()
+            displayed = nil
+            hits = []
+            note = ""
+        }
+        .onChange(of: model.hiddenUnlocked) { _, unlocked in
+            if !unlocked { query = "" }
+        }
+        .onDisappear { worker?.cancel() }
     }
 
     private func run() {
-        let q = query
-        busy = true
+        guard !busy, let snapshot = request, let disk = model.disk else { return }
+        hits = []
         note = ""
-        let ids = model.entries.map(\.id)
-        let model = self.model
-        Task.detached(priority: .userInitiated) {
-            do {
-                let books = ids.compactMap { try? model.book($0) }
-                let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                    .appendingPathComponent("tingye", isDirectory: true)
-                let index = try FullTextIndex(url: dir.appendingPathComponent("search-index.sqlite"))
-                try index.sync(books: books)
-                let result = try index.search(q)
-                await MainActor.run {
-                    hits = result
-                    busy = false
-                    if result.isEmpty { note = "没有匹配的正文。" }
-                }
-            } catch {
-                await MainActor.run {
-                    busy = false
-                    note = "搜索失败：\(error.localizedDescription)"
-                }
+        let task = Task.detached(priority: .userInitiated) {
+            let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("tingye", isDirectory: true)
+            return try snapshot.search(disk: disk, indexURL: dir.appendingPathComponent("search-index.sqlite"))
+        }
+        worker = task
+        Task { @MainActor in
+            let result = await task.result
+            worker = nil
+            guard !task.isCancelled, snapshot == request else { return }
+            displayed = snapshot
+            switch result {
+            case .success(let matches):
+                hits = matches
+                if matches.isEmpty { note = "没有匹配的正文。" }
+            case .failure(let error):
+                note = "搜索失败：\(error.localizedDescription)"
             }
+        }
+    }
+}
+
+/// 详情页在导航栈上时，搜索列表可能已不在屏幕上；详情也必须独立复核授权。
+private struct FullTextDestination: View {
+    @EnvironmentObject var model: AppModel
+    let id: String
+    let snapshot: FullTextRequest?
+
+    var body: some View {
+        if let snapshot, snapshot == FullTextRequest(model: model, query: snapshot.query), snapshot.ids.contains(id) {
+            BookDetailView(entryID: id)
+        } else {
+            Text("书库已更改，请返回重新搜索。")
         }
     }
 }

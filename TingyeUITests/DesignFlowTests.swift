@@ -24,8 +24,9 @@ final class DesignFlowTests: XCTestCase {
     }
 
     private func launch(_ scene: String?, largeType: Bool = false, appearance: String = "light", original: Bool = false,
-                        resumeOnLaunch: Bool = false, resumeEPUB: Bool = false) -> XCUIApplication {
-        var arguments = ["-ui-fixture", "-ui-reset-preferences", "-launch.resume", resumeOnLaunch ? "YES" : "NO", "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", "NO", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+                        resumeOnLaunch: Bool = false, resumeEPUB: Bool = false, manualLock: Bool = false) -> XCUIApplication {
+        var arguments = ["-ui-fixture", "-ui-reset-preferences", "-launch.resume", resumeOnLaunch ? "YES" : "NO", "-ui-reduce-motion", "-ui-appearance", appearance, "-privacy.appLock", manualLock ? "YES" : "NO", "-reader.original", original ? "YES" : "NO", "-reader.scrolling", "NO", "-shelf.kind", "books", "-voice.rate", "1.0", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        if manualLock { arguments.append("-ui-lock-manual") }
         if resumeEPUB { arguments += ["-ui-resume-epub", UUID().uuidString] }
         if let scene { arguments += ["-uireview", scene] }
         if largeType { arguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
@@ -612,6 +613,47 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ app.buttons["study.heroContinue"].isHittable }, "退出阅读后应停在书库")
     }
 
+    private func backgroundAndReturn(_ app: XCUIApplication) {
+        // 部分无头模拟器的 Home 按键不会让场景离开前台，必须核实状态。
+        XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+        waitForReadingCondition({ app.state == .runningBackground || app.state == .runningBackgroundSuspended }, "应用应确实进入后台")
+        app.activate()
+    }
+
+    func testAppLockCoversPresentedReaderUntilUnlocked() {
+        let app = launch(nil, resumeOnLaunch: true, manualLock: true)
+        let unlock = app.buttons["privacy.unlock"].firstMatch
+        let back = app.buttons["reader.back"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 15))
+        XCTAssertFalse(back.exists)
+        unlock.tap()
+        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "解锁后应自动打开正文", timeout: 30)
+        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        XCTAssertTrue(back.isHittable)
+        app.buttons["reader.nextChapter"].tap()
+        let chapter = app.staticTexts["reader.currentChapter"]
+        waitForReadingCondition({ chapter.label == "2 / 2" }, "打开第二章")
+        backgroundAndReturn(app)
+        screenshot(app, "应用锁-全屏阅读时回前台", wholeScreen: true)
+        waitForReadingCondition({ app.buttons["privacy.unlock"].firstMatch.exists && app.buttons["privacy.unlock"].firstMatch.isHittable }, "已呈现的阅读器不能盖住应用锁")
+        XCTAssertFalse(back.exists && back.isHittable, "锁定期间不能操作正文")
+        unlock.tap()
+        waitForReadingCondition({ back.isHittable && chapter.label == "2 / 2" }, "解锁后应回到原章节而不是书架")
+    }
+
+    func testPausedMiniPlayerReturnsToHighlightedSentence() {
+        let app = launch("player")
+        let collapse = app.buttons["player.collapse"]
+        XCTAssertTrue(collapse.waitForExistence(timeout: 15))
+        collapse.tap()
+        let jump = app.buttons["miniPlayer.returnToSpeech"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 10))
+        jump.tap()
+        let toggle = app.buttons["reader.toggle"]
+        waitForReadingCondition({ toggle.exists && toggle.label.contains("继续") && toggle.value as? String == "跟读高亮" },
+                                "从暂停的迷你播放器回到朗读处时，应该高亮且保持暂停")
+    }
+
     func testLaunchResumeKeepsEPUBOnRememberedChapter() {
         let app = launch(nil, original: true, resumeOnLaunch: true, resumeEPUB: true)
         let web = epubWeb(in: app)
@@ -619,16 +661,14 @@ final class DesignFlowTests: XCTestCase {
         let chapter = "第二章 · 安静的回声"
         openEPUBChapter(chapter, in: app)
         waitForOriginalChapter(chapter, in: web, app: app)
-        XCUIDevice.shared.press(.home)
-        app.activate()
+        backgroundAndReturn(app)
         waitForOriginalChapter(chapter, in: epubWeb(in: app), app: app)
         app.terminate()
         app.launch()
         waitForOriginalChapter(chapter, in: epubWeb(in: app), app: app)
         app.buttons["reader.back"].tap()
         waitForReadingCondition({ app.buttons["study.heroContinue"].isHittable }, "主动返回后应留在书架")
-        XCUIDevice.shared.press(.home)
-        app.activate()
+        backgroundAndReturn(app)
         XCTAssertTrue(app.buttons["study.heroContinue"].isHittable, "同次启动中回前台不应重新打开已经关闭的书")
     }
 

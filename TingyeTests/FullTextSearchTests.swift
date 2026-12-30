@@ -27,10 +27,83 @@ final class FullTextSearchTests: XCTestCase {
         XCTAssertTrue(try index.search("不存在的词").isEmpty)
     }
 
-    func testShortQueryFallsBackToLike() throws {
+    func testSingleCharacterQuery() throws {
         let index = try makeIndex()
         try index.sync(books: [book("a", "书", "叶落归根。")])
         XCTAssertEqual(try index.search("叶").count, 1)
+    }
+
+    func testShortQueryTreatsWildcardsLiterallyAndCentersSnippetOnMatch() throws {
+        let index = try makeIndex()
+        try index.sync(books: [
+            book("a", "折扣", "优惠 5%"),
+            book("b", "变量", "a_b"),
+            book("c", "正文", String(repeating: "正", count: 60) + "iOS"),
+        ])
+        XCTAssertEqual(try index.search("%").map(\.bookID), ["a"])
+        XCTAssertEqual(try index.search("_b").map(\.bookID), ["b"])
+        let hit = try XCTUnwrap(index.search("io").first)
+        XCTAssertEqual(hit.bookID, "c")
+        XCTAssertTrue(hit.snippet.contains("iOS"))
+    }
+
+    func testSyncDetectsTextMovedFromBodyToChapterTitle() throws {
+        let index = try makeIndex()
+        let original = book("a", "书", "春日游湖面微风。")
+        try index.sync(books: [original])
+        XCTAssertEqual(try index.search("春日游").count, 1)
+
+        let revised = Book(id: "a", title: "书", format: "TXT", chapters: [
+            Chapter(title: "第一章春日游", text: "湖面微风。"),
+        ])
+        try index.sync(books: [revised])
+        XCTAssertTrue(try index.search("春日游").isEmpty)
+        XCTAssertEqual(try index.search("湖面微风").first?.chapterTitle, "第一章春日游")
+    }
+
+    @MainActor func testRequestRejectsLockedRemoteAndStaleResults() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "fts-test", base: base)
+        let model = AppModel(disk: disk, progressSync: ProgressSync(store: MemoryKeyValueStore(), account: { false }))
+        let url = base.appendingPathComponent("index.sqlite")
+        let visible = book("visible", "公开", "相同关键词")
+        let secret = book("secret", "隐藏", "相同关键词")
+        let remote = book("remote", "非本地", "相同关键词")
+        for item in [visible, secret, remote] { try disk.write(item) }
+        var hidden = ShelfEntry(book: secret)
+        hidden.hidden = true
+        var cloud = ShelfEntry(book: remote)
+        cloud.local = false
+        model.entries = [ShelfEntry(book: visible), hidden, cloud]
+        model.hiddenUnlocked = true
+        let unlocked = try XCTUnwrap(FullTextRequest(model: model, query: "关键词"))
+        XCTAssertEqual(unlocked.ids, [visible.id, secret.id])
+        XCTAssertEqual(try unlocked.search(disk: disk, indexURL: url).count, 2)
+
+        model.relockHiddenBooks()
+        let locked = try XCTUnwrap(FullTextRequest(model: model, query: "关键词"))
+        XCTAssertNotEqual(unlocked, locked)
+        XCTAssertEqual(locked.ids, [visible.id])
+        XCTAssertEqual(try locked.search(disk: disk, indexURL: url).map(\.bookID), [visible.id])
+        XCTAssertEqual(try FullTextIndex(url: url).search("关键词").map(\.bookID), [visible.id])
+        XCTAssertNotEqual(locked, FullTextRequest(model: model, query: "其他词"))
+        XCTAssertNil(FullTextRequest(model: model, query: " \n"))
+        model.entries.removeFirst()
+        XCTAssertNotEqual(locked, FullTextRequest(model: model, query: "关键词"))
+        model.restoringLibrary = true
+        XCTAssertNil(FullTextRequest(model: model, query: "关键词"))
+    }
+
+    func testDiskSyncDropsStalePagesWhenBookFileHasWrongID() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "fts-test", base: base)
+        let index = try FullTextIndex(url: base.appendingPathComponent("index.sqlite"))
+        try index.sync(books: [book("a", "公开", "原有正文")])
+        try JSONEncoder().encode(book("b", "隐藏", "私密正文")).write(to: disk.file("a"))
+        try index.sync(ids: ["a"], disk: disk)
+        XCTAssertTrue(try index.search("正文").isEmpty)
     }
 
     func testIncrementalSyncAndRemoval() throws {

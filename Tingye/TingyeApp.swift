@@ -34,7 +34,6 @@ private struct StudyWindow: View {
     @State private var appUnlocked = false
     @State private var readerImportToken = UUID()
     @State private var playerImportToken = UUID()
-    @AppStorage("privacy.appLock") private var appLockEnabled = false
     @AppStorage(AppThemeDirection.storageKey) private var direction = AppThemeDirection.defaultDirection.rawValue
     @AppStorage(AnimeElementsMode.storageKey) private var animeMode = AnimeElementsMode.collection.rawValue
     @AppStorage("app.appearance") private var appearanceMode = "system"
@@ -55,9 +54,12 @@ private struct StudyWindow: View {
             .paperBackground()
             .background(WindowAppearance(style: selectedTheme.forcesDarkAppearance ? .dark : UIUserInterfaceStyle(appearance: appearanceMode)))
             .id("\(selectedTheme.rawValue)/\(animeMode)")
-            .modifier(AppLockGate(onUnlocked: { appUnlocked = true }))
+            .modifier(AppLockGate(appUnlocked: $appUnlocked, onBackground: { [weak model] in
+                model?.relockHiddenBooks()
+                model?.notice = nil
+                model?.flushPendingSaves()
+            }))
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background, appLockEnabled { appUnlocked = false }
                 // 启动或图标切换失败后回到前台，再核对一次当前主题的目标图标。
                 if phase == .active { AppIconController.apply(selectedTheme) }
             }
@@ -387,7 +389,6 @@ struct StudyRootView: View {
                 model.flushPendingSaves()
                 if phase == .background {
                     ReadingReminder.refresh(model: model)
-                    model.hiddenUnlocked = false; model.notice = nil
                 }
             }
         }
@@ -800,7 +801,10 @@ struct MiniPlayer: View {
 
                     if !privateContent, let entry = model.entries.first(where: { $0.id == book.id }) {
                         let returnRadius: CGFloat = circularPlay ? 17 : min(10, Theme.buttonRadius)
-                        Button { Haptics.light(); model.open(entry, chapter: player.chapter, position: player.position) } label: {
+                        Button {
+                            Haptics.light()
+                            model.open(entry, target: .init(chapter: player.chapter, position: player.position), followsSpeech: true)
+                        } label: {
                             ThemeIcon(symbol: Icon.read, size: 15)
                                 .foregroundStyle(Theme.ink)
                                 .frame(width: 34, height: 34)

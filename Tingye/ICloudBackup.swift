@@ -1095,14 +1095,18 @@ final class ProgressSync: ObservableObject {
     private var pushes = 0
     @discardableResult func push(_ entry: ShelfEntry) -> Bool {
         guard enabled, entry.local, entry.progress.updatedAt > 0 else { return false }
+        let primary = Self.syncKey(entry)
         // 墓碑独立于进度键：旧客户端即使重写旧键，也无法覆盖它。主动继续阅读会产生更新的时间戳。
-        let deletion = Self.tombstoneKeys(entry).compactMap { tombstone(key: $0) }.max() ?? 0
+        let deletion = Self.tombstoneKeys(entry).compactMap { tombstone(key: $0, for: primary) }.max() ?? 0
         guard entry.progress.updatedAt > deletion else { return false }
         if let old = remote(entry), old.updatedAt >= entry.progress.updatedAt { return false }
-        let value = Self.payload(entry.progress)
-        // 新内容键供本版本匹配；旧键只用于兼容旧客户端，不在有内容标识时读回。
-        store.set(value, forKey: Self.syncKey(entry))
-        if entry.contentIdentity != nil { store.set(value, forKey: Self.oldFingerprintKey(entry)) }
+        var value = Self.payload(entry.progress)
+        store.set(value, forKey: primary)
+        // 旧键也标明来源内容键；另一台设备即使只装了同名异版，也能识别出不匹配。
+        if primary.hasPrefix(Self.identityPrefix) {
+            value["contentKey"] = primary
+            store.set(value, forKey: Self.oldFingerprintKey(entry))
+        }
         store.set(value, forKey: Self.legacyKey(entry))
         observe(entry.progress.updatedAt)
         // 朗读时每句都会推送进度；清理要遍历整个键值存储，每 50 次推送做一次即可（上限 1024 键，余量充足）。
@@ -1117,14 +1121,21 @@ final class ProgressSync: ObservableObject {
     /// 删除写入带协议版本与混合逻辑时间的独立墓碑，再清除进度；prune 永不提前清理墓碑。
     func removeProgress(_ entry: ShelfEntry, now: Double = ReadingProgress.now) {
         let time = stamp(now: now)
-        let value: [String: Any] = ["deleted": true, "v": 1, "t": time]
+        let primary = Self.syncKey(entry)
+        var value: [String: Any] = ["deleted": true, "v": 1, "t": time]
+        if primary.hasPrefix(Self.identityPrefix) { value["contentKey"] = primary }
         for key in Self.tombstoneKeys(entry) { store.set(value, forKey: key) }
-        store.removeObject(forKey: Self.syncKey(entry))
-        store.removeObject(forKey: Self.oldFingerprintKey(entry))
-        store.removeObject(forKey: Self.legacyKey(entry))
+        for key in Set([primary, Self.oldFingerprintKey(entry), Self.legacyKey(entry)]) {
+            if let old = store.dictionary(forKey: key), !Self.matches(old, primary) { continue }
+            store.removeObject(forKey: key)
+        }
     }
-    private func tombstone(key: String) -> Double? {
-        guard let value = store.dictionary(forKey: key), value["deleted"] as? Bool == true,
+    private static func matches(_ value: [String: Any], _ primary: String) -> Bool {
+        guard primary.hasPrefix(identityPrefix), let origin = value["contentKey"] as? String else { return true }
+        return origin == primary
+    }
+    private func tombstone(key: String, for primary: String) -> Double? {
+        guard let value = store.dictionary(forKey: key), Self.matches(value, primary), value["deleted"] as? Bool == true,
               let version = (value["v"] as? NSNumber)?.intValue, version == 1,
               let time = (value["t"] as? NSNumber)?.doubleValue, time.isFinite, time >= 0 else { return nil }
         observe(time)
@@ -1158,17 +1169,20 @@ final class ProgressSync: ObservableObject {
     }
     /// 新旧两个键中较新的一条；读到的时间戳计入混合逻辑时钟。
     private func remote(_ entry: ShelfEntry, allowLegacyFingerprint: Bool = true) -> ReadingProgress? {
-        let keys = [Self.syncKey(entry), Self.legacyKey(entry)] + (allowLegacyFingerprint ? [Self.oldFingerprintKey(entry)] : [])
-        let values = Array(Set(keys)).compactMap(remote(key:))
+        let primary = Self.syncKey(entry)
+        // 旧版含章数的键同样会碰撞；同名多版本时只信任内容键。
+        guard allowLegacyFingerprint || primary.hasPrefix(Self.identityPrefix) else { return nil }
+        let keys = allowLegacyFingerprint ? [primary, Self.legacyKey(entry), Self.oldFingerprintKey(entry)] : [primary]
+        let values = Set(keys).compactMap { remote(key: $0, for: primary) }
         values.forEach { observe($0.updatedAt) }
-        let deletion = Self.tombstoneKeys(entry).compactMap { tombstone(key: $0) }.max() ?? 0
+        let deletion = Self.tombstoneKeys(entry).compactMap { tombstone(key: $0, for: primary) }.max() ?? 0
         return values.filter { $0.updatedAt > deletion }.max { a, b in
             if a.updatedAt == b.updatedAt { return a.locator == nil && b.locator != nil }
             return a.updatedAt < b.updatedAt
         }
     }
-    private func remote(key: String) -> ReadingProgress? {
-        guard let value = store.dictionary(forKey: key),
+    private func remote(key: String, for primary: String) -> ReadingProgress? {
+        guard let value = store.dictionary(forKey: key), Self.matches(value, primary),
               let chapter = (value["c"] as? NSNumber)?.intValue, let position = (value["p"] as? NSNumber)?.intValue,
               let time = (value["t"] as? NSNumber)?.doubleValue, time.isFinite else { return nil }
         var progress = ReadingProgress(chapter: chapter, position: position, updatedAt: time)

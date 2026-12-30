@@ -159,7 +159,21 @@ extension AppModel {
 
     /// 打开隐藏模式：面容 ID / 触控 ID / 设备密码验证通过后，本次运行期间显示隐藏的书
     func unlockHidden() async {
-        if await PrivacyLock.authenticate(reason: "显示隐藏的书籍") { hiddenUnlocked = true }
+        let token = UUID()
+        hiddenAccessRequest = token
+        guard PrivacyLock.available else { message = PrivacyLock.unavailableMessage; return }
+        if await PrivacyLock.authenticate(reason: "显示隐藏的书籍"), hiddenAccessRequest == token,
+           !Task.isCancelled { hiddenUnlocked = true }
+    }
+
+    /// 在后台重新上锁时，已打开的私密正文与完整听书页不能绕过书架过滤。
+    func relockHiddenBooks() {
+        hiddenAccessRequest = nil
+        hiddenUnlocked = false
+        func hidden(_ id: String) -> Bool { entries.first { $0.id == id }?.isHidden == true }
+        if let id = selectedBook?.id, hidden(id) { selectedBook = nil }
+        if let id = readerJump?.id, hidden(id) { readerJump = nil }
+        if let id = player.book?.id, hidden(id) { showingPlayer = false }
     }
 
     func removeBookmark(_ bookID: String, id: UUID) {
@@ -327,12 +341,14 @@ extension DateInterval {
 // MARK: - 隐私锁
 
 enum PrivacyLock {
-    /// 面容 ID / 触控 ID，失败或不可用时退回设备密码。没有设置任何密码的设备直接放行（无从验证）。
+    static let unavailableMessage = "设备暂时无法验证身份。请在系统设置中设置设备密码后重试。"
+    static var available: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) }
+
+    /// 系统验证支持面容 ID、触控 ID 或设备密码。没有验证能力不等于身份验证成功。
     @MainActor
     static func authenticate(reason: String) async -> Bool {
         let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return error?.code == LAError.passcodeNotSet.rawValue }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return false }
         return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
     }
 
@@ -348,59 +364,170 @@ enum PrivacyLock {
     }
 }
 
-/// 应用锁：开启后，启动或从后台回来时先验证身份再显示书库。
+/// 应用锁必须覆盖同一场景中已经呈现的阅读器、播放器、设置和导入面板。
+/// 全屏呈现后 SwiftUI 可能暂停根视图的更新，因此直接监听所属场景的生命周期。
 struct AppLockGate: ViewModifier {
-    let onUnlocked: @MainActor () -> Void
     @AppStorage("privacy.appLock") private var enabled = false
-    @Environment(\.scenePhase) private var phase
-    @State private var locked = true
-    @State private var checking = false
-
-    init(onUnlocked: @escaping @MainActor () -> Void) { self.onUnlocked = onUnlocked }
+    @StateObject private var gate = Gate()
+    @Binding var appUnlocked: Bool
+    let onBackground: () -> Void
 
     func body(content: Content) -> some View {
-        ZStack {
-            content.accessibilityHidden(enabled && (locked || phase != .active))
-                if enabled && (locked || phase != .active) {
-                    ZStack {
-                        Theme.bg.ignoresSafeArea()
-                        VStack(spacing: Theme.space4) {
-                            ThemeIcon(symbol: Icon.lock(true), size: 40).foregroundStyle(Theme.ink2)
-                            EmptyState(title: "听页已上锁", detail: "验证身份，回到你的私人书房。",
-                                       state: checking ? .loading : .empty)
-                            if locked {
-                                PrimaryButton("用\(PrivacyLock.biometryName)解锁") { Task { await unlock() } }
-                                    .frame(maxWidth: 300).disabled(checking)
-                                if checking { Text("正在验证…").font(Theme.sans(13)).foregroundStyle(Theme.ink3) }
-                            }
-                        }.padding(Theme.inset)
-                    }
-                    .transition(.opacity)
+        content.background(Anchor(gate: gate))
+            .onChange(of: enabled, initial: true) { _, new in
+                let binding = $appUnlocked
+                gate.configure(enabled: new, onBackground: onBackground) {
+                    binding.wrappedValue = $0
                 }
             }
-            .animation(Theme.pressAnimation, value: locked)
-            .task { @MainActor in
-                if enabled { await unlock() }
-                else { onUnlocked() }
-            }
-            // 刚在设置里开启时不立即上锁，下次进入后台才生效
-            .onChange(of: enabled) { _, on in if on { locked = false } }
-            .onChange(of: phase) { _, value in
-                guard enabled else { return }
-                if value == .background { locked = true }
-                if value == .active, locked { Task { await unlock() } }
-            }
     }
-    @MainActor private func unlock() async {
-        guard !checking else { return }
-        checking = true; defer { checking = false }
-        if await PrivacyLock.authenticate(reason: "解锁听页"), !Task.isCancelled, phase != .background {
-            locked = false
-            onUnlocked()
+
+    private struct Anchor: UIViewRepresentable {
+        let gate: Gate
+        func makeUIView(context: Context) -> Probe { Probe() }
+        func updateUIView(_ view: Probe, context: Context) { view.gate = gate }
+        final class Probe: UIView {
+            weak var gate: Gate? { didSet { if let window { gate?.attach(window) } } }
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                if let window { gate?.attach(window) }
+            }
+        }
+    }
+
+    @MainActor private final class Gate: NSObject, ObservableObject {
+        private weak var source: UIWindow?
+        private var shield: UIWindow?
+        private var enabled = false
+        private var locked = false
+        private var active = false
+        private var attempt: UUID?
+        private var needsAutomaticUnlock = false
+        private var onBackground: (() -> Void)?
+        private var access: ((Bool) -> Void)?
+
+        func configure(enabled: Bool, onBackground: @escaping () -> Void,
+                       access: @escaping (Bool) -> Void) {
+            let firstConfiguration = self.access == nil
+            self.onBackground = onBackground
+            self.access = access
+            guard firstConfiguration || self.enabled != enabled else { return }
+            self.enabled = enabled
+            // 在设置里刚开启时不立即锁住当前页面。
+            locked = enabled && firstConfiguration
+            attempt = nil
+            needsAutomaticUnlock = locked
+            access(!locked)
+            refresh()
+        }
+
+        func attach(_ window: UIWindow) {
+            guard window !== source, let scene = window.windowScene else { return }
+            detach()
+            source = window
+            active = scene.activationState == .foregroundActive
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(deactivate), name: UIScene.willDeactivateNotification, object: scene)
+            center.addObserver(self, selector: #selector(background), name: UIScene.didEnterBackgroundNotification, object: scene)
+            center.addObserver(self, selector: #selector(activate), name: UIScene.didActivateNotification, object: scene)
+            center.addObserver(self, selector: #selector(detach), name: UIScene.didDisconnectNotification, object: scene)
+            refresh()
+        }
+
+        @objc private func detach() {
+            NotificationCenter.default.removeObserver(self)
+            removeShield()
+            source = nil
+            active = false
+            attempt = nil
+        }
+        @objc private func deactivate() { active = false; refresh() }
+        @objc private func activate() { active = true; refresh() }
+        @objc private func background() {
+            active = false
+            locked = enabled
+            attempt = nil
+            needsAutomaticUnlock = locked
+            if locked { access?(false) }
+            onBackground?()
+            refresh()
+        }
+
+        private func refresh() {
+            guard let source, let scene = source.windowScene, enabled && (locked || !active) else {
+                removeShield(); return
+            }
+            let screen = LockScreen(locked: locked, checking: attempt != nil) { [weak self] in self?.unlock() }
+            if let host = shield?.rootViewController as? UIHostingController<LockScreen> {
+                host.rootView = screen
+            } else {
+                let overlay = UIWindow(windowScene: scene)
+                overlay.windowLevel = .normal + 1
+                overlay.rootViewController = UIHostingController(rootView: screen)
+                overlay.accessibilityViewIsModal = true
+                source.accessibilityElementsHidden = true
+                shield = overlay
+                overlay.makeKeyAndVisible()
+            }
+            #if DEBUG
+            if UIReview.isolated, ProcessInfo.processInfo.arguments.contains("-ui-lock-manual") { return }
+            #endif
+            if needsAutomaticUnlock && active { unlock() }
+        }
+
+        private func removeShield() {
+            guard let shield else { return }
+            source?.accessibilityElementsHidden = false
+            let restoreKey = shield.isKeyWindow
+            shield.isHidden = true
+            self.shield = nil
+            if restoreKey { source?.makeKey() }
+        }
+
+        private func unlock() {
+            guard enabled, active, locked, attempt == nil else { return }
+            needsAutomaticUnlock = false
+            let id = UUID()
+            attempt = id
+            refresh()
+            Task { [weak self] in
+                let success: Bool
+                #if DEBUG
+                if UIReview.isolated, ProcessInfo.processInfo.arguments.contains("-ui-lock-manual") { success = true }
+                else { success = await PrivacyLock.authenticate(reason: "解锁听页") }
+                #else
+                success = await PrivacyLock.authenticate(reason: "解锁听页")
+                #endif
+                guard let self, self.attempt == id else { return }
+                self.attempt = nil
+                if success { self.locked = false; self.access?(true) }
+                self.refresh()
+            }
+        }
+    }
+
+    struct LockScreen: View {
+        let locked: Bool
+        let checking: Bool
+        let unlock: () -> Void
+        var body: some View {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                VStack(spacing: Theme.space4) {
+                    ThemeIcon(symbol: Icon.lock(true), size: 40).foregroundStyle(Theme.ink2)
+                    EmptyState(title: "听页已上锁", detail: PrivacyLock.available ? "验证身份，回到你的私人书房。" : PrivacyLock.unavailableMessage,
+                               state: checking ? .loading : .empty)
+                    if locked {
+                        PrimaryButton("用\(PrivacyLock.biometryName)解锁", action: unlock)
+                            .frame(maxWidth: 300).disabled(checking)
+                            .accessibilityIdentifier("privacy.unlock")
+                        if checking { Text("正在验证…").font(Theme.sans(13)).foregroundStyle(Theme.ink3) }
+                    }
+                }.padding(Theme.inset)
+            }
         }
     }
 }
-
 
 // MARK: - 目录写入职责（TY-48）
 /// 书架目录只有一个协调者：防抖、代次、失败提示与提交状态在这里统一，

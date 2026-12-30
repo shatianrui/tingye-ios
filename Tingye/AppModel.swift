@@ -141,6 +141,7 @@ final class AppModel: ObservableObject {
     var archivedReadingDays: [ArchivedReadingDay] = []
     /// 隐藏模式：用面容 ID / 密码验证后，本次运行期间显示隐藏的书
     @Published var hiddenUnlocked = false
+    var hiddenAccessRequest: UUID?
     /// 书架用的轻量索引：封面缩略图与分类在后台读取，不把整本书留在内存里。
     @Published private(set) var covers: [String: UIImage] = [:]
     @Published private(set) var categories: [String: String] = [:]
@@ -419,23 +420,28 @@ final class AppModel: ObservableObject {
         busy = true; activity = title
         Task { defer { busy = false; activity = "" }; do { try await operation() } catch is CancellationError {} catch { message = error.localizedDescription } }
     }
+    /// 请求可能来自旧列表或在后台读盘期间重新上锁，呈现时以当前目录为准。
+    private func presentableEntry(_ id: String) -> ShelfEntry? {
+        guard !restoringLibrary, let row = entries.first(where: { $0.id == id }),
+              row.local, !row.isHidden || hiddenUnlocked else { return nil }
+        return row
+    }
     func open(_ entry: ShelfEntry) {
-        readerJump = nil
         openBook(entry)
     }
     /// 打开到指定的章与句。
     func open(_ entry: ShelfEntry, chapter: Int, position: Int) {
         open(entry, target: .init(chapter: chapter, position: position))
     }
-    func open(_ entry: ShelfEntry, target: LocatorTarget) {
-        readerJump = ReaderJump(id: entry.id, target: target)
-        openBook(entry)
+    func open(_ entry: ShelfEntry, target: LocatorTarget, followsSpeech: Bool = false) {
+        openBook(entry, jump: ReaderJump(id: entry.id, target: target, followsSpeech: followsSpeech))
     }
-    private func openBook(_ entry: ShelfEntry) {
+    private func openBook(_ requested: ShelfEntry, jump: ReaderJump? = nil) {
+        guard let entry = presentableEntry(requested.id) else { return }
         scheduleLocatorMigration(entry.id)
-        guard !restoringLibrary else { return }
         openTask?.cancel()
         if let cached = cache[entry.id] {
+            readerJump = jump
             if openActivityToken != nil { openActivityToken = nil; busy = false; activity = "" }
             recordActivity(.reading, for: entry.id)
             selectedBook = cached
@@ -445,21 +451,24 @@ final class AppModel: ObservableObject {
         if !busy || openActivityToken != nil {
             let next = UUID()
             openActivityToken = next
-            busy = true; activity = "正在翻开《\(entry.title)》"
+            busy = true; activity = entry.isHidden ? "正在打开" : "正在翻开《\(entry.title)》"
             token = next
         } else {
             token = nil
         }
+        let publication = publicationGeneration[entry.id]
         openTask = Task { [weak self] in
             defer {
                 if let self, let token, self.openActivityToken == token {
                     self.openActivityToken = nil; self.busy = false; self.activity = ""
                 }
             }
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.publicationGeneration[entry.id] == publication else { return }
             do {
                 let loaded = try await self.loadBook(entry.id)
                 try Task.checkCancellation()
+                guard self.presentableEntry(entry.id) != nil else { return }
+                self.readerJump = jump
                 self.recordActivity(.reading, for: entry.id)
                 self.selectedBook = loaded
             } catch is CancellationError {} catch {
@@ -472,9 +481,11 @@ final class AppModel: ObservableObject {
         try requireWritableLibrary()
         if let value = cache[id] { return value }
         guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
-        let generation = libraryGeneration
-        let value = try await Task.detached(priority: .userInitiated) { try disk.read(id) }.value
-        guard !restoringLibrary, generation == libraryGeneration else { throw CancellationError() }
+        let generation = libraryGeneration, publication = publicationGeneration[id]
+        let result = await Task.detached(priority: .userInitiated) { try disk.read(id) }.result
+        // 单本删除或同 ID 换源不改变整库代际，旧读取结果也不能回填正文缓存。
+        guard !restoringLibrary, generation == libraryGeneration, publication == publicationGeneration[id] else { throw CancellationError() }
+        let value = try result.get()
         remember(value); return value
     }
     func book(_ id: String) throws -> Book {
@@ -857,16 +868,23 @@ final class AppModel: ObservableObject {
         catalogWrites.markCommitted()
         if entries.first(where: { $0.id == id })?.isHidden == true { eraseSessions(for: id) }
         entries = next; forget(id)
-        if player.book?.id == id { player.stop() }
+        publicationGeneration[id] = UUID()
+        if readerJump?.id == id { readerJump = nil }
+        if selectedBook?.id == id { selectedBook = nil }
+        setReadingSurface(id, visible: false)
+        if player.book?.id == id { player.stop(); showingPlayer = false }
     }
     /// 删除本机副本，并从全部 iCloud 备份快照与进度同步中移除该书。iCloud 失败时本机副本保留，可重试。
     func removeLocalAndICloud(_ id: String) {
+        let publication = publicationGeneration[id]
         run("正在删除本机与 iCloud 副本") { [self] in
-            guard let entry = entries.first(where: { $0.id == id }) else { return }
+            guard publicationGeneration[id] == publication, let entry = entries.first(where: { $0.id == id }) else { return }
             let store = try await Task.detached(priority: .utility) { try ICloudBackupStore.connected() }.value
             let result = try await Task.detached(priority: .utility) { try await store.removeBook(id) }.value
-            sync.removeProgress(entry)
+            // 云端快照改写期间，旧删除请求不能再删除同 ID 新导入或还原的本机书。
+            guard publicationGeneration[id] == publication else { throw ReaderError.message("书籍已变化，未继续删除本机副本。") }
             try removeLocal(id)
+            sync.removeProgress(entry)
             var text = "已删除《\(entry.title)》的本机副本与 iCloud 备份"
             if result.rewritten + result.deleted > 0 { text += "（改写 \(result.rewritten) 份快照、删除 \(result.deleted) 份空快照）" }
             notify(text + "。")
@@ -993,10 +1011,9 @@ final class AppModel: ObservableObject {
         if !failures.isEmpty { throw ReaderError.message(failures.joined(separator: "\n")) }
     }
     func startListening(_ book: Book, showPlayer: Bool = true, from position: ReadingProgress? = nil) {
-        guard !restoringLibrary else { return }
+        guard let entry = presentableEntry(book.id) else { return }
         guard book.fields["comic"]?.bool != true else { message = "漫画没有可以朗读的文字。"; return }
-        let entry = entries.first(where: { $0.id == book.id })
-        let stored = position ?? entry?.listeningProgress ?? entry?.progress ?? .init()
+        let stored = position ?? entry.listeningProgress ?? entry.progress
         // 构建 142：从存储位置开播前先按锚点校验/重定位（无锚点时只钳制，与旧行为一致），
         // 显式指定位置（position 参数）是用户当下意图，同样只做范围钳制。
         let target = LocatorBridge.textTarget(.init(stored), in: book).0
@@ -1007,7 +1024,7 @@ final class AppModel: ObservableObject {
     }
     /// 明确从某章或某句开始听，只定位声音，不改变阅读位置。
     func listen(_ id: String, chapter: Int, position: Int = 0, showPlayer: Bool = true) {
-        guard !restoringLibrary else { return }
+        guard presentableEntry(id) != nil else { return }
         if player.book?.id == id {
             recordActivity(.listening, for: id)
             player.seek(chapter: chapter, position: position)
@@ -1021,7 +1038,7 @@ final class AppModel: ObservableObject {
     }
     /// 所有「听书」入口共用：正在听这本书时只继续并打开听读页，不从头重建朗读。
     func listen(_ id: String, showPlayer: Bool = true) {
-        guard !restoringLibrary else { return }
+        guard presentableEntry(id) != nil else { return }
         if player.book?.id == id {
             if !player.playing { player.resume() }
             showingPlayer = showPlayer

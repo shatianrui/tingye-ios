@@ -3577,6 +3577,45 @@ extension NativeCoreTests {
         XCTAssertEqual(MiniPlayerPrivacy.title(hidden.title, isPrivate: false), hidden.title)
     }
 
+    func testRemovingBookmarkByIdentityCannotToggleOlderOrReanchoredBookmark() throws {
+        let book = auditBook("annotations")
+        let fixture = try makeAuditFixture([book])
+        defer { try? FileManager.default.removeItem(at: fixture.base); fixture.defaults.removePersistentDomain(forName: fixture.suite) }
+        let first = Bookmark(chapter: 0, position: 0, excerpt: "甲")
+        let second = Bookmark(chapter: 0, position: 0, excerpt: "乙")
+        fixture.model.updateEntries([book.id]) { $0.bookmarks = [first, second] }
+        fixture.model.removeBookmark(book.id, id: second.id)
+        fixture.model.removeBookmark(book.id, id: second.id)
+        XCTAssertEqual(fixture.model.entries.first?.bookmarks.map(\.id), [first.id])
+        XCTAssertEqual(try fixture.model.disk?.catalog().first?.bookmarks.map(\.id), [first.id])
+    }
+
+    #if DEBUG
+    func testRelockClosesOnlyPrivateSurfacesWithoutErasingPlayback() throws {
+        let visible = auditBook("public"), hidden = auditBook("private")
+        let fixture = try makeAuditFixture([visible, hidden])
+        defer { try? FileManager.default.removeItem(at: fixture.base); fixture.defaults.removePersistentDomain(forName: fixture.suite) }
+        let model = fixture.model
+        model.setHidden([hidden.id], true)
+        model.hiddenUnlocked = true
+        model.selectedBook = hidden
+        model.readerJump = .init(id: hidden.id, target: .init(chapter: 0, position: 0))
+        model.player.preparePausedForUIReview(book: hidden, chapter: 0, position: 0)
+        model.showingPlayer = true
+        model.relockHiddenBooks()
+        XCTAssertFalse(model.hiddenUnlocked)
+        XCTAssertNil(model.selectedBook)
+        XCTAssertNil(model.readerJump)
+        XCTAssertFalse(model.showingPlayer)
+        XCTAssertEqual(model.player.book?.id, hidden.id)
+        model.selectedBook = visible
+        model.relockHiddenBooks()
+        XCTAssertEqual(model.selectedBook?.id, visible.id)
+        model.player.stop()
+    }
+
+    #endif
+
     func testHiddenHistoryDisappearsOnRelockAndHiddenDeletionErasesIt() async throws {
         let visible = auditBook("visible"), hidden = auditBook("secret")
         let fixture = try makeAuditFixture([visible, hidden])

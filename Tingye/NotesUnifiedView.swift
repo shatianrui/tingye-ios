@@ -123,6 +123,9 @@ struct NotesUnifiedView: View {
         .navigationTitle("书摘与笔记").navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "搜索划线、笔记与书签")
         .editorialList()
+        .onChange(of: model.hiddenUnlocked) { _, unlocked in
+            if !unlocked { query = ""; removingHighlight = nil; removingBookmark = nil }
+        }
         .background(Theme.bg)
         .confirmationDialog("删除这条标注？", isPresented: Binding(get: { removingHighlight != nil }, set: { if !$0 { removingHighlight = nil } }), titleVisibility: .visible) {
             Button("删除标注与附带笔记", role: .destructive) {
@@ -136,7 +139,7 @@ struct NotesUnifiedView: View {
         .confirmationDialog("移除这枚书签？", isPresented: Binding(get: { removingBookmark != nil }, set: { if !$0 { removingBookmark = nil } }), titleVisibility: .visible) {
             Button("移除书签", role: .destructive) {
                 if let bookmark = removingBookmark, let entryID = removingBookmarkEntryID {
-                    model.bookmark(entryID, chapter: bookmark.chapter, position: bookmark.position, excerpt: bookmark.excerpt)
+                    model.removeBookmark(entryID, id: bookmark.id)
                 }
                 removingBookmark = nil
             }
