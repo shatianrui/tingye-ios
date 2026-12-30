@@ -216,6 +216,27 @@ final class CatalogWriteCoordinatorTests: XCTestCase {
 // MARK: - TY-33 原件外置、旧库迁移与备份兼容
 
 extension ImportPipelineTests {
+    func testMisfiledLegacyPDFCannotOverwriteAnotherBookDuringRead() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "misfiled", base: base)
+        let chapters = [Chapter(title: "第一章", text: "正文")]
+        let original = Book(id: "original", title: "原书", format: "TXT", chapters: chapters)
+        try disk.write(original)
+        let originalURL = try disk.file(original.id)
+        let before = try Data(contentsOf: originalURL)
+        let misplaced = Book(id: original.id, title: "错放的 PDF", format: "PDF", chapters: chapters,
+                             extras: ["pdf": .string(Data("%PDF-1.4".utf8).base64EncodedString())])
+        let misplacedURL = try disk.file("other")
+        let encoded = try Integrity.encoder().encode(misplaced)
+        try encoded.write(to: misplacedURL)
+
+        XCTAssertThrowsError(try disk.read("other"))
+        XCTAssertEqual(try Data(contentsOf: originalURL), before)
+        XCTAssertEqual(try Data(contentsOf: misplacedURL), encoded)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try disk.publicationDirectory(original.id).path))
+    }
+
     func testOriginalPDFAndComicFilesSurviveReadWriteAndBackupWithoutBase64JSON() async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: base) }

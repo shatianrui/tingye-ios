@@ -1302,6 +1302,8 @@ struct LibraryDisk: Sendable {
     }
     func read(_ id: String) throws -> Book {
         let stored = try JSONDecoder().decode(Book.self, from: Data(contentsOf: file(id))).validated()
+        // 旧版 PDF / 漫画迁移会按 JSON 内的 id 写回，必须先排除错放的书籍文件。
+        guard stored.id == id else { throw ReaderError.message("书籍标识与文件名不一致，已保留原文件。") }
         guard let manifest = try Self.originalManifest(in: stored) else {
             // 老书/老备份先保持可读；空间不足等迁移失败不能使原 Base64 书失效。
             let legacyPDF = stored.format.uppercased() == "PDF" && stored.fields["pdf"]?.string != nil

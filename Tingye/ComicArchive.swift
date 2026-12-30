@@ -170,7 +170,10 @@ final class TarArchive {
             // 记录格式："<十进制总长> <key>=<value>\n"，总长含长度数字自身与换行。
             guard let space = data[index...].firstIndex(of: 0x20),
                   let length = Int(String(decoding: data[index..<space], as: UTF8.self)),
-                  length > 0, index + length <= data.endIndex, index + length > space else { break }
+                  length > space - index, length <= data.endIndex - index else {
+                throw ReaderError.message("CBT 文件已损坏：pax 记录长度无效。")
+            }
+            // 先与剩余字节数比较，避免后续记录的超长声明使 index + length 溢出。
             let recordEnd = index + length
             if let equals = data[(space + 1)..<recordEnd].firstIndex(of: 0x3D) {
                 let key = String(decoding: data[(space + 1)..<equals], as: UTF8.self)

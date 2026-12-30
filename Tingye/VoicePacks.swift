@@ -19,11 +19,19 @@ enum VoicePacks {
                 .appendingPathComponent("tingye/voice-packs/\(id)", isDirectory: true)
         }
         var modelDir: URL { installDir.appendingPathComponent(rootDirectory, isDirectory: true) }
-        var isInstalled: Bool {
-            let fm = FileManager.default
-            return fm.fileExists(atPath: modelDir.appendingPathComponent("voices.bin").path)
-                && (fm.fileExists(atPath: modelDir.appendingPathComponent("model.int8.onnx").path)
-                    || fm.fileExists(atPath: modelDir.appendingPathComponent("model.onnx").path))
+        var isInstalled: Bool { isComplete(at: installDir) }
+
+        func isComplete(at directory: URL) -> Bool {
+            let model = directory.appendingPathComponent(rootDirectory, isDirectory: true)
+            func nonemptyFile(_ name: String) -> Bool {
+                let url = model.appendingPathComponent(name)
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
+            }
+            // 与 SherpaTTS 选择模型文件的优先级一致，不能让空的 int8 文件遮住备用模型。
+            let int8 = FileManager.default.fileExists(atPath: model.appendingPathComponent("model.int8.onnx").path)
+            return nonemptyFile("voices.bin") && nonemptyFile("tokens.txt")
+                && nonemptyFile(int8 ? "model.int8.onnx" : "model.onnx")
         }
     }
 
@@ -77,28 +85,55 @@ enum VoicePacks {
     static func download(_ pack: Pack, progress: @escaping @Sendable (Double) -> Void) async throws {
         let tmp = try await DownloadProgress().start(url: pack.archiveURL, progress: progress)
         defer { try? FileManager.default.removeItem(at: tmp) }
-        try FileManager.default.createDirectory(at: pack.installDir, withIntermediateDirectories: true)
-        try LibarchiveReader.extract(url: tmp, to: pack.installDir)
-        guard pack.isInstalled else {
-            try? FileManager.default.removeItem(at: pack.installDir)
+        try install(pack, archive: tmp, to: pack.installDir)
+        await MainActor.run { progress(1) }
+    }
+
+    /// 只验证本次解出的文件。临时目录与安装目录同卷，失败时旧版本仍可用。
+    static func install(_ pack: Pack, archive: URL, to destination: URL) throws {
+        try Task.checkCancellation()
+        let fm = FileManager.default
+        let stage = destination.deletingLastPathComponent()
+            .appendingPathComponent(".install-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: stage) }
+        try LibarchiveReader.extract(url: archive, to: stage)
+        guard pack.isComplete(at: stage) else {
             throw ReaderError.message("语音包解包后校验失败，请重试。")
         }
-        progress(1)
+        try Task.checkCancellation()
+        if fm.fileExists(atPath: destination.path) {
+            _ = try fm.replaceItemAt(destination, withItemAt: stage)
+        } else {
+            try fm.moveItem(at: stage, to: destination)
+        }
     }
 }
 
 /// URLSession 下载进度桥。
 private final class DownloadProgress: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private var continuation: CheckedContinuation<URL, Error>?
-    private var onProgress: ((Double) -> Void)?
-    private var finished = false
+    private var onProgress: (@Sendable (Double) -> Void)?
+    private var download: Result<URL, Error>?
+    private let lock = NSLock()
+    private weak var activeTask: URLSessionDownloadTask?
 
     func start(url: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+        try Task.checkCancellation()
         onProgress = progress
-        return try await withCheckedThrowingContinuation { c in
-            continuation = c
-            let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
-            session.downloadTask(with: url).resume()
+        let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { c in
+                continuation = c
+                let task = session.downloadTask(with: url)
+                lock.withLock { activeTask = task }
+                task.resume()
+                // 取消可能早于 activeTask 登记，此时取消处理器尚拿不到任务。
+                if Task.isCancelled { task.cancel() }
+            }
+        } onCancel: {
+            let task = self.lock.withLock { self.activeTask }
+            task?.cancel()
         }
     }
 
@@ -106,21 +141,23 @@ private final class DownloadProgress: NSObject, URLSessionDownloadDelegate, @unc
                     didFinishDownloadingTo location: URL) {
         let dest = FileManager.default.temporaryDirectory
             .appendingPathComponent("tingye-pack-\(UUID().uuidString).tar.bz2")
-        do {
+        download = Result {
+            if let response = downloadTask.response as? HTTPURLResponse, response.statusCode != 200 {
+                throw ReaderError.message("语音包下载失败（HTTP \(response.statusCode)）。")
+            }
             try FileManager.default.moveItem(at: location, to: dest)
-            finished = true
-            continuation?.resume(returning: dest)
-        } catch {
-            finished = true
-            continuation?.resume(throwing: error)
+            return dest
         }
-        session.finishTasksAndInvalidate()
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error, !finished {
-            finished = true
+        // 下载文件回调之后任务仍可能失败；只在最终回调恢复一次。
+        defer { continuation = nil; onProgress = nil; download = nil }
+        if let error {
+            if case .success(let file) = download { try? FileManager.default.removeItem(at: file) }
             continuation?.resume(throwing: error)
+        } else {
+            continuation?.resume(with: download ?? .failure(URLError(.badServerResponse)))
         }
     }
 
@@ -179,6 +216,7 @@ struct VoicePackManager: View {
 
     private func start(_ pack: VoicePacks.Pack) {
         busy.insert(pack.id)
+        progress[pack.id] = 0
         error = nil
         Task {
             do {
