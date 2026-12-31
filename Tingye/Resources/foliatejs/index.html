@@ -27,7 +27,7 @@ const flat = (items, out = []) => {
 }
 let bookReady = false
 const reportReady = () => {
-  if (!bookReady && view.renderer?.getContents().some(page => page.doc?.body)) {
+  if (!bookReady && view.renderer?.getContents().some(({ doc }) => doc?.body && doc.URL !== 'about:blank')) {
     bookReady = true
     send({ type: 'bookReady', toc: flat(view.book?.toc),
            sections: view.book?.sections?.length ?? 0 })

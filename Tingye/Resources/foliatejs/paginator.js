@@ -253,9 +253,12 @@ class View {
     async load(src, afterLoad, beforeRender) {
         if (typeof src !== 'string') throw new Error(`${src} is not string`)
         return new Promise((resolve, reject) => {
-            this.#iframe.addEventListener('load', () => {
+            const onLoad = () => {
+                const doc = this.document
+                // WebKit can deliver the new frame's initial about:blank load first.
+                if (doc?.URL === 'about:blank') return
+                this.#iframe.removeEventListener('load', onLoad)
                 try {
-                    const doc = this.document
                     if (!doc?.body) throw new Error('Section has no readable document body')
                     afterLoad?.(doc)
 
@@ -283,7 +286,8 @@ class View {
                 } catch (error) {
                     reject(error)
                 }
-            }, { once: true })
+            }
+            this.#iframe.addEventListener('load', onLoad)
             this.#iframe.src = src
         })
     }

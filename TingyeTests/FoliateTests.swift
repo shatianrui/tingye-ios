@@ -355,10 +355,16 @@ final class FoliateTests: XCTestCase {
         guard didOpen else { return }
         if let selector {
             let value = try await webView.evaluateJavaScript(
-                "view.renderer.getContents().some(c => !!c.doc?.querySelector(\(JS.quote(selector))))",
+                """
+                (() => {
+                  const docs = view.renderer.getContents().map(page => page.doc).filter(Boolean)
+                  return docs.some(doc => doc.querySelector(\(JS.quote(selector)))) ? "found"
+                    : docs.map(doc => doc.URL + " " + doc.body?.innerHTML.slice(0, 300)).join("; ")
+                })()
+                """,
                 in: nil, contentWorld: .page
             )
-            XCTAssertEqual(value as? Bool, true)
+            XCTAssertEqual(value as? String, "found")
         }
     }
 
