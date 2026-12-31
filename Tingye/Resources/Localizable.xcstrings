@@ -1,6 +1,110 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "开始朗读": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Start narration"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "朗読を開始"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "开始朗读"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "開始朗讀"} }
+      }
+    },
+    "从此处听": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Listen from here"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "ここから聴く"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "从此处听"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "從此處聽"} }
+      }
+    },
+    "跟读": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Follow text"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "本文に追従"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "跟读"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "跟讀"} }
+      }
+    },
+    "暂停": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Pause"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "一時停止"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "暂停"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "暫停"} }
+      }
+    },
+    "播放器": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Player"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "プレーヤー"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "播放器"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "播放器"} }
+      }
+    },
+    "正在准备朗读": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Preparing narration"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "朗読を準備中"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "正在准备朗读"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "正在準備朗讀"} }
+      }
+    },
+    "正在准备阅读位置": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Finding your place"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "読書位置を確認中"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "正在准备阅读位置"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "正在準備閱讀位置"} }
+      }
+    },
+    "第 %lld 页 · 第 %lld / %lld 句": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Page %lld · Sentence %lld of %lld"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "%lld ページ · %lld / %lld 文"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "第 %lld 页 · 第 %lld / %lld 句"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "第 %lld 頁 · 第 %lld / %lld 句"} }
+      }
+    },
+    "第 %lld 章 · 第 %lld / %lld 句": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Chapter %lld · Sentence %lld of %lld"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "第 %lld 章 · %lld / %lld 文"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "第 %lld 章 · 第 %lld / %lld 句"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "第 %lld 章 · 第 %lld / %lld 句"} }
+      }
+    },
+    "第 %lld 页 · 第 %lld 句": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Page %lld · Sentence %lld"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "%lld ページ · %lld 文目"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "第 %lld 页 · 第 %lld 句"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "第 %lld 頁 · 第 %lld 句"} }
+      }
+    },
+    "第 %lld 章 · 第 %lld 句": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Chapter %lld · Sentence %lld"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "第 %lld 章 · %lld 文目"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "第 %lld 章 · 第 %lld 句"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "第 %lld 章 · 第 %lld 句"} }
+      }
+    },
+    "上次听到第 %lld 页 · 第 %lld 句": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Last heard: Page %lld · Sentence %lld"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "前回は %lld ページ · %lld 文目"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "上次听到第 %lld 页 · 第 %lld 句"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "上次聽到第 %lld 頁 · 第 %lld 句"} }
+      }
+    },
+    "上次听到第 %lld 章 · 第 %lld 句": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Last heard: Chapter %lld · Sentence %lld"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "前回は第 %lld 章 · %lld 文目"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "上次听到第 %lld 章 · 第 %lld 句"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "上次聽到第 %lld 章 · 第 %lld 句"} }
+      }
+    },
     "宣纸朱印": {
       "localizations": {
         "en": { "stringUnit": {"state": "translated", "value": "Rice Paper & Seal"} },
@@ -3293,6 +3397,34 @@
         }
       }
     },
+    "PDF 阅读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF reading"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 閲覧"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 阅读"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 閱讀"
+          }
+        }
+      }
+    },
     "PDF 超过 22 MB，请拆分导入。": {
       "localizations": {
         "en": {
@@ -5333,6 +5465,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "書目地址"
+          }
+        }
+      }
+    },
+    "书签": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmarks"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "しおり"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籤"
           }
         }
       }
@@ -7745,6 +7905,34 @@
         }
       }
     },
+    "共 %lld 页 · 阅读到第 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %2$lld of %1$lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全%lldページ · %lldページを閲覧中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld 页 · 阅读到第 %lld 页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld 頁 · 閱讀到第 %lld 頁"
+          }
+        }
+      }
+    },
     "共 %lld 章 · 已读 %lld 章": {
       "localizations": {
         "en": {
@@ -8525,6 +8713,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "分項"
+          }
+        }
+      }
+    },
+    "切回原版页面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to original pages"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元のページ表示に戻す"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切回原版页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切回原版頁面"
           }
         }
       }
@@ -12897,6 +13113,34 @@
         }
       }
     },
+    "导航": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigate"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移動"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导航"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "導覽"
+          }
+        }
+      }
+    },
     "封面与其他缓存": {
       "localizations": {
         "en": {
@@ -16005,6 +16249,34 @@
         }
       }
     },
+    "文字阅读（可跟随朗读）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reflow text (supports read-along)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テキスト表示（読み上げに追従）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字阅读（可跟随朗读）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字閱讀（可跟隨朗讀）"
+          }
+        }
+      }
+    },
     "文字编码无法识别，请保存为 UTF-8 后重新导入。": {
       "localizations": {
         "en": {
@@ -16425,6 +16697,34 @@
         }
       }
     },
+    "显示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示"
+          }
+        }
+      }
+    },
     "显示或隐藏阅读工具": {
       "localizations": {
         "en": {
@@ -16505,6 +16805,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "顯示方式：%@"
+          }
+        }
+      }
+    },
+    "显示设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示設定"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示設定"
           }
         }
       }
@@ -30733,30 +31061,30 @@
         }
       }
     },
-    "单手翻页开启后，分页阅读轻点左右边缘均翻向下一页（右滑仍可回上一页）；屏幕常亮仅在阅读与听书页生效。": {
+    "分页阅读时，轻点左右边缘都翻到下一页；右滑仍可回上一页。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When enabled, tapping either left or right margin turns forward (swipe right to go back); keep-awake applies only during reading and listening."
+            "value": "In paged reading, tapping either edge turns forward; swipe right to go back."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オンにすると左右どちらの端をタップしても次のページへ進みます（右スワイプで戻る）。スリープ防止は読書・朗読中のみ有効です。"
+            "value": "ページ表示では左右どちらの端をタップしても次へ進みます。右スワイプで戻れます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "单手翻页开启后，分页阅读轻点左右边缘均翻向下一页（右滑仍可回上一页）；屏幕常亮仅在阅读与听书页生效。"
+            "value": "分页阅读时，轻点左右边缘都翻到下一页；右滑仍可回上一页。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "單手翻頁開啟後，分頁閱讀輕點左右邊緣皆翻向下一頁（右滑仍可回上一頁）；螢幕常亮僅在閱讀與聽書頁生效。"
+            "value": "分頁閱讀時，輕點左右邊緣都翻到下一頁；右滑仍可回上一頁。"
           }
         }
       }

@@ -1,7 +1,7 @@
 import Foundation
 import WebKit
 
-/// 网页阅读器（epub.js / foliate-js）统一自定义 scheme：tingye-book://res/… 供宿主页
+/// 网页阅读器（foliate-js）统一自定义 scheme：tingye-book://res/… 供宿主页
 /// 与脚本资源，tingye-book://res/__book__/… 仅供本次打开的原件，两者同源。
 final class ReaderSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "tingye-book"

@@ -17,20 +17,19 @@ enum ReaderRouter {
 
 struct RoutedReaderView: View {
     let book: Book
-    // 网页实验渲染器没有章句高亮接口。跟读时使用支持定位的阅读器，保持到本次退出。
+    // 网页渲染器没有章句高亮接口。跟读时使用支持定位的阅读器，保持到本次退出。
     @State private var speechSession: Bool
     init(book: Book, speechSession: Bool) {
         self.book = book
         _speechSession = State(initialValue: speechSession)
     }
     @EnvironmentObject private var model: AppModel
-    @AppStorage("reader.epubjs") private var epubjsExperimental = false
     @AppStorage("reader.foliate") private var foliateEnabled = true
     @ViewBuilder var body: some View {
         switch ReaderRouter.destination(for: book) {
         case .comic: ComicReaderView(book: book)
         case .native: ReaderView(book: book, player: model.player)
-        case .epub: epubjsExperimental && !speechSession ? AnyView(EPUBJSReaderView(book: book)) : AnyView(ReadiumReaderView(book: book))
+        case .epub: ReadiumReaderView(book: book)
         case .foliate:
             if book.requiresMobiSource || (!speechSession && (book.format.uppercased() == "FB2" || foliateEnabled)) {
                 FoliateReaderView(book: book)

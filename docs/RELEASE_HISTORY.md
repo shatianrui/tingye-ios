@@ -16,9 +16,9 @@
 | iOS / iPadOS | **2026-10-24 00:43:13.545** | `build/Tingye-123.xcarchive`；`build/upload-123.log` |
 | Mac Catalyst | **2026-10-24 00:52:36.264** | `build/Tingye-123-mac.xcarchive`；`build/upload-123-mac.log` |
 
-两端均 `EXPORT SUCCEEDED`、退出码 0。iOS TestFlight 已显示 **1.24.0 Build 123** 与「安装」（54.2 MB），确认当前测试账号可安装；Mac TestFlight 已显示 **1.24.0 Build 123** 与「更新」（60.6 MB），确认当前测试账号可更新。最新可用性以[123 发布证据](testflight-123.json)为准。
+两端均 `EXPORT SUCCEEDED`、退出码 0。iOS TestFlight 已显示 **1.24.0 Build 123** 与「安装」（54.2 MB），确认当前测试账号可安装；Mac TestFlight 已显示 **1.24.0 Build 123** 与「更新」（60.6 MB），确认当前测试账号可更新。
 
-详见[123 验收记录](VALIDATION-123.md)与[上传证据](testflight-123.json)。本轮未新增真机长时间后台音频、付费云语音、蓝牙 / 来电、双设备 iCloud 或完整 Catalyst 桌面验收；未提交正式审核、未更改测试组、未创建 Git 提交。
+本轮未新增真机长时间后台音频、付费云语音、蓝牙 / 来电、双设备 iCloud 或完整 Catalyst 桌面验收；未提交正式审核、未更改测试组、未创建 Git 提交。
 
 ## 阅读为主、听书辅助（1.24.0 · 122，2026-10-23）
 
@@ -36,9 +36,9 @@
 | iOS / iPadOS | **22:08:13.318** | `build/Tingye-122.xcarchive`；Codex 工作目录 `work/release-122/upload-ios.log` |
 | Mac Catalyst | **22:18:35.698** | `build/Tingye-122-mac.xcarchive`；Codex 工作目录 `work/release-122/upload-mac.log` |
 
-两端均 `EXPORT SUCCEEDED`、退出码 0。iOS TestFlight 已显示 **1.24.0 Build 122** 与「安装」（54.2 MB），确认当前测试账号可安装；**Mac TestFlight 已显示 1.24.0 Build 122 与「更新」（60.6 MB），确认当前测试账号可更新**。后续可用性以[122 发布证据](testflight-122.json)为准。
+两端均 `EXPORT SUCCEEDED`、退出码 0。iOS TestFlight 已显示 **1.24.0 Build 122** 与「安装」（54.2 MB），确认当前测试账号可安装；**Mac TestFlight 已显示 1.24.0 Build 122 与「更新」（60.6 MB），确认当前测试账号可更新**。
 
-详见[122 验收记录](VALIDATION-122.md)、[阅读优先改动与兼容说明](READING-FIRST.md)及[上传证据](testflight-122.json)。本轮模拟器与包检查不代替真机长时间后台音频、付费云语音、蓝牙 / 来电或双设备 iCloud 验收。
+详见[阅读优先改动与兼容说明](READING-FIRST.md)。本轮模拟器与包检查不代替真机长时间后台音频、付费云语音、蓝牙 / 来电或双设备 iCloud 验收。
 
 ## 全新图标与 UI、原文阅读同步（1.24.0 · 121，2026-10-23）
 
@@ -56,7 +56,7 @@
 
 两端 `EXPORT SUCCEEDED`、退出码 0。Mac 首次上传在最后校验时提示 Apple 账号凭据过期；刷新上传会话后重传同一归档成功。本机 TestFlight 客户端已确认两端 **1.24.0 Build 121**：iOS 显示「安装」（54.2 MB），macOS 显示「更新」（60.5 MB）。已确认当前测试账号可安装 / 更新，未执行安装。未提交正式审核、未更改测试组、未创建 Git 提交。
 
-详见[验收记录](VALIDATION-121.md)、[上传证据](testflight-121.json)及[当前 Figma 设计](https://www.figma.com/design/dYtodq4gYGkOJw1EPODDMY?node-id=16-22)。
+详见[当前 Figma 设计](https://www.figma.com/design/dYtodq4gYGkOJw1EPODDMY?node-id=16-22)。
 
 ## 英文哥特体图标（1.23.0 · 120，2026-10-22）
 

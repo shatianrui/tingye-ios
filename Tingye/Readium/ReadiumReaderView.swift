@@ -135,7 +135,8 @@ struct ReadiumReaderView: View {
     @State private var ready = false
     @State private var visible = false
     @State private var chrome = true
-    @State private var menuHeight: CGFloat = 210
+    @State private var menuHeight: CGFloat = 116
+    @State private var listeningExpanded = false
     @State private var footerHeight: CGFloat = 24
     @State private var sheet: Sheet?
     @State private var retry = UUID()
@@ -151,11 +152,12 @@ struct ReadiumReaderView: View {
     @State private var speechDecorations: [Decoration] = []
     @State private var searchDecorations: [Decoration] = []
     @State private var startSpeechTask: Task<Void, Never>?
+    @State private var preparingSpeech = false
     @State private var speechTask: Task<Void, Never>?
     @State private var searchTask: Task<Void, Never>?
     @State private var following = false
     @State private var audioActive = false
-    @State private var audioPlaying = false
+    @State private var speechCanHighlight = true
     @State private var speechNavigation = false
     @State private var speechReconcilePending = false
     @State private var pendingSearch: Decoration?
@@ -268,12 +270,10 @@ struct ReadiumReaderView: View {
                 if chrome || session.error != nil || session.loading { topBar }
                 Spacer(minLength: 88)
                 if chrome && ready && session.error == nil {
-                    ViewThatFits(in: .vertical) {
-                        bottomBar.fixedSize(horizontal: false, vertical: true)
-                        ScrollView { bottomBar }
-                    }
-                    .readerMenuSurface()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
+                    ReaderToolsPanel { bottomBar }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                            if !listeningExpanded { menuHeight = height }
+                        }
                 }
             }
         }
@@ -298,6 +298,7 @@ struct ReadiumReaderView: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(hideHomeIndicator ? .hidden : .automatic)
         .keepScreenAwake()
+        .accessibilityAction(named: "显示阅读工具") { chrome = true }
         .onAppear { visible = true; updateVisibility() }
         .task(id: retry) { await open() }
         .onDisappear {
@@ -348,12 +349,7 @@ struct ReadiumReaderView: View {
             Group {
                 switch value {
                 case .preferences:
-                    NavigationStack {
-                        // 说明文字交给 ReadingPreferencesView 的滚动内容，避免双层底部 safeAreaInset 在小屏上挡住纸色格与「完成」。
-                        ReadingPreferencesView(showsPreview: false,
-                                               footerNote: "EPUB 使用标准翻页。简繁转换仅作用于显示，摘记保存原文位置。",
-                                               allowsEdition: !fixedLayout)
-                    }
+                    NavigationStack { displaySettings }
                 case .contents: NavigationStack { contentsView }
                 case .player: PlayerView(player: model.player, fromReader: true)
                 case .search:
@@ -378,43 +374,65 @@ struct ReadiumReaderView: View {
             .presentationDetents([.large]).presentationDragIndicator(.visible)
         }
     }
-    private var topBar: some View {
-        HStack(spacing: Theme.space1) {
-            Button { persist(); dismiss() } label: { ThemeIcon(symbol: Icon.back).frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize).contentShape(Rectangle()) }
-                .accessibilityLabel("返回").accessibilityIdentifier("reader.back")
-            ReaderEditionHeading(title: title, detail: book.title, direction: layout.direction,
-                                 ink: Theme.ink, secondary: Theme.ink3, accent: Theme.accent,
-                                 compact: true, titleIdentifier: "reader.currentTitle")
-            Button {
-                Haptics.selection()
-                let text = book.chapters.indices.contains(chapter) ? Sentence.split(book.chapters[chapter].text).dropFirst(position).first?.text ?? "" : ""
-                model.bookmark(book.id, chapter: chapter, position: position, excerpt: text,
-                               locator: originalLocation, revision: session.bridge?.revision, generation: sessionEpoch)
-            } label: {
-                let marked = entry?.bookmarks.contains(where: { $0.chapter == chapter && $0.position == position }) == true
-                ThemeIcon(symbol: Icon.bookmark(marked))
-                    .foregroundStyle(marked ? Theme.accent : Theme.ink)
-                    .frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
-                    .contentShape(Rectangle())
-            }.disabled(!ready || !mappedChapter).accessibilityLabel("书签").accessibilityIdentifier("reader.bookmark")
-            Button { Haptics.selection(); toggleNightMode() } label: {
-                ThemeIcon(symbol: Icon.dayNight(isDark: isDarkPaper))
-                    .frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
-                    .contentShape(Rectangle())
+
+    @ViewBuilder
+    private var displaySettings: some View {
+        if fixedLayout {
+            ReaderDisplaySettings(title: "显示设置") {
+                Form {
+                    Picker("纸色", selection: layout.$paper) {
+                        Text("跟随主题").tag(ReaderPaper.followTheme)
+                        ForEach(ReaderPaper.choices(selected: layout.paper)) { paper in
+                            Text(L(paper.name)).tag(paper.rawValue)
+                        }
+                    }
+                    Toggle("浅纸常亮", isOn: layout.$alwaysLight)
+                    if !layout.scrolling {
+                        Toggle("宽屏自动双页", isOn: $doublePage)
+                    }
+                }
+                .scrollContentBackground(.hidden)
             }
-            .accessibilityLabel(isDarkPaper ? "切换日间纸色" : "切换夜间纸色")
-            .accessibilityIdentifier("reader.dayNight")
+        } else {
+            ReadingPreferencesView(showsPreview: false,
+                                   footerNote: "EPUB 使用标准翻页。简繁转换仅作用于显示，摘记保存原文位置。")
         }
-        .foregroundStyle(Theme.ink)
-        .buttonStyle(.plain)
-        .padding(.horizontal, Theme.insetCompact).padding(.vertical, Theme.space2)
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
-        .readingControlSurface(illustrated: true)
     }
+
+    private var topBar: some View {
+        let marked = entry?.bookmarks.contains { $0.chapter == chapter && $0.position == position } == true
+        return ReaderTopBar(title: book.title, detail: title == book.title ? "" : title,
+                            onBack: { persist(); dismiss() },
+                            bookmark: .init(marked: marked, isEnabled: ready && mappedChapter, perform: toggleBookmark),
+                            paper: .init(isDark: isDarkPaper, perform: { Haptics.selection(); toggleNightMode() })) {
+            EmptyView()
+        } supplement: {
+            EmptyView()
+        }
+    }
+    private func toggleBookmark() {
+        Haptics.selection()
+        let text = book.chapters.indices.contains(chapter) ? Sentence.split(book.chapters[chapter].text).dropFirst(position).first?.text ?? "" : ""
+        model.bookmark(book.id, chapter: chapter, position: position, excerpt: text,
+                       locator: originalLocation, revision: session.bridge?.revision, generation: sessionEpoch)
+    }
+    private var listeningContext: ReaderListeningContext? {
+        guard audioActive || readingCounts.contains(where: { $0 > 0 }) else { return nil }
+        return ReaderListeningContext(
+            player: model.player, bookID: book.id,
+            current: ready && expectedLocation == nil && session.bridge != nil
+                ? .init(chapter: chapter, position: position) : nil,
+            saved: entry?.listeningProgress, preparing: preparingSpeech,
+            follow: mappedChapter && speechCanHighlight
+                ? .init(enabled: following, highlighted: !speechDecorations.isEmpty, toggle: toggleSpeechFollowing) : nil,
+            start: startSpeech, openPlayer: { sheet = .player }
+        )
+    }
+
     private var bottomBar: some View {
         let mapped = mappedChapter && !readingCounts.isEmpty
-        return ReaderBottomMenu(progress: mapped ? readingProgress : nil) {
+        return ReaderBottomMenu(progress: mapped ? readingProgress : nil, listening: listeningContext,
+                                listeningExpanded: $listeningExpanded) {
             if mapped && readingCounts.count > 1 {
                 ChapterScrubber(chapter: chapter, count: readingCounts.count, isPDF: false,
                                 onStep: { delta in
@@ -425,80 +443,27 @@ struct ReadiumReaderView: View {
                                 },
                                 onCommit: { jumpTo(chapter: $0, position: 0) })
             }
-        } actions: {
+        } actions: { listen in
             ReaderMenuActions(
-                listening: audioActive, listenID: audioActive ? "reader.openPlayer" : "reader.startListening", canListen: mapped || audioActive,
+                listening: audioActive,
                 contents: { contentsMode = 0; sheet = .contents }, search: openBookSearch,
-                listen: { if audioActive { sheet = .player } else { startSpeech() } },
+                listen: listen,
                 notes: { contentsMode = 2; sheet = .contents }, preferences: { sheet = .preferences }
             )
-        } playback: {
-            if audioActive { epubListeningControls }
         }
     }
-    /// 与 TXT 阅读器统一的紧凑朗读条：不挤压底栏主功能槽位，且暂停/继续按钮位置固定不变。
-    private var epubListeningControls: some View {
-        HStack(spacing: 10) {
-            Button { sheet = .player } label: {
-                HStack(spacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(audioPlaying ? (following ? "跟随朗读" : "辅助听书中") : "朗读已暂停")
-                            .font(.caption.weight(.medium))
-                        Text("第 \(model.player.chapter + 1) 章 · \(model.player.rate.rateText)×")
-                            .font(.caption2).monospacedDigit().foregroundStyle(Theme.ink2)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    ThemeIcon(symbol: Icon.expandUp, size: 16).foregroundStyle(Theme.ink3)
-                }
-                .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("展开听书页")
-            .accessibilityIdentifier("reader.expandPlayer")
 
-            Button {
-                if following {
-                    following = false
-                    speechNavigation = false
-                } else if model.player.playing {
-                    following = true
-                    refreshSpeech(playing: true, chapter: model.player.chapter, position: model.player.position, reconcile: true)
-                } else {
-                    jumpTo(ReadiumSpeechBridge.sentence(book: book, chapter: model.player.chapter, position: model.player.position), follow: true)
-                }
-            } label: {
-                Label(following ? "停止跟随" : "回到朗读", systemImage: Icon.listening)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(following ? Theme.accent : Theme.ink)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 36)
-                    .background(following ? Theme.accentSoft : Theme.surface2, in: Capsule())
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("reader.returnToSpeech")
-            .accessibilityValue(speechDecorations.isEmpty ? "无跟读高亮" : "跟读高亮")
-
-            Button {
-                Haptics.light()
-                if model.player.playing { model.player.pause() } else { model.player.resume() }
-            } label: {
-                ZStack {
-                    Circle().fill(Theme.ink.opacity(0.07))
-                    Image(systemName: Icon.playback(audioPlaying))
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                }
-                .frame(width: 44, height: 44)
-            }
-            .buttonStyle(PressButtonStyle(scale: 0.94))
-            .accessibilityIdentifier("reader.toggle")
-            .accessibilityLabel(audioPlaying ? "暂停朗读" : "继续朗读")
+    private func toggleSpeechFollowing() {
+        if following {
+            following = false
+            speechNavigation = false
+            speechDecorations = []
+        } else if model.player.playing {
+            following = true
+            refreshSpeech(playing: true, chapter: model.player.chapter, position: model.player.position, reconcile: true)
+        } else {
+            jumpTo(ReadiumSpeechBridge.sentence(book: book, chapter: model.player.chapter, position: model.player.position), follow: true)
         }
-        .padding(.horizontal, 4)
-        .frame(minHeight: 48)
     }
     private func toggleNightMode() {
         let prefs = layout.rendered(allowsEdition: !fixedLayout)
@@ -821,26 +786,36 @@ struct ReadiumReaderView: View {
         else { model.addHighlight(book.id, highlight) }
         sheet = nil
     }
-    private func startSpeech() {
-        guard ready, expectedLocation == nil, let bridge = session.bridge else { return }
-        startSpeechTask?.cancel()
+    private func startSpeech(at saved: ReadingProgress?) {
+        guard !preparingSpeech else { return }
+        if let saved {
+            following = false
+            speechCanHighlight = true
+            model.startListening(book, showPlayer: false, from: saved)
+            return
+        }
+        guard ready, expectedLocation == nil, let bridge = session.bridge else {
+            model.message = L("正在准备阅读位置")
+            return
+        }
+        preparingSpeech = true
         startSpeechTask = Task { @MainActor in
+            defer { preparingSpeech = false }
             do {
                 await locationTask?.value
                 try Task.checkCancellation()
                 let progress = try await ReadiumSpeechBridge.start(visible: originalLocation, chapter: chapter, position: position, bridge: bridge)
                 try Task.checkCancellation()
                 guard visible, session.bridge === bridge, sessionEpoch == model.publicationGeneration[book.id] else { return }
-                following = true
+                following = mappedChapter
+                speechCanHighlight = true
                 model.startListening(book, showPlayer: false, from: progress)
-                sheet = .player
             } catch is CancellationError {} catch { model.message = error.localizedDescription }
         }
     }
     private func refreshSpeech(playing: Bool, chapter c: Int, position p: Int, reconcile: Bool = false) {
         speechTask?.cancel()
         audioActive = model.player.book?.id == book.id
-        audioPlaying = playing && audioActive
         if reconcile { speechReconcilePending = true }
         guard playing, audioActive, let bridge = session.bridge else {
             speechDecorations = []; speechReconcilePending = false
@@ -853,7 +828,9 @@ struct ReadiumReaderView: View {
                 let (result, locator, mark) = try await ReadiumSpeechBridge.playback(chapter: c, position: p, bridge: bridge, mode: mode)
                 try Task.checkCancellation()
                 guard visible, session.bridge === bridge, sessionEpoch == model.publicationGeneration[book.id] else { return }
-                speechDecorations = mark.map { [$0] } ?? []
+                speechDecorations = following ? (mark.map { [$0] } ?? []) : []
+                speechCanHighlight = mark != nil
+                if mark == nil { following = false; speechNavigation = false }
                 let force = speechReconcilePending
                 let shouldReconcile = ReadiumSpeechNavigation.shouldReconcile(
                     force: force, speechChapter: result.target.chapter, readingChapter: chapter)
@@ -876,7 +853,9 @@ struct ReadiumReaderView: View {
                     expectedOriginal = original; expectedLocation = destination; expectedChapter = result.target.chapter
                     request = .init(locator: destination, silentOnFailure: true)
                 }
-            } catch is CancellationError {} catch { speechDecorations = [] }
+            } catch is CancellationError {} catch {
+                speechDecorations = []; speechCanHighlight = false; following = false; speechNavigation = false
+            }
         }
     }
     /// 当前页最后一个可见字的原生偏移。朗读光标越过它时立刻翻页。

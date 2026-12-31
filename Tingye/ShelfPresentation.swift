@@ -222,22 +222,6 @@ extension ShelfView {
             .disabled(!enabled).opacity(enabled ? 1 : 0.3).accessibilityLabel(label)
     }
 
-    @ViewBuilder
-    private func heroProgress(_ entry: ShelfEntry) -> some View {
-        ProgressLine(value: entry.started ? entry.readFraction : 0)
-        if entry.finishedAt != nil {
-            Text("已读完 · \(entry.percentText)").font(.caption).foregroundStyle(Theme.accent)
-        } else if !entry.started {
-            Text("还没开始读").font(.caption).foregroundStyle(Theme.ink3)
-        } else {
-            HStack(spacing: Theme.space2) {
-                Text(entry.percentText)
-                    .font(.caption2).foregroundStyle(Theme.ink2).monospacedDigit()
-            }
-            .padding(.top, Theme.space1)
-        }
-    }
-
     /// 保留最新划线数据源，以各主题专属扉页引文卡呈现；不改变每日摘句的轮换规则。
     func todayQuote(_ highlight: Highlight) -> some View {
         let activeTheme = AppThemeDirection.current

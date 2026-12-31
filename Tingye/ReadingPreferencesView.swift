@@ -141,25 +141,15 @@ struct ReadingPreferencesView: View {
     /// EPUB 等宿主可传入说明文字；随滚动内容展示，避免再叠一层底部 safeAreaInset 挡住纸色格。
     var footerNote: String? = nil
     var allowsEdition = true
-    @Environment(\.dismiss) var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var layout = ReaderLayoutSettings()
     @AppStorage("reader.pageTurn") private var pageTurn = "slide"
     private var values: ReaderPreferences { layout.values(allowsEdition: allowsEdition) }
 
     var body: some View {
-        VStack(spacing: 0) {
+        ReaderDisplaySettings(title: "阅读排版") {
             settingsScroll
-            Button("完成") { dismiss() }
-                .buttonStyle(PrimaryButtonStyle(height: 50))
-                .padding(.horizontal, Theme.space5)
-                .padding(.vertical, Theme.space3)
-                .frame(maxWidth: 620)
-                .frame(maxWidth: .infinity)
         }
-        .background(Theme.bg)
-        .tint(Theme.accent)
-        .navigationTitle("阅读排版").navigationBarTitleDisplayMode(.inline)
     }
 
     private var settingsScroll: some View {
@@ -432,7 +422,6 @@ struct ReaderPreferenceSlider: View {
 
 /// 不常用的排版项：行距、段距、边距、缩进、对齐、双页、恢复默认。
 private struct MoreTypographyView: View {
-    @AppStorage("reader.epubjs") private var epubjsExperimental = false
     @AppStorage("reader.foliate") private var foliateEnabled = true
     var allowsEdition = true
     private var layout = ReaderLayoutSettings()
@@ -443,10 +432,6 @@ private struct MoreTypographyView: View {
         Form {
             EditorialIntro(title: "细调阅读的节奏", detail: "字与字、段与段之间，留出适合自己的距离。")
             Section("实验功能") {
-                Toggle("网页渲染 EPUB（epub.js）", isOn: $epubjsExperimental)
-                    .accessibilityIdentifier("prefs.epubjs")
-                Text("用 WKWebView + 本地 epub.js 渲染可重排 EPUB，与默认 Readium 渲染并存；仅本地文件，不联网。进度与默认阅读器共用。")
-                    .font(.caption2).foregroundStyle(Theme.ink3)
                 Toggle("网页渲染 MOBI/FB2（foliate-js）", isOn: $foliateEnabled)
                     .accessibilityIdentifier("prefs.foliate")
                 Text("Foliate 同款渲染器接管 MOBI/AZW3/FB2（含 KF8）；关闭后 MOBI 回退自研解析。FB2 始终由 foliate-js 渲染。")
@@ -475,6 +460,8 @@ private struct MoreTypographyView: View {
                 }
                 Toggle("单手轻点翻下一页", isOn: layout.$singleHandNext)
                     .accessibilityIdentifier("reader.singleHandNext")
+                Text("分页阅读时，轻点左右边缘都翻到下一页；右滑仍可回上一页。")
+                    .font(.caption2).foregroundStyle(Theme.ink3)
             }
             Section("版式") {
                 VStack(alignment: .leading, spacing: 4) {

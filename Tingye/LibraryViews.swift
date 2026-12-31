@@ -687,11 +687,6 @@ struct ProfileView: View {
         }.buttonStyle(.plain)
     }
 
-    @ViewBuilder
-    private func settingsDestination(_ route: SettingsDestination) -> some View {
-        settingsDestinationView(route)
-    }
-
     private func exportStats() {
         model.flushPendingSaves()
         let seconds = model.visibleReadingSeconds, rows = model.visibleEntries

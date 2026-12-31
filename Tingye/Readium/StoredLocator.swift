@@ -40,7 +40,7 @@ struct StoredLocator: Codable, Equatable, Sendable {
             return value
         }
         if let cfi = object["cfi"]?.string {
-            // epub.js 以 CFI 恢复位置，href 用于目录映射；它不是 Readium Locator，不能走 type 校验。
+            // 已移除的 epub.js 渲染器曾保存 CFI 位置；保留校验，旧进度仍可读取。
             guard !cfi.isEmpty, object["href"]?.string != nil,
                   let data = try? JSONEncoder().encode(value), data.count <= 256 * 1024 else { return nil }
             return value

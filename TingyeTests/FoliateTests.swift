@@ -170,7 +170,7 @@ final class FoliateTests: XCTestCase {
         let window = UIWindow(windowScene: scene)
         defer { window.isHidden = true; oldWindow?.makeKey() }
         let chapters = [Chapter(title: "前章", text: "前章。"), Chapter(title: "目标", text: "第一句。第二句。")]
-        for format in ["comic", "MOBI", "EPUB"] {
+        for format in ["comic", "MOBI"] {
             let book = Book(title: format, format: format, chapters: chapters)
             try await model.add(book)
             let position = format == "comic" ? 0 : 1
@@ -181,8 +181,7 @@ final class FoliateTests: XCTestCase {
             let reader: AnyView
             switch format {
             case "comic": reader = AnyView(ComicReaderView(book: book))
-            case "MOBI": reader = AnyView(FoliateReaderView(book: book))
-            default: reader = AnyView(EPUBJSReaderView(book: book))
+            default: reader = AnyView(FoliateReaderView(book: book))
             }
             window.rootViewController = UIHostingController(rootView: reader.environmentObject(model))
             window.makeKeyAndVisible()
@@ -212,23 +211,9 @@ final class FoliateTests: XCTestCase {
         try await renderSmokeURL(source.url, logicalName: "book.fb2")
     }
 
+    /// 统一底栏的「排版」：字号与纸色注入网页渲染器，渲染器回执实际应用的样式。
     @MainActor
-    func testEPUBJSWebViewRendersEPUB() throws {
-        let host = EPUBJSWebViewHost()
-        host.bookURL = try fixture("book.epub")
-        let ready = expectation(description: "bookReady")
-        ready.assertForOverFulfill = false
-        host.onMessage = { msg in
-            if msg["type"] as? String == "bookReady" { ready.fulfill() }
-            if msg["type"] as? String == "error" { XCTFail("epub.js 报错：\(msg["message"] ?? "")") }
-        }
-        host.load()
-        wait(for: [ready], timeout: 30)
-    }
-
-    /// 统一底栏的「排版」：字号与纸色注入两种网页渲染器，渲染器回执实际应用的样式。
-    @MainActor
-    func testWebTypographyReachesBothRenderers() throws {
+    func testWebTypographyReachesRenderer() throws {
         let styles = expectation(description: "foliate styles")
         styles.assertForOverFulfill = false
         let foliate = FoliateWebViewHost()
@@ -251,27 +236,6 @@ final class FoliateTests: XCTestCase {
         foliate.load()
         wait(for: [ready, styles], timeout: 30)
 
-        let epubStyles = expectation(description: "epub.js styles")
-        epubStyles.assertForOverFulfill = false
-        let epub = EPUBJSWebViewHost()
-        epub.bookURL = try fixture("book.epub")
-        let epubReady = expectation(description: "bookReady")
-        epubReady.assertForOverFulfill = false
-        epub.onMessage = { msg in
-            switch msg["type"] as? String {
-            case "bookReady":
-                epub.applyStyles(fontSize: 15, paper: "light")
-                epubReady.fulfill()
-            case "styles":
-                XCTAssertEqual(msg["fontSize"] as? String, "15px")
-                XCTAssertEqual(msg["background"] as? String, WebTypography.paper("light").background)
-                epubStyles.fulfill()
-            case "error": XCTFail("epub.js 报错：\(msg["message"] ?? "")")
-            default: break
-            }
-        }
-        epub.load()
-        wait(for: [epubReady, epubStyles], timeout: 30)
         XCTAssertEqual(WebTypography.styles(fontSize: 19, paper: "paper"),
                        "{\"fontSize\":\"19px\",\"color\":\"#2b2620\",\"background\":\"#fbf7ee\"}")
     }

@@ -1,6 +1,6 @@
 # 阅读优先改动说明
 
-本文件记录 **1.24.0（122）** 的阅读优先改动。iOS / iPadOS 与 Mac Catalyst 均已上传成功；iOS TestFlight 已显示 1.24.0 Build 122 与「安装」（54.2 MB），Mac TestFlight 已显示 1.24.0 Build 122 与「更新」（60.6 MB），确认当前测试账号可更新。实际发布状态以 [testflight-122.json](testflight-122.json) 为准，测试与包检查见 [VALIDATION-122.md](VALIDATION-122.md)。121 的历史验收与发布事实继续保留在 [VALIDATION-121.md](VALIDATION-121.md) 和 [RELEASE_HISTORY.md](RELEASE_HISTORY.md)。
+本文件记录 **1.24.0（122）** 的阅读优先改动。iOS / iPadOS 与 Mac Catalyst 均已上传成功；iOS TestFlight 已显示 1.24.0 Build 122 与「安装」（54.2 MB），Mac TestFlight 已显示 1.24.0 Build 122 与「更新」（60.6 MB），确认当前测试账号可更新。发布与验收记录见 [RELEASE_HISTORY.md](RELEASE_HISTORY.md)。
 
 ## 首页与书库
 
@@ -61,9 +61,9 @@
 
 2026-10-23 在 iPhone 17e（iOS 27.0）模拟器完成 **112 项核心 + 23 项 UI = 135 项测试**，全部通过，0 失败、0 跳过。包含独立读听进度与重开恢复、旧目录兼容、iCloud 合并与手动快照、重复全文命中与 UTF-16 定位、前后台读听互斥计时、原书图文和 PDF 阅读入口、日夜与最大字号操作。
 
-Mac Catalyst Debug 无签名构建通过（arm64 / x86_64）。完整回归后仅将构建号 121 递增为 122，业务代码、UI 与资源未变，没有再次运行整套模拟器测试。**1.24.0（122）** 两端 Release 归档成功，iOS 28 项 / Mac 29 项包检查通过，149 个构建输入哈希复核一致，详见 [122 验收记录](VALIDATION-122.md)。
+Mac Catalyst Debug 无签名构建通过（arm64 / x86_64）。完整回归后仅将构建号 121 递增为 122，业务代码、UI 与资源未变，没有再次运行整套模拟器测试。**1.24.0（122）** 两端 Release 归档成功，iOS 28 项 / Mac 29 项包检查通过，149 个构建输入哈希复核一致。
 
-2026-10-23 本机时间 **22:08:13.318（iOS）/ 22:18:35.698（Mac）** 均收到 `Upload succeeded` / `EXPORT SUCCEEDED`，退出码 0。iOS TestFlight 已显示 **1.24.0 Build 122** 与「安装」（54.2 MB）；**Mac TestFlight 已显示 1.24.0 Build 122 与「更新」（60.6 MB），确认当前测试账号可更新**。上传与后续可用性证据统一见 [testflight-122.json](testflight-122.json)。
+2026-10-23 本机时间 **22:08:13.318（iOS）/ 22:18:35.698（Mac）** 均收到 `Upload succeeded` / `EXPORT SUCCEEDED`，退出码 0。iOS TestFlight 已显示 **1.24.0 Build 122** 与「安装」（54.2 MB）；**Mac TestFlight 已显示 1.24.0 Build 122 与「更新」（60.6 MB），确认当前测试账号可更新**。
 
 运行截图已保存至本次 Codex 交付目录的 `outputs/阅读优先/`，共 9 张，来自隔离 UI 测试场景。结果包为 `work/reading-first/final-validation.xcresult`，构建日志为 `work/reading-first/mac-build.log`。
 

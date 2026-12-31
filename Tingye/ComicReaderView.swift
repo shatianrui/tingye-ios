@@ -20,9 +20,9 @@ struct ComicReaderView: View {
     }
     @State private var page = 0
     @State private var chrome = false
-    @State private var menuHeight: CGFloat = 210
     @State private var showingPages = false
     @State private var pagesGrid = false
+    @State private var showingDisplaySettings = false
     @State private var ocrItem: OCRScanItem?
     @State private var showingServerSync = false
     @State private var showingHelp = false
@@ -80,8 +80,7 @@ struct ComicReaderView: View {
                         releaseRestore()
                     }
                 }
-                .padding(.bottom, chrome ? menuHeight + 12 : 0)
-                .ignoresSafeArea(edges: chrome ? [] : .all)
+                .ignoresSafeArea()
             } else if mode == "double" {
                 // 双页连看：每屏一对页（左偶右奇），page 记录该对的左页。
                 let pairs = (count + 1) / 2
@@ -89,21 +88,22 @@ struct ComicReaderView: View {
                                             set: { page = min($0 * 2, max(0, count - 1)) })) {
                     ForEach(0..<pairs, id: \.self) { p in
                         HStack(spacing: 0) {
-                            ComicPage(book: book, index: p * 2, fit: .width, onTap: toggle, version: contentVersion)
+                            ComicPage(book: book, index: p * 2, fit: .width, version: contentVersion)
                                 .frame(maxWidth: .infinity)
                             if p * 2 + 1 < count {
-                                ComicPage(book: book, index: p * 2 + 1, fit: .width, onTap: toggle, version: contentVersion)
+                                ComicPage(book: book, index: p * 2 + 1, fit: .width, version: contentVersion)
                                     .frame(maxWidth: .infinity)
                             } else {
                                 Color.clear.frame(maxWidth: .infinity)
                             }
                         }
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: toggle)
                         .tag(p)
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .padding(.bottom, chrome ? menuHeight + 12 : 0)
-                .ignoresSafeArea(edges: chrome ? [] : .all)
+                .ignoresSafeArea()
             } else {
                 TabView(selection: $page) {
                     ForEach(0..<count, id: \.self) { index in
@@ -114,75 +114,27 @@ struct ComicReaderView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .environment(\.layoutDirection, mode == "rtl" ? .rightToLeft : .leftToRight)
-                .padding(.bottom, chrome ? menuHeight + 12 : 0)
-                .ignoresSafeArea(edges: chrome ? [] : .all)
+                .ignoresSafeArea()
             }
 
-            VStack(spacing: 0) {
-                HStack(spacing: Theme.space3) {
-                    Button { dismiss() } label: {
-                        ThemeIcon(symbol: Icon.back, size: 24)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("返回")
-                    VStack(alignment: .leading, spacing: Theme.space1) {
-                        HStack(spacing: 8) {
-                            Text(book.title).font(Theme.serif(20, relativeTo: .headline)).lineLimit(2)
-                            if Theme.direction.isManga {
-                                MangaSpeechBubble(text: Theme.direction.sfxWord, filled: true)
-                            }
-                        }
-                        Text("\(page + 1) / \(count) 页 · \(modeLabel)")
-                            .font(Theme.serif(17)).monospacedDigit().foregroundStyle(Theme.ink3)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    // 与文字阅读页一致：书签放顶栏，底栏只放打开面板与切换方式
-                    Button {
-                        Haptics.selection()
-                        model.bookmark(book.id, chapter: page, position: 0, excerpt: "第 \(page + 1) 页", generation: sessionEpoch)
-                    } label: {
-                        ThemeIcon(symbol: Icon.bookmark(marked), size: 24)
-                            .foregroundStyle(marked ? Theme.accent : Theme.ink)
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
-                            .id(marked)
-                            .transition(marked ? .movingParts.pop(Theme.accent) : .identity)
-                            .animation(.easeOut(duration: 0.25), value: marked)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(marked ? "移除本页书签" : "为本页添加书签")
-                    .accessibilityAddTraits(marked ? .isSelected : [])
-                    .accessibilityIdentifier("comic.bookmark")
-                    Menu {
-                        Button { onlyBookmarks = true; showingPages = true } label: { Label("查看书签", systemImage: Icon.bookmark(false)) }
-                        Button { showingHelp = true } label: { Label("阅读操作说明", systemImage: Icon.help) }
-                    } label: {
-                        ThemeIcon(symbol: Icon.more, size: 24).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("更多漫画操作")
+        }
+        .overlay {
+            if chrome {
+                VStack(spacing: 0) {
+                    topBar
+                    Spacer(minLength: 88)
+                    ReaderToolsPanel { pageMenu }
                 }
-                .padding(Theme.space3)
-                .readingControlSurface(illustrated: true)
-                Spacer(minLength: 88)
-                ViewThatFits(in: .vertical) {
-                    pageMenu.fixedSize(horizontal: false, vertical: true)
-                    ScrollView { pageMenu }
-                }
-                .readerMenuSurface()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
             }
-            .foregroundStyle(Theme.ink)
-            .opacity(chrome ? 1 : 0)
-            .allowsHitTesting(chrome)
-            .accessibilityHidden(!chrome)
         }
         .overlay { ReadingEyeComfortOverlay() }
         .toolbar(.hidden, for: .navigationBar)
-        .statusBarHidden(!chrome)
+        .statusBarHidden(true)
         .persistentSystemOverlays(hideHomeIndicator ? .hidden : .automatic)
         .keepScreenAwake()
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: chrome)
         .sheet(isPresented: $showingPages) { pageDirectory }
+        .sheet(isPresented: $showingDisplaySettings) { displaySettings }
         .sheet(item: $ocrItem) { item in OCRScanView(image: item.image) }
         .sheet(isPresented: $showingServerSync) {
             ServerSyncView(bookTitle: book.title, currentPage: page) { goToPage($0) }
@@ -215,54 +167,72 @@ struct ComicReaderView: View {
             BookImages.stopPrefetch()
         }
     }
+
+    private var topBar: some View {
+        ReaderTopBar(title: book.title, detail: "\(page + 1) / \(count) 页 · \(modeLabel)",
+                     onBack: { dismiss() }, bookmark: .init(marked: marked, perform: toggleBookmark)) {
+            Menu {
+                Button { showingServerSync = true } label: {
+                    Label("同步", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .accessibilityIdentifier("comic.serversync")
+                Button { showingHelp = true } label: { Label("阅读操作说明", systemImage: Icon.help) }
+            } label: {
+                ReaderTopBarIcon(symbol: Icon.more)
+            }
+            .accessibilityLabel("更多漫画操作")
+            .accessibilityIdentifier("reader.more")
+        } supplement: {
+            EmptyView()
+        }
+    }
+
+    private func toggleBookmark() {
+        Haptics.selection()
+        model.bookmark(book.id, chapter: page, position: 0, excerpt: "第 \(page + 1) 页", generation: sessionEpoch)
+    }
+
     private var pageMenu: some View {
         ReaderBottomMenu(progress: ReaderProgress(page: page, count: count)) {
             if count > 1 {
                 ChapterScrubber(chapter: page, count: count, isPDF: true, reversed: mode == "rtl",
                                 onStep: { goToPage(page + $0) }, onCommit: goToPage)
             }
-        } actions: {
-            HStack(spacing: 4) {
-                Button { onlyBookmarks = false; showingPages = true } label: {
-                    ReaderMenuLabel(icon: Icon.grid, title: "缩略图")
-                }
-                .accessibilityIdentifier("reader.contents")
-                Menu {
-                    Picker("阅读方向", selection: $mode) {
-                        Label("从左往右", systemImage: Icon.nextDirection).tag("ltr")
-                        Label("从右往左（日漫）", systemImage: Icon.prevDirection).tag("rtl")
-                        Label("上下滚动（条漫）", systemImage: Icon.downDirection).tag("vertical")
-                    }
-                } label: {
-                    ReaderMenuLabel(icon: Icon.readingDirection, title: modeLabel, prominent: true)
-                }
-                .accessibilityLabel("翻页方式，当前\(modeLabel)")
-                .accessibilityIdentifier("reader.preferences")
-                Button { onlyBookmarks = true; showingPages = true } label: {
-                    ReaderMenuLabel(icon: Icon.bookmark(false), title: "书签")
-                }
-                .accessibilityIdentifier("reader.notes")
-                Button {
-                    Task {
-                        let screen = UIScreen.main
-                        let maxPixel = max(screen.bounds.width, screen.bounds.height) * screen.scale
-                        if let img = await BookImages.comicPage(book: book, index: page, version: contentVersion, maxPixel: maxPixel) {
-                            ocrItem = OCRScanItem(image: img)
+        } actions: { _ in
+            ReaderMenuActions(contents: { onlyBookmarks = false; showingPages = true },
+                              notes: { onlyBookmarks = true; showingPages = true },
+                              notesAreBookmarks: true, preferences: { showingDisplaySettings = true },
+                              ocr: recognizePage)
+        }
+    }
+
+    private var displaySettings: some View {
+        NavigationStack {
+            ReaderDisplaySettings(title: "显示设置") {
+                Form {
+                    Section("阅读方向") {
+                        Picker("阅读方向", selection: $mode) {
+                            ForEach(ComicPreset.modes, id: \.value) { item in
+                                Text(L(item.label)).tag(item.value)
+                            }
                         }
+                        .pickerStyle(.inline)
                     }
-                } label: {
-                    ReaderMenuLabel(icon: "text.viewfinder", title: "识别")
                 }
-                .accessibilityIdentifier("reader.ocr")
-                Button { showingServerSync = true } label: {
-                    ReaderMenuLabel(icon: "arrow.triangle.2.circlepath", title: "同步")
-                }
-                .accessibilityIdentifier("comic.serversync")
+                .scrollContentBackground(.hidden)
             }
-            // 与文字阅读页同一按压反馈与键位标识（目录 / 摘记 / 识别 / 排版）。
-            .buttonStyle(PressButtonStyle(scale: 0.94))
-        } playback: {
-            EmptyView()
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func recognizePage() {
+        Task {
+            let screen = UIScreen.main
+            let maxPixel = max(screen.bounds.width, screen.bounds.height) * screen.scale
+            if let img = await BookImages.comicPage(book: book, index: page, version: contentVersion, maxPixel: maxPixel) {
+                ocrItem = OCRScanItem(image: img)
+            }
         }
     }
 

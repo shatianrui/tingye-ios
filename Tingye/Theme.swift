@@ -1062,11 +1062,6 @@ extension View {
         }
     }
 
-    /// 瑞士分栏：上方发丝线，内容直接落在纸面上。
-    func columnRule(_ height: CGFloat = 1) -> some View {
-        self.overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: height).accessibilityHidden(true) }
-    }
-
     /// 默认纸面无柔影；保留调用点兼容。
     func softCardShadow() -> some View { modifier(SoftCardShadow()) }
 
@@ -1116,8 +1111,6 @@ extension View {
 
     /// v29 书房：已删除两层亚像素叠印的假粗体（糊字、读屏重复朗读）。保留为空操作，兼容既有调用点。
     func serifEmbolden(_ size: CGFloat) -> some View { self }
-    /// 系统字体已有真实字重，特粗档不再叠印加粗，保持大标题干净。
-    func serifHeavy(_ size: CGFloat) -> some View { self }
 
     func paperBackground() -> some View {
         self.background {
@@ -1136,19 +1129,6 @@ extension View {
         }
     }
 
-    /// 跟读：淡陶土底与陶土竖条共同标记当前句，不只依赖颜色。
-    func markerHighlight() -> some View {
-        self
-            .foregroundStyle(Theme.ink)
-            .padding(.leading, 20).padding(.trailing, 16)
-            .padding(.vertical, 16)
-            .background(Theme.readingHighlight)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(Theme.clay)
-                    .frame(width: 4)
-                    .accessibilityHidden(true)
-            }
-    }
 }
 
 private struct ScaledSystemFont: ViewModifier {
@@ -1218,12 +1198,6 @@ extension UIColor {
         }
         return result
     }
-    /// HSB 微调：封面平均色 → 更饱和的渐变两端。
-    func adjusted(brightness: CGFloat, saturation: CGFloat) -> UIColor {
-        var hue: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, alpha: CGFloat = 0
-        guard getHue(&hue, saturation: &sat, brightness: &bri, alpha: &alpha) else { return self }
-        return UIColor(hue: hue, saturation: min(1, max(0.08, sat * saturation)), brightness: min(1, max(0, bri + brightness)), alpha: alpha)
-    }
 }
 
 extension UIImage {
@@ -1257,11 +1231,8 @@ enum Icon {
     static let previousLine   = "arrow.left.to.line"
     static let nextLine       = "arrow.right.to.line"
     // 页签与导航
-    static let today          = "sun.max"
-    static let now            = "house"
     static let organize       = "checklist"
     static let shelf          = "books.vertical"
-    static let discover       = "arrow.down.to.line"
     static let stats          = "chart.bar.xaxis"
     static let settings       = "slider.horizontal.3"
     static let profile        = "person.crop.circle"
@@ -1272,33 +1243,21 @@ enum Icon {
     static let disclosure     = "chevron.right"
     static let more           = "ellipsis"
     static let moreCircle     = "ellipsis.circle"
-    static let openExternal   = "arrow.up.right"
     static let jumpHere       = "arrow.turn.down.right"
 
     // 阅读与排版
     static let read           = "book"
-    static let emptyBook      = "book.closed"
-    static let comics         = "photo.stack"
     static let contents       = "list.bullet"
     static let typography     = "textformat.size"
     static let moreTypography = "slider.horizontal.3"
     static let fonts          = "character"
     static let addFont        = "plus.circle.fill"
-    static let original       = "photo.on.rectangle"
     static let illustration   = "photo"
     static let readingDirection = "book.pages"
     static let nextDirection  = "arrow.right"
-    static let prevDirection  = "arrow.left"
-    static let downDirection  = "arrow.down"
     static func bookmark(_ marked: Bool) -> String { marked ? "bookmark.fill" : "bookmark" }
     static let removeBookmark = "bookmark.slash"
     static func dayNight(isDark: Bool) -> String { isDark ? "sun.max" : "moon" }
-    static let nightBadge     = "moon.fill"
-    static let appearance     = "circle.lefthalf.filled"
-    static let parisLove      = "heart.fill"
-    static let cafe           = "cup.and.saucer.fill"
-    static let starryNight    = "moon.stars.fill"
-    static let lavender       = "leaf.fill"
     static let sparkle        = "sparkles"
     static let help           = "questionmark.circle"
     static let autoTurn       = "timer"
@@ -1320,17 +1279,10 @@ enum Icon {
     static let listen         = "headphones"
     static let listening      = "waveform"
     static let voice          = "waveform"
-    static let speaker        = "speaker.wave.2"
     static let sleepTimer     = "timer"
     static let rate           = "gauge.with.dots.needle.50percent"
     static func playback(_ playing: Bool) -> String { playing ? "pause.fill" : "play.fill" }
-    static func previewPlayback(_ previewing: Bool) -> String { previewing ? "stop.fill" : "play.fill" }
     static let stopListening  = "stop.circle"
-    static let previousSentence = "backward.fill"
-    static let nextSentence   = "forward.fill"
-    static let previousChapter = "backward.end.fill"
-    static let nextChapter    = "forward.end.fill"
-    static let airplay        = "airplayaudio"
 
     // 书架、文件与书源
     static let search         = "magnifyingglass"
@@ -1348,14 +1300,6 @@ enum Icon {
     static let wifi           = "wifi"
     static let server         = "externaldrive"
     static let catalog        = "books.vertical"
-    static let grid           = "square.grid.2x2"
-    static let list           = "list.bullet"
-    static let filter         = "line.3.horizontal.decrease"
-    static let sort           = "arrow.up.arrow.down"
-    static let sortRecent     = "clock"
-    static let sortTitle      = "textformat"
-    static let sortAuthor     = "person"
-    static let sortAdded      = "calendar"
 
     // 隐私与安全
     static func lock(_ locked: Bool = false) -> String { locked ? "lock.fill" : "lock" }
@@ -1377,7 +1321,6 @@ enum Icon {
     static let markUnread     = "circle"
     static let stepInProgress = "circle.dotted.circle"
     static let stepFailed     = "exclamationmark.circle.fill"
-    static let transferFailed = "exclamationmark.triangle.fill"
     static let transferCancelled = "xmark.circle"
     static func selection(_ selected: Bool) -> String { selected ? "checkmark.circle.fill" : "circle" }
     static let warning        = "exclamationmark.circle"
@@ -1385,7 +1328,6 @@ enum Icon {
     static let duration       = "clock"
 
     // 关于与说明
-    static let version        = "info.circle"
     static let license        = "doc.text"
     static let privacy        = "hand.raised"
 }
@@ -1573,22 +1515,6 @@ struct CircleIconButton: View {
     }
 }
 
-/// 听书按钮内容：正在听这本书时换成跳动的声波和「正在听」，点了打开播放器而不是重新开始。
-struct ListenLabel: View {
-    let bookID: String
-    @ObservedObject var player: SpeechPlayer
-    var title = true
-    private var on: Bool { player.book?.id == bookID && player.playing }
-    var body: some View {
-        HStack(spacing: Theme.space2) {
-            Image(systemName: on ? Icon.listening : Icon.playback(false))
-            if title { Text(on ? "正在听" : "听书") }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(on ? "打开播放器" : "开始听书")
-    }
-}
-
 /// scale 参数仅保留源码兼容；v31 按压只改变透明度。
 struct PressButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -1647,31 +1573,6 @@ struct SettingsIcon: View {
             .foregroundStyle(color)
             .frame(width: 32, height: 32)
             .accessibilityHidden(true)
-    }
-}
-
-/// 设置行：单色图标 + 标题 + 可选副标题 / 值
-struct SettingsRow: View {
-    var icon: String? = nil
-    var color: Color = Theme.ink
-    let title: String
-    var value: String? = nil
-    var subtitle: String? = nil
-    var destructive = false
-    var body: some View {
-        HStack(spacing: Theme.space3) {
-            if let icon {
-                SettingsIcon(systemName: icon, color: destructive ? Theme.danger : color)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L(title)).font(.subheadline.weight(.medium)).foregroundStyle(destructive ? Theme.danger : Theme.ink)
-                if let subtitle { Text(L(subtitle)).font(.subheadline).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true) }
-            }
-            Spacer(minLength: Theme.space2)
-            if let value { Text(L(value)).font(.subheadline).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true) }
-        }
-        .frame(minHeight: Theme.rowMinHeight)
-        .contentShape(Rectangle())
     }
 }
 
@@ -2117,36 +2018,6 @@ struct FlexibleCover: View {
         Color.clear.aspectRatio(0.75, contentMode: .fit).overlay {
             GeometryReader { geo in BookCoverView(title: title, color: color, author: author, image: image, width: geo.size.width, index: index) }
         }
-    }
-}
-
-/// 封面色块底：自带封面图时取平均色，否则用封面色板。用于详情与播放器的整块色头。
-struct CoverBackdrop: View {
-    let color: String
-    var image: UIImage?
-    var depth: CGFloat = 1
-    @State private var average: UIColor?
-    var body: some View {
-        Group {
-            if image != nil {
-                Color(uiColor: (average ?? Theme.coverUIColor(color)).backgroundForWhiteText)
-            } else { Theme.coverGradient(color) }
-        }
-        .task(id: image.map(ObjectIdentifier.init)) {
-            guard let image else { average = nil; return }
-            let box = UncheckedImage(image: image)
-            average = await Task.detached(priority: .utility) { box.image.averageColor }.value
-        }
-    }
-    private struct UncheckedImage: @unchecked Sendable { let image: UIImage }
-}
-
-struct NoticeView: View {
-    let text: String
-    var body: some View {
-        Label(text, systemImage: Icon.warning).font(.footnote).foregroundStyle(Theme.danger)
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .leading) { Rectangle().fill(Theme.danger).frame(width: 3) }
     }
 }
 
@@ -3335,18 +3206,4 @@ struct MangaSpeechBubble: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
-}
-
-/// 漫画分格卡片修饰：粗墨线面板 + 错位实心墨影（影画在背景形状层，避免透传到子内容导致重影）。
-func mangaPanel<Content: View>(_ content: Content, cornerRadius: CGFloat = Theme.radius) -> some View {
-    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-    return content
-        .background {
-            ZStack {
-                shape.fill(Theme.ink.opacity(0.9)).offset(x: 4, y: 4)
-                shape.fill(Theme.surface)
-            }
-            .allowsHitTesting(false)
-        }
-        .overlay { shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleHeavy).allowsHitTesting(false) }
 }

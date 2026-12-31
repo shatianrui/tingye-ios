@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import WebKit
 
-/// 网页渲染阅读器（epub.js / foliate-js）共用的 WKWebView 宿主基类。
+/// 网页渲染阅读器（foliate-js）使用的 WKWebView 宿主基类。
 /// 统一自定义 scheme 装载、boot 竞态处理与跳转；子类只提供脚本消息名、
 /// 渲染器资源目录名和 openBook 调用，消息体的业务分发各子类自行处理。
 @MainActor
@@ -17,9 +17,9 @@ class WebReaderHost: ObservableObject {
     private var schemeHandler: ReaderSchemeHandler?
     private let navDelegate = WebReaderNavDelegate()
 
-    /// WKScriptMessageHandler 注册名（如 "epubjs" / "foliate"）。
+    /// WKScriptMessageHandler 注册名（如 "foliate"）。
     var handlerName: String { "" }
-    /// Bundle resources 下的渲染器目录名（如 "epubjs" / "foliatejs"）。
+    /// Bundle resources 下的渲染器目录名（如 "foliatejs"）。
     var resDirName: String { "" }
     /// 宿主页 boot 后执行的打开书籍调用。
     func openBookJS(bookURL: URL) -> String { "" }
@@ -169,17 +169,14 @@ enum WebTypography {
     static func paper(_ id: String) -> (id: String, title: String, color: String, background: String) {
         papers.first { $0.id == id } ?? papers[0]
     }
-    /// 注入渲染器的样式对象（JSON），键名与 foliate-js setStyles / epub.js themes 一致。
+    /// 注入渲染器的样式对象（JSON），键名与 foliate-js setStyles 一致。
     static func styles(fontSize: Int, paper id: String) -> String {
         let p = paper(id)
         return "{\"fontSize\":\"\(fontSize)px\",\"color\":\"\(p.color)\",\"background\":\"\(p.background)\"}"
     }
 }
 
-/// 网页渲染阅读器（epub.js / foliate-js）与原生 / Readium 统一的阅读 chrome：
-/// 轻点正文切换显隐；顶栏为返回 + 书名/页标，底栏为统一的 ReaderBottomMenu（进度面板 + 目录操作行），
-/// 操作行与原生完全一致：目录、搜索、听书、摘记、排版。网页渲染没有章句坐标，因此
-/// 搜索命中与摘记定位交给原生排版执行（onLocate），听书按全书比例就近开播、不跟随高亮。
+/// 网页渲染没有章句坐标：搜索和摘记定位交给原生排版执行，听书按全书比例就近开播、不跟随高亮。
 struct WebReaderShell<Navigation: View, Content: View>: View {
     let book: Book
     let pageLabel: String
@@ -196,11 +193,15 @@ struct WebReaderShell<Navigation: View, Content: View>: View {
     @EnvironmentObject private var model: AppModel
     @State private var chrome = false
     @State private var sheet: WebReaderSheet?
-    @State private var endingListening = false
-    @Environment(\.dynamicTypeSize) private var typeSize
-
+    @State private var listeningExpanded = false
+    @State private var dayPaper: String?
+    @AppStorage(WebTypography.paperKey) private var paper = WebTypography.papers[0].id
+    @AppStorage(GeneralSettings.hideHomeIndicatorKey) private var hideHomeIndicator = true
     private var listening: Bool { model.player.book?.id == book.id }
     private var entry: ShelfEntry? { model.entries.first { $0.id == book.id } }
+    private var hasText: Bool {
+        !book.requiresMobiSource && ReaderListeningContext.hasText(book.chapters, indexedCounts: entry?.sentenceCounts)
+    }
 
     var body: some View {
         ZStack {
@@ -213,8 +214,8 @@ struct WebReaderShell<Navigation: View, Content: View>: View {
             if chrome {
                 VStack(spacing: 0) {
                     topBar
-                    Spacer()
-                    menu
+                    Spacer(minLength: 88)
+                    ReaderToolsPanel { menu }
                 }
             }
             if let error, !chrome {
@@ -227,8 +228,8 @@ struct WebReaderShell<Navigation: View, Content: View>: View {
         }
         .foregroundStyle(Theme.ink)
         .toolbar(.hidden, for: .navigationBar)
-        .statusBarHidden(!chrome)
-        .background(stopListeningDialog)
+        .statusBarHidden(true)
+        .persistentSystemOverlays(hideHomeIndicator ? .hidden : .automatic)
         .sheet(item: $sheet) { value in
             switch value {
             case .toc:
@@ -256,37 +257,47 @@ struct WebReaderShell<Navigation: View, Content: View>: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: Theme.space1) {
-            Button(action: onBack) { ThemeIcon(symbol: Icon.back, size: 24).frame(width: 44, height: 44).contentShape(Rectangle()) }
-                .buttonStyle(.plain).accessibilityLabel("返回").accessibilityIdentifier("reader.back")
-            VStack(alignment: .leading, spacing: 2) {
-                Text(book.title).font(Theme.serif(17)).lineLimit(1)
-                Text(pageLabel).font(.caption).foregroundStyle(Theme.ink3).monospacedDigit()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: 44)
+        ReaderTopBar(title: book.title, detail: pageLabel, onBack: onBack,
+                     paper: .init(isDark: paper == "night", perform: toggleNightMode)) {
+            EmptyView()
+        } supplement: {
+            EmptyView()
         }
-        .foregroundStyle(Theme.ink)
-        .padding(.horizontal, Theme.insetCompact).padding(.vertical, Theme.space2)
-        .frame(maxWidth: .infinity)
-        .readingControlSurface(illustrated: true)
+    }
+
+    private func toggleNightMode() {
+        if paper == "night" {
+            paper = dayPaper ?? WebTypography.papers[0].id
+        } else {
+            dayPaper = paper
+            paper = "night"
+        }
+    }
+
+    private var listeningContext: ReaderListeningContext? {
+        guard hasText || listening else { return nil }
+        // 网页没有章句锚点，按全书进度就近从已提取的章节开头朗读。
+        let chapter = WebReaderHost.chapterIndex(fraction: progress?.whole ?? 0, chapters: book.chapters)
+        let current = ReadingProgress(chapter: chapter, position: 0)
+        return ReaderListeningContext(
+            player: model.player, bookID: book.id, current: current, saved: entry?.listeningProgress,
+            start: { model.startListening(book, showPlayer: false, from: $0 ?? current) },
+            openPlayer: { sheet = .player }
+        )
     }
 
     private var menu: some View {
-        ReaderBottomMenu(progress: progress, remaining: remaining) {
+        ReaderBottomMenu(progress: progress, remaining: remaining, listening: listeningContext,
+                         listeningExpanded: $listeningExpanded) {
             navigation
-        } actions: {
+        } actions: { listen in
             ReaderMenuActions(
-                listening: listening, listenID: listening ? "reader.openPlayer" : "reader.startListening",
-                canListen: !book.chapters.isEmpty,
-                contents: { sheet = .toc }, search: { sheet = .search },
-                listen: { if listening { sheet = .player } else { startListening() } },
+                listening: listening,
+                contents: { sheet = .toc }, search: hasText ? { sheet = .search } : nil,
+                listen: listen,
                 notes: { sheet = .notes }, preferences: { sheet = .preferences }
             )
-        } playback: {
-            if listening { listeningStrip }
         }
-        .readerMenuSurface()
     }
 
     private var tocList: some View {
@@ -299,101 +310,39 @@ struct WebReaderShell<Navigation: View, Content: View>: View {
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } }
     }
 
-    /// 与原生 / Readium 一致的紧凑听条：状态 + 展开听书页、暂停/继续、结束。
-    private var listeningStrip: some View {
-        HStack(spacing: 12) {
-            Button { sheet = .player } label: {
-                HStack(spacing: 8) {
-                    listeningStatus
-                    ThemeIcon(symbol: Icon.expandUp, size: 18)
-                }.contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).accessibilityLabel("展开听书页")
-            .accessibilityIdentifier("reader.expandPlayer")
-            Button { model.player.toggle() } label: {
-                ZStack {
-                    Circle().fill(Theme.ink.opacity(0.07))
-                    if model.player.buffering { ProgressView().tint(Theme.ink) }
-                    else { Image(systemName: Icon.playback(model.player.playing)).font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.ink) }
-                }
-                .frame(width: 46, height: 46)
-            }
-            .buttonStyle(PressButtonStyle(scale: 0.94))
-            .accessibilityLabel(model.player.playing ? "暂停朗读" : "继续朗读")
-            .accessibilityIdentifier("reader.toggle")
-            .accessibilityValue("无跟读高亮")
-            Button { endingListening = true } label: {
-                ThemeIcon(symbol: Icon.stopListening, size: 20)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("结束辅助听书")
-            .accessibilityIdentifier("reader.stopListening")
-        }
-        .foregroundStyle(Theme.ink)
-        .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 52)
-    }
-
-    /// 挂在壳的根部而非听条内：确认框不随听条的显隐一起被增删。
-    private var stopListeningDialog: some View {
-        EmptyView()
-            .confirmationDialog("结束这次听书？", isPresented: $endingListening, titleVisibility: .visible) {
-                Button("结束听书", role: .destructive) { model.player.stop() }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("阅读进度会保留，随时可以继续。")
-            }
-    }
-
-    private var listeningStatus: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(model.player.buffering ? "正在准备声音…" : (model.player.playing ? "辅助听书中" : "朗读已暂停"))
-                .font(.caption.weight(.medium))
-            Text(model.player.error ?? "第 \(model.player.chapter + 1) 章 · \(model.player.rate.rateText)× · \(model.player.timingLabel)")
-                .font(.caption).foregroundStyle(model.player.error == nil ? Theme.ink2 : Theme.danger)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-        }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-    }
-
-    private func startListening() {
-        // 网页位置没有章句坐标：按全书比例就近取原生章节开播，作为不跟随高亮的辅助听书。
-        let chapter = WebReaderHost.chapterIndex(fraction: progress?.whole ?? 0, chapters: book.chapters)
-        model.startListening(book, showPlayer: false, from: .init(chapter: chapter, position: 0))
-    }
 }
 
 /// 网页渲染排版面板：字号与纸色。设置即时注入当前渲染器，并作为下次打开的初始样式。
 struct WebTypographyView: View {
     @AppStorage(WebTypography.fontSizeKey) private var fontSize = WebTypography.defaultFontSize
     @AppStorage(WebTypography.paperKey) private var paper = WebTypography.papers[0].id
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        Form {
-            Section {
-                Stepper(value: $fontSize, in: 14...26, step: 1) {
-                    HStack {
-                        Text("字号")
-                        Spacer()
-                        Text("\(fontSize)").monospacedDigit().foregroundStyle(Theme.ink2)
-                            .accessibilityIdentifier("webTypography.fontSize")
+        ReaderDisplaySettings(title: "网页排版") {
+            Form {
+                Section {
+                    Stepper(value: $fontSize, in: 14...26, step: 1) {
+                        HStack {
+                            Text("字号")
+                            Spacer()
+                            Text("\(fontSize)").monospacedDigit().foregroundStyle(Theme.ink2)
+                                .accessibilityIdentifier("webTypography.fontSize")
+                        }
                     }
-                }
-                Text("听页听雨").font(.system(size: CGFloat(fontSize))).foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity).padding(.vertical, 4).accessibilityHidden(true)
-            } header: { Text("字号") } footer: { Text("网页渲染只支持字号与纸色；更细的排版请切回原生排版。") }
-            Section("纸色") {
-                Picker("纸色", selection: $paper) {
-                    ForEach(WebTypography.papers, id: \.id) { p in
-                        Text(p.title).tag(p.id)
+                    Text("听页听雨").font(.system(size: CGFloat(fontSize))).foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity).padding(.vertical, 4).accessibilityHidden(true)
+                } header: { Text("字号") } footer: { Text("网页渲染只支持字号与纸色；更细的排版请切回原生排版。") }
+                Section("纸色") {
+                    Picker("纸色", selection: $paper) {
+                        ForEach(WebTypography.papers, id: \.id) { p in
+                            Text(L(p.title)).tag(p.id)
+                        }
                     }
+                    .pickerStyle(.segmented).accessibilityIdentifier("webTypography.paper")
                 }
-                .pickerStyle(.segmented).accessibilityIdentifier("webTypography.paper")
             }
+            .scrollContentBackground(.hidden)
         }
-        .navigationTitle("网页排版")
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
     }
 }
 

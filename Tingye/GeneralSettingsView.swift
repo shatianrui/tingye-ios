@@ -38,7 +38,6 @@ struct GeneralSettingsView: View {
     @AppStorage(GeneralSettings.goalNoticeKey) private var goalNotice = true
     @AppStorage(GeneralSettings.hideHomeIndicatorKey) private var hideHomeIndicator = true
     @AppStorage(GeneralSettings.keepAwakeKey) private var keepAwake = true
-    @AppStorage(GeneralSettings.singleHandNextKey) private var singleHandNext = false
     @AppStorage(ComicPreset.defaultKey) private var comicMode = "ltr"
 
     private var currentLanguage: String {
@@ -62,11 +61,10 @@ struct GeneralSettingsView: View {
                 }
                 .padding(.top, Theme.space3)
             }
-            SettingsGroup(title: "交互与显示", footer: "单手翻页开启后，分页阅读轻点左右边缘均翻向下一页（右滑仍可回上一页）；屏幕常亮仅在阅读与听书页生效。") {
+            SettingsGroup(title: "交互与显示", footer: "达标提示在 App 内提示、后台听书发通知；屏幕常亮仅在阅读与听书页生效。") {
                 HairlineRow { Toggle("达成每日目标时提示", isOn: $goalNotice).accessibilityIdentifier("general.goalNotice") }
                 HairlineRow { Toggle("震动反馈", isOn: $haptics).accessibilityIdentifier("general.haptics") }
                 HairlineRow { Toggle("阅读时自动隐藏 Home 指示条", isOn: $hideHomeIndicator).accessibilityIdentifier("general.hideHomeIndicator") }
-                HairlineRow { Toggle("单手轻点翻下一页", isOn: $singleHandNext).accessibilityIdentifier("general.singleHandNext") }
                 HairlineRow(showsDivider: false) { Toggle("阅读与听书时保持屏幕常亮", isOn: $keepAwake).accessibilityIdentifier("general.keepAwake") }
             }
         }

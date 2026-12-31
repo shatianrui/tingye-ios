@@ -631,11 +631,6 @@ struct StatsView: View {
         let total = Int(seconds)
         return total >= 3600 ? String(format: "%d:%02d:%02d", total / 3600, total % 3600 / 60, total % 60) : String(format: "%d:%02d", total / 60, total % 60)
     }
-    static func durationNumber(_ seconds: Double) -> String {
-        let minutes = Int(seconds / 60)
-        return minutes >= 600 ? String(format: "%.1f", Double(minutes) / 60) : "\(minutes)"
-    }
-    static func durationUnit(_ seconds: Double) -> String { L(Int(seconds / 60) >= 600 ? "小时" : "分钟") }
     static func durationText(_ seconds: Double) -> String {
         let minutes = Int(seconds / 60)
         return minutes >= 60 ? "\(minutes / 60) 小时 \(minutes % 60) 分" : "\(max(1, minutes)) 分钟"
@@ -743,13 +738,6 @@ struct SettingsDirectoryView: View {
         }.buttonStyle(PressButtonStyle(scale: 0.99))
     }
 
-}
-
-/// 图例标签：方块与文字紧贴。
-private struct TightLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: Theme.space1) { configuration.icon; configuration.title }
-    }
 }
 
 // MARK: - 每日阅读提醒

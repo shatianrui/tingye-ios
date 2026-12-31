@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Pow
 
 struct ReaderEditionHeading: View {
     let title: String
@@ -10,6 +11,7 @@ struct ReaderEditionHeading: View {
     let accent: Color
     var compact = false
     var titleIdentifier: String? = nil
+    var detailIdentifier: String? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
     // v33 浪漫主义：四套精品主题统一居中章题。
@@ -66,10 +68,108 @@ struct ReaderEditionHeading: View {
     }
 
     private var subtitle: some View {
-        Text(detail)
+        let label = Text(detail)
             .font(.caption)
             .foregroundStyle(secondary)
             .lineLimit(1)
+        return Group {
+            if let detailIdentifier { label.accessibilityIdentifier(detailIdentifier) }
+            else { label }
+        }
+    }
+}
+
+struct ReaderTopBar<More: View, Supplement: View>: View {
+    struct BookmarkAction {
+        let marked: Bool
+        var isEnabled = true
+        let perform: () -> Void
+    }
+
+    struct PaperAction {
+        let isDark: Bool
+        let perform: () -> Void
+    }
+
+    let title: String
+    let detail: String
+    let onBack: () -> Void
+    var bookmark: BookmarkAction?
+    var paper: PaperAction?
+    @ViewBuilder var more: More
+    @ViewBuilder var supplement: Supplement
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: Theme.space1) {
+                Button(action: onBack) { ReaderTopBarIcon(symbol: Icon.back) }
+                    .accessibilityLabel("返回")
+                    .accessibilityIdentifier("reader.back")
+                ReaderEditionHeading(title: title, detail: detail, direction: Theme.direction,
+                                     ink: Theme.ink, secondary: Theme.ink3, accent: Theme.accent,
+                                     compact: true, titleIdentifier: "reader.bookTitle",
+                                     detailIdentifier: "reader.currentTitle")
+                more
+                if let paper {
+                    Button(action: paper.perform) { ReaderTopBarIcon(symbol: Icon.dayNight(isDark: paper.isDark)) }
+                        .accessibilityLabel(paper.isDark ? "切换日间纸色" : "切换夜间纸色")
+                        .accessibilityIdentifier("reader.dayNight")
+                }
+                if let bookmark {
+                    Button(action: bookmark.perform) {
+                        ReaderTopBarIcon(symbol: Icon.bookmark(bookmark.marked))
+                            .foregroundStyle(bookmark.marked ? Theme.accent : Theme.ink)
+                            .id(bookmark.marked)
+                            .transition(bookmark.marked ? .movingParts.pop(Theme.accent) : .identity)
+                            .animation(.easeOut(duration: 0.25), value: bookmark.marked)
+                    }
+                    .disabled(!bookmark.isEnabled)
+                    .accessibilityLabel(bookmark.marked ? "移除当前位置的书签" : "为当前位置添加书签")
+                    .accessibilityAddTraits(bookmark.marked ? .isSelected : [])
+                    .accessibilityIdentifier("reader.bookmark")
+                }
+            }
+            supplement
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.ink)
+        .padding(.horizontal, Theme.insetCompact)
+        .padding(.vertical, Theme.space2)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .readingControlSurface(illustrated: true)
+    }
+}
+
+struct ReaderTopBarIcon: View {
+    let symbol: String
+
+    var body: some View {
+        ThemeIcon(symbol: symbol, size: 24)
+            .frame(width: Theme.iconButtonSize, height: Theme.iconButtonSize)
+            .contentShape(Rectangle())
+    }
+}
+
+struct ReaderDisplaySettings<Content: View>: View {
+    let title: LocalizedStringKey
+    @ViewBuilder var content: Content
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content
+            Button("完成") { dismiss() }
+                .buttonStyle(PrimaryButtonStyle(height: 50))
+                .padding(.horizontal, Theme.space5)
+                .padding(.vertical, Theme.space3)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
+        }
+        .background(Theme.bg)
+        .tint(Theme.accent)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -100,100 +200,117 @@ struct ReaderPageWindow<Content: View>: View {
     }
 }
 
-/// 进度与导航共用一块纸面。只有中间的轨道可拖动，两个圆环始终表示实际阅读位置。
-struct ReaderBottomMenu<Navigation: View, Actions: View, Playback: View>: View {
-    let progress: ReaderProgress?
-    var remaining: String?
-    @ViewBuilder var navigation: Navigation
-    @ViewBuilder var actions: Actions
-    @ViewBuilder var playback: Playback
+struct ReaderBottomMenu<Navigation: View, Actions: View>: View {
+    private let progress: ReaderProgress?
+    private let remaining: String?
+    private let listening: ReaderListeningContext?
+    @Binding private var listeningExpanded: Bool
+    private let navigation: Navigation
+    private let actions: ((() -> Void)?) -> Actions
+
+    init(progress: ReaderProgress?, remaining: String? = nil, listening: ReaderListeningContext? = nil,
+         listeningExpanded: Binding<Bool> = .constant(false), @ViewBuilder navigation: () -> Navigation,
+         @ViewBuilder actions: @escaping ((() -> Void)?) -> Actions) {
+        self.progress = progress
+        self.remaining = remaining
+        self.listening = listening
+        _listeningExpanded = listeningExpanded
+        self.navigation = navigation()
+        self.actions = actions
+    }
 
     var body: some View {
-        VStack(spacing: 8) {
-            if let progress {
-                ReaderProgressPanel(progress: progress, remaining: remaining)
-                navigation
-                Rectangle().fill(Theme.line).frame(height: Theme.hairline)
-                    .accessibilityHidden(true)
+        Group {
+            if listeningExpanded, let listening {
+                ReaderListeningPanel(player: listening.player, context: listening) { listeningExpanded = false }
+            } else {
+                VStack(spacing: 2) {
+                    if let progress { ReaderProgressSummary(progress: progress, remaining: remaining) }
+                    navigation
+                    if progress != nil {
+                        Rectangle().fill(Theme.line).frame(height: Theme.hairline).accessibilityHidden(true)
+                    }
+                    actions(listening == nil ? nil : { listeningExpanded = true })
+                }
             }
-            actions
-            playback
-                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 18).padding(.bottom, 10)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .foregroundStyle(Theme.ink)
     }
 }
 
-extension View {
-    func readerMenuSurface() -> some View {
-        let radius: CGFloat = 24
-        let shape = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius)
-        return clipShape(shape)
-            .background {
-                shape.fill(Theme.surface)
-                    .shadow(color: Color.black.opacity(0.10), radius: 14, y: -3)
-                    .ignoresSafeArea(edges: .bottom)
+struct ReaderToolsPanel<Content: View>: View {
+    var height: CGFloat?
+    var onContentHeightChange: ((CGFloat) -> Void)?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Group {
+            if let height {
+                scrollingContent.frame(height: height)
+            } else {
+                ViewThatFits(in: .vertical) {
+                    content.fixedSize(horizontal: false, vertical: true)
+                    scrollingContent
+                }
             }
+        }
+        .modifier(ReaderMenuSurface())
+        .frame(maxWidth: 500)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private var scrollingContent: some View {
+        ScrollView {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onContentHeightChange?($0) }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .accessibilityIdentifier("reader.tools")
     }
 }
 
-private struct ReaderProgressPanel: View {
+private struct ReaderMenuSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
+        return content.clipShape(shape)
+            .background { shape.fill(Theme.surface).shadow(color: .black.opacity(0.09), radius: 12, y: 4) }
+            .overlay { shape.strokeBorder(Theme.line, lineWidth: Theme.hairline).allowsHitTesting(false) }
+    }
+}
+
+private struct ReaderProgressSummary: View {
     let progress: ReaderProgress
     let remaining: String?
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let stacked = typeSize >= .xxLarge
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            meter("全书", symbol: Icon.read, value: progress.whole, tint: Theme.accent, id: "reader.bookPercent") {
-                HStack(spacing: 3) {
-                    Text(progress.ordinal).accessibilityIdentifier("reader.currentChapter")
-                    Text(L(progress.unit))
-                }
-            }
-            if let within = progress.within {
-                if !stacked {
-                    Rectangle().fill(Theme.line).frame(width: Theme.hairline, height: 30)
-                        .accessibilityHidden(true)
-                }
-                meter("本章", symbol: "text.alignleft", value: within, tint: Theme.ink2, id: "reader.chapterPercent") {
-                    Text(remaining ?? progress.sentence ?? "")
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { labels; if let remaining { Text(remaining) } }
+                .fixedSize(horizontal: true, vertical: false)
+            HStack(spacing: 8) { labels }
+                .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 2) {
+                labels
+                if let remaining { Text(remaining) }
             }
         }
+        .font(.caption2.weight(.medium))
         .monospacedDigit()
+        .foregroundStyle(Theme.ink2)
+        .frame(maxWidth: .infinity)
     }
 
-    private func meter<Detail: View>(_ title: String, symbol: String, value: Double, tint: Color, id: String,
-                                     @ViewBuilder detail: () -> Detail) -> some View {
-        HStack(spacing: 10) {
-            ZStack {
-                Circle().stroke(Theme.controlTrack, lineWidth: 3)
-                Circle().trim(from: 0, to: CGFloat(value))
-                    .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(tint)
-            }
-            .frame(width: 36, height: 36)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(L(title)).font(.caption.weight(.medium)).foregroundStyle(Theme.ink2)
-                        .accessibilityHidden(true)
-                    Text(ReaderProgress.percent(value)).font(.headline)
-                        .accessibilityLabel(L(title) + " " + ReaderProgress.percent(value))
-                        .accessibilityIdentifier(id)
-                }
-                detail().font(.caption).foregroundStyle(Theme.ink3)
-            }
-            .fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder private var labels: some View {
+        HStack(spacing: 3) {
+            Text(progress.ordinal).accessibilityIdentifier("reader.currentChapter")
+            if !progress.unit.isEmpty { Text(L(progress.unit)) }
         }
-        .frame(maxWidth: .infinity, alignment: typeSize >= .xxLarge ? .leading : .center)
+        Text(L("全书") + " " + ReaderProgress.percent(progress.whole)).accessibilityIdentifier("reader.bookPercent")
+        if let within = progress.within {
+            Text(L("本章") + " " + ReaderProgress.percent(within)).accessibilityIdentifier("reader.chapterPercent")
+        }
     }
 }
 
@@ -205,17 +322,17 @@ struct ReaderMenuLabel: View {
     var body: some View {
         VStack(spacing: 3) {
             Image(systemName: icon)
-                .font(.system(size: prominent ? 21 : 20, weight: prominent ? .medium : .regular))
-                .foregroundStyle(prominent ? Theme.onClay : Theme.ink)
-                .frame(width: 42, height: 42)
-                .background(prominent ? Theme.accent : Color.clear, in: Circle())
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(prominent ? Theme.accent : Theme.ink)
+                .frame(width: 38, height: 24)
+                .background(prominent ? Theme.accentSoft : Color.clear, in: Capsule())
             Text(L(title))
                 .font(.caption.weight(prominent ? .semibold : .medium))
                 .foregroundStyle(prominent ? Theme.accent : Theme.ink2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 60)
+        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 46)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L(title))
@@ -223,13 +340,12 @@ struct ReaderMenuLabel: View {
 }
 
 struct ReaderMenuActions: View {
-    let listening: Bool
-    let listenID: String
-    var canListen = true
+    var listening = false
     let contents: () -> Void
-    let search: () -> Void
-    let listen: () -> Void
+    var search: (() -> Void)?
+    var listen: (() -> Void)?
     let notes: () -> Void
+    var notesAreBookmarks = false
     let preferences: () -> Void
     var ocr: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -238,19 +354,26 @@ struct ReaderMenuActions: View {
         Group {
             if typeSize >= .xxLarge {
                 Grid(horizontalSpacing: 4, verticalSpacing: 8) {
-                    GridRow { contentsButton; searchButton }
+                    GridRow {
+                        contentsButton
+                        if let search { searchButton(search) }
+                        else if let ocr { ocrButton(ocr) }
+                    }
                     GridRow { notesButton; preferencesButton }
-                    if let ocr {
-                        GridRow { ocrButton(ocr); listenButton }
-                    } else {
-                        listenButton.gridCellColumns(2)
+                    if search != nil, let ocr {
+                        GridRow {
+                            ocrButton(ocr)
+                            if let listen { listenButton(listen) }
+                        }
+                    } else if let listen {
+                        listenButton(listen).gridCellColumns(2)
                     }
                 }
             } else {
                 HStack(spacing: 4) {
                     contentsButton
-                    searchButton
-                    listenButton
+                    if let search { searchButton(search) }
+                    if let listen { listenButton(listen) }
                     notesButton
                     if let ocr { ocrButton(ocr) }
                     preferencesButton
@@ -261,32 +384,265 @@ struct ReaderMenuActions: View {
     }
 
     private var contentsButton: some View {
-        Button(action: contents) { ReaderMenuLabel(icon: Icon.contents, title: "目录") }
+        Button(action: contents) { ReaderMenuLabel(icon: Icon.contents, title: "导航") }
             .accessibilityIdentifier("reader.contents")
     }
-    private var searchButton: some View {
-        Button(action: search) { ReaderMenuLabel(icon: Icon.search, title: "搜索") }
+    private func searchButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) { ReaderMenuLabel(icon: Icon.search, title: "搜索") }
             .accessibilityLabel(L("书内搜索")).accessibilityIdentifier("reader.search")
     }
-    private var listenButton: some View {
-        Button(action: listen) {
+    private func listenButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             ReaderMenuLabel(icon: listening ? Icon.listening : Icon.listen, title: listening ? "听书中" : "听书", prominent: true)
         }
-        .disabled(!canListen)
         .accessibilityAddTraits(listening ? .isSelected : [])
-        .accessibilityIdentifier(listenID)
+        .accessibilityIdentifier(listening ? "reader.openPlayer" : "reader.startListening")
     }
     private var notesButton: some View {
-        Button(action: notes) { ReaderMenuLabel(icon: Icon.excerpt, title: "摘记") }
-            .accessibilityLabel(L("查看本书摘记")).accessibilityIdentifier("reader.notes")
+        Button(action: notes) {
+            ReaderMenuLabel(icon: notesAreBookmarks ? Icon.bookmark(false) : Icon.excerpt,
+                            title: notesAreBookmarks ? "书签" : "摘记")
+        }
+        .accessibilityLabel(L(notesAreBookmarks ? "查看书签" : "查看本书摘记"))
+        .accessibilityIdentifier("reader.notes")
     }
     private var preferencesButton: some View {
-        Button(action: preferences) { ReaderMenuLabel(icon: Icon.typography, title: "排版") }
+        Button(action: preferences) { ReaderMenuLabel(icon: Icon.settings, title: "显示") }
             .accessibilityIdentifier("reader.preferences")
     }
     private func ocrButton(_ action: @escaping () -> Void) -> some View {
         Button(action: action) { ReaderMenuLabel(icon: "text.viewfinder", title: "识别") }
             .accessibilityLabel("识别本页文字").accessibilityIdentifier("reader.ocr")
+    }
+}
+
+struct ReaderListeningContext {
+    struct Follow {
+        let enabled: Bool
+        let highlighted: Bool
+        let toggle: () -> Void
+    }
+
+    let player: SpeechPlayer
+    let bookID: String
+    let current: ReadingProgress?
+    let saved: ReadingProgress?
+    var isPDF = false
+    var preparing = false
+    var follow: Follow?
+    let start: (ReadingProgress?) -> Void
+    let openPlayer: () -> Void
+
+    static func hasText(_ chapters: [Chapter], indexedCounts: [Int]?) -> Bool {
+        if let indexedCounts, indexedCounts.count == chapters.count { return indexedCounts.contains { $0 > 0 } }
+        return chapters.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+}
+
+private struct ReaderListeningPanel: View {
+    @ObservedObject var player: SpeechPlayer
+    let context: ReaderListeningContext
+    let onCollapse: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var settings: PlaybackSettingsPanel.Section?
+
+    private var active: Bool { player.book?.id == context.bookID }
+
+    var body: some View {
+        VStack(spacing: 3) {
+            header
+            if active {
+                if let error = player.error {
+                    Text(error).font(.caption).foregroundStyle(Theme.danger)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                transport
+            } else {
+                startActions
+            }
+            Rectangle().fill(Theme.line).frame(height: Theme.hairline).accessibilityHidden(true)
+            tools
+        }
+        .buttonStyle(.plain)
+        .sheet(item: $settings) { section in
+            PlaybackSettingsPanel(player: player, section: section)
+        }
+    }
+
+    private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                metadata.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                headerActions
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                metadata
+                HStack { Spacer(minLength: 0); headerActions }
+            }
+        }
+    }
+
+    private var metadata: some View {
+        HStack(spacing: 7) {
+            Image(systemName: Icon.listen)
+                .font(.body.weight(.medium))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 32, height: 32)
+                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("听书").font(.subheadline.weight(.semibold))
+                positionLabel
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(Theme.ink2)
+                    .accessibilityIdentifier("reader.listeningPosition")
+            }
+        }
+    }
+
+    @ViewBuilder private var positionLabel: some View {
+        if context.preparing || (active && player.buffering) {
+            Text("正在准备朗读")
+        } else if active {
+            if context.isPDF {
+                Text("第 \(player.chapter + 1) 页 · 第 \(player.position + 1) / \(player.count) 句")
+            } else {
+                Text("第 \(player.chapter + 1) 章 · 第 \(player.position + 1) / \(player.count) 句")
+            }
+        } else if let saved = context.saved {
+            if context.isPDF { Text("上次听到第 \(saved.chapter + 1) 页 · 第 \(saved.position + 1) 句") }
+            else { Text("上次听到第 \(saved.chapter + 1) 章 · 第 \(saved.position + 1) 句") }
+        } else if let current = context.current {
+            if context.isPDF { Text("第 \(current.chapter + 1) 页 · 第 \(current.position + 1) 句") }
+            else { Text("第 \(current.chapter + 1) 章 · 第 \(current.position + 1) 句") }
+        } else {
+            Text("正在准备阅读位置")
+        }
+    }
+
+    private var headerActions: some View {
+        HStack(spacing: 4) {
+            if active, let follow = context.follow {
+                Button(action: follow.toggle) {
+                    Label("跟读", systemImage: follow.enabled ? Icon.checkmark : Icon.listening)
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 6).padding(.vertical, 4)
+                        .foregroundStyle(follow.enabled ? Theme.accent : Theme.ink2)
+                        .background(follow.enabled ? Theme.accentSoft : Color.clear, in: Capsule())
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(follow.enabled ? "停止跟随" : "回到朗读处")
+                .accessibilityValue(follow.highlighted ? "跟读高亮" : "无跟读高亮")
+                .accessibilityAddTraits(follow.enabled ? .isSelected : [])
+                .accessibilityIdentifier("reader.returnToSpeech")
+            }
+            Button(action: onCollapse) {
+                Label("收起", systemImage: "chevron.down")
+                    .font(.caption.weight(.medium)).foregroundStyle(Theme.ink2)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("reader.collapseListening")
+        }
+    }
+
+    private var transport: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) { sentenceButton(-1); playbackButton; sentenceButton(1) }
+            VStack(spacing: 0) { playbackButton; HStack { sentenceButton(-1); sentenceButton(1) } }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func sentenceButton(_ delta: Int) -> some View {
+        Button { player.skip(delta) } label: {
+            Label(L(delta < 0 ? "上一句" : "下一句"), systemImage: delta < 0 ? Icon.previousLine : Icon.nextLine)
+                .font(.caption.weight(.medium))
+                .fixedSize()
+                .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityIdentifier(delta < 0 ? "reader.previousSentence" : "reader.nextSentence")
+    }
+
+    private var playbackButton: some View {
+        Button { player.toggle() } label: {
+            primaryControl {
+                ZStack {
+                    Label("暂停", systemImage: Icon.playback(true))
+                        .opacity(player.playing ? 1 : 0).accessibilityHidden(!player.playing)
+                    Label("继续朗读", systemImage: Icon.playback(false))
+                        .opacity(player.playing ? 0 : 1).accessibilityHidden(player.playing)
+                }
+            }
+        }
+        .accessibilityLabel(player.playing ? "暂停朗读" : "继续朗读")
+        .accessibilityValue(context.follow?.highlighted == true ? "跟读高亮" : "无跟读高亮")
+        .accessibilityIdentifier("reader.toggle")
+    }
+
+    private var startActions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { startButtons }
+            VStack(spacing: 0) { startButtons }
+        }
+        .frame(maxWidth: .infinity)
+        .disabled(context.preparing)
+    }
+
+    @ViewBuilder private var startButtons: some View {
+        Button { context.start(context.saved) } label: {
+            primaryControl {
+                Label(L(context.saved == nil ? "开始朗读" : "继续听"), systemImage: Icon.playback(false))
+            }
+        }
+        .disabled(context.saved == nil && context.current == nil)
+        .accessibilityIdentifier("reader.playListening")
+        if context.saved != nil, context.current != nil {
+            Button { context.start(nil) } label: {
+                Text("从此处听").font(.caption.weight(.medium))
+                    .fixedSize().padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("reader.playFromCurrent")
+        }
+    }
+
+    private func primaryControl<Content: View>(@ViewBuilder _ label: () -> Content) -> some View {
+        label()
+            .font(.caption.weight(.semibold)).fixedSize()
+            .padding(.horizontal, 12)
+            .frame(minWidth: 82, minHeight: 34)
+            .foregroundStyle(Theme.onClay)
+            .background(Theme.accent, in: Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())
+    }
+
+    private var tools: some View {
+        let columns = typeSize >= .xxLarge ? 2 : 4
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 2) {
+            Button { settings = .rate } label: { tool(player.rate.rateText + "×", icon: Icon.rate) }
+                .accessibilityLabel("语速，当前 \(player.rate.rateText) 倍")
+                .accessibilityIdentifier("reader.listeningRate")
+            Button { settings = .voice } label: { tool("声音", icon: Icon.voice) }
+                .accessibilityIdentifier("reader.listeningVoice")
+            Button { settings = .sleep } label: {
+                tool("定时", icon: Icon.sleepTimer, highlighted: active && player.hasActiveSleep)
+            }
+            .disabled(!active)
+            .accessibilityIdentifier("reader.listeningSleep")
+            Button(action: context.openPlayer) { tool("播放器", icon: Icon.expandUp) }
+                .disabled(!active)
+                .accessibilityIdentifier("reader.expandPlayer")
+        }
+    }
+
+    private func tool(_ title: String, icon: String, highlighted: Bool = false) -> some View {
+        Label(L(title), systemImage: icon)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(highlighted ? Theme.accent : Theme.ink2)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
     }
 }
 
@@ -445,12 +801,5 @@ extension View {
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-    }
-}
-
-private extension View {
-    /// 阅读工具采用实体圆角表面，深浅取决于正文纸色，而非系统材质。
-    func readerPaperPanel(paper: Color, ink: Color) -> some View {
-        self.background(paper, in: RoundedRectangle(cornerRadius: Theme.heroRadius, style: .continuous))
     }
 }

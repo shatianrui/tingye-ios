@@ -19,13 +19,11 @@
 
 当前内部 TestFlight 已上传 **1.26.0 · Build 210**，归档、上传及加入内部组成功。营销版本为 **1.26.0**；工程内 `CURRENT_PROJECT_VERSION` 是源码基线 **197**，上传工作流依据 App Store Connect 已用编号选择实际构建号，二者不可混用。上传成功不等于真机安装或完整 UI 验收成功，后续结果以对应提交的 Actions 日志和结果包为准。
 
-以下为历史签名上传记录（不是本次重设计的构建或验证结果）：**1.24.0（123）· 悬浮阅读菜单**。iOS / iPadOS 与 Mac Catalyst 均已收到 `Upload succeeded` / `EXPORT SUCCEEDED`，退出码 0。iOS TestFlight 已显示 **1.24.0 Build 123** 与「安装」（54.2 MB），确认当前测试账号可安装；Mac TestFlight 已显示 **1.24.0 Build 123** 与「更新」（60.6 MB），确认当前测试账号可更新。详见[123 发布证据](docs/testflight-123.json)和[发布历史](docs/RELEASE_HISTORY.md)。
+文字、EPUB、PDF、网页渲染和漫画阅读页共用顶栏、进度区及「导航」「显示」入口。轻点正文呼出工具；导航按内容打开目录、页码或漫画缩略图，显示设置保留各格式实际支持的选项。PDF 可在「显示」中切换原版页面与文字阅读，漫画可调整阅读方向。正文仍由各自的引擎渲染，读听位置独立保存，延续[阅读优先改动与兼容说明](docs/READING-FIRST.md)。
 
-阅读页顶部导航、底部菜单现在覆盖正文显示，开合菜单时保留正文视口、分页与阅读位置；原书图文和 PDF 同步，PDF 缩放保持。首页始终以阅读为主操作，正文固定「目录 / 排版 / 摘记 / 更多」，读听位置独立保存，延续[阅读优先改动与兼容说明](docs/READING-FIRST.md)。
+有可朗读正文时，轻点「听书」只展开底栏，不会自动播放。可从当前内容开始或继续上次听到的位置；收起不暂停。语速、声音、定时和完整播放器共用，能同步定位原句时才显示「跟读」。PDF 原版和无法逐句定位的网页模式只播放、不跟读；漫画和没有文字层的扫描 PDF 保留本页文字识别，不显示整本听书入口。
 
 朗读跟读把章节、句子与逐字光标作为一个原子快照发布，避免自然换句时回发旧句起点或把旧字偏移套到新句。EPUB 同页换句只更新高亮，页末翻页统一为单一导航入口；显式「回到朗读」仍可向前或向后定位。听书页长句的逐字滚动不再反复启动被下一字打断的动画。读听位置与手动阅读偏好保持不变。
-
-123 发布前 **112 项核心 + 12 项相关 UI 回归最终通过**，iPhone SE 3 另补 3 个重叠场景；这次没有重跑完整 UI 套件，也不沿用 122 的 135 项总数作为本轮结果。Mac Catalyst Debug 编译通过，双端 Release 归档成功，iOS 28 项 / Mac 29 项包检查通过，149 个构建输入前后哈希一致。相关回归后仅将构建号 122 递增为 123，业务代码、UI 与资源未变。测试范围与打包事实见 [123 验收记录](docs/VALIDATION-123.md)。
 
 ## 当前重设计与导入回归
 
@@ -38,31 +36,7 @@
 
 **测试与发布状态必须按提交区分。** Build 210 已上传不代表后续工作区改动已经通过测试。`Tests` 默认运行 smoke，定时任务运行 full；内部 TestFlight 发布候选要求单元测试与 full UI 均成功。新增测试源码或静态检查不等于模拟器、真机或提供方验收通过。
 
-## 历史发布摘录
-
-以下为历史版本当时的发布记录，不代表构建 123 的验收或发布状态。
-
-**1.24.0（122）** 完成阅读优先、读听位置独立、同章多处搜索与单一计时时钟；当时 **112 核心 + 23 UI = 135 项测试全部通过**，双端 Release 归档与上传成功。iOS TestFlight 已确认「安装」（54.2 MB），Mac 已确认「更新」（60.6 MB），均为 Build 122。详见 [122 验收记录](docs/VALIDATION-122.md)与[122 发布证据](docs/testflight-122.json)。
-
-**1.24.0（121）** 完成图标与全界面重设计、原书图文阅读更新；该版本的验收与发布事实保留在 [121 验收记录](docs/VALIDATION-121.md)和[发布历史](docs/RELEASE_HISTORY.md)。
-
-历史上传版本 **1.23.0（118）· v21「瑞士网格 Swiss Grid」+ [Pow](https://github.com/EmergeTools/Pow) 1.0.6 动效**（翻页动画可选 滑动 / 淡入 / 模糊 / 无且仅手动翻页触发、书签点亮、封面与漫画页载入过渡、主按钮按压下陷，均遵循「减少动态效果」；另含 SMB 会话复用与 WiFi 传书口令，见[发布历史](docs/RELEASE_HISTORY.md)）。iOS/iPadOS 与 Mac Catalyst 均已收到 Apple 上传成功回执，回执为处理中；**尚未确认 TestFlight 可安装**，未提交正式 App Store 审核。
-
-2026-10-22 完成 **v20「刊 · Folio」杂志排版重设计**（用户选定方向，主色指定为 Claude 陶土橙 `#D97757`）：象牙纸 `#FAF9F5` / 炭黑 `#141413`、报头双线与编号、宋体大标题、直角块状按钮；页签改为 `01/02/03` 编号 + 宋体「书 / 读 / 己」与陶土下划线；听书页为大号引语 + 陶土播放块 + Ⅰ–Ⅳ 工具栏。**应用图标改为报头式「听」**（双线 + 宋体「听」+ 陶土题条 + NO.20，日间 / 深色 / 着色三变体，1024px 无 alpha）。[Figma 原稿](https://www.figma.com/design/evqePR3n5p2o0ToOVKtfKX)、[设计说明](Design/v20-folio/DESIGN.md)、[日间](Design/v20-folio/runtime/light-overview.jpg) / [深色](Design/v20-folio/runtime/dark-overview.jpg)运行截图。功能、导航、数据协议与已保存的阅读偏好不变。随后按用户要求以 **1.22.0（111）** 归档并上传 iOS 与 Mac Catalyst，两端均收到 `Upload succeeded`，**尚未确认 TestFlight 可安装**，未提交正式审核（见[发布历史](docs/RELEASE_HISTORY.md)）。以下为历史记录。
-
-2026-10-21 按用户要求应用前述推荐的 **A「纸间回声」** 并推送 TestFlight。日间图标与 OpenAI GPT Image 原图逐字节一致；深色、着色版从同一幅图做背景与色调适配，未混用 B 候选。三张图均为 1024×1024、RGB 无 alpha。与 109 相比，137 个构建 / 测试输入仅改变三个 PNG 和两个构建号配置文件；未改业务或 UI 源码。构建 110 **104 项 Debug 回归全部通过**，双端 Release 归档、签名 / 权限 / dSYM / 包内新图标检查通过；两端均返回 `Upload succeeded` / `EXPORT SUCCEEDED`，退出码 0。未改测试组、未提交正式审核、未创建 Git 提交。见 [新图标与适配说明](Design/icon-margin-gpt/README.md)、[最终三变体](Design/icon-margin-gpt/final/appearances.png)、[110 上传证据](Design/icon-margin-gpt/final/testflight-110.json)。
-
-2026-10-21 完成 **v19「余白」Figma 设计与 SwiftUI 实现**：[可编辑 Figma 原稿](https://www.figma.com/design/xJdLrqBJ9bUkstoEIG1CKY) 包含 30 张界面稿、语义变量与本地组件、3 张图标母版。界面改为暖纸 / 石墨 / 陶橙，首页采用左右并列的续读书签卡，书架采用开放列表，阅读足迹与设置重新分层，阅读／听书工具与二级面板统一换新；该次交付的初版图标为 **「折页声窗」**（109；110 已另换为上述 GPT 图标），当时替换三种 1024px 无 alpha 资源。保留原有功能、导航、保存的字体与纸色，不覆盖起始工作区。iPhone SE 3 完整 **86 核心 + 18 UI = 104 项测试通过**，iOS Debug 与 Mac Catalyst 无签名构建通过；含日夜、小屏、最大字号、横屏与外观不重置纸色验证。详见 [设计说明](Design/v19-margin/DESIGN.md)、[实际验收记录](Design/v19-margin/VALIDATION.md)、[运行截图](Design/v19-margin/runtime/README.md)。随后按用户要求递增为 **1.21.0（109）**，重新完成 104 项 Debug 回归、双端 Release 归档和包检查，并于本机时间 **20:17:28 / 20:24:22** 分别收到 iOS / Mac 的 `Upload succeeded`。没有更改测试组或提交正式审核；[上传证据](Design/v19-margin/testflight-109.json)及[发布历史](docs/RELEASE_HISTORY.md)已记录。以下 v18 及更早内容为历史记录。
-
-2026-10-21 完成 **v18「静蓝」重设计与本地实现**：晨雾灰白 / 蓝黑页面、深靛蓝主操作、白色内容表面与蓝雾选中态；系统字体承担界面骨架，宋体保留给书名和文学内容。续读主卡片、书架列表与网格、听书控制面板、统计卡片、三页签及迷你播放器统一换新。**应用图标改为「开放书页 + 三道声波」**，日间 / 深色 / 着色三变体均为 1024×1024 无 alpha PNG，渲染管线为 `Design/render-app-icon-v18.swift`。自包含高保真稿见 [静蓝设计稿](Design/v18-still/index.html)。原 [Figma「青听」稿](https://www.figma.com/design/2pbCXocDkORKA8Dl0Y5X5U) 在未登录浏览器中只读，仅作历史对照，未声称写回 Figma。信息架构、功能入口和读听交互契约保持不变；本次不归档、不上传、不递增版本号。iPhone 17e 模拟器 **86 项核心 + 16 项 UI 回归全部通过**，Mac Catalyst Debug 编译通过；运行截图见 [静蓝 previews](Design/v18-still/previews/)。
-
-2026-10-21 完成 **v17「青听」重设计**：经 Figma 高保真稿（[听页 · 重设计](https://www.figma.com/design/2pbCXocDkORKA8Dl0Y5X5U)，含令牌、五屏界面与图标稿）选定方向——v16 的朱砂换为 **青松 `#2E6B4F`**（夜间 `#8CC2A5`），纸色微调 `#F7F4EC` / 夜 `#141619`，卡片圆角 16、按钮 14；阅读器跟读带同步青色。**应用图标重设计为「字」**（青松渐变底、宋体「听」立骨、字下三道声弧，日间 / 深色 / 着色三变体，渲染管线 `Design/render-app-icon-v16.swift`；候选稿见 `render-app-icon-v15-concepts.swift`）。信息架构与 v16 完全一致（书 / 读 / 己、v15 交互契约零删减），仅替换令牌与图标。iPhone 17e 模拟器 **86 项核心 + 16 项 UI 回归全部通过**；同日完成 iOS 与 Mac Catalyst Release 归档并上传 App Store Connect（14:40 / 14:43 收到 `Upload succeeded`；首次上传因图标含 alpha 被拒，改无 alpha 渲染后重传通过），回执为 Apple 正在处理，**尚未确认 TestFlight 可安装**；未提交正式审核、未更改测试组。
-
-2026-10-21 完成 **v16「墨 · Ink」全盘重设计**（用户从 A「书房」/ B「墨」/ C「星野」三方向中选定 B）：宣纸为底、墨色为文、朱砂为印，宋体承担页标题 / 书名 / Tab 小字，四页签并为 **书 / 读 / 己**，无封面书改用线装书题签占位封；**应用图标同步重设计为「线装书题签」**（与界面同源的宣纸 / 宋体竖签 / 朱砂闲章，含日间 / 夜间 / 着色三变体），见 [图标说明](Design/icon-ink/README.md) 与 [预览](Design/icon-ink/index.html)。界面设计规范见 [墨 Ink 设计说明](Design/v16/b-ink/DESIGN.md)，运行截图见 [previews](Design/v16/b-ink/previews/)。功能与 v15 交互契约零删减；iPhone 17e 模拟器 **86 项核心 + 16 项 UI 回归全部通过**。同日完成 iOS 与 Mac Catalyst Release 归档并上传 App Store Connect（11:29 / 11:31 收到 `Upload succeeded`），回执为 Apple 正在处理，**尚未确认 TestFlight 可安装**；未提交正式审核、未更改测试组。
-
-2026-10-20 已完成 iOS 与 Mac Catalyst Release 归档并上传 App Store Connect：iPhone 17e **102 项回归通过**，iPhone SE 3 **16 项 UI 回归通过**。两个平台均收到上传成功回执，回执状态为 Apple 正在处理，**尚未确认 TestFlight 可安装**；未提交正式 App Store 审核、未更改测试组。证据见 [验收记录](docs/ACCEPTANCE.md) 与 [发布历史](docs/RELEASE_HISTORY.md)。
-
-功能键职责与读听位置分离继续沿用[交互规范](Design/v15-focus/ACTIONS.md)；当前导航名称、视觉与布局以以下实现说明为准。
+历代版本的上传、验收与设计记录见[发布与设计历史](docs/RELEASE_HISTORY.md)。
 
 ## 当前实现与设计基线
 
@@ -134,8 +108,7 @@ xcodebuild -project Tingye.xcodeproj -scheme Tingye -configuration Debug \
 - UI 测试通过 `-ui-fixture` 使用临时书库、关闭同步并强制系统声音，**不改用户书库、不调用付费接口**。这些入口只编译到 Debug。
 - `-uireview <场景>` 仍可用于人工走查；配合 `-ui-fixture` 检查长书名、长句；通过模拟器系统字号或启动参数 `-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL` 检查最大辅助功能字号（包括弹出的 sheet）。不加 `-ui-fixture` 时会使用模拟器现有书库。
 - `-ui-fixture -ui-showcase` 可使用公版节选、示意书封和模拟阅读记录进行视觉走查；只在 Debug 的临时书库中生效，不代表用户实际阅读记录。`reader-original` 与 `reader-pdf` 场景另有真实图文结构及 PDF 数据样本，避免用纯文字替代原文渲染器。
-- 当前 **1.24.0（123）** 最终通过 **112 核心 + 12 项相关 UI 回归**，iPhone SE 3 补充 3 个重叠场景；未重跑完整 UI 套件。Mac Catalyst Debug 编译、双端 Release 归档及 iOS 28 项 / Mac 29 项包检查通过，149 个构建输入哈希复核一致。时间点、复测范围与边界见 [123 验收记录](docs/VALIDATION-123.md)，两端上传和当前 TestFlight 状态见[123 发布证据](docs/testflight-123.json)。
-- 历史版本 **1.24.0（122）** 当时完成 **112 核心 + 23 UI = 135 项测试**，**1.24.0（121）** 当时完成 **100 核心 + 20 项 UI 回归**；两版均完成双端 Release 归档与包检查，分别见 [122 验收记录](docs/VALIDATION-122.md)和 [121 验收记录](docs/VALIDATION-121.md)。历史验收与未覆盖项目保留在[验收清单](docs/ACCEPTANCE.md)。模拟器与离线测试不能代替真实语音、蓝牙、来电和跨设备 iCloud 验收。
+- 测试结果按提交区分：本地或 CI 通过的范围以对应结果包为准。历史版本的验收数字见[发布历史](docs/RELEASE_HISTORY.md)，未覆盖项目见[验收清单](docs/ACCEPTANCE.md)。模拟器与离线测试不能代替真实语音、蓝牙、来电和跨设备 iCloud 验收。
 
 `create-project.rb` 是工程重建辅助脚本，日常开发无需执行；重建后仍须审查签名、资源及 Xcode 构建配置差异。发布版本和构建号只有在准备实际归档时才递增。
 
@@ -161,7 +134,7 @@ python3 scripts/report-bundle-sizes.py --ipa path/to/Tingye.ipa --output build/B
 | `Tingye/ShelfView.swift` | 搜索整理、导入选择器与逐项结果 |
 | `Tingye/PlayerView.swift` / `SpeechPlayer.swift` | 听书界面 / 播放与合成 |
 | `Tingye/AppModel.swift` / `Models.swift` | 书库协调、行为记录、导入反馈与数据模型 |
-| `Tingye/ReaderView.swift` / `OriginalBookView.swift` | 原生文字阅读 / 原书图文与视口重排 |
+| `Tingye/ReaderView.swift` / `Tingye/Readium/` | 原生文字阅读 / EPUB 原书图文（Readium） |
 | `Tingye/ReaderAnnotations.swift` / `ComicReaderView.swift` | 划线笔记 / 漫画阅读与缩略图 |
 | `Tingye/ICloudBackup.swift` | 快照、还原事务、进度同步 |
 
@@ -169,11 +142,6 @@ python3 scripts/report-bundle-sizes.py --ipa path/to/Tingye.ipa --output build/B
 
 - [当前 Figma：听页品牌与 iOS UI 重设计](https://www.figma.com/design/dYtodq4gYGkOJw1EPODDMY?node-id=16-22)
 - [阅读优先：1.24.0（122）改动与兼容说明](docs/READING-FIRST.md)
-- [当前版本验收：1.24.0（123）](docs/VALIDATION-123.md)
-- [123 上传与 TestFlight 状态](docs/testflight-123.json)
-- [历史版本验收：1.24.0（122）](docs/VALIDATION-122.md)
-- [122 上传与 TestFlight 状态](docs/testflight-122.json)
-- [历史版本验收：1.24.0（121）](docs/VALIDATION-121.md)
 - [历史余白设计规范](Design/v19-margin/DESIGN.md)
 - [交互基线：专注版设计规范（方案 B）](Design/v15-focus/DESIGN.md)
 - [上一轮可用性修订记录](Design/v14-editorial/USABILITY.md)

@@ -68,6 +68,11 @@ struct ContentsView: View {
     private var mode: Int { selectedMode ?? initialMode }
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var noteCount: Int { model.entries.first { $0.id == book.id }?.notes.count ?? 0 }
+    private var isPageDirectory: Bool { book.isPDF && initialMode == 0 && !startsSearching }
+    private var directoryDetail: String {
+        if isPageDirectory { return String(localized: "共 \(chapters.count) 页 · 阅读到第 \(currentChapter + 1) 页") }
+        return String(localized: "共 \(chapters.count) 章 · 阅读到第 \(currentChapter + 1) 章")
+    }
     var body: some View {
         ScrollViewReader { proxy in
             List {
@@ -92,13 +97,14 @@ struct ContentsView: View {
                             .accessibilityIdentifier("reader.searchLoading")
                     }
                 } else {
-                    EditorialIntro(title: book.title, detail: "共 \(chapters.count) 章 · 阅读到第 \(currentChapter + 1) 章", eyebrow: "目录与摘记")
+                    EditorialIntro(title: book.title, detail: directoryDetail,
+                                   eyebrow: isPageDirectory ? "页面目录" : "目录与摘记")
                     SegmentedBar(options: [0, 1, 3, 2], selection: mode, title: { value in
                         switch value {
                         case 1: return "书签 \(bookmarks.count)"
                         case 3: return "笔记 \(noteCount)"
                         case 2: return "插图"
-                        default: return "章节"
+                        default: return isPageDirectory ? "全部页面" : "章节"
                         }
                     }, onSelect: { selectedMode = $0 })
                     .listRowBackground(Color.clear)
@@ -145,7 +151,8 @@ struct ContentsView: View {
             }
             .editorialList()
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("目录与摘记").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(isPageDirectory ? Text("页面目录") : Text("目录与摘记"))
+            .navigationBarTitleDisplayMode(.inline)
             // 半高弹层里默认搜索抽屉没有有效点击区域。书内搜索改成展开的导航栏抽屉，并只用全高弹层。
             .searchable(text: $query, isPresented: $searchPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索章节与全文")
             .task(id: query) {
@@ -281,8 +288,6 @@ struct ChapterScrubber: View {
                 if !leading { ThemeIcon(symbol: Icon.disclosure, size: 11) }
             }
             .padding(.horizontal, 8)
-            .frame(minHeight: 30)
-            .background(Theme.surface2, in: Capsule())
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -291,7 +296,7 @@ struct ChapterScrubber: View {
         .accessibilityIdentifier(previous ? "reader.previousChapter" : "reader.nextChapter")
     }
 
-    /// 滑杆按章序定位，圆环按阅读量计算。拖动仅预览，松手后才跳转。
+    /// 滑杆按章序定位，拖动仅预览，松手后才跳转。
     private var scrubTrack: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
@@ -303,8 +308,8 @@ struct ChapterScrubber: View {
                     .scaleEffect(x: reversed ? -1 : 1, y: 1)
                     .accessibilityHidden(true)
                 Circle().fill(Theme.accent)
-                    .overlay { Circle().strokeBorder(Theme.surface, lineWidth: 2) }
-                    .frame(width: ReaderScrubScale.diameter, height: ReaderScrubScale.diameter)
+                    .frame(width: 10, height: 10)
+                    .frame(width: ReaderScrubScale.diameter)
                     .scaleEffect(dragging ? 1.16 : 1)
                     .offset(x: knobCenter - ReaderScrubScale.diameter / 2)
             }

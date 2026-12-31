@@ -98,6 +98,13 @@ enum UIReview {
         return UUID(uuidString: args[index + 1])
     }
     static var showcase: Bool { isolated && ProcessInfo.processInfo.arguments.contains("-ui-showcase") }
+    static let webShellFB2 = """
+    <?xml version="1.0" encoding="utf-8"?>
+    <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+    <description><title-info><book-title>网页外壳示例</book-title></title-info></description>
+    <body><section><title><p>第一节</p></title><p>把日子放慢一点，书页里的风景便渐渐清晰。</p><p>窗前的树影映在纸上，随微风轻轻移动。</p></section>
+    <section><title><p>第二节</p></title><p>阅读让我们与远方相遇，也让平凡的片刻有了回声。</p></section></body></FictionBook>
+    """
     static var fileImportDirectory: URL? {
         guard isolated, screen == "sources-file-import" else { return nil }
         return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -115,14 +122,15 @@ enum UIReview {
             UserDefaults.standard.set(0.0, forKey: GeneralSettings.extraDimKey)
             UserDefaults.standard.set(0.0, forKey: GeneralSettings.warmthKey)
             UserDefaults.standard.set(false, forKey: GeneralSettings.singleHandNextKey)
+            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("reader.pdfText.") {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-ui-appearance"), args.indices.contains(i + 1),
                ["system", "light", "dark"].contains(args[i + 1]) {
                 UserDefaults.standard.set(args[i + 1], forKey: "app.appearance")
             }
-            // 走查网页渲染（epub.js）的统一底栏：实验开关只在自动化临时书库打开。
-            // 显式写入 YES/NO：该键会持久化，不重置会串到后续不要求网页渲染的用例。
-            UserDefaults.standard.set(args.contains("-ui-epubjs"), forKey: "reader.epubjs")
+            if screen == "reader-comic" { ComicPreset.save("ltr", for: "ui-comic") }
         }
         let resumeFixture = resumeEPUBFixture
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("ui-review-" + (resumeFixture ?? UUID()).uuidString)
@@ -146,7 +154,8 @@ enum UIReview {
         let second = Book(id: "ui-recent", title: "最近在读", format: "TXT", chapters: [.init(title: "正文", text: "另一段阅读。")])
         let books: [Book]
         if screen?.hasPrefix("reader-original") == true { books = [originalReviewBook()] }
-        else if screen == "reader-pdf" { books = [pdfReviewBook()] }
+        else if screen == "reader-pdf" || screen == "reader-pdf-scan" { books = [pdfReviewBook(scanned: screen == "reader-pdf-scan")] }
+        else if screen == "reader-comic" { books = [comicReviewBook()] }
         else { books = showcase ? showcaseBooks() : [first, second] }
         guard !books.isEmpty else { throw ReaderError.message("预览示例未加载。") }
         for book in books { try disk.write(book) }
@@ -206,17 +215,36 @@ enum UIReview {
         return Book(id: "ui-original", title: "纸上的风景", author: "听页 · 原文排版示例", format: "EPUB", chapters: chapters, extras: ["resources": .object(["r0": .string("data:image/png;base64," + (image.pngData()?.base64EncodedString() ?? ""))])])
     }
 
-    @MainActor private static func pdfReviewBook() -> Book {
+    @MainActor private static func pdfReviewBook(scanned: Bool) -> Book {
         let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 400, height: 600)).pdfData { context in
             for index in 1...2 {
                 context.beginPage()
                 UIColor(hex: 0xF6F0E4).setFill(); context.cgContext.fill(CGRect(x: 0, y: 0, width: 400, height: 600))
+                if scanned { continue }
                 ("纸上的风景" as NSString).draw(at: CGPoint(x: 36, y: 48), withAttributes: [.font: UIFont(name: Theme.serifName, size: 28) ?? UIFont.systemFont(ofSize: 28), .foregroundColor: UIColor(hex: 0x17233A)])
                 (String(repeating: "把日子放慢一点，书页里的风景便渐渐清晰。\n\n", count: 9) as NSString).draw(in: CGRect(x: 36, y: 110, width: 328, height: 400), withAttributes: [.font: UIFont.systemFont(ofSize: 16), .foregroundColor: UIColor(hex: 0x17233A)])
                 ("PDF 原版页面 · \(index)" as NSString).draw(at: CGPoint(x: 36, y: 556), withAttributes: [.font: UIFont.systemFont(ofSize: 11), .foregroundColor: UIColor(hex: 0x647084)])
             }
         }
-        return Book(id: "ui-pdf", title: "纸上的风景 · 原版", format: "PDF", chapters: (1...2).map { Chapter(title: "第 \($0) 页", text: "把日子放慢一点，书页里的风景便渐渐清晰。") }, extras: ["pdf": .string(data.base64EncodedString())])
+        let chapters = (1...2).map {
+            Chapter(title: "第 \($0) 页", text: scanned ? "" : "把日子放慢一点，书页里的风景便渐渐清晰。")
+        }
+        return Book(id: "ui-pdf", title: "纸上的风景 · 原版", format: "PDF", chapters: chapters, extras: ["pdf": .string(data.base64EncodedString())])
+    }
+
+    @MainActor private static func comicReviewBook() -> Book {
+        var resources: [String: JSONValue] = [:]
+        let chapters = (1...2).map { index in
+            let key = "p\(index)"
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 460)).image { context in
+                (index == 1 ? UIColor.systemIndigo : UIColor.systemTeal).setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 300, height: 460))
+            }
+            resources[key] = .string("data:image/png;base64," + (image.pngData()?.base64EncodedString() ?? ""))
+            return Chapter(title: "第 \(index) 页", text: "", extras: ["nativeImages": .array([.string("tingye-resource:" + key)])])
+        }
+        return Book(id: "ui-comic", title: "纸上的漫画", format: "CBZ", chapters: chapters,
+                    extras: ["resources": .object(resources), "comic": .bool(true)])
     }
     /// 使用项目已有的公版节选与本地绘制的示意书封；不从网络取图，也不改写 Samples。
     @MainActor private static func showcaseBooks() -> [Book] {
@@ -521,6 +549,19 @@ struct StudyRootView: View {
                 let book = try model.book(target.id)
                 model.selectedBook = book
                 model.startListening(book, showPlayer: false)
+            }
+        } else if screen == "reader-web", UIReview.isolated {
+            // 带原件导入的 FB2 走 Foliate，用来回归 EPUB / MOBI 系共用的网页阅读外壳。
+            model.run("正在打开") { [model] in
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let url = folder.appendingPathComponent("网页外壳示例.fb2")
+                try Data(UIReview.webShellFB2.utf8).write(to: url)
+                let imported = try await BookImporter.read(url)
+                try await model.add(imported.book, source: imported.source)
+                guard let row = model.entries.first(where: { $0.id == imported.book.id }) else { return }
+                model.open(row)
             }
         } else if screen.hasPrefix("reader") {
             model.open(entry)

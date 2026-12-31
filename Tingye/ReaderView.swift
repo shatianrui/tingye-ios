@@ -8,7 +8,8 @@ struct ReaderView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var measuredStripHeight: CGFloat = 54 + 4 * Theme.space2
-    @State private var measuredToolsHeight: CGFloat = 240
+    @State private var measuredToolsHeight: CGFloat = 116
+    @State private var measuredListeningHeight: CGFloat = 158
     @State private var measuredTopBarHeight: CGFloat = 76
     private var layout = ReaderLayoutSettings()
     let book: Book
@@ -43,6 +44,7 @@ struct ReaderView: View {
     /// v29 阶段三（p3a）：结束听书与听书页统一走确认流程，不再立即停止。
     @State private var endingListening = false
     @State private var chrome = false
+    @State private var listeningExpanded = false
     @State private var doublePage = false
     @State private var dayPaper: String?
     @State private var shareItem: ExportedBook?
@@ -90,7 +92,6 @@ struct ReaderView: View {
     private var isDarkPaper: Bool { layout.palette.isDark }
     private var edition: AppThemeDirection { document.isPDF ? .terracotta : layout.direction }
     /// 工具栏随界面主题，正文页眉随阅读纸色。
-    private var readerAccent: Color { Theme.accent }
     private var readerPanelPaper: Color { Theme.surface }
     private var chapters: [Chapter] { document.chapters }
     /// 空章节的损坏书籍不能崩溃：返回占位章（validated() 正常会拒绝这类书，这里兜底）。
@@ -147,6 +148,7 @@ struct ReaderView: View {
                     Button("") { sheet = .search }.keyboardShortcut("f", modifiers: .command)
                     Button("") {
                         if selection != nil { selection = nil }
+                        else if chrome && listeningExpanded { listeningExpanded = false }
                         else if chrome { chrome = false }
                         else { dismiss() }
                     }.keyboardShortcut(.escape, modifiers: [])
@@ -158,10 +160,11 @@ struct ReaderView: View {
             GeometryReader { geometry in
                 // 菜单单独滚动，至少保留一段可操作的正文。
                 let minimumReadingHeight = min(160.0, geometry.size.height * 0.35)
-                let toolsHeight = min(measuredToolsHeight, max(80, geometry.size.height - measuredTopBarHeight - minimumReadingHeight - 12))
+                let menuLimit = max(80, geometry.size.height - measuredTopBarHeight - minimumReadingHeight - 12)
+                let toolsHeight = min(measuredToolsHeight, menuLimit)
                 let stripInset = active ? max(66, measuredStripHeight + 12) : 0
                 // 听书时只为常驻播放条留位，展开菜单覆盖纸面，不改变正文高度或滚动锚点。
-                let bottomInset = !active && chrome && selection == nil ? toolsHeight + 12 : 0
+                let bottomInset = !active && chrome && selection == nil ? toolsHeight + 20 : 0
                 Group {
                     if !pdfTextMode, let pdf = document.pdf {
                         ReaderPageWindow(bottomInset: active || chrome ? bottomInset : 36, pageID: book.id) {
@@ -210,14 +213,13 @@ struct ReaderView: View {
                 }
                 .overlay(alignment: .bottom) {
                     if chrome && selection == nil {
-                        ScrollView {
+                        ReaderToolsPanel(height: listeningExpanded ? min(measuredListeningHeight, menuLimit) : toolsHeight,
+                                         onContentHeightChange: { height in
+                            if listeningExpanded { measuredListeningHeight = height }
+                            else { measuredToolsHeight = height }
+                        }) {
                             chapterBar
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredToolsHeight = $0 }
                         }
-                        .scrollBounceBehavior(.basedOnSize)
-                        .accessibilityIdentifier("reader.tools")
-                        .frame(height: toolsHeight)
-                        .readerMenuSurface()
                     }
                 }
                 .overlay(alignment: .bottom) {
@@ -337,7 +339,10 @@ struct ReaderView: View {
         .sheet(item: $sheet) { value in
             Group {
                 switch value {
-                case .preferences: NavigationStack { ReadingPreferencesView(allowsEdition: !document.isPDF) }.presentationDetents([.large]).presentationDragIndicator(.visible)
+                case .preferences:
+                    NavigationStack { displaySettings }
+                        .presentationDetents(showsPDFPages ? [.medium, .large] : [.large])
+                        .presentationDragIndicator(.visible)
                 case .voice: NavigationStack { VoiceSettingsView() }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
                 case .focus: PlayerView(player: player, fromReader: true)
                 case .dictionary:
@@ -479,12 +484,8 @@ struct ReaderView: View {
     // MARK: 导航、章节进度与阅读操作
 
     private var readingModeToggle: some View {
-        Picker("阅读或听书", selection: Binding(get: { active ? 1 : 0 }, set: { value in
-            if value == 1 {
-                if !active { startReadingAloud() }
-            } else if active {
-                player.pause()
-            }
+        Picker("阅读或听书", selection: Binding(get: { listeningExpanded ? 1 : 0 }, set: { value in
+            listeningExpanded = value == 1
         })) {
             Text("阅读").tag(0)
             Text("听书").tag(1)
@@ -494,58 +495,46 @@ struct ReaderView: View {
     }
 
     private var topBar: some View {
-        VStack(spacing: 6) {
-        HStack(spacing: Theme.space1) {
-            Button { dismiss() } label: { barIcon(Icon.back) }
-                .accessibilityLabel("返回书架")
-                .accessibilityIdentifier("reader.back")
-            ReaderEditionHeading(title: chapterHeading, detail: chapterSubheading,
-                                 direction: edition, ink: Theme.ink, secondary: Theme.ink3,
-                                 accent: Theme.accent, compact: true)
-            // 书签只针对当前位置，放在顶栏随手可点；底栏留给打开面板类的操作
-            Button {
-                Haptics.selection()
-                model.bookmark(book.id, chapter: chapter, position: sentencePosition, excerpt: sentences.indices.contains(sentencePosition) ? sentences[sentencePosition].text : String(current.text.prefix(80)), generation: sessionEpoch)
-            } label: {
-                barIcon(Icon.bookmark(marked))
-                    .foregroundStyle(marked ? readerAccent : Theme.ink)
-                    .id(marked)
-                    .transition(marked ? .movingParts.pop(readerAccent) : .identity)
-                    .animation(.easeOut(duration: 0.25), value: marked)
-            }
-            .accessibilityLabel(marked ? "移除当前位置的书签" : "为当前位置添加书签")
-            .accessibilityAddTraits(marked ? .isSelected : [])
-            .accessibilityIdentifier("reader.bookmark")
-            Button { toggleNightMode() } label: { barIcon(Icon.dayNight(isDark: isDarkPaper)) }
-                .accessibilityLabel(isDarkPaper ? "切换日间纸色" : "切换夜间纸色")
-                .accessibilityIdentifier("reader.dayNight")
+        ReaderTopBar(title: book.title, detail: document.isPDF || current.title.isEmpty ? chapterSubheading : current.title,
+                     onBack: { dismiss() }, bookmark: .init(marked: marked, perform: toggleBookmark),
+                     paper: showsPDFPages ? nil : .init(isDark: isDarkPaper, perform: toggleNightMode)) {
             moreMenu
+        } supplement: {
+            if Theme.direction == .soundField, canListen { readingModeToggle }
         }
-        if Theme.direction == .soundField { readingModeToggle }
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Theme.ink)
-        .padding(.horizontal, Theme.insetCompact)
-        .padding(.vertical, Theme.space2)
-        .frame(maxWidth: 760)
-        .padding(.top, Theme.space1)
-        .frame(maxWidth: .infinity)
-        .readingControlSurface(illustrated: true)
     }
 
-    private func barIcon(_ name: String) -> some View {
-        ThemeIcon(symbol: name, size: 24)
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+    private func toggleBookmark() {
+        Haptics.selection()
+        let excerpt = sentences.indices.contains(sentencePosition) ? sentences[sentencePosition].text : String(current.text.prefix(80))
+        model.bookmark(book.id, chapter: chapter, position: sentencePosition, excerpt: excerpt, generation: sessionEpoch)
     }
 
-    private var chapterHeading: String { current.title.isEmpty ? book.title : current.title }
     private var chapterSubheading: String {
         if document.isPDF { return "第 \(chapter + 1) / \(chapters.count) 页" }
         return "第 \(chapter + 1) / \(chapters.count) 章"
     }
 
+    private var canListen: Bool {
+        active || ReaderListeningContext.hasText(chapters, indexedCounts: entry?.sentenceCounts)
+    }
+
+    private var listeningContext: ReaderListeningContext? {
+        guard canListen else { return nil }
+        return ReaderListeningContext(
+            player: player, bookID: book.id, current: .init(chapter: chapter, position: sentencePosition),
+            saved: entry?.listeningProgress, isPDF: document.isPDF,
+            follow: showsPDFPages ? nil : .init(enabled: following, highlighted: highlightRange != nil, toggle: {
+                if following { following = false }
+                else { resumeFollowing() }
+            }),
+            start: startReadingAloud, openPlayer: { sheet = .focus }
+        )
+    }
+
     private var chapterBar: some View {
-        ReaderBottomMenu(progress: readingProgress, remaining: chapterRemainingLabel) {
+        ReaderBottomMenu(progress: readingProgress, remaining: chapterRemainingLabel,
+                         listening: listeningContext, listeningExpanded: $listeningExpanded) {
             if chapters.count > 1 {
                 ChapterScrubber(chapter: chapter, count: chapters.count, isPDF: document.isPDF,
                                 onStep: { changeChapter($0) }) { value in
@@ -553,21 +542,45 @@ struct ReaderView: View {
                     jump(chapter: value, position: 0)
                 }
             }
-        } actions: {
+        } actions: { listen in
             ReaderMenuActions(
-                listening: active, listenID: active ? "reader.openPlayer" : "reader.startListening",
+                listening: active,
                 contents: { sheet = .contents }, search: { sheet = .search },
-                listen: { if active { sheet = .focus } else { startReadingAloud() } },
+                listen: listen,
                 notes: { sheet = .notes }, preferences: { sheet = .preferences },
                 ocr: document.isPDF ? { startOCR() } : nil
             )
-        } playback: {
-            if active {
-                VStack(spacing: 0) {
-                    if !following { returnPill }
-                    listeningControls(showsPlayerLink: true)
+        }
+    }
+
+    @ViewBuilder
+    private var displaySettings: some View {
+        if showsPDFPages {
+            ReaderDisplaySettings(title: "显示设置") {
+                Form {
+                    Section("PDF 阅读") {
+                        Button("文字阅读（可跟随朗读）") {
+                            setPDFTextMode(true)
+                            sheet = nil
+                        }
+                        .accessibilityIdentifier("reader.pdfDisplayTextMode")
+                    }
                 }
+                .scrollContentBackground(.hidden)
             }
+        } else {
+            ReadingPreferencesView(allowsEdition: !document.isPDF)
+                .toolbar {
+                    if document.isPDF {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("切回原版页面") {
+                                setPDFTextMode(false)
+                                sheet = nil
+                            }
+                            .accessibilityIdentifier("reader.pdfDisplayTextMode")
+                        }
+                    }
+                }
         }
     }
 
@@ -576,7 +589,7 @@ struct ReaderView: View {
     /// （readerPanelPaper，与底部面板同色）、圆角 Theme.radius、Theme.line 描边；
     /// 分区、条目、动作与无障碍标识与原 Menu 逐一一致，仅呈现容器不同。
     private var moreMenu: some View {
-        Button { morePresented = true } label: { barIcon(Icon.more) }
+        Button { morePresented = true } label: { ReaderTopBarIcon(symbol: Icon.more) }
             .buttonStyle(.plain)
             .accessibilityLabel("更多阅读操作")
             .accessibilityIdentifier("reader.more")
@@ -688,27 +701,24 @@ struct ReaderView: View {
 
     /// 阅读中的听条只承担播放状态与切换；精细控制统一在听书页。
     private var listeningStrip: some View {
-        listeningControls(showsPlayerLink: true)
+        listeningControls
             .padding(Theme.space2)
             .readingControlSurface()
             .contentShape(Rectangle())
             .onTapGesture { }
     }
 
-    /// 听条内容：单独作为听条显示，或在工具层打开时并入章节栏。
-    private func listeningControls(showsPlayerLink: Bool) -> some View {
+    private var listeningControls: some View {
         HStack(spacing: 12) {
-            if showsPlayerLink {
-                Button { sheet = .focus } label: {
-                    HStack(spacing: 8) {
-                        listeningStatus
-                        ThemeIcon(symbol: Icon.expandUp, size: 18)
-                    }.contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityLabel("展开听书页")
-                .accessibilityIdentifier("reader.expandPlayer")
-            } else { listeningStatus }
-            Button { togglePlayback() } label: {
+            Button { sheet = .focus } label: {
+                HStack(spacing: 8) {
+                    listeningStatus
+                    ThemeIcon(symbol: Icon.expandUp, size: 18)
+                }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel("展开听书页")
+            .accessibilityIdentifier("reader.expandPlayer")
+            Button { player.toggle() } label: {
                 ZStack {
                     Circle().fill(Theme.ink.opacity(0.07))
                     if player.buffering { ProgressView().tint(Theme.ink) }
@@ -746,20 +756,11 @@ struct ReaderView: View {
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     }
 
-    private var returnPill: some View {
-        Button { resumeFollowing() } label: {
-            Label(player.chapter == chapter ? "回到朗读处" : "回到朗读处 · 第 \(player.chapter + 1) 章", systemImage: Icon.listening)
-                .font(.caption.weight(.medium)).foregroundStyle(Theme.accent)
-                .padding(.horizontal, 12).frame(minHeight: 44)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("reader.returnToSpeech")
-    }
-
-    private func startReadingAloud() {
+    private func startReadingAloud(at saved: ReadingProgress?) {
         persist()
-        model.startListening(book, showPlayer: false, from: .init(chapter: chapter, position: sentencePosition))
-        resumeFollowing()
+        following = false
+        model.startListening(book, showPlayer: false, from: saved ?? .init(chapter: chapter, position: sentencePosition))
+        if saved == nil, !showsPDFPages { resumeFollowing() }
     }
 
     // MARK: 行为
@@ -912,11 +913,6 @@ struct ReaderView: View {
 
     /// 手动打开读完收尾页（「更多」菜单）。
     private func toggleChrome() { withAnimation(.snappy(duration: 0.24)) { chrome.toggle() } }
-    private func togglePlayback() {
-        if active {
-            player.toggle()
-        } else { startReadingAloud() }
-    }
     private func listenAt(offset: Int) {
         sentencePosition = Sentence.index(at: offset, in: sentences)
         model.saveProgress(book.id, chapter: chapter, position: sentencePosition, generation: sessionEpoch)

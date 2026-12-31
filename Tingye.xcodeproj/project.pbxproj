@@ -78,7 +78,6 @@
 		442DB5E2B3D0514318207E53 /* Dictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B48FF34472D14577C80B4F9 /* Dictionary.swift */; };
 		A6CEADB064AC440485C1D44F /* OPDS2.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0160D6DD263B2D036D9F3CF /* OPDS2.swift */; };
 		B360D8ABCA63C7D1815AC829 /* HTMLText.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAE214E5E51CE896D224BA62 /* HTMLText.swift */; };
-		C967B7AE2584C62128B43499 /* EPUBJSReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FADDA6E58F04A9C81FE414D4 /* EPUBJSReader.swift */; };
 		E34E7C2AAED610E49F4C9D8A /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDEFB9B13936C8830D0C034E /* ImagePipeline.swift */; };
 		D643D95FECB0B35FD3175910 /* LibarchiveReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB63B79C620550E19F7A93F /* LibarchiveReader.swift */; };
 		D5AD87278B8327D76EA741CE /* VoicePacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 999A300D4ECC0218B2BD9EDE /* VoicePacks.swift */; };
@@ -136,7 +135,6 @@
 		2C7A56957B278DFA40831F13 /* ECDICT-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9DDF6D6BA6982204EE201B84 /* ECDICT-NOTICE.txt */; };
 		9866BCABA623BF9FA2E1983C /* espeak-ng-data.zip in Resources */ = {isa = PBXBuildFile; fileRef = C18F0E0505256ADD7CF42439 /* espeak-ng-data.zip */; };
 		91C7F0F17EF8BCD549DC65F6 /* piper-zh-xiaoya in Resources */ = {isa = PBXBuildFile; fileRef = 7BD0777B951AAE33404C5C8A /* piper-zh-xiaoya */; };
-		2645DC9009BA1CAB9A7DD806 /* epubjs in Resources */ = {isa = PBXBuildFile; fileRef = D63C1D6FADDC14AAF0113147 /* epubjs */; };
 		BEBD8838DE1248FA9387F89F /* Nuke in Frameworks */ = {isa = PBXBuildFile; productRef = 6C42E95679294AF494F25957 /* Nuke */; };
 		F450E36A6B844F4083754265 /* Nuke in Frameworks */ = {isa = PBXBuildFile; productRef = 6C42E95679294AF494F25957 /* Nuke */; };
 		CCD7704D46A049DD8ABE005C /* CLibarchive in Frameworks */ = {isa = PBXBuildFile; productRef = 694F4E7768DC498AB2FD4B36 /* CLibarchive */; };
@@ -165,7 +163,6 @@
 		4B48FF34472D14577C80B4F9 /* Dictionary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Dictionary.swift; sourceTree = "<group>"; };
 		E0160D6DD263B2D036D9F3CF /* OPDS2.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OPDS2.swift; sourceTree = "<group>"; };
 		CAE214E5E51CE896D224BA62 /* HTMLText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HTMLText.swift; sourceTree = "<group>"; };
-		FADDA6E58F04A9C81FE414D4 /* EPUBJSReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EPUBJSReader.swift; sourceTree = "<group>"; };
 		FDEFB9B13936C8830D0C034E /* ImagePipeline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ImagePipeline.swift; sourceTree = "<group>"; };
 		9DB63B79C620550E19F7A93F /* LibarchiveReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibarchiveReader.swift; sourceTree = "<group>"; };
 		999A300D4ECC0218B2BD9EDE /* VoicePacks.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoicePacks.swift; sourceTree = "<group>"; };
@@ -271,7 +268,6 @@
 		9DDF6D6BA6982204EE201B84 /* ECDICT-NOTICE.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "ECDICT-NOTICE.txt"; sourceTree = "<group>"; };
 		C18F0E0505256ADD7CF42439 /* espeak-ng-data.zip */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = archive.zip; path = "espeak-ng-data.zip"; sourceTree = "<group>"; };
 		7BD0777B951AAE33404C5C8A /* piper-zh-xiaoya */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "piper-zh-xiaoya"; sourceTree = "<group>"; };
-		D63C1D6FADDC14AAF0113147 /* epubjs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "epubjs"; sourceTree = "<group>"; };
 		7213E8E7316718519AADF44A /* foliatejs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "foliatejs"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -338,7 +334,6 @@
 				9DDF6D6BA6982204EE201B84 /* ECDICT-NOTICE.txt */,
 				C18F0E0505256ADD7CF42439 /* espeak-ng-data.zip */,
 				7BD0777B951AAE33404C5C8A /* piper-zh-xiaoya */,
-				D63C1D6FADDC14AAF0113147 /* epubjs */,
 				7213E8E7316718519AADF44A /* foliatejs */,
 			);
 			path = Resources;
@@ -402,7 +397,6 @@
 				999A300D4ECC0218B2BD9EDE /* VoicePacks.swift */,
 				9DB63B79C620550E19F7A93F /* LibarchiveReader.swift */,
 				FDEFB9B13936C8830D0C034E /* ImagePipeline.swift */,
-				FADDA6E58F04A9C81FE414D4 /* EPUBJSReader.swift */,
 				CAE214E5E51CE896D224BA62 /* HTMLText.swift */,
 				E0160D6DD263B2D036D9F3CF /* OPDS2.swift */,
 				4B48FF34472D14577C80B4F9 /* Dictionary.swift */,
@@ -622,7 +616,6 @@
 				2C7A56957B278DFA40831F13 /* ECDICT-NOTICE.txt in Resources */,
 				9866BCABA623BF9FA2E1983C /* espeak-ng-data.zip in Resources */,
 				91C7F0F17EF8BCD549DC65F6 /* piper-zh-xiaoya in Resources */,
-				2645DC9009BA1CAB9A7DD806 /* epubjs in Resources */,
 				F067D2E400D94DDC9D63C48B /* foliatejs in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -723,7 +716,6 @@
 				D5AD87278B8327D76EA741CE /* VoicePacks.swift in Sources */,
 				D643D95FECB0B35FD3175910 /* LibarchiveReader.swift in Sources */,
 				E34E7C2AAED610E49F4C9D8A /* ImagePipeline.swift in Sources */,
-				C967B7AE2584C62128B43499 /* EPUBJSReader.swift in Sources */,
 				B360D8ABCA63C7D1815AC829 /* HTMLText.swift in Sources */,
 				A6CEADB064AC440485C1D44F /* OPDS2.swift in Sources */,
 				442DB5E2B3D0514318207E53 /* Dictionary.swift in Sources */,
@@ -783,7 +775,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 238;
+				CURRENT_PROJECT_VERSION = 239;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -869,7 +861,7 @@
 				CODE_SIGN_ENTITLEMENTS = Tingye/Tingye.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Tingye/Tingye-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 238;
+				CURRENT_PROJECT_VERSION = 239;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -897,7 +889,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 238;
+				CURRENT_PROJECT_VERSION = 239;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -977,7 +969,7 @@
 				CODE_SIGN_ENTITLEMENTS = Tingye/Tingye.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Tingye/Tingye-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 238;
+				CURRENT_PROJECT_VERSION = 239;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
