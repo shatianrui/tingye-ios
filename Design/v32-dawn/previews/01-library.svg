@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844">
+  <defs>
+    <linearGradient id="coverA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2F4A52"/><stop offset=".45" stop-color="#2F4A52"/>
+      <stop offset=".46" stop-color="#8FA89F"/><stop offset=".68" stop-color="#8FA89F"/>
+      <stop offset=".69" stop-color="#C9B98F"/><stop offset="1" stop-color="#C9B98F"/>
+    </linearGradient>
+    <linearGradient id="coverB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#DFE7D6"/><stop offset=".45" stop-color="#DFE7D6"/>
+      <stop offset=".46" stop-color="#91AF9B"/><stop offset=".68" stop-color="#91AF9B"/>
+      <stop offset=".69" stop-color="#527A70"/><stop offset="1" stop-color="#527A70"/>
+    </linearGradient>
+    <linearGradient id="coverC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E4D8C2"/><stop offset=".45" stop-color="#E4D8C2"/>
+      <stop offset=".46" stop-color="#91A7AD"/><stop offset=".68" stop-color="#91A7AD"/>
+      <stop offset=".69" stop-color="#496C7B"/><stop offset="1" stop-color="#496C7B"/>
+    </linearGradient>
+  </defs>
+  <rect width="390" height="844" fill="#F7F4ED"/>
+  <!-- status bar -->
+  <text x="30" y="37" font-family="-apple-system,'PingFang SC',sans-serif" font-size="14" font-weight="700" fill="#292724">9:41</text>
+  <text x="296" y="37" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11" font-weight="600" fill="#292724">5G</text>
+  <g transform="translate(318,27)" stroke="#292724" stroke-width="1.6" fill="none" stroke-linecap="round">
+    <path d="M2 6a8 8 0 0 1 12 0M4.5 9a5 5 0 0 1 7 0M7 12a2 2 0 0 1 2 0"/><circle cx="8" cy="14" r="1.1" fill="#292724" stroke="none"/>
+  </g>
+  <rect x="342" y="27" width="24" height="12" rx="3.5" fill="none" stroke="#292724" stroke-width="1.4" opacity=".5"/>
+  <rect x="344" y="29" width="16" height="8" rx="2" fill="#292724"/>
+  <rect x="367.5" y="30.5" width="2.5" height="5" rx="1.2" fill="#292724" opacity=".5"/>
+  <!-- masthead -->
+  <text x="30" y="88" font-family="-apple-system,'PingFang SC',sans-serif" font-size="10.5" font-weight="700" letter-spacing="2.5" fill="#98432E">TINGYE · LIBRARY</text>
+  <text x="30" y="128" font-family="'Songti SC','STSong','SimSun',serif" font-size="36" fill="#292724">书房</text>
+  <text x="30" y="154" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13" fill="#625B52">今天，也给自己一页安静。</text>
+  <circle cx="352" cy="114" r="21" fill="#FFFDF8" stroke="#E4DCCD"/>
+  <g transform="translate(341,103) scale(0.92)" stroke="#625B52" stroke-width="1.8" fill="none" stroke-linecap="round">
+    <circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>
+  </g>
+  <!-- continue reading panel -->
+  <rect x="24" y="182" width="342" height="208" rx="20" fill="#FFFDF8" stroke="#E4DCCD"/>
+  <rect x="44" y="206" width="72" height="102" rx="6" fill="url(#coverA)"/>
+  <text x="52" y="232" font-family="'Songti SC','STSong','SimSun',serif" font-size="14" fill="#F5EDD8">故乡</text>
+  <text x="52" y="248" font-family="-apple-system,'PingFang SC',sans-serif" font-size="8" fill="#F5EDD8" opacity=".8">鲁迅</text>
+  <circle cx="98" cy="282" r="11" fill="#E6CA8F"/>
+  <text x="132" y="218" font-family="-apple-system,'PingFang SC',sans-serif" font-size="10.5" font-weight="700" letter-spacing="1" fill="#98432E">继续阅读</text>
+  <text x="132" y="248" font-family="'Songti SC','STSong','SimSun',serif" font-size="24" fill="#292724">故乡</text>
+  <text x="132" y="270" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11.5" fill="#625B52">鲁迅 · 上次读到第一章</text>
+  <rect x="132" y="290" width="210" height="4" rx="2" fill="#EEE9DF"/>
+  <rect x="132" y="290" width="80" height="4" rx="2" fill="#98432E"/>
+  <text x="132" y="314" font-family="-apple-system,'PingFang SC',sans-serif" font-size="10" fill="#625B52">全书进度</text>
+  <text x="342" y="314" text-anchor="end" font-family="-apple-system,'PingFang SC',sans-serif" font-size="10.5" font-weight="700" fill="#98432E">38%</text>
+  <rect x="132" y="328" width="142" height="42" rx="12" fill="#292724"/>
+  <text x="203" y="354" text-anchor="middle" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13.5" font-weight="600" fill="#F7F4ED">继续阅读</text>
+  <circle cx="316" cy="349" r="21" fill="#F1E3DB"/>
+  <g transform="translate(305,338) scale(0.92)" stroke="#98432E" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 14v-2a8 8 0 0 1 16 0v2"/><path d="M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/>
+  </g>
+  <!-- recent -->
+  <text x="30" y="428" font-family="'Songti SC','STSong','SimSun',serif" font-size="18" fill="#292724">最近在读</text>
+  <text x="360" y="428" text-anchor="end" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11.5" fill="#625B52">查看全部 ›</text>
+  <rect x="24" y="442" width="342" height="148" rx="18" fill="#FFFDF8" stroke="#E4DCCD"/>
+  <rect x="40" y="456" width="38" height="54" rx="4" fill="url(#coverB)"/>
+  <text x="90" y="476" font-family="'Songti SC','STSong','SimSun',serif" font-size="16" fill="#292724">春</text>
+  <text x="90" y="496" font-family="-apple-system,'PingFang SC',sans-serif" font-size="10.5" fill="#625B52">朱自清 · 已读 17%</text>
+  <text x="348" y="486" text-anchor="end" font-family="-apple-system,'PingFang SC',sans-serif" font-size="18" fill="#8A8175">›</text>
+  <line x1="40" y1="525" x2="350" y2="525" stroke="#EEE9DF"/>
+  <rect x="40" y="540" width="38" height="54" rx="4" fill="url(#coverC)"/>
+  <text x="90" y="560" font-family="'Songti SC','STSong','SimSun',serif" font-size="16" fill="#292724">飞鸟集</text>
+  <text x="90" y="580" font-family="-apple-system,'PingFang SC',sans-serif" font-size="10.5" fill="#625B52">泰戈尔 · 已读 20%</text>
+  <text x="348" y="570" text-anchor="end" font-family="-apple-system,'PingFang SC',sans-serif" font-size="18" fill="#8A8175">›</text>
+  <!-- week card -->
+  <rect x="24" y="610" width="342" height="112" rx="18" fill="#FFFDF8" stroke="#E4DCCD"/>
+  <text x="40" y="638" font-family="-apple-system,'PingFang SC',sans-serif" font-size="12" fill="#292724">与书相伴的一周</text>
+  <text x="350" y="638" text-anchor="end" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11" font-weight="600" fill="#98432E">今天 18 分钟</text>
+  <g font-family="-apple-system,'PingFang SC',sans-serif" font-size="10" fill="#625B52" text-anchor="middle">
+    <circle cx="52" cy="674" r="13" fill="#98432E"/><path d="m47 674 3.5 3.5 6.5-7" stroke="#F7F4ED" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="52" y="704">一</text>
+    <circle cx="99.5" cy="674" r="13" fill="#98432E"/><path d="m94.5 674 3.5 3.5 6.5-7" stroke="#F7F4ED" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="99.5" y="704">二</text>
+    <circle cx="147" cy="674" r="13" fill="#EEE9DF"/><text x="147" y="704">三</text>
+    <circle cx="194.5" cy="674" r="13" fill="#98432E"/><path d="m189.5 674 3.5 3.5 6.5-7" stroke="#F7F4ED" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="194.5" y="704">四</text>
+    <circle cx="242" cy="674" r="13" fill="#98432E"/><path d="m237 674 3.5 3.5 6.5-7" stroke="#F7F4ED" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="242" y="704">五</text>
+    <circle cx="289.5" cy="674" r="13" fill="#F1E3DB" stroke="#98432E" stroke-width="1.5"/><text x="289.5" y="704" fill="#98432E" font-weight="700">六</text>
+    <circle cx="337" cy="674" r="13" fill="#98432E"/><path d="m332 674 3.5 3.5 6.5-7" stroke="#F7F4ED" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="337" y="704">日</text>
+  </g>
+  <rect x="145" y="824" width="100" height="4" rx="2" fill="#292724" opacity=".22"/>
+</svg>
