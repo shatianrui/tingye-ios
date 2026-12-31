@@ -48,6 +48,67 @@ final class FoliateTests: XCTestCase {
         XCTAssertNotNil(imported.source)
     }
 
+
+    @MainActor
+    func testWebViewCreatedBeforeBookURLUsesUpdatedBookRoot() throws {
+        let host = FoliateWebViewHost()
+        _ = host.ensureWebView() // SwiftUI 可能先创建 WebView，异步准备书籍随后才完成。
+        host.bookURL = try fixture("sample.mobi")
+        let ready = expectation(description: "bookReady after late URL")
+        ready.assertForOverFulfill = false
+        host.onMessage = { msg in
+            if msg["type"] as? String == "bookReady" { ready.fulfill() }
+            if msg["type"] as? String == "error" { XCTFail("晚设置书籍 URL 后仍使用旧目录：\(msg["message"] ?? "")") }
+        }
+        host.load()
+        wait(for: [ready], timeout: 30)
+        host.detach()
+    }
+
+    func testWebProgressRejectsNonFiniteFractions() {
+        XCTAssertEqual(WebReaderHost.normalizedFraction(.nan), 0)
+        XCTAssertEqual(WebReaderHost.normalizedFraction(.infinity), 0)
+        XCTAssertEqual(WebReaderHost.normalizedFraction(-0.5), 0)
+        XCTAssertEqual(WebReaderHost.normalizedFraction(0.25), 0.25)
+        XCTAssertEqual(WebReaderHost.normalizedFraction(1.5), 1)
+        XCTAssertEqual(WebReaderHost.normalizedFraction(nil), 0)
+    }
+
+
+    func testStoredLocatorKeepsWebFormatsWithoutTreatingThemAsReadium() throws {
+        let foliate = JSONValue.object(["foliate": .number(0.65)])
+        let epub = JSONValue.object(["cfi": .string("epubcfi(/6/2!/4/1:0)"), "href": .string("chapter.xhtml")])
+        for value in [foliate, epub] {
+            let stored = StoredLocator(wrappedValue: value)
+            XCTAssertEqual(stored.wrappedValue, value)
+            XCTAssertNil(StoredLocator.readium(value), "网页专用定位器不能伪装成 Readium")
+            let data = try JSONEncoder().encode(stored)
+            XCTAssertEqual(try JSONDecoder().decode(StoredLocator.self, from: data).wrappedValue, value)
+        }
+        XCTAssertNil(StoredLocator.validated(.object(["foliate": .number(.nan)])))
+        XCTAssertNil(StoredLocator.validated(.object(["foliate": .number(1.2)])))
+        XCTAssertNil(StoredLocator.validated(.object(["cfi": .string(""), "href": .string("c.xhtml")])))
+        XCTAssertNil(StoredLocator.validated(.object(["cfi": .string("epubcfi(/6/2)")])))
+    }
+
+    @MainActor
+    func testWebLocatorProgressRequiresCurrentPublicationGeneration() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "web-progress", base: base)
+        let model = AppModel(disk: disk)
+        let book = Book(title: "网页进度", format: "MOBI", chapters: [Chapter(title: "正文", text: "一。二。")])
+        try await model.add(book)
+        let generation = try XCTUnwrap(model.publicationGeneration[book.id])
+        let locator = JSONValue.object(["foliate": .number(0.5)])
+        model.saveProgress(book.id, chapter: 0, position: 0, locator: locator, generation: generation)
+        XCTAssertEqual(model.entries.first?.progress.locator, locator)
+        model.saveProgress(book.id, chapter: 0, position: 0,
+                           locator: .object(["foliate": .number(0.9)]), generation: UUID())
+        XCTAssertEqual(model.entries.first?.progress.locator, locator, "换版前的网页回调不能覆盖新版位置")
+        _ = try await model.beginLibraryRestore()
+    }
+
     @MainActor
     func testFoliateWebViewRendersMOBI() throws {
         try renderSmoke(fixture: "sample.mobi")

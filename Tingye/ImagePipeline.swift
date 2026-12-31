@@ -11,12 +11,24 @@ enum BookImages {
     private final class Registry: @unchecked Sendable {
         private let lock = NSLock()
         private var books: [String: Book] = [:]
-        func register(_ book: Book) { lock.lock(); books[book.id] = book; lock.unlock() }
-        func book(_ id: String) -> Book? { lock.lock(); defer { lock.unlock() }; return books[id] }
+        private static func key(id: String, version: String) -> String { id + "\0" + version }
+        func register(_ book: Book, version: String) {
+            lock.lock(); books[Self.key(id: book.id, version: version)] = book; lock.unlock()
+        }
+        func book(_ id: String, version: String) -> Book? {
+            lock.lock(); defer { lock.unlock() }; return books[Self.key(id: id, version: version)]
+        }
+        func removeAll() { lock.lock(); books.removeAll(); lock.unlock() }
+        func removeBook(_ id: String) {
+            lock.lock(); books = books.filter { !$0.key.hasPrefix(id + "\0") }; lock.unlock()
+        }
     }
     private static let registry = Registry()
-    static func register(_ book: Book) { registry.register(book) }
-    fileprivate static func registeredBook(_ id: String) -> Book? { registry.book(id) }
+    static func register(_ book: Book, version: String) { registry.register(book, version: version) }
+    fileprivate static func registeredBook(_ id: String, version: String) -> Book? {
+        registry.book(id, version: version)
+    }
+    static func unregister(bookID: String) { registry.removeBook(bookID) }
 
     // MARK: - 管线
 
@@ -35,6 +47,8 @@ enum BookImages {
 
     /// 漫画页请求：maxPixel 为像素上限（缩略图 180，整页为屏幕长边×scale）。
     static func comicRequest(book: Book, index: Int, version: String, maxPixel: CGFloat) -> ImageRequest {
+        // 注册键必须与缓存键使用同一个版本，否则同 ID 换版会把新图写进旧版缓存。
+        register(book, version: version)
         let v = version.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         var request = ImageRequest(url: URL(string: "tingye-resource://\(book.id)/\(index)?v=\(v)")!)
         request.processors = [ImageProcessors.Resize(size: CGSize(width: maxPixel, height: maxPixel),
@@ -44,13 +58,11 @@ enum BookImages {
     }
 
     static func comicPage(book: Book, index: Int, version: String, maxPixel: CGFloat) async -> UIImage? {
-        register(book)
         return try? await pipeline.image(for: comicRequest(book: book, index: index, version: version, maxPixel: maxPixel))
     }
 
     /// 预取邻页（内存缓存），翻页不等待解码。离开阅读器时 stopPrefetch。
     static func prefetch(book: Book, around page: Int, version: String) {
-        register(book)
         let screen = UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.screen }.first
         let bounds = screen?.bounds ?? CGRect(x: 0, y: 0, width: 430, height: 932)
@@ -61,7 +73,11 @@ enum BookImages {
         })
     }
 
-    static func stopPrefetch() { prefetcher.stopPrefetching() }
+    static func stopPrefetch() {
+        prefetcher.stopPrefetching()
+        // Book 内含整本漫画的 Base64 资源；关闭阅读器后不能由全局注册表永久持有。
+        registry.removeAll()
+    }
 
     /// 远程缩略图：降采样 + 磁盘缓存。
     static func thumbnail(_ url: URL, maxPixel: CGFloat) async -> UIImage? {
@@ -86,8 +102,13 @@ private struct ResourceOrHTTPDataLoader: DataLoading {
             task.resume()
             return URLSessionCancellable(task: task)
         }
+        // 在创建异步任务前取得本次版本对应的 Book，之后退出页面清理注册表也不会影响在途加载。
+        let host = url.host
+        let version = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first(where: { $0.name == "v" })?.value ?? ""
+        let book = host.flatMap { BookImages.registeredBook($0, version: version) }
         let work = Task {
-            guard let host = url.host, let book = BookImages.registeredBook(host),
+            guard let book,
                   let index = Int(url.lastPathComponent),
                   book.chapters.indices.contains(index),
                   let ref = book.chapters[index].fields["nativeImages"]?.array?.first?.string,

@@ -258,7 +258,7 @@ final class NativeCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(image.size.height, 1125)
         XCTAssertEqual(image.scale, 2)
         // 超长摘句向下延展，不截断。
-        let long = try XCTUnwrap(QuoteShareCard(text: String(repeating: "很长的一句话，", count: 40), title: "长").render())
+        let long = try XCTUnwrap(QuoteShareCard(text: String(repeating: "很长的一句话，", count: 120), title: "长").render())
         XCTAssertGreaterThan(long.size.height, image.size.height)
     }
 

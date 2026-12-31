@@ -136,6 +136,13 @@ final class VoicePackTests: XCTestCase {
         XCTAssertEqual(wav.prefix(4), Data("RIFF".utf8))
         XCTAssertGreaterThan(wav.count, 44100)
         XCTAssertTrue(wav.dropFirst(44).contains { $0 != 0 })
+        XCTAssertEqual(OfflineSpeech.cachedEngineCountForTesting, 1)
+        OfflineSpeech.invalidateEngine(OfflineSpeech.bundled.id)
+        XCTAssertEqual(OfflineSpeech.cachedEngineCountForTesting, 0)
+        let regenerated = try await OfflineSpeech.synthesizeWAV("重装后继续使用。",
+                                                               model: OfflineSpeech.bundled.id, voice: "0", speed: 1.0)
+        XCTAssertEqual(regenerated.prefix(4), Data("RIFF".utf8))
+        XCTAssertEqual(OfflineSpeech.cachedEngineCountForTesting, 1)
     }
 
     func testPiperEmptyPhonemesDoNotTerminatePlayback() async throws {

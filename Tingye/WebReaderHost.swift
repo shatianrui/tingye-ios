@@ -7,11 +7,14 @@ import WebKit
 /// 渲染器资源目录名和 openBook 调用，消息体的业务分发各子类自行处理。
 @MainActor
 class WebReaderHost: ObservableObject {
-    var bookURL: URL?
+    var bookURL: URL? {
+        didSet { schemeHandler?.roots["book"] = bookURL?.deletingLastPathComponent() }
+    }
     var onMessage: (([String: Any]) -> Void)?
     private(set) var webView: WKWebView?
     private var loaded = false
     private var pendingOpen = false
+    private var schemeHandler: ReaderSchemeHandler?
     private let navDelegate = WebReaderNavDelegate()
 
     /// WKScriptMessageHandler 注册名（如 "epubjs" / "foliate"）。
@@ -27,6 +30,7 @@ class WebReaderHost: ObservableObject {
         let config = WKWebViewConfiguration()
         config.userContentController.add(WebReaderMessageHandler(host: self), name: handlerName)
         let handler = ReaderSchemeHandler()
+        schemeHandler = handler
         handler.roots = [
             "res": Bundle.main.resourceURL!.appendingPathComponent(resDirName, isDirectory: true),
             "book": bookURL?.deletingLastPathComponent() ?? FileManager.default.temporaryDirectory,
@@ -68,6 +72,9 @@ class WebReaderHost: ObservableObject {
         webView?.stopLoading()
         webView?.removeFromSuperview()
         webView = nil
+        schemeHandler = nil
+        loaded = false
+        pendingOpen = false
         onMessage = nil
     }
 
@@ -76,6 +83,12 @@ class WebReaderHost: ObservableObject {
         webView?.evaluateJavaScript(stylesJS(fontSize: fontSize, paper: paper), completionHandler: nil)
     }
     func stylesJS(fontSize: Int, paper: String) -> String { "" }
+
+    /// 网页消息来自书档与布局引擎，NaN/Inf 不能直接用于 Int 转换或 Codable 持久化。
+    nonisolated static func normalizedFraction(_ value: Double?) -> Double {
+        guard let value, value.isFinite else { return 0 }
+        return min(1, max(0, value))
+    }
 }
 
 private final class WebReaderMessageHandler: NSObject, WKScriptMessageHandler {

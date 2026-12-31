@@ -72,9 +72,9 @@ final class OfflineFeaturesTests: XCTestCase {
     }
 
     func testBundledDictionaryLoadsAndLooksUpCommonWord() throws {
-        XCTAssertEqual(WordDictionary.entryCount, 42_231)
+        XCTAssertEqual(WordDictionary.entryCount, 44_032)
         XCTAssertTrue(try XCTUnwrap(WordDictionary.lookup(" Apple ")).translation.contains("苹果"))
-        for word in ["the", "hello", "book", "read", "world"] {
+        for word in ["the", "hello", "book", "read", "world", "is", "an", "are", "was", "were", "centre", "colour", "dollar", "got"] {
             XCTAssertNotNil(WordDictionary.lookup(word), word)
         }
         let entry = try XCTUnwrap(WordDictionary.lookup("Abacus"))
@@ -83,6 +83,15 @@ final class OfflineFeaturesTests: XCTestCase {
         let sugg = WordDictionary.suggest("REA", limit: 8)
         XCTAssertEqual(sugg.count, 8)
         XCTAssertTrue(sugg.allSatisfy { $0.word.lowercased().hasPrefix("rea") })
+    }
+
+
+    func testAudioDecodersRejectMalformedSizesWithoutTrapping() {
+        XCTAssertNil(CloudSpeech.decodeHex("abc"))
+        XCTAssertEqual(CloudSpeech.decodeHex("aabb"), Data([0xAA, 0xBB]))
+        XCTAssertThrowsError(try CloudSpeech.wrapPCMAsWav(Data([0, 0]), sampleRate: Int.max))
+        XCTAssertThrowsError(try CloudSpeech.wrapPCMAsWav(Data([0, 0]), sampleRate: Int(UInt32.max), channels: 2))
+        XCTAssertThrowsError(try CloudSpeech.wrapPCMAsWav(Data([0, 0]), sampleRate: 24_000, bitsPerSample: 128))
     }
 
     // MARK: OPDS 2.0

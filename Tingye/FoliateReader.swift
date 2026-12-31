@@ -17,6 +17,7 @@ struct FoliateReaderView: View {
     @State private var host = FoliateWebViewHost()
     @State private var ready = false
     @State private var useNative = false
+    @State private var sessionEpoch: UUID?
 
     private var progress: ReadingProgress { model.entries.first(where: { $0.id == book.id })?.progress ?? .init() }
 
@@ -53,6 +54,8 @@ struct FoliateReaderView: View {
             }
             return
         }
+        guard !Task.isCancelled else { return }
+        sessionEpoch = model.publicationGeneration[book.id]
         host.bookURL = url
         // 持久化数据可能损坏：NaN/Inf/越界会拼进 JS 造成语法错误白屏，读取时钳制到 [0, 1]。
         if case .number(let f)? = progress.locator?.object?["foliate"], f.isFinite { host.initialFraction = min(1, max(0, f)) }
@@ -75,11 +78,11 @@ struct FoliateReaderView: View {
             }
             applyStyles()
         case "relocated":
-            fraction = msg["fraction"] as? Double ?? 0
+            fraction = WebReaderHost.normalizedFraction(msg["fraction"] as? Double)
             let label = msg["label"] as? String ?? ""
             pageLabel = label.isEmpty ? "\(Int(fraction * 100))%" : "\(label) · \(Int(fraction * 100))%"
             let locator: JSONValue = .object(["foliate": .number(fraction)])
-            model.saveProgress(book.id, chapter: 0, position: 0, locator: locator)
+            model.saveProgress(book.id, chapter: 0, position: 0, locator: locator, generation: sessionEpoch)
         case "error":
             if !ready {
                 // 网页渲染打不开（真机 fetch/进程问题）：MOBI/AZW3/FB2 都有原生章节，自动回退保证可读。

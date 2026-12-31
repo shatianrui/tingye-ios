@@ -149,10 +149,14 @@ enum OpenRouterSpeech {
     }
 
     private static func fetchModels() async throws -> [Model] {
-        var prices = URLComponents(url: base.appendingPathComponent("models"), resolvingAgainstBaseURL: false)!
-        prices.queryItems = [URLQueryItem(name: "endpoints", value: "/api/v1/audio/speech")]
+        let pricesURL: URL? = {
+            var components = URLComponents(url: base.appendingPathComponent("models"), resolvingAgainstBaseURL: false)
+            components?.queryItems = [URLQueryItem(name: "endpoints", value: "/api/v1/audio/speech")]
+            return components?.url
+        }()
+        guard let pricesURL else { throw ReaderError.message("OpenRouter 价格地址无效。") }
         async let speech = json(base.appendingPathComponent("audio/speech/models"))
-        async let pricing = json(prices.url!)
+        async let pricing = json(pricesURL)
         let (speechBody, priceBody) = try await (speech, pricing)
         guard let speechRows = speechBody.array, let priceRows = priceBody.array else {
             throw ReaderError.message("OpenRouter 语音目录格式无效。")

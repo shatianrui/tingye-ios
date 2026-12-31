@@ -1,7 +1,7 @@
 ecdict-mini.csv 派生自 ECDICT 英汉词典数据库
 项目: https://github.com/skywind3000/ECDICT
 来源: 39cfb9672c0906b63569e0453c2e6abfb9ab182a，ecdict.csv
-保留原 30,000 词条，并补齐 frq 为正且有中文释义的词条，按小写去重，共 42,231 词条。
+保留原 30,000 词条；补齐 frq 为正，以及有 BNC 词频（前 10,000）、Collins 3–5 星、Oxford 3000、常见考纲标记或 be 动词变形且有中文释义的词条（另补元数据缺失的 was）。按小写去重，共 44,032 词条。
 列: word,phonetic,translation,pos
 
 MIT License

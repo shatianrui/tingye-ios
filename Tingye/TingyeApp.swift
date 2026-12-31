@@ -397,6 +397,10 @@ struct StudyRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .tingyePendingIntent)) { _ in
             handleLaunchNavigation()
         }
+        .onChange(of: path) { _, value in
+            // 待办到达时若正在详情页，先保留；返回根页面后继续执行，不能永久留在队列里。
+            if value.isEmpty { handleLaunchNavigation() }
+        }
         .task(id: scenePhase) {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }

@@ -58,9 +58,17 @@ enum ComicServer {
 
     // MARK: - HTTP
 
-    private static func request(_ config: Config, _ path: String, method: String = "GET",
-                                body: [String: Any]? = nil, token: String? = nil) -> URLRequest {
-        var req = URLRequest(url: config.baseURL.appendingPathComponent(path))
+    static func endpoint(baseURL: URL, path: String, query: [URLQueryItem] = []) throws -> URL {
+        var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        components?.queryItems = query.isEmpty ? nil : query
+        guard let url = components?.url else { throw ReaderError.message("服务器地址无效。") }
+        return url
+    }
+
+    private static func request(_ config: Config, _ path: String, query: [URLQueryItem] = [],
+                                method: String = "GET", body: [String: Any]? = nil,
+                                token: String? = nil) throws -> URLRequest {
+        var req = URLRequest(url: try endpoint(baseURL: config.baseURL, path: path, query: query))
         req.httpMethod = method
         req.timeoutInterval = 20
         if config.kind == .komga {
@@ -84,10 +92,10 @@ enum ComicServer {
     }
 
     private static func kavitaToken(_ config: Config) async throws -> String {
-        var comps = URLComponents(url: config.baseURL.appendingPathComponent("api/Plugin/authenticate"),
-                                  resolvingAgainstBaseURL: false)!
-        comps.queryItems = [.init(name: "pluginName", value: "Tingye"), .init(name: "apiKey", value: config.apiKey)]
-        var req = URLRequest(url: comps.url!)
+        let url = try endpoint(baseURL: config.baseURL, path: "api/Plugin/authenticate", query: [
+            .init(name: "pluginName", value: "Tingye"), .init(name: "apiKey", value: config.apiKey)
+        ])
+        var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = 20
         guard let obj = try await json(req) as? [String: Any], let token = obj["token"] as? String else {
@@ -101,8 +109,9 @@ enum ComicServer {
     static func search(_ config: Config, query: String) async throws -> [RemoteBook] {
         switch config.kind {
         case .komga:
-            let path = "api/v1/books?search_term=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query)&size=5"
-            let obj = try await json(request(config, path))
+            let obj = try await json(try request(config, "api/v1/books", query: [
+                .init(name: "search_term", value: query), .init(name: "size", value: "5")
+            ]))
             guard let dict = obj as? [String: Any], let content = dict["content"] as? [[String: Any]] else { return [] }
             return content.compactMap { b in
                 guard let id = b["id"] as? String else { return nil }
@@ -112,13 +121,14 @@ enum ComicServer {
             }
         case .kavita:
             let token = try await kavitaToken(config)
-            let obj = try await json(request(config, "api/series/search", method: "POST",
+            let obj = try await json(try request(config, "api/series/search", method: "POST",
                                              body: ["queryString": query], token: token))
             guard let arr = obj as? [[String: Any]] else { return [] }
             var books: [RemoteBook] = []
             for s in arr.prefix(3) {
                 guard let sid = s["id"] as? Int else { continue }
-                let vols = try await json(request(config, "api/series/volumes?seriesId=\(sid)", token: token))
+                let vols = try await json(try request(config, "api/series/volumes",
+                                                    query: [.init(name: "seriesId", value: String(sid))], token: token))
                 guard let varr = vols as? [[String: Any]],
                       let vol = varr.first, let vid = vol["id"] as? Int,
                       let chapters = vol["chapters"] as? [[String: Any]],
@@ -134,13 +144,14 @@ enum ComicServer {
     static func progress(_ config: Config, book: RemoteBook) async throws -> RemoteProgress {
         switch config.kind {
         case .komga:
-            let obj = try await json(request(config, "api/v1/books/\(book.id)/progress"))
+            let obj = try await json(try request(config, "api/v1/books/\(book.id)/progress"))
             guard let dict = obj as? [String: Any] else { return RemoteProgress(page: 0, completed: false) }
             let read = dict["pagesRead"] as? Int ?? 0
             return RemoteProgress(page: max(0, read - 1), completed: dict["completed"] as? Bool ?? false)
         case .kavita:
             let token = try await kavitaToken(config)
-            let obj = try await json(request(config, "api/reader/get-progress?chapterId=\(book.chapterID)", token: token))
+            let obj = try await json(try request(config, "api/reader/get-progress",
+                                                   query: [.init(name: "chapterId", value: book.chapterID)], token: token))
             let dict = obj as? [String: Any]
             return RemoteProgress(page: dict?["pageNum"] as? Int ?? 0, completed: false)
         }
@@ -149,11 +160,11 @@ enum ComicServer {
     static func push(_ config: Config, book: RemoteBook, page: Int) async throws {
         switch config.kind {
         case .komga:
-            _ = try await json(request(config, "api/v1/books/\(book.id)/progress", method: "PATCH",
+            _ = try await json(try request(config, "api/v1/books/\(book.id)/progress", method: "PATCH",
                                        body: ["pagesRead": page + 1, "completed": book.pages > 0 && page + 1 >= book.pages]))
         case .kavita:
             let token = try await kavitaToken(config)
-            _ = try await json(request(config, "api/reader/progress", method: "POST", body: [
+            _ = try await json(try request(config, "api/reader/progress", method: "POST", body: [
                 "libraryId": Int(book.libraryID) ?? 0, "seriesId": Int(book.seriesID) ?? 0,
                 "volumeId": Int(book.volumeID) ?? 0, "chapterId": Int(book.chapterID) ?? 0,
                 "pageNum": page,
@@ -161,12 +172,19 @@ enum ComicServer {
         }
     }
 
+    static func matchingBook(in candidates: [RemoteBook], title: String) -> RemoteBook? {
+        let wanted = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return candidates.first {
+            $0.title.trimmingCharacters(in: .whitespacesAndNewlines).localizedCaseInsensitiveCompare(wanted) == .orderedSame
+        }
+    }
+
     /// 双向：远端更靠前则拉到本地，否则把本地推上去。返回操作描述。
     static func sync(_ config: Config, bookTitle: String, localPage: Int,
                      applyPage: (Int) -> Void) async throws -> String {
         let candidates = try await search(config, query: bookTitle)
-        guard let remote = candidates.first else {
-            return "服务器上没找到「\(bookTitle)」，请先在服务器入库。"
+        guard let remote = matchingBook(in: candidates, title: bookTitle) else {
+            return "服务器上没找到与「\(bookTitle)」精确同名的书籍，已停止同步以免写错进度。"
         }
         let remoteProgress = try await progress(config, book: remote)
         if remoteProgress.page > localPage {

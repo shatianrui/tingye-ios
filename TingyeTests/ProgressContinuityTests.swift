@@ -33,6 +33,23 @@ final class ProgressContinuityTests: XCTestCase {
         XCTAssertEqual(e.readFraction, ReaderProgress(chapter: 1, count: 2, position: 2, counts: [3, 3]).whole)
     }
 
+
+    func testFoliateLocatorDrivesShelfPercentageAndListeningStillWins() {
+        let book = Book(id: "foliate-progress", title: "网页书", format: "MOBI", chapters: [
+            Chapter(title: "一", text: "甲。乙。"), Chapter(title: "二", text: "丙。丁。"),
+        ])
+        var row = ShelfEntry(book: book)
+        row.progress = ReadingProgress(chapter: 0, position: 0, updatedAt: 100,
+                                       locator: .object(["foliate": .number(0.65)]))
+        XCTAssertEqual(row.readFraction, 0.65, accuracy: 0.0001)
+        row.listeningProgress = ReadingProgress(chapter: 1, position: 1, updatedAt: 200)
+        XCTAssertEqual(row.readFraction, ReaderProgress(chapter: 1, count: 2, position: 1, counts: [2, 2]).whole,
+                       "听书位置更新时不能用网页阅读 locator 覆盖听书进度")
+        row.listeningProgress = nil
+        row.progress.locator = .object(["foliate": .number(.nan)])
+        XCTAssertTrue(row.readFraction.isFinite, "损坏 locator 不能把 NaN 传到书架")
+    }
+
     @MainActor
     func testSameTitleAndChapterCountDoNotShareProgressOrDeletion() throws {
         let suite = "tests.continuity." + UUID().uuidString
@@ -58,6 +75,40 @@ final class ProgressContinuityTests: XCTestCase {
         XCTAssertTrue(sync.push(b), "另一版本更新的时间戳不能阻止本版本同步")
         sync.removeProgress(a, now: 400)
         XCTAssertEqual(sync.newer(than: edition("b"))?.position, 2, "删除同名版本不应屏蔽本书位置")
+    }
+
+
+    @MainActor
+    func testExplicitIntentStillRunsAfterAutomaticLaunchAttempt() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "tests.continuity." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let resumeKey = GeneralSettings.resumeOnLaunchKey
+        let oldResume = UserDefaults.standard.object(forKey: resumeKey)
+        defer {
+            try? FileManager.default.removeItem(at: base)
+            defaults.removePersistentDomain(forName: suite)
+            UserDefaults.standard.set(oldResume, forKey: resumeKey)
+            _ = TingyeIntentRouter.takePending()
+        }
+        defaults.set(false, forKey: ProgressSync.enabledKey)
+        UserDefaults.standard.set(false, forKey: resumeKey)
+        let disk = try LibraryDisk(owner: "intent-test", base: base)
+        let model = AppModel(disk: disk, progressSync: ProgressSync(store: MemoryKeyValueStore(), defaults: defaults, account: { false }))
+        let first = Book(id: "intent-first", title: "第一", format: "TXT", chapters: [Chapter(title: "正文", text: "一。")])
+        let second = Book(id: "intent-second", title: "第二", format: "TXT", chapters: [Chapter(title: "正文", text: "二。")])
+        try await model.add(first); try await model.add(second)
+        XCTAssertFalse(model.attemptLaunchNavigation(), "未开启续读且没有待办时不打开书")
+        XCTAssertTrue(model.launchNavigationAttempted)
+
+        TingyeIntentRouter.dispatch(.openBook(first.id), center: NotificationCenter())
+        XCTAssertTrue(model.attemptLaunchNavigation(), "一次性自动续读闸门不能吞掉运行中的 Spotlight 待办")
+        XCTAssertEqual(model.selectedBook?.id, first.id)
+        model.selectedBook = nil
+        TingyeIntentRouter.dispatch(.openBook(second.id), center: NotificationCenter())
+        XCTAssertTrue(model.attemptLaunchNavigation(), "后续 Siri / Spotlight 待办也必须可执行")
+        XCTAssertEqual(model.selectedBook?.id, second.id)
+        _ = try await model.beginLibraryRestore()
     }
 
     @MainActor

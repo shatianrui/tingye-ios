@@ -332,11 +332,14 @@ enum CloudSpeech {
     /// 为 Gemini 2.5 / 3.1 等返回的无头 16-bit 小端 PCM 音频封装标准 44 字节 RIFF/WAVE 头。
     static func wrapPCMAsWav(_ pcm: Data, sampleRate: Int = 24000, channels: Int = 1, bitsPerSample: Int = 16) throws -> Data {
         guard !pcm.isEmpty, pcm.count <= maxAudio - 44,
-              sampleRate > 0, (1...2).contains(channels),
-              bitsPerSample > 0, bitsPerSample % 8 == 0 else {
+              sampleRate > 0, sampleRate <= Int(UInt32.max), (1...2).contains(channels),
+              bitsPerSample > 0, bitsPerSample <= 64, bitsPerSample % 8 == 0 else {
             throw ReaderError.message("Gemini 音频数据无效或超出大小限制。")
         }
         let blockAlign = channels * (bitsPerSample / 8)
+        guard sampleRate <= Int(UInt32.max) / blockAlign else {
+            throw ReaderError.message("Gemini 音频采样率无效。")
+        }
         let byteRate = sampleRate * blockAlign
         let dataSize = UInt32(pcm.count)
         let riffSize = UInt32(36 + pcm.count)
@@ -762,6 +765,7 @@ enum CloudSpeech {
 
     /// 十六进制音频解码：按字节查表，避免每个字节创建一个 String（长句音频有数十万个字符，原实现解码就要数百毫秒）。
     static func decodeHex(_ hex: String) -> Data? {
+        guard hex.utf8.count % 2 == 0 else { return nil }
         func nibble(_ c: UInt8) -> UInt8? {
             switch c {
             case 48...57: return c - 48

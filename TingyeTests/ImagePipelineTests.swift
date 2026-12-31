@@ -4,10 +4,10 @@ import UIKit
 
 /// Nuke 统一图像管线：漫画资源降采样、缓存键版本失效、预取不崩溃。
 final class ImagePipelineTests: XCTestCase {
-    private func makeBook() -> Book {
+    private func makeBook(color: UIColor = .red) -> Book {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300))
         let img = renderer.image { ctx in
-            UIColor.red.setFill()
+            color.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
         }
         let resource = "data:image/png;base64," + img.pngData()!.base64EncodedString()
@@ -29,6 +29,26 @@ final class ImagePipelineTests: XCTestCase {
         let loadedAgain = await BookImages.comicPage(book: book, index: 0, version: "v1", maxPixel: 100)
         let again = try XCTUnwrap(loadedAgain)
         XCTAssertEqual(again.cgImage?.width, cg.width)
+    }
+
+
+    func testOldVersionRequestCannotLoadNewlyRegisteredBook() async throws {
+        let old = makeBook(color: .red)
+        var replacement = makeBook(color: .blue)
+        replacement.fields["id"] = .string(old.id)
+        let oldRequest = BookImages.comicRequest(book: old, index: 0, version: "old", maxPixel: 100)
+        _ = BookImages.comicRequest(book: replacement, index: 0, version: "new", maxPixel: 100)
+        let loaded = try await BookImages.pipeline.image(for: oldRequest)
+        let cg = try XCTUnwrap(loaded.cgImage)
+        let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let unwrapped = try XCTUnwrap(context)
+        unwrapped.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let bytes = try XCTUnwrap(unwrapped.data?.assumingMemoryBound(to: UInt8.self))
+        XCTAssertGreaterThan(bytes[0], 200, "旧版本请求必须仍读到红色旧图，而不是同 ID 新注册的蓝图")
+        XCTAssertLessThan(bytes[2], 50)
+        BookImages.stopPrefetch()
     }
 
     func testVersionParticipatesInCacheKey() {

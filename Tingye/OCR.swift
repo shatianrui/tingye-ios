@@ -23,46 +23,68 @@ enum OCR {
     }
     static var isInstalled: Bool {
         let fm = FileManager.default
-        // 空文件（下载中断残留）同样视为未安装，避免 native 读到空模型崩溃。
-        func nonEmpty(_ name: String) -> Bool {
-            let path = modelDir.appendingPathComponent(name).path
+        // 精确大小能立即识别旧版留下的 HTML 错误页和截断文件；下载时还会校验 SHA-256。
+        return files.allSatisfy { file in
+            let path = modelDir.appendingPathComponent(file.name).path
             guard let attrs = try? fm.attributesOfItem(atPath: path),
                   let size = attrs[.size] as? Int64 else { return false }
-            return size > 0
+            return size == file.bytes
         }
-        return nonEmpty("det.onnx") && nonEmpty("rec.onnx") && nonEmpty("keys.txt")
     }
-    static let files: [(name: String, url: URL, bytes: Int64)] = [
-        ("det.onnx", URL(string: "https://huggingface.co/webnn/PP-OCRv4-ONNX/resolve/main/ch_PP-OCRv4_det.onnx")!, 4_745_517),
-        ("rec.onnx", URL(string: "https://huggingface.co/webnn/PP-OCRv4-ONNX/resolve/main/ch_PP-OCRv4_rec.onnx")!, 10_800_000),
-        ("keys.txt", URL(string: "https://huggingface.co/webnn/PP-OCRv4-ONNX/resolve/main/ch_PP-OCR_keys_v1.txt")!, 60_000),
+    static let files: [(name: String, url: URL, bytes: Int64, sha256: String)] = [
+        ("det.onnx", URL(string: "https://huggingface.co/webnn/PP-OCRv4-ONNX/resolve/main/ch_PP-OCRv4_det.onnx")!, 4_745_517,
+         "30a86f5731181461d08021402766601e4302a9b9b9666be8aff402696339cdff"),
+        ("rec.onnx", URL(string: "https://huggingface.co/webnn/PP-OCRv4-ONNX/resolve/main/ch_PP-OCRv4_rec.onnx")!, 10_822_323,
+         "06b3e6af6c59a1ba5d53790ed8c2e4b2de389870b6cf5a97f349f3412cb269c0"),
+        ("keys.txt", URL(string: "https://huggingface.co/webnn/PP-OCRv4-ONNX/resolve/main/ch_PP-OCR_keys_v1.txt")!, 26_249,
+         "28b2362ad4ab2dc38769aa72feb535e3a9ddb3fd2a7585a05920e6393b1dc7f7"),
     ]
     static var approxBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
 
-    static func download(progress: @escaping @Sendable (Double) -> Void) async throws {
-        try FileManager.default.createDirectory(at: modelDir, withIntermediateDirectories: true)
+    static func download(progress: @escaping @Sendable (Double) -> Void, session: URLSession = .shared) async throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: modelDir.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let staging = modelDir.deletingLastPathComponent()
+            .appendingPathComponent(".ocr-install-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: staging) }
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         var done: Int64 = 0
-        let total = approxBytes
         for file in files {
-            let (tmp, _) = try await URLSession.shared.download(from: file.url)
-            let dest = modelDir.appendingPathComponent(file.name)
-            try? FileManager.default.removeItem(at: dest)
-            try FileManager.default.moveItem(at: tmp, to: dest)
+            let (tmp, response) = try await session.download(from: file.url)
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                throw ReaderError.message("OCR 模型下载失败（HTTP \(http.statusCode)）。")
+            }
+            let dest = staging.appendingPathComponent(file.name)
+            try fm.moveItem(at: tmp, to: dest)
+            let attributes = try fm.attributesOfItem(atPath: dest.path)
+            guard (attributes[.size] as? Int64) == file.bytes,
+                  try PublicationDigest.file(dest) == file.sha256 else {
+                throw ReaderError.message("OCR 模型包校验失败，请重试。")
+            }
             done += file.bytes
-            let fraction = Double(done) / Double(total)
-            await MainActor.run { progress(fraction) }
+            await MainActor.run { progress(Double(done) / Double(approxBytes)) }
         }
-        guard isInstalled else { throw ReaderError.message("OCR 模型包校验失败，请重试。") }
+        // 三个文件都验证通过才替换；失败时已有可用模型保持原样。
+        if fm.fileExists(atPath: modelDir.path) {
+            _ = try fm.replaceItemAt(modelDir, withItemAt: staging)
+        } else {
+            try fm.moveItem(at: staging, to: modelDir)
+        }
+        guard isInstalled else { throw ReaderError.message("OCR 模型包安装失败，请重试。") }
     }
 
     static func remove() throws {
+        // 等整次识别结束后再删模型并销毁 session，不能仅保护 Run 的短暂调用区间。
+        lock.lock(); defer { lock.unlock() }
         try FileManager.default.removeItem(at: modelDir)
+        for session in sessions.values { api?.pointee.ReleaseSession?(session) }
         sessions.removeAll()
     }
 
     // MARK: - ORT 会话
 
-    private static let lock = NSLock()
+    // 推理与销毁串行；session() 会在 run() 持锁期间再次进入，因此使用递归锁。
+    private static let lock = NSRecursiveLock()
     private static var sessions: [String: OpaquePointer] = [:]
     // env 必须比 session 活得久（ORT 日志器挂在 env 上），全局持有不释放。
     private static var env: OpaquePointer?
@@ -95,55 +117,67 @@ enum OCR {
 
     /// 单输入单输出 float 推理。
     private static func run(_ sess: OpaquePointer, input: [Float], shape: [Int64]) throws -> (out: [Float], shape: [Int]) {
+        lock.lock(); defer { lock.unlock() }
         guard let api else { throw ReaderError.message("onnxruntime 不可用。") }
+        guard !input.isEmpty, shape.allSatisfy({ $0 >= 0 }), shape.reduce(1, *) == input.count else {
+            throw ReaderError.message("OCR 输入形状无效。")
+        }
         var memInfo: OpaquePointer?
-        api.pointee.CreateCpuMemoryInfo?(OrtArenaAllocator, OrtMemTypeDefault, &memInfo)
+        guard api.pointee.CreateCpuMemoryInfo?(OrtArenaAllocator, OrtMemTypeDefault, &memInfo) == nil else {
+            throw ReaderError.message("OCR 内存信息创建失败。")
+        }
         defer { api.pointee.ReleaseMemoryInfo?(memInfo) }
         var inputData = input
         let byteCount = inputData.count * MemoryLayout<Float>.size
-        var tensor: OpaquePointer?
-        let ok = inputData.withUnsafeMutableBytes { buf in
-            api.pointee.CreateTensorWithDataAsOrtValue?(memInfo, buf.baseAddress, byteCount,
-                                                          shape, shape.count,
-                                                          ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &tensor)
+        // CreateTensorWithDataAsOrtValue 不复制输入。数组指针必须一直有效到 Run 返回，
+        // 不能在 tensor 创建后就离开 withUnsafeMutableBytes。
+        return try inputData.withUnsafeMutableBytes { buf in
+            var tensor: OpaquePointer?
+            let created = api.pointee.CreateTensorWithDataAsOrtValue?(
+                memInfo, buf.baseAddress, byteCount, shape, shape.count,
+                ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &tensor)
+            guard created == nil, let tensor else { throw ReaderError.message("OCR 张量创建失败。") }
+            defer { api.pointee.ReleaseValue?(tensor) }
+            // 输入/输出名取模型实际声明。
+            var allocator: UnsafeMutablePointer<OrtAllocator>?
+            api.pointee.GetAllocatorWithDefaultOptions?(&allocator)
+            var realOutName: UnsafeMutablePointer<CChar>?
+            api.pointee.SessionGetOutputName?(sess, 0, allocator, &realOutName)
+            var realInName: UnsafeMutablePointer<CChar>?
+            api.pointee.SessionGetInputName?(sess, 0, allocator, &realInName)
+            defer {
+                if let realOutName { api.pointee.AllocatorFree?(allocator, realOutName) }
+                if let realInName { api.pointee.AllocatorFree?(allocator, realInName) }
+            }
+            let fallbackInRaw = strdup("x")
+            let fallbackOutRaw = strdup("output")
+            defer { free(fallbackInRaw); free(fallbackOutRaw) }
+            let fallbackIn: UnsafePointer<CChar>? = UnsafePointer(fallbackInRaw)
+            let fallbackOut: UnsafePointer<CChar>? = UnsafePointer(fallbackOutRaw)
+            var inNames: [UnsafePointer<CChar>?] = [realInName.map { UnsafePointer($0) } ?? fallbackIn]
+            var outNames: [UnsafePointer<CChar>?] = [realOutName.map { UnsafePointer($0) } ?? fallbackOut]
+            var inputs: [OpaquePointer?] = [tensor]
+            var output: OpaquePointer?
+            let status = api.pointee.Run?(sess, nil, &inNames, &inputs, 1, &outNames, 1, &output)
+            guard status == nil, let output else { throw ReaderError.message("OCR 推理失败。") }
+            defer { api.pointee.ReleaseValue?(output) }
+            var info: OpaquePointer?
+            api.pointee.GetTensorTypeAndShape?(output, &info)
+            defer { api.pointee.ReleaseTensorTypeAndShapeInfo?(info) }
+            var ndims = 0
+            api.pointee.GetDimensionsCount?(info, &ndims)
+            var dims = [Int64](repeating: 0, count: ndims)
+            api.pointee.GetDimensions?(info, &dims, ndims)
+            var raw: UnsafeMutableRawPointer?
+            api.pointee.GetTensorMutableData?(output, &raw)
+            guard dims.allSatisfy({ $0 >= 0 }) else { throw ReaderError.message("OCR 输出形状无效。") }
+            let count = dims.reduce(1, *)
+            guard count >= 0, count <= Int64(Int.max), count == 0 || raw != nil else {
+                throw ReaderError.message("OCR 输出数据无效。")
+            }
+            let out = Array(UnsafeBufferPointer(start: raw?.assumingMemoryBound(to: Float.self), count: Int(count)))
+            return (out, dims.map { Int($0) })
         }
-        guard ok == nil, let tensor else { throw ReaderError.message("OCR 张量创建失败。") }
-        defer { api.pointee.ReleaseValue?(tensor) }
-        // 输入/输出名取模型实际声明。
-        var allocator: UnsafeMutablePointer<OrtAllocator>?
-        api.pointee.GetAllocatorWithDefaultOptions?(&allocator)
-        var realOutName: UnsafeMutablePointer<CChar>?
-        api.pointee.SessionGetOutputName?(sess, 0, allocator, &realOutName)
-        var realInName: UnsafeMutablePointer<CChar>?
-        api.pointee.SessionGetInputName?(sess, 0, allocator, &realInName)
-        defer {
-            if let realOutName { api.pointee.AllocatorFree?(allocator, realOutName) }
-            if let realInName { api.pointee.AllocatorFree?(allocator, realInName) }
-        }
-        let fallbackInRaw = strdup("x")
-        let fallbackOutRaw = strdup("output")
-        defer { free(fallbackInRaw); free(fallbackOutRaw) }
-        let fallbackIn: UnsafePointer<CChar>? = UnsafePointer(fallbackInRaw)
-        let fallbackOut: UnsafePointer<CChar>? = UnsafePointer(fallbackOutRaw)
-        var inNames: [UnsafePointer<CChar>?] = [realInName.map { UnsafePointer($0) } ?? fallbackIn]
-        var outNames: [UnsafePointer<CChar>?] = [realOutName.map { UnsafePointer($0) } ?? fallbackOut]
-        var inputs: [OpaquePointer?] = [tensor]
-        var output: OpaquePointer?
-        let status = api.pointee.Run?(sess, nil, &inNames, &inputs, 1, &outNames, 1, &output)
-        guard status == nil, let output else { throw ReaderError.message("OCR 推理失败。") }
-        defer { api.pointee.ReleaseValue?(output) }
-        var info: OpaquePointer?
-        api.pointee.GetTensorTypeAndShape?(output, &info)
-        defer { api.pointee.ReleaseTensorTypeAndShapeInfo?(info) }
-        var ndims = 0
-        api.pointee.GetDimensionsCount?(info, &ndims)
-        var dims = [Int64](repeating: 0, count: ndims)
-        api.pointee.GetDimensions?(info, &dims, ndims)
-        var raw: UnsafeMutableRawPointer?
-        api.pointee.GetTensorMutableData?(output, &raw)
-        let count = dims.reduce(1, *)
-        let out = Array(UnsafeBufferPointer(start: raw?.assumingMemoryBound(to: Float.self), count: Int(count)))
-        return (out, dims.map { Int($0) })
     }
 
     // MARK: - 位图工具
@@ -198,6 +232,9 @@ enum OCR {
             throw ReaderError.message("无法读取页面图像。")
         }
         return try await Task.detached(priority: .userInitiated) {
+            lock.lock(); defer { lock.unlock() }
+            // 等待锁期间模型可能被 remove() 清理；不能在取得 session 后才发现已被销毁。
+            guard isInstalled else { throw ReaderError.message("OCR 模型包未下载。") }
             // det：长边 ≤960，32 对齐
             let scale = min(1, 960 / CGFloat(max(w, h)))
             let dw = max(32, Int((CGFloat(w) * scale / 32).rounded()) * 32)

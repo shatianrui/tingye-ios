@@ -22,6 +22,7 @@ struct EPUBJSReaderView: View {
     @State private var host = EPUBJSWebViewHost()
     @State private var ready = false
     @State private var useNative = false
+    @State private var sessionEpoch: UUID?
 
     private var progress: ReadingProgress { model.entries.first(where: { $0.id == book.id })?.progress ?? .init() }
 
@@ -69,6 +70,8 @@ struct EPUBJSReaderView: View {
             if !book.chapters.isEmpty { useNative = true } else { error = "找不到原始 EPUB 文件。" }
             return
         }
+        guard !Task.isCancelled else { return }
+        sessionEpoch = model.publicationGeneration[book.id]
         host.bookURL = url
         // 恢复上次位置：优先 CFI locator，其次章节号对应 spine
         var cfi: String?
@@ -105,11 +108,11 @@ struct EPUBJSReaderView: View {
             spineIndex = min(max(0, (msg["spine"] as? Int) ?? progress.chapter), max(0, spine.count - 1))
             let href = msg["href"] as? String ?? ""
             let cfi = msg["cfi"] as? String
-            progression = msg["progression"] as? Double ?? 0
+            progression = WebReaderHost.normalizedFraction(msg["progression"] as? Double)
             pageLabel = "第 \(spineIndex + 1) / \(max(1, spine.count)) 章 · \(Int(progression * 100))%"
             if let cfi {
                 let locator: JSONValue = .object(["cfi": .string(cfi), "href": .string(href)])
-                model.saveProgress(book.id, chapter: spineIndex, position: 0, locator: locator)
+                model.saveProgress(book.id, chapter: spineIndex, position: 0, locator: locator, generation: sessionEpoch)
             }
         case "error":
             if !ready, !book.chapters.isEmpty { useNative = true } else { error = msg["message"] as? String }

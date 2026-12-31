@@ -114,6 +114,16 @@ enum OfflineSpeech {
         return engine
     }
 
+    /// 测试观察原生引擎缓存，不暴露指针。
+    static var cachedEngineCountForTesting: Int { lock.lock(); defer { lock.unlock() }; return engines.count }
+
+    /// 删除或替换语音包后使原生引擎失效。与 generate 共用锁，绝不在推理期间销毁引擎。
+    static func invalidateEngine(_ id: String) {
+        lock.lock(); defer { lock.unlock() }
+        guard let engine = engines.removeValue(forKey: id) else { return }
+        SherpaTTS.destroy(engine: engine)
+    }
+
     // 同一引擎可能同时收到预取、播放与试听请求，创建和推理一起串行化。
     private static func generate(_ text: String, spec: ModelSpec, sid: Int, speed: Float) throws -> GeneratedSpeech {
         lock.lock(); defer { lock.unlock() }

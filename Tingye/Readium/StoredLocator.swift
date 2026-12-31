@@ -32,8 +32,25 @@ struct StoredLocator: Codable, Equatable, Sendable {
         }
         return (value, locator)
     }
+    private static func validatedWebLocator(_ value: JSONValue?) -> JSONValue? {
+        guard let value, let object = value.object, object["type"] == nil else { return nil }
+        if case .number(let fraction)? = object["foliate"] {
+            guard fraction.isFinite, (0...1).contains(fraction),
+                  let data = try? JSONEncoder().encode(value), data.count <= 256 * 1024 else { return nil }
+            return value
+        }
+        if let cfi = object["cfi"]?.string {
+            // epub.js 以 CFI 恢复位置，href 用于目录映射；它不是 Readium Locator，不能走 type 校验。
+            guard !cfi.isEmpty, object["href"]?.string != nil,
+                  let data = try? JSONEncoder().encode(value), data.count <= 256 * 1024 else { return nil }
+            return value
+        }
+        return nil
+    }
+
     static func validated(_ value: JSONValue?) -> JSONValue? {
-        validatedPair(value)?.0
+        if let web = validatedWebLocator(value) { return web }
+        return validatedPair(value)?.0
     }
     static func integer(_ value: JSONValue?) -> Int? {
         guard let value, case .number(let number) = value, number.isFinite, number.rounded(.towardZero) == number else { return nil }

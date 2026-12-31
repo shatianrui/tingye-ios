@@ -79,6 +79,7 @@ enum VoicePacks {
 
     static func remove(_ pack: Pack) throws {
         try FileManager.default.removeItem(at: pack.installDir)
+        OfflineSpeech.invalidateEngine(pack.id)
     }
 
     /// 下载并解包；progress 为 0...1（下载阶段），解包阶段保持 1。
@@ -106,6 +107,8 @@ enum VoicePacks {
         } else {
             try fm.moveItem(at: stage, to: destination)
         }
+        // 同一 ID 的替换安装也必须重建原生引擎，不能继续播放旧模型。
+        OfflineSpeech.invalidateEngine(pack.id)
     }
 }
 

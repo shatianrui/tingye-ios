@@ -79,6 +79,9 @@ extension ShelfEntry {
     var readFraction: Double {
         guard started else { return 0 }
         let p = displayProgress
+        if case .number(let fraction)? = p.locator?.object?["foliate"], fraction.isFinite {
+            return min(1, max(0, fraction))
+        }
         if isComic || format.uppercased() == "PDF" {
             return ReaderProgress(page: p.chapter, count: chapterCount).whole
         }
@@ -472,27 +475,28 @@ final class AppModel: ObservableObject {
               row.local, !row.isHidden || hiddenUnlocked else { return nil }
         return row
     }
-    // MARK: - 启动导航（续读 / Siri·Spotlight 待办）—— 每次运行最多执行一次
+    // MARK: - 启动导航：自动续读每次运行最多一次；Siri / Spotlight 待办在运行中也可到达
 
     static let launchLog = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "com.shatianrui.wereader", category: "LaunchResume")
-    /// 冷启动导航（续读或待办意图）是否已尝试过；置位后整套逻辑幂等返回，防止重复触发互相取消。
+    /// 自动续读是否已尝试过；显式待办不受此闸门影响，否则 App 启动后的 Siri / Spotlight 会失效。
     private(set) var launchNavigationAttempted = false
     /// 外部「用听页打开」等明确意图：取消本次运行的启动续读。
     func cancelLaunchNavigation() { launchNavigationAttempted = true }
 
-    /// 消费一次启动待办：优先 Siri / Spotlight 待办意图；否则在开启「启动续读」时打开最近阅读的书。
-    /// 幂等：同一次运行内最多真正执行一次；返回值表示本次是否执行了打开动作。
+    /// 优先消费 Siri / Spotlight 待办（每次收到都可执行）；否则在开启「启动续读」时打开最近阅读的书。
+    /// 只有自动续读限每次运行一次，避免多个就绪回调重复打开互相取消。
     @discardableResult
     func attemptLaunchNavigation() -> Bool {
+        if let action = TingyeIntentRouter.takePending() {
+            launchNavigationAttempted = true
+            os_log("启动导航: 待办意图 %{public}@", log: AppModel.launchLog, type: .default, String(describing: action))
+            return applyLaunchIntent(action)
+        }
         guard !launchNavigationAttempted else { return false }
         launchNavigationAttempted = true
         #if DEBUG
         if UIReview.screen != nil { return false }
         #endif
-        if let action = TingyeIntentRouter.takePending() {
-            os_log("启动导航: 待办意图 %{public}@", log: AppModel.launchLog, type: .default, String(describing: action))
-            return applyLaunchIntent(action)
-        }
         guard UserDefaults.standard.bool(forKey: GeneralSettings.resumeOnLaunchKey) else { return false }
         guard !fileImportRequested, fileImportPicker == nil, selectedBook == nil, !showingPlayer,
               !restoringLibrary, let entry = lastReadingBook else { return false }
@@ -680,6 +684,7 @@ final class AppModel: ObservableObject {
         locatorMigration.forget(id); disk?.removeLocatorReceipt(id)
         if let store = readiumPublicationStore { Task { try? await store.invalidate(id) } }
         SpotlightIndex.remove(bookIDs: [id])
+        BookImages.unregister(bookID: id)
     }
 
     /// 只读缩略图；同一本书的并发请求共享读取，不触发正文解码或 Spotlight 更新。
