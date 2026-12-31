@@ -60,6 +60,10 @@ final class LocatorBridge {
     }
     nonisolated static func logicalRevision(for book: Book) throws -> String {
         let hash = try PublicationMap.contentHash(for: book)
+        if let assets = book.readerAssets {
+            let digests = [assets.pdf?.sha256 ?? ""] + assets.resources.keys.sorted().compactMap { assets.resources[$0]?.sha256 }
+            return "logical-files-v1-" + PublicationDigest.data(Data(([hash] + digests).joined(separator: ":").utf8))
+        }
         let pdf = book.fields["pdf"]?.string.map { PublicationDigest.data(Data($0.utf8)) } ?? ""
         return "logical-v1-" + PublicationDigest.data(Data((hash + pdf).utf8))
     }
@@ -248,6 +252,7 @@ final class LocatorBridge {
         let resource = book.chapters[target.chapter].nativeImageRefs?.first
         if let resource { locations["tingyeResource"] = .string(resource) }
         let imageMIME = resource.flatMap { ref -> String? in
+            if let asset = book.readerAsset(for: ref) { return asset.mime }
             let key = ref.replacingOccurrences(of: "tingye-resource:", with: "")
             guard let raw = book.resourceMap[key]?.string, raw.hasPrefix("data:"), let end = raw.firstIndex(of: ";") else { return nil }
             return String(raw[raw.index(raw.startIndex, offsetBy: 5)..<end])

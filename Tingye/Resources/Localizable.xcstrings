@@ -1,6 +1,262 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "宣纸朱印": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Rice Paper & Seal"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "宣紙と朱印"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "宣纸朱印"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "宣紙朱印"} }
+      }
+    },
+    "生宣米白 · 朱砂印泥 · 竖排书香": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Ivory Xuan Paper · Cinnabar Seal · Vertical Lettering"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "生成りの宣紙 · 朱肉 · 縦書きの趣"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "生宣米白 · 朱砂印泥 · 竖排书香"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "生宣米白 · 硃砂印泥 · 直排書香"} }
+      }
+    },
+    "竹影青瓷": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Bamboo & Celadon"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "竹影と青磁"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "竹影青瓷"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "竹影青瓷"} }
+      }
+    },
+    "青瓷釉色 · 竹影婆娑 · 清晨窗纱": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Celadon Glaze · Swaying Bamboo · Morning Sheers"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "青磁の釉薬 · 揺れる竹影 · 朝のレースカーテン"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "青瓷釉色 · 竹影婆娑 · 清晨窗纱"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "青瓷釉色 · 竹影婆娑 · 清晨窗紗"} }
+      }
+    },
+    "墨白": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Monochrome Ink"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "墨と白"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "墨白"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "墨白"} }
+      }
+    },
+    "冷灰纸面 · 浓墨正文 · 极简无彩": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Cool Gray Paper · Dense Black Ink · Minimal Monochrome"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "冷たい灰色の紙 · 濃墨 · ミニマルな無彩色"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "冷灰纸面 · 浓墨正文 · 极简无彩"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "冷灰紙面 · 濃墨正文 · 極簡無彩"} }
+      }
+    },
+    "夜读灯": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Reading Lamp"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "夜の読書灯"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "夜读灯"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "夜讀燈"} }
+      }
+    },
+    "深海墨蓝 · 琥珀台灯 · 护眼夜读（强制深色）": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Deep Ocean Blue · Amber Desk Lamp · Night Reading (always dark)"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "深海の墨青 · 琥珀色の読書灯 · 夜の読書（常にダーク）"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "深海墨蓝 · 琥珀台灯 · 护眼夜读（强制深色）"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "深海墨藍 · 琥珀檯燈 · 護眼夜讀（強制深色）"} }
+      }
+    },
+    "吉维尼睡莲": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Giverny Water Lilies"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "ジヴェルニーの睡蓮"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "吉维尼睡莲"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "吉維尼睡蓮"} }
+      }
+    },
+    "莫奈睡莲 · 池水青绿 · 紫藤花廊": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Monet’s Water Lilies · Teal Pond · Wisteria Arbor"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "モネの睡蓮 · 青緑の池 · 藤棚"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "莫奈睡莲 · 池水青绿 · 紫藤花廊"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "莫內睡蓮 · 池水青綠 · 紫藤花廊"} }
+      }
+    },
+    "香榭香氛": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Champs-Élysées Perfume"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "シャンゼリゼの香水"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "香榭香氛"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "香榭香氛"} }
+      }
+    },
+    "琥珀香水瓶 · 玫瑰金 · 丝绒缎带": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Amber Perfume Bottle · Rose Gold · Velvet Ribbon"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "琥珀色の香水瓶 · ローズゴールド · ベルベットのリボン"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "琥珀香水瓶 · 玫瑰金 · 丝绒缎带"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "琥珀香水瓶 · 玫瑰金 · 絲絨緞帶"} }
+      }
+    },
+    "蔚蓝海岸": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "French Riviera"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "コート・ダジュール"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "蔚蓝海岸"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "蔚藍海岸"} }
+      }
+    },
+    "地中海蓝 · 柠檬黄 · 条纹遮阳伞": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Mediterranean Blue · Lemon Yellow · Striped Parasols"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "地中海の青 · レモンイエロー · 縞模様のパラソル"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "地中海蓝 · 柠檬黄 · 条纹遮阳伞"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "地中海藍 · 檸檬黃 · 條紋遮陽傘"} }
+      }
+    },
+    "歌剧魅影": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Opera Phantom"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "オペラ座の怪人"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "歌剧魅影"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "歌劇魅影"} }
+      }
+    },
+    "丝绒绯红 · 香槟水晶灯 · 金色包厢（强制深色）": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Crimson Velvet · Champagne Crystal Chandelier · Gilded Box Seats (always dark)"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "深紅のベルベット · シャンパン色の水晶シャンデリア · 金色の桟敷席（常にダーク）"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "丝绒绯红 · 香槟水晶灯 · 金色包厢（强制深色）"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "絲絨緋紅 · 香檳水晶燈 · 金色包廂（強制深色）"} }
+      }
+    },
+    "蒙马特画室": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Montmartre Studio"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "モンマルトルのアトリエ"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "蒙马特画室"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "蒙馬特畫室"} }
+      }
+    },
+    "贝雷帽红 × 钴蓝 · 调色盘与画笔": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Beret Red × Cobalt Blue · Palette and Brushes"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "ベレー帽の赤 × コバルトブルー · パレットと絵筆"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "贝雷帽红 × 钴蓝 · 调色盘与画笔"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "貝雷帽紅 × 鈷藍 · 調色盤與畫筆"} }
+      }
+    },
+    "晨间面包坊": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Morning Bakery"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "朝のパン屋"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "晨间面包坊"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "晨間麵包坊"} }
+      }
+    },
+    "麦穗金 × 草莓红 · 法棍与可颂": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Wheat Gold × Strawberry Red · Baguettes and Croissants"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "小麦の金 × いちごの赤 · バゲットとクロワッサン"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "麦穗金 × 草莓红 · 法棍与可颂"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "麥穗金 × 草莓紅 · 法棍與可頌"} }
+      }
+    },
+    "国庆烟火": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Bastille Day Fireworks"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "パリ祭の花火"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "国庆烟火"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "國慶煙火"} }
+      }
+    },
+    "铁塔夜空 × 三色烟火 · 节日焰光（强制深色）": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Eiffel Tower Skyline × Tricolor Fireworks · Festival Glow (always dark)"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "エッフェル塔の夜空 × 三色の花火 · 祭りのきらめき（常にダーク）"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "铁塔夜空 × 三色烟火 · 节日焰光（强制深色）"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "鐵塔夜空 × 三色煙火 · 節日焰光（強制深色）"} }
+      }
+    },
+    "诺曼底海风": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Normandy Sea Breeze"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "ノルマンディーの潮風"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "诺曼底海风"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "諾曼第海風"} }
+      }
+    },
+    "海魂衫藏青 × 灯塔红 · 沙滩明信片": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Sailor Navy × Lighthouse Red · Beach Postcard"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "マリンシャツの紺 × 灯台の赤 · 浜辺の絵はがき"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "海魂衫藏青 × 灯塔红 · 沙滩明信片"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "海魂衫藏青 × 燈塔紅 · 沙灘明信片"} }
+      }
+    },
+    "机甲出击": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Mecha Launch"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "メカ出撃"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "机甲出击"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "機甲出擊"} }
+      }
+    },
+    "钢铁灰 · 警示橙 · 推进器尾焰": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Steel Gray · Warning Orange · Thruster Flames"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "鋼鉄の灰色 · 警告のオレンジ · スラスターの炎"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "钢铁灰 · 警示橙 · 推进器尾焰"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "鋼鐵灰 · 警示橙 · 推進器尾焰"} }
+      }
+    },
+    "魔法少女": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Magical Girl"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "魔法少女"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "魔法少女"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "魔法少女"} }
+      }
+    },
+    "薰衣草紫 · 薄荷星杖 · 变身光环": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Lavender Purple · Mint Star Wand · Transformation Halo"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "ラベンダー色 · ミント色の星のステッキ · 変身の光輪"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "薰衣草紫 · 薄荷星杖 · 变身光环"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "薰衣草紫 · 薄荷星杖 · 變身光環"} }
+      }
+    },
+    "赛博霓虹": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Cyber Neon"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "サイバーネオン"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "赛博霓虹"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "賽博霓虹"} }
+      }
+    },
+    "漆黑雨夜 · 青色霓虹 · 故障信号（强制深色）": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Pitch-Black Rain · Cyan Neon · Glitch Signals (always dark)"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "漆黒の雨夜 · シアンのネオン · ノイズ信号（常にダーク）"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "漆黑雨夜 · 青色霓虹 · 故障信号（强制深色）"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "漆黑雨夜 · 青色霓虹 · 故障訊號（強制深色）"} }
+      }
+    },
+    "四格日常": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Yonkoma Days"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "四コマ日和"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "四格日常"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "四格日常"} }
+      }
+    },
+    "薄荷奶绿 · 番茄红 · 四格分镜": {
+      "localizations": {
+        "en": { "stringUnit": {"state": "translated", "value": "Milky Mint · Tomato Red · Four-Panel Comics"} },
+        "ja": { "stringUnit": {"state": "translated", "value": "ミルキーミント · トマトレッド · 四コマ漫画"} },
+        "zh-Hans": { "stringUnit": {"state": "translated", "value": "薄荷奶绿 · 番茄红 · 四格分镜"} },
+        "zh-Hant": { "stringUnit": {"state": "translated", "value": "薄荷奶綠 · 番茄紅 · 四格分鏡"} }
+      }
+    },
     "巴黎情书": {
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Paris Love Letter" } },

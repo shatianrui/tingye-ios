@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreText
+import PDFKit
 import UIKit
 
 enum NativeTypesetter {
@@ -273,13 +274,17 @@ enum TableImageRenderer {
     }
 }
 
-/// 一本书在阅读页中的只读缓存：章节数组、PDF 数据和逐章句子只解析一次。
+/// 一本书在阅读页中的只读缓存：章节数组、PDF 文档和逐章句子只解析一次。
 @MainActor
 final class ReaderDocument: ObservableObject {
     let book: Book
     let chapters: [Chapter]
     let isPDF: Bool
-    private(set) lazy var pdf: Data? = isPDF ? book.pdf : nil
+    private(set) lazy var pdf: PDFDocument? = {
+        guard isPDF else { return nil }
+        if let source = book.readerAssets?.pdf { return PDFDocument(url: source.url) }
+        return book.pdf.flatMap { PDFDocument(data: $0) }
+    }()
     private var sentenceCache: [Int: [Sentence]] = [:]
     private var blockCache: [Int: [ChapterBlock]] = [:]
     private var blockMisses: Set<Int> = []

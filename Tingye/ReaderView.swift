@@ -74,7 +74,7 @@ struct ReaderView: View {
     }
     /// 正在显示 PDF 原版页面（文字模式下为 false，跟读/翻页按文字书处理）。
     private func startOCR() {
-        guard let data = document.pdf, let doc = PDFDocument(data: data),
+        guard let doc = document.pdf,
               let page = doc.page(at: max(0, min(chapter, doc.pageCount - 1))) else { return }
         ocrItem = OCRScanItem(image: page.thumbnail(of: CGSize(width: 1400, height: 1900), for: .cropBox))
     }
@@ -163,9 +163,9 @@ struct ReaderView: View {
                 // 听书时只为常驻播放条留位，展开菜单覆盖纸面，不改变正文高度或滚动锚点。
                 let bottomInset = !active && chrome && selection == nil ? toolsHeight + 12 : 0
                 Group {
-                    if let pdf = document.pdf, !pdfTextMode {
+                    if !pdfTextMode, let pdf = document.pdf {
                         ReaderPageWindow(bottomInset: active || chrome ? bottomInset : 36, pageID: book.id) {
-                            PDFReader(data: pdf, bookID: book.id, page: $chapter, onPageChange: { value in
+                            PDFReader(document: pdf, bookID: book.id, page: $chapter, onPageChange: { value in
                                 // TY-18：手动翻原版页时页码与页内句序号一起写入；书签与退出持久化不再读到旧句序号。
                                 chapter = value
                                 sentencePosition = 0
@@ -1070,7 +1070,7 @@ enum ReaderBookExport {
             // TY-07：只含原书与阅读进度（及 EPUB 附件），不含书签、摘记与听书位置。
             let attachment = try disk?.backupAttachment(for: book)
             try Task.checkCancellation()
-            let data = try Integrity.encoder().encode(BackupPacket(book: book, progress: progress, epubAttachment: attachment))
+            let data = try Integrity.encoder().encode(BackupPacket(book: book.hydratedForBackup(), progress: progress, epubAttachment: attachment))
             try Task.checkCancellation()
             try data.write(to: exported.url, options: .atomic)
             return exported.url

@@ -98,6 +98,33 @@ enum PublicationDigest {
 }
 
 struct Book: Codable, Identifiable, Equatable, Sendable {
+    struct ReaderAsset: Equatable, Sendable {
+        let url: URL
+        let sha256: String
+        let mime: String
+
+        private func check(_ actual: String) throws {
+            guard actual == sha256 else {
+                throw ReaderError.message(mime == "application/pdf"
+                    ? "PDF 原件校验失败，请从备份恢复或重新导入。"
+                    : "漫画页面校验失败，请从备份恢复或重新导入。")
+            }
+        }
+        func verify() throws { try check(PublicationDigest.file(url)) }
+        func verifiedData() throws -> Data {
+            let data = try Data(contentsOf: url)
+            try check(PublicationDigest.data(data))
+            return data
+        }
+    }
+
+    struct ReaderAssets: Equatable, Sendable {
+        let pdf: ReaderAsset?
+        let resources: [String: ReaderAsset]
+    }
+
+    /// Library-local URLs are only attached to reader/metadata snapshots, never encoded.
+    var readerAssets: ReaderAssets? = nil
     var fields: [String: JSONValue] {
         didSet {
             if oldValue["chapters"] != fields["chapters"] { chapters = Self.chapters(in: fields) }
@@ -111,9 +138,11 @@ struct Book: Codable, Identifiable, Equatable, Sendable {
     private static func chapters(in fields: [String: JSONValue]) -> [Chapter] {
         (fields["chapters"]?.array ?? []).compactMap { $0.object.map { Chapter(fields: $0) } }
     }
-    private static func hasDecodablePDF(in fields: [String: JSONValue]) -> Bool {
-        fields["pdf"]?.string.flatMap { Data(base64Encoded: $0, options: .ignoreUnknownCharacters) } != nil
+    private static func pdfData(in fields: [String: JSONValue]) -> Data? {
+        guard let raw = fields["pdf"]?.string, !raw.hasPrefix("tingye-file:") else { return nil }
+        return Data(base64Encoded: raw, options: .ignoreUnknownCharacters)
     }
+    private static func hasDecodablePDF(in fields: [String: JSONValue]) -> Bool { pdfData(in: fields) != nil }
     var id: String { fields["id"]?.string ?? "" }
     var title: String { fields["title"]?.string ?? "未命名" }
     var author: String { fields["author"]?.string ?? "佚名" }
@@ -132,13 +161,33 @@ struct Book: Codable, Identifiable, Equatable, Sendable {
     }
     var color: String { fields["color"]?.string ?? "green" }
     var sample: Bool { fields["sample"]?.bool ?? id.hasPrefix("sample-") }
-    var pdf: Data? { fields["pdf"]?.string.flatMap { Data(base64Encoded: $0, options: .ignoreUnknownCharacters) } }
+    var pdf: Data? { Self.pdfData(in: fields) }
     var isPDF: Bool { fields["pdf"] != nil }
     /// 全书资源表（key → data: URL 字符串），与 resourceData(_:) 同源；供仍需整表取用的调用方。
     var resourceMap: [String: JSONValue] { fields["resources"]?.object ?? [:] }
     var coverData: Data? {
         guard let ref = fields["cover"]?.string else { return nil }
+        if let asset = readerAsset(for: ref) { return try? asset.verifiedData() }
         return resourceData(ref)
+    }
+    func readerAsset(for ref: String) -> ReaderAsset? {
+        readerAssets?.resources[ref.replacingOccurrences(of: "tingye-resource:", with: "")]
+    }
+    func hydratedForBackup() throws -> Book {
+        guard let readerAssets else { return self }
+        var book = self
+        if let asset = readerAssets.pdf {
+            book.fields["pdf"] = .string(try asset.verifiedData().base64EncodedString())
+        }
+        if !readerAssets.resources.isEmpty {
+            var resources = resourceMap
+            for (key, asset) in readerAssets.resources {
+                resources[key] = .string("data:\(asset.mime);base64," + (try asset.verifiedData().base64EncodedString()))
+            }
+            book.fields["resources"] = .object(resources)
+        }
+        book.readerAssets = nil
+        return book
     }
     func resourceData(_ ref: String) -> Data? {
         let key = ref.replacingOccurrences(of: "tingye-resource:", with: "")

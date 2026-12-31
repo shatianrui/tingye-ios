@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" fill="#FFF5F9"/>
-      <g fill="#C22556"><circle cx="188" cy="24" r="3" fill="#C22556"/><circle cx="204" cy="24" r="3" fill="#C22556"/><circle cx="220" cy="24" r="3" fill="#C22556"/><circle cx="188" cy="40" r="3" fill="#C22556"/><circle cx="204" cy="40" r="3" fill="#C22556"/><circle cx="220" cy="40" r="3" fill="#C22556"/><circle cx="188" cy="56" r="3" fill="#C22556"/><circle cx="204" cy="56" r="3" fill="#C22556"/><circle cx="220" cy="56" r="3" fill="#C22556"/></g>
-      <g fill="#FBE3EE"><circle cx="26" cy="208" r="3.2" fill="#FBE3EE"/><circle cx="42" cy="208" r="3.2" fill="#FBE3EE"/><circle cx="58" cy="208" r="3.2" fill="#FBE3EE"/><circle cx="26" cy="224" r="3.2" fill="#FBE3EE"/><circle cx="42" cy="224" r="3.2" fill="#FBE3EE"/><circle cx="58" cy="224" r="3.2" fill="#FBE3EE"/></g>
-      <path d="M36 40 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4 z" fill="#C22556"/><path d="M206 148 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4 z" fill="#C22556"/><path d="M58 200 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4 z" fill="#C22556"/>
-      <path d="M120 184 C58 136 38 100 60 74 C78 54 106 60 120 84 C134 60 162 54 180 74 C202 100 182 136 120 184 Z" fill="#FFFFFF" stroke="#2B1622" stroke-width="6" stroke-linejoin="round"/>
-      <text x="120" y="112" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="900" fill="#C22556">キラッ☆</text>
-      <rect x="162" y="168" width="58" height="54" rx="18" fill="#FDE3EE" stroke="#2B1622" stroke-width="6"/>
-      <path d="M180 192 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z" fill="#C22556"/></svg>

@@ -25,6 +25,7 @@ struct EPUBJSReaderView: View {
     @State private var sessionEpoch: UUID?
 
     private var progress: ReadingProgress { model.entries.first(where: { $0.id == book.id })?.progress ?? .init() }
+    private var explicitJump: AppModel.ReaderJump? { WebReaderHost.explicitJump(model.readerJump, for: book.id) }
 
     /// 与原生/Readium 统一的底栏进度：章号来自 spine，章内进度来自 JS 回传的 progression。
     private var menuProgress: ReaderProgress {
@@ -32,8 +33,10 @@ struct EPUBJSReaderView: View {
     }
 
     var body: some View {
-        if useNative {
+        // Native owns the exact shelf locator (including sentence anchors); epub.js cannot resolve it.
+        if useNative || explicitJump != nil {
             ReaderView(book: book, player: model.player)
+                .onAppear { useNative = true }
         } else {
             WebReaderShell(book: book, pageLabel: pageLabel.isEmpty ? "epub.js 实验渲染" : pageLabel,
                            error: error, toc: toc, progress: menuProgress, remaining: pageLabel,
@@ -42,7 +45,6 @@ struct EPUBJSReaderView: View {
                            onLocate: { target in
                                // 网页渲染没有章句坐标：搜索命中 / 摘记定位切到原生排版执行。
                                model.readerJump = .init(id: book.id, target: target, followsSpeech: false)
-                               useNative = true
                            }) {
                 if spine.count > 1 {
                     ChapterScrubber(chapter: spineIndex, count: spine.count, isPDF: false,
@@ -92,6 +94,7 @@ struct EPUBJSReaderView: View {
     }
 
     private func handle(_ msg: [String: Any]) {
+        guard explicitJump == nil else { return }
         guard let type = msg["type"] as? String else { return }
         switch type {
         case "bookReady":

@@ -1437,10 +1437,10 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["profile.voice"].isHittable)
         reveal(firstTheme, in: app)
         XCTAssertTrue(firstTheme.isSelected)
-        let themes = [("terracotta", "赤陶书刊"), ("moss", "苔庭"), ("press", "铅字"), ("night", "夜航"),
-                      ("paperEdit", "波尔多"), ("distantPeaks", "凡尔赛"), ("swissGrid", "塞纳河"), ("soundField", "午夜巴黎"),
-                      ("parisLove", "巴黎情书"), ("leftBankCafe", "左岸咖啡"), ("seineNight", "塞纳星夜"), ("provenceHoliday", "普罗旺斯假日"),
-                      ("mangaShonen", "热血少年"), ("mangaShojo", "少女星光"), ("mangaNoir", "暗夜推理"), ("mangaPop", "波普涂鸦")]
+        let themes = [("terracotta", "宣纸朱印"), ("moss", "竹影青瓷"), ("press", "墨白"), ("night", "夜读灯"),
+                      ("paperEdit", "吉维尼睡莲"), ("distantPeaks", "香榭香氛"), ("swissGrid", "蔚蓝海岸"), ("soundField", "歌剧魅影"),
+                      ("parisLove", "蒙马特画室"), ("leftBankCafe", "晨间面包坊"), ("seineNight", "国庆烟火"), ("provenceHoliday", "诺曼底海风"),
+                      ("mangaShonen", "机甲出击"), ("mangaShojo", "魔法少女"), ("mangaNoir", "赛博霓虹"), ("mangaPop", "四格日常")]
         XCTAssertEqual(themes.count, 16)
         for (theme, name) in themes {
             let option = app.buttons.matching(identifier: "appearance.theme.\(theme)").firstMatch
@@ -1464,11 +1464,11 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(tapOptionUntilSelected("appearance.theme.seineNight", in: app, landmark: navigation))
         let dark = app.buttons["appearance.dark"].firstMatch
         reveal(dark, in: app)
-        XCTAssertFalse(dark.isEnabled, "塞纳星夜必须锁定深色界面")
-        screenshot(app, "巴黎贴纸-塞纳星夜-强制深色")
+        XCTAssertFalse(dark.isEnabled, "国庆烟火必须锁定深色界面")
+        screenshot(app, "巴黎贴纸-国庆烟火-强制深色")
         XCTAssertTrue(tapOptionUntilSelected("appearance.theme.provenceHoliday", in: app, landmark: navigation))
         reveal(dark, in: app)
-        XCTAssertTrue(dark.isEnabled, "切到普罗旺斯假日后应恢复明暗模式选择")
+        XCTAssertTrue(dark.isEnabled, "切到诺曼底海风后应恢复明暗模式选择")
     }
 
     func testEightEditionsRetainShelfActionsThroughSettings() {
@@ -1526,23 +1526,23 @@ final class DesignFlowTests: XCTestCase {
         reveal(book, in: app)
         XCTAssertTrue(book.label.contains("一本用来检查长标题和阅读体验的书"))
         XCTAssertTrue(app.buttons["book.detail.ui-long"].exists)
-        screenshot(app, "凡尔赛-无封面色块")
+        screenshot(app, "香榭香氛-无封面色块")
         selectEditionFromShelf("swissGrid", in: app)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "shelf.coverGrid").firstMatch.waitForExistence(timeout: 10),
-                      "塞纳河同样使用封面网格")
+                      "蔚蓝海岸同样使用封面网格")
         let scroller = shelf.frame.intersection(app.frame)
         let visibleBottom = min(scroller.maxY, app.buttons["shelf.search"].frame.minY)
         let visibleShelf = CGRect(x: scroller.minX, y: scroller.minY,
                                   width: scroller.width, height: visibleBottom - scroller.minY)
         reveal(book, in: app, viewport: visibleShelf, requireCenter: true)
         XCTAssertTrue(app.buttons["book.detail.ui-long"].exists)
-        screenshot(app, "塞纳河-无封面书卡")
+        screenshot(app, "蔚蓝海岸-无封面书卡")
         let frame = book.frame
         let window = app.frame
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
             dx: frame.midX - window.minX, dy: frame.midY - window.minY
         )).tap()
-        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "点按塞纳河书卡应打开正文")
+        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "点按蔚蓝海岸书卡应打开正文")
     }
 
     func testCollectionThemeCanSwitchAppearanceAtLargestType() {
@@ -1551,12 +1551,12 @@ final class DesignFlowTests: XCTestCase {
         let paperEdit = app.buttons.matching(identifier: "appearance.theme.paperEdit").firstMatch
         let peaks = app.buttons.matching(identifier: "appearance.theme.distantPeaks").firstMatch
         reveal(paperEdit, in: app)
-        XCTAssertTrue(paperEdit.label.contains("波尔多"))
+        XCTAssertTrue(paperEdit.label.contains("吉维尼睡莲"))
         XCTAssertTrue(peaks.exists)
         XCTAssertGreaterThan(peaks.frame.midY, paperEdit.frame.midY, "辅助功能字号下应纵向排列主题选项")
         assertMinimumTapHeight(paperEdit)
         let settingsBar = app.navigationBars["设置"]
-        XCTAssertTrue(tapOptionUntilSelected("appearance.theme.paperEdit", in: app, landmark: settingsBar), "波尔多应读作当前所选主题")
+        XCTAssertTrue(tapOptionUntilSelected("appearance.theme.paperEdit", in: app, landmark: settingsBar), "吉维尼睡莲应读作当前所选主题")
 
         let day = app.buttons.matching(identifier: "appearance.light").firstMatch
         let night = app.buttons.matching(identifier: "appearance.dark").firstMatch
@@ -1565,7 +1565,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(tapOptionUntilSelected("appearance.dark", in: app, landmark: settingsBar), "精品主题应支持夜间外观")
         reveal(paperEdit, in: app)
         XCTAssertTrue(paperEdit.isSelected, "切换夜间外观应保留主题并明确标记选中状态")
-        screenshot(app, "听页-波尔多-夜间最大字号")
+        screenshot(app, "听页-吉维尼睡莲-夜间最大字号")
         reveal(day, in: app)
         XCTAssertTrue(tapOptionUntilSelected("appearance.light", in: app, landmark: settingsBar), "精品主题应可切回日间外观")
     }
@@ -1591,7 +1591,7 @@ final class DesignFlowTests: XCTestCase {
         let paper = app.buttons["reader.paper.moss"]
         revealTypographyControl(paper, in: app)
         paper.tap()
-        waitForReadingCondition({ paper.isSelected }, "苔庭应保存为当前纸色")
+        waitForReadingCondition({ paper.isSelected }, "竹影青瓷应保存为当前纸色")
         app.buttons["完成"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         reveal(app.buttons["appearance.dark"], in: app)
@@ -1621,7 +1621,7 @@ final class DesignFlowTests: XCTestCase {
         resume.tap()
         waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "从书房应重开同一本 TXT")
         setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
-        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "巴黎情书应恢复已保存的章节")
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "蒙马特画室应恢复已保存的章节")
         assertManualReadingPreferences(fontSize, in: app)
     }
 
@@ -1640,7 +1640,7 @@ final class DesignFlowTests: XCTestCase {
         resume.tap()
         let reopened = epubWeb(in: app)
         waitForOriginalChapter(title, in: reopened, app: app)
-        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "普罗旺斯假日应恢复已保存的 EPUB 章节")
+        waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "诺曼底海风应恢复已保存的 EPUB 章节")
         assertManualReadingPreferences(fontSize, in: app)
     }
 
@@ -1670,10 +1670,10 @@ final class DesignFlowTests: XCTestCase {
                                 "上一句应恢复跟读文字和进度")
         XCTAssertTrue(toggle.label.contains("继续朗读"))
         toggle.tap()
-        waitForReadingCondition({ toggle.label.contains("暂停朗读") }, "午夜巴黎应继续播放")
+        waitForReadingCondition({ toggle.label.contains("暂停朗读") }, "歌剧魅影应继续播放")
         toggle.tap()
         waitForReadingCondition({ toggle.label.contains("继续朗读") && current.exists }, "暂停后仍应保留当前句")
-        screenshot(app, "精品主题-午夜巴黎-暂停跟读")
+        screenshot(app, "精品主题-歌剧魅影-暂停跟读")
     }
 
     private func selectEditionFromShelf(_ id: String, in app: XCUIApplication) {
@@ -1711,7 +1711,7 @@ final class DesignFlowTests: XCTestCase {
         let paper = app.buttons["reader.paper.moss"]
         revealTypographyControl(paper, in: app)
         paper.tap()
-        waitForReadingCondition({ paper.isSelected }, "先手选苔庭纸色")
+        waitForReadingCondition({ paper.isSelected }, "先手选竹影青瓷纸色")
         app.buttons["完成"].tap()
         return saved
     }
@@ -1742,7 +1742,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(systemFont.isSelected)
         revealTypographyControl(app.buttons["reader.paper.terracotta"], in: app)
         app.buttons["reader.paper.terracotta"].tap()
-        waitForReadingCondition({ app.buttons["reader.paper.terracotta"].isSelected }, "赤陶书刊应在纸色网格中选中")
+        waitForReadingCondition({ app.buttons["reader.paper.terracotta"].isSelected }, "宣纸朱印应在纸色网格中选中")
         app.buttons["完成"].tap()
         waitForOriginalChapter("第一章 · 纸上的风景", in: web, app: app)
         openEPUBChapter("第二章 · 安静的回声", in: app)

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="622" height="622" viewBox="0 0 622 622"><rect width="622" height="622" rx="96" fill="#BFE0F2"/>
+      <circle cx="140" cy="130" r="56" fill="#F2C978" stroke="#17263D" stroke-width="6"/>
+      <path d="M380 120 q16 -16 32 0 q16 -16 32 0 M470 190 q12 -12 24 0 q12 -12 24 0" fill="none" stroke="#17263D" stroke-width="6" stroke-linecap="round"/>
+      <rect x="0" y="380" width="622" height="160" fill="#1F3F7A" opacity=".55"/>
+      <path d="M0 390 q40 -24 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+      <path d="M0 470 q40 -24 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity=".8"/>
+      <rect x="0" y="530" width="622" height="92" fill="#F2C978"/>
+      <rect x="0" y="540" width="622" height="10" fill="#1F3F7A" opacity=".85"/><rect x="0" y="560" width="622" height="10" fill="#1F3F7A" opacity=".85"/><rect x="0" y="580" width="622" height="10" fill="#1F3F7A" opacity=".85"/><rect x="0" y="600" width="622" height="10" fill="#1F3F7A" opacity=".85"/>
+      <path d="M150 330 L230 330 L210 250 L170 250Z" fill="#FFFFFF" stroke="#17263D" stroke-width="7"/>
+      <path d="M100 330 h180 l-30 40 h-120z" fill="#D9473F" stroke="#17263D" stroke-width="7"/>
+      <path d="M190 330 V200" stroke="#17263D" stroke-width="6"/>
+      <g>
+        <path d="M400 520 L430 200 L480 520Z" fill="#FFFFFF" stroke="#17263D" stroke-width="8"/>
+        <path d="M418 330 L450 330 L456 400 L412 400Z M408 450 L466 450 L472 520 L402 520Z" fill="#D9473F"/>
+        <path d="M400 520 L430 200 L480 520Z" fill="none" stroke="#17263D" stroke-width="8" stroke-linejoin="round"/>
+        <rect x="410" y="160" width="42" height="44" rx="4" fill="#F2C978" stroke="#17263D" stroke-width="7"/>
+        <path d="M402 160 l29 -30 29 30z" fill="#D9473F" stroke="#17263D" stroke-width="7" stroke-linejoin="round"/>
+        <path d="M452 180 L570 140 L570 220Z" fill="#F2C978" opacity=".55"/>
+      </g></svg>

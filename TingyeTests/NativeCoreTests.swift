@@ -46,22 +46,22 @@ final class NativeCoreTests: XCTestCase {
         forEachThemeTrait { direction, traits in
             let dark = traits.userInterfaceStyle == .dark
             let expected: (background: UInt32, accent: UInt32) = switch direction {
-            case .terracotta: dark ? (0x271C19, 0xF3AA8E) : (0xF5F2EA, 0x813B30)
-            case .moss: dark ? (0x202C24, 0xABD5B2) : (0xEDF2E8, 0x345A45)
-            case .press: dark ? (0x22211F, 0xE7DDC2) : (0xF6F5EF, 0x2B2925)
-            case .night: (0x1E2B38, 0xECC681)
-            case .paperEdit: dark ? (0x211722, 0xEFA3B2) : (0xF6EEE0, 0x701F30)
-            case .distantPeaks: dark ? (0x1C1815, 0xE8C96F) : (0xFAF4E6, 0x7A5510)
-            case .soundField: (0x131022, 0xEFC96E)
-            case .swissGrid: dark ? (0x111827, 0xA9C6F2) : (0xF5F8FC, 0x1D4FA3)
-            case .parisLove: dark ? (0x2C1A2C, 0xFF9EB9) : (0xFFF0EA, 0xA12C55)
-            case .leftBankCafe: dark ? (0x1C2A25, 0x93D6AC) : (0xF5F0DB, 0x2F6B4A)
-            case .seineNight: (0x151A3E, 0xFFCB5C)
-            case .provenceHoliday: dark ? (0x261B33, 0xC9A0F0) : (0xF6EFDD, 0x7442A8)
-            case .mangaShonen: dark ? (0x1A1512, 0xFF6B52) : (0xFFF8EA, 0xC42517)
-            case .mangaShojo: dark ? (0x1E1419, 0xFF8FBB) : (0xFFF5F9, 0xC22556)
-            case .mangaNoir: (0x0F0F16, 0xFFC93C)
-            case .mangaPop: dark ? (0x191919, 0x74C0FC) : (0xFFDF4E, 0x0F53A8)
+            case .terracotta: dark ? (0x221B18, 0xF59E89) : (0xF7F2E7, 0xA3301F)
+            case .moss: dark ? (0x17241F, 0x8FD6BE) : (0xECF3EE, 0x1F6B57)
+            case .press: dark ? (0x1A1B1D, 0xE4E7EC) : (0xF4F4F2, 0x1E2530)
+            case .night: (0x14202A, 0xF2B65E)
+            case .paperEdit: dark ? (0x172221, 0x93D3C7) : (0xF1F4EE, 0x24675F)
+            case .distantPeaks: dark ? (0x1F1716, 0xF2AC8E) : (0xFAF1EB, 0x94452F)
+            case .soundField: (0x1A0F14, 0xF0C987)
+            case .swissGrid: dark ? (0x0F1B26, 0x8CCBF2) : (0xF3F8FB, 0x0B5A8C)
+            case .parisLove: dark ? (0x231A22, 0xFF9C8F) : (0xFBF3E9, 0xB0322E)
+            case .leftBankCafe: dark ? (0x241C14, 0xF2B872) : (0xFBF4E3, 0x8A4B12)
+            case .seineNight: (0x0E1433, 0xFFB86B)
+            case .provenceHoliday: dark ? (0x121C2A, 0x9DB9F0) : (0xF2F6F8, 0x1F3F7A)
+            case .mangaShonen: dark ? (0x16181A, 0xFF9447) : (0xF1F2F0, 0xB34700)
+            case .mangaShojo: dark ? (0x1B1526, 0xCDA8FF) : (0xF8F4FF, 0x6E35B8)
+            case .mangaNoir: (0x0B0D12, 0x3EF0DC)
+            case .mangaPop: dark ? (0x141C16, 0xFF8A75) : (0xEAF6E6, 0xC2331F)
             }
             assertColor(Theme.bg, UIColor(hex: expected.background), traits, "background")
             assertColor(Theme.accent, UIColor(hex: expected.accent), traits, "accent")
@@ -121,7 +121,7 @@ final class NativeCoreTests: XCTestCase {
                 defaults.set(raw, forKey: key)
                 XCTAssertEqual(AppThemeDirection.current, theme, raw)
             }
-            let radii: [CGFloat] = [12, 21, 2, 16, 14, 18, 10, 22, 22, 7, 26, 24, 2, 12, 2, 0]
+            let radii: [CGFloat] = [12, 16, 8, 14, 18, 20, 12, 22, 20, 10, 26, 22, 3, 14, 2, 6]
             XCTAssertEqual(radii.count, AppThemeDirection.allCases.count, "防止 zip 截断遗漏新增主题")
             for (theme, radius) in zip(AppThemeDirection.allCases, radii) {
                 defaults.set(theme.rawValue, forKey: key)
@@ -318,7 +318,7 @@ final class NativeCoreTests: XCTestCase {
         }
     }
 
-    @MainActor func testEightEditionsKeepLegacyPapersAndBundleTheirArt() {
+    @MainActor func testAllThemesKeepLegacyPapersAndBundleTheirArt() {
         let current = ReaderPaper.choices(selected: ReaderPaper.followTheme)
         XCTAssertEqual(AppThemeDirection.allCases.count, 16)
         XCTAssertEqual(current.count, 16)
@@ -328,11 +328,11 @@ final class NativeCoreTests: XCTestCase {
             XCTAssertEqual(ReaderPreferences(paper: old.rawValue).kind, old)
         }
         XCTAssertEqual(AppThemeDirection.collection.map(\.directionTitle),
-                       ["波尔多", "凡尔赛", "塞纳河", "午夜巴黎", "巴黎情书", "左岸咖啡", "塞纳星夜", "普罗旺斯假日"])
+                       ["吉维尼睡莲", "香榭香氛", "蔚蓝海岸", "歌剧魅影", "蒙马特画室", "晨间面包坊", "国庆烟火", "诺曼底海风"])
         XCTAssertEqual(AppThemeDirection.allCases.map(\.directionTitle),
-                       ["赤陶书刊", "苔庭", "铅字", "夜航", "波尔多", "凡尔赛", "塞纳河", "午夜巴黎",
-                        "巴黎情书", "左岸咖啡", "塞纳星夜", "普罗旺斯假日", "热血少年", "少女星光", "暗夜推理", "波普涂鸦"])
-        for theme in AppThemeDirection.collection + AppThemeDirection.manga {
+                       ["宣纸朱印", "竹影青瓷", "墨白", "夜读灯", "吉维尼睡莲", "香榭香氛", "蔚蓝海岸", "歌剧魅影",
+                        "蒙马特画室", "晨间面包坊", "国庆烟火", "诺曼底海风", "机甲出击", "魔法少女", "赛博霓虹", "四格日常"])
+        for theme in AppThemeDirection.allCases {
             XCTAssertNotNil(UIImage(named: theme.artworkName), theme.rawValue)
         }
         XCTAssertEqual(AppThemeDirection.seineNight.previewColorScheme, .dark)
@@ -344,6 +344,21 @@ final class NativeCoreTests: XCTestCase {
                 XCTAssertTrue(Theme.jacket(original, bookID: id) === original)
             }
             XCTAssertNil(Theme.jacket(nil, bookID: "imported-book"))
+        }
+    }
+
+    @MainActor func testFollowingFixedDarkThemeDoesNotReplaceIndependentReaderPaper() {
+        withDirectionDefaults { defaults, key in
+            let manual = ReaderPreferences(paper: "moss")
+            let light = manual.kind.resolve(darkAppearance: false, alwaysLight: true)
+            for theme in [AppThemeDirection.soundField, .seineNight, .mangaNoir] {
+                defaults.set(theme.rawValue, forKey: key)
+                let following = ReaderPreferences().kind
+                XCTAssertEqual(following.rawValue, theme.rawValue)
+                XCTAssertTrue(following.resolve(darkAppearance: true, alwaysLight: true).isDark)
+                XCTAssertEqual(manual.kind, .moss)
+                XCTAssertEqual(manual.kind.resolve(darkAppearance: true, alwaysLight: true), light)
+            }
         }
     }
 

@@ -30,11 +30,9 @@ view.addEventListener('relocate', e => {
   send({ type: 'relocated', fraction: d.fraction ?? 0,
          label: d.tocItem?.label ?? '', page: d.pageItem?.label ?? '' })
 })
-view.addEventListener('load', e => {
-  // 内链跳转在宿主内完成，避免 WKWebView 顶层导航离开宿主页。
-  try { e.preventDefault?.() } catch {}
-})
-window.openBook = async (path, fraction) => {
+let sectionLoaded = false
+view.addEventListener('load', () => { sectionLoaded = true })
+window.openBook = async (path, fraction, name) => {
   try {
     // 宿主预取（同源），拿到明确状态码诊断；再以 File 交给 foliate，避免其内部二次 fetch。
     const res = await fetch(path)
@@ -47,12 +45,16 @@ window.openBook = async (path, fraction) => {
       send({ type: 'error', message: '书籍文件为空' })
       return
     }
-    const name = decodeURIComponent(path.split('/').pop() || 'book')
+    // The retained file is named source.epub regardless of its format. Foliate sniffs
+    // BOOKMOBI bytes; other formats such as FB2 also rely on the File's logical name.
+    sectionLoaded = false
     await view.open(new File([blob], name))
     applyStyles(lastStyles)
+    if (fraction > 0) { try { await view.goToFraction(fraction) } catch {} }
+    if (!sectionLoaded) await view.init({})
+    if (!sectionLoaded) throw new Error('书籍未能加载可阅读页面')
     send({ type: 'bookReady', toc: flat(view.book?.toc),
            sections: view.book?.sections?.length ?? 0 })
-    if (fraction > 0) { try { await view.goToFraction(fraction) } catch {} }
   } catch (e) {
     send({ type: 'error', message: String(e && e.message || e) })
   }
@@ -75,6 +77,7 @@ function applyStyles(s) {
   } catch {}
 }
 window.jumpTo = href => view.goTo(href).catch(e => send({ type: 'error', message: String(e) }))
+window.jumpToStart = () => window.jumpTo(view.book.sections.findIndex(section => section.linear !== 'no'))
 window.goToFraction = f => view.goToFraction(f).catch(() => {})
 </script>
 </body>

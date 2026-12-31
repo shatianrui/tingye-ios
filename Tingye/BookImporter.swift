@@ -72,7 +72,8 @@ enum BookImporter {
         if format == .mobi {
             // 保留原件供 foliate-js 渲染 KF8/AZW3；老 MOBI 仍转原生章节作回退。
             let source = try EPUBSourceStaging(copying: url)
-            return Imported(book: try MobiReader.book(url, fallbackTitle: title).validated(), source: source)
+            let book = try MobiReader.book(source.url, fallbackTitle: title, originalExtension: ext)
+            return Imported(book: try book.validated(), source: source)
         }
         if ext == "fb2" {
             let source = try EPUBSourceStaging(copying: url)

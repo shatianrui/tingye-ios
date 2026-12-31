@@ -70,23 +70,45 @@ final class FullTextIndex: @unchecked Sendable {
     @discardableResult
     func sync(ids: [String], disk: LibraryDisk) throws -> Set<String> {
         var loaded: Set<String> = []
-        let books = ids.lazy.compactMap { id -> Book? in
-            guard !Task.isCancelled else { return nil }
-            return autoreleasepool {
-                guard let file = try? disk.file(id),
-                      let data = try? Data(contentsOf: file, options: .mappedIfSafe),
-                      let book = try? JSONDecoder().decode(Book.self, from: data).validated(),
-                      book.id == id else { return nil }
-                loaded.insert(id)
-                return book
+        try update { known in
+            for id in ids {
+                try Task.checkCancellation()
+                try autoreleasepool {
+                    guard let file = try? disk.file(id), let version = Self.fileVersion(file) else { return }
+                    if known[id] != version {
+                        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+                              let book = try? JSONDecoder().decode(Book.self, from: data).validated(),
+                              book.id == id, Self.fileVersion(file) == version else { return }
+                        try replace(book, signature: version)
+                    }
+                    known.removeValue(forKey: id)
+                    loaded.insert(id)
+                }
             }
         }
-        try sync(books: books)
         return loaded
+    }
+
+    private static func fileVersion(_ file: URL) -> String? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
+              attrs[.type] as? FileAttributeType == .typeRegular,
+              let size = attrs[.size] as? NSNumber, let inode = attrs[.systemFileNumber] as? NSNumber,
+              let modified = attrs[.modificationDate] as? Date else { return nil }
+        return "file-v1:\(inode):\(size):\(modified.timeIntervalSinceReferenceDate)"
     }
 
     /// 逐本消费；未读到的书（包括已隐藏、已删除和读取失败）不保留旧索引。
     func sync<Books: Sequence>(books: Books) throws where Books.Element == Book {
+        try update { known in
+            for book in books {
+                try Task.checkCancellation()
+                let sig = Self.signature(book)
+                if known.removeValue(forKey: book.id) != sig { try replace(book, signature: sig) }
+            }
+        }
+    }
+
+    private func update(_ apply: (inout [String: String]) throws -> Void) throws {
         lock.lock(); defer { lock.unlock() }
         try Task.checkCancellation()
         try exec("BEGIN IMMEDIATE")
@@ -101,31 +123,30 @@ final class FullTextIndex: @unchecked Sendable {
         }
         sqlite3_finalize(select)
         guard status == SQLITE_DONE else { throw ReaderError.message("无法读取全文索引。") }
-        for book in books {
-            try Task.checkCancellation()
-            let sig = Self.signature(book)
-            if known.removeValue(forKey: book.id) == sig { continue }
-            try remove(bookID: book.id)
-            let insert = try prepare("INSERT INTO pages(bookID, title, chapter, body) VALUES(?,?,?,?)")
-            for (i, ch) in book.chapters.enumerated() where !ch.text.isEmpty {
-                bind(insert, 1, book.id)
-                bind(insert, 2, book.title)
-                bind(insert, 3, "\(i)|\(ch.title)")
-                bind(insert, 4, ch.text)
-                try writeRow(insert)
-                sqlite3_reset(insert)
-            }
-            sqlite3_finalize(insert)
-            let meta = try prepare("INSERT OR REPLACE INTO meta(bookID, sig) VALUES(?,?)")
-            bind(meta, 1, book.id)
-            bind(meta, 2, sig)
-            try writeRow(meta)
-            sqlite3_finalize(meta)
-        }
+        try apply(&known)
         try Task.checkCancellation()
         for id in known.keys { try remove(bookID: id) }
         try exec("COMMIT")
         committed = true
+    }
+
+    private func replace(_ book: Book, signature: String) throws {
+        try remove(bookID: book.id)
+        let insert = try prepare("INSERT INTO pages(bookID, title, chapter, body) VALUES(?,?,?,?)")
+        for (i, ch) in book.chapters.enumerated() where !ch.text.isEmpty {
+            bind(insert, 1, book.id)
+            bind(insert, 2, book.title)
+            bind(insert, 3, "\(i)|\(ch.title)")
+            bind(insert, 4, ch.text)
+            try writeRow(insert)
+            sqlite3_reset(insert)
+        }
+        sqlite3_finalize(insert)
+        let meta = try prepare("INSERT OR REPLACE INTO meta(bookID, sig) VALUES(?,?)")
+        bind(meta, 1, book.id)
+        bind(meta, 2, signature)
+        try writeRow(meta)
+        sqlite3_finalize(meta)
     }
 
     private func remove(bookID: String) throws {

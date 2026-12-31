@@ -34,6 +34,8 @@
 
 协调 accessor 只负责同步复制，不把 async Task 脱离 accessor 后继续读取 provider URL，也不阻塞主线程等待异步 Readium。scope 包住完整 await；本机复制返回 startAccessing=false 不是错误，也不会调用不匹配的 stop。
 
+已入库 PDF 和漫画的普通打开直接使用应用保存的原件，不把整本转回 Base64。PDF 打开前分块校验，PDFKit 从文件载入；漫画按需校验当前页并预取邻页。只有旧版内嵌资源在首次打开时需要迁移，兼容接口和备份仍保留完整数据。
+
 API 依据：[Apple 文档选择器](https://developer.apple.com/documentation/uikit/uidocumentpickerviewcontroller)、[复制选择器初始化](https://developer.apple.com/documentation/uikit/uidocumentpickerviewcontroller/init(foropeningcontenttypes:ascopy:))、[文件协调读取](https://developer.apple.com/documentation/foundation/nsfilecoordinator/coordinate(readingitemat:options:error:byaccessor:))。API 文档核对不代表设备行为已验证。
 
 ## 新增回归（源码已加入，iOS 尚未执行）

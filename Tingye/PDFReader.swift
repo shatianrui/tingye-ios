@@ -31,7 +31,7 @@ enum PDFContentBounds {
 }
 
 struct PDFReader: UIViewRepresentable {
-    let data: Data
+    let document: PDFDocument
     let bookID: String
     @Binding var page: Int
     /// TY-18：仅用户驱动的翻页（滚动/轻扫）回调；程序化 go(to:) 与绑定一致，不触发。
@@ -48,7 +48,7 @@ struct PDFReader: UIViewRepresentable {
 #else
         let view = PDFView()
 #endif
-        view.document = PDFDocument(data: data)
+        view.document = document
         // 不再 autoScales 整页适宽：整页连大白边一起塞进屏宽正是原版模式字小的主因。
         // 改为手动管理缩放：默认按内容边界适宽（裁掉白边、放大版心），见 Coordinator.applyInitialScale。
         view.autoScales = false

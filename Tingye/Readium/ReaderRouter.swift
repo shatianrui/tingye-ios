@@ -9,7 +9,7 @@ enum ReaderRouter {
         let format = book.format.uppercased()
         if format == "EPUB" { return .epub }
         // MOBI 系保留原件时走 foliate-js（KF8/AZW3 自研解析覆盖不了）；旧书无原件回退原生。
-        if ["MOBI", "AZW", "AZW3", "PRC"].contains(format) { return book.epubSource != nil ? .foliate : .native }
+        if ["MOBI", "AZW", "AZW3", "PRC"].contains(format) { return book.epubSource != nil || book.requiresMobiSource ? .foliate : .native }
         if format == "FB2" { return .foliate }
         return .native
     }
@@ -32,7 +32,7 @@ struct RoutedReaderView: View {
         case .native: ReaderView(book: book, player: model.player)
         case .epub: epubjsExperimental && !speechSession ? AnyView(EPUBJSReaderView(book: book)) : AnyView(ReadiumReaderView(book: book))
         case .foliate:
-            if !speechSession && (book.format.uppercased() == "FB2" || foliateEnabled) {
+            if book.requiresMobiSource || (!speechSession && (book.format.uppercased() == "FB2" || foliateEnabled)) {
                 FoliateReaderView(book: book)
             } else {
                 ReaderView(book: book, player: model.player)

@@ -523,19 +523,23 @@ export class MOBI extends PDB {
         await super.open(file)
         // TODO: if (this.pdb.type === 'TEXt')
         this.headers = this.#getHeaders(await super.loadRecord(0))
+        if (this.headers.palmdoc.encryption) throw new Error('这本书有 DRM 加密，无法阅读。')
         this.#resourceStart = this.headers.mobi.resourceStart
         let isKF8 = this.headers.mobi.version >= 8
         if (!isKF8) {
             const boundary = this.headers.exth?.boundary
             if (boundary < 0xffffffff) try {
                 // it's a "combo" MOBI/KF8 file; try to open the KF8 part
-                this.headers = this.#getHeaders(await super.loadRecord(boundary))
+                const headers = this.#getHeaders(await super.loadRecord(boundary))
+                if (headers.mobi.version < 8) throw new Error('Invalid KF8 header')
+                this.headers = headers
                 this.#start = boundary
                 isKF8 = true
             } catch (e) {
                 console.warn(e)
                 console.warn('Failed to open KF8; falling back to MOBI')
             }
+            if (this.headers.palmdoc.encryption) throw new Error('这本书有 DRM 加密，无法阅读。')
         }
         await this.#setup()
         return isKF8 ? new KF8(this).init() : new MOBI6(this).init()
@@ -1043,7 +1047,7 @@ class KF8 {
             console.warn(e)
         }
 
-        const { exth } = this.mobi.headers
+        const exth = this.mobi.headers.exth ?? {}
         this.dir = exth.pageProgressionDirection
         this.rendition = {
             layout: exth.fixedLayout === 'true' ? 'pre-paginated' : 'reflowable',

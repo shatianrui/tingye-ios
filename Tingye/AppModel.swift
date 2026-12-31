@@ -106,18 +106,16 @@ private final class LibraryIndexGate: @unchecked Sendable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var entries: [ShelfEntry] = [] {
-        didSet { catalogWrites.entriesChanged() }
-    }
+    @Published var entries: [ShelfEntry] = []
     /// 需要处理的错误；普通成功使用 notice，不再要求点确认。
     @Published var message: String?
     @Published var notice: AppNotice?
     @Published private(set) var importReport: ImportReport?
     @Published private(set) var importStage: String?
-    private var importCancelled = false
+    private var activeImportToken: UUID?
     func cancelImport() {
-        guard importReport?.finished == false else { return }
-        importCancelled = true
+        guard activeImportToken != nil, importReport?.finished == false else { return }
+        activeImportToken = nil
         importStage = "正在取消，已保存的书籍会保留…"
     }
     private var noticeTask: Task<Void, Never>?
@@ -220,8 +218,6 @@ final class AppModel: ObservableObject {
         self?.entries ?? []
     }, disk: { [weak self] in
         self?.disk
-    }, write: { disk, entries in
-        try disk.saveCatalog(entries)
     }, onFailure: { [weak self] error in
         self?.message = "阅读位置保存失败：" + error.localizedDescription
     })
@@ -274,9 +270,15 @@ final class AppModel: ObservableObject {
         max(entry.lastReadAt ?? 0, entry.progress.updatedAt)
     }
 
-    init(disk suppliedDisk: LibraryDisk? = nil, progressSync: ProgressSync? = nil) {
+    private let prepareImportPublication: @Sendable (LibraryDisk, Book, EPUBSourceStaging?) throws -> PreparedPublicationWrite
+
+    init(disk suppliedDisk: LibraryDisk? = nil, progressSync: ProgressSync? = nil,
+         prepareImportPublication: @escaping @Sendable (LibraryDisk, Book, EPUBSourceStaging?) throws -> PreparedPublicationWrite = {
+             try $0.prepareImport($1, source: $2)
+         }) {
         owner = suppliedDisk?.root.lastPathComponent ?? LocalOwner.resolve()
         sync = progressSync ?? ProgressSync()
+        self.prepareImportPublication = prepareImportPublication
         do {
             if let suppliedDisk {
                 disk = suppliedDisk
@@ -341,6 +343,7 @@ final class AppModel: ObservableObject {
         var rows: [ShelfEntry]
         do { rows = try next.catalog() }
         catch {
+            catalogWrites.discardPending()
             disk = next
             libraryNeedsRecovery = true
             message = "书架目录无法读取，原书已保留。请到「备份与同步」从备份还原，或在「空间整理」尝试找回书籍。" + error.localizedDescription
@@ -375,6 +378,7 @@ final class AppModel: ObservableObject {
         if shouldMigrate || catalogChanged { try next.saveCatalog(rows) }
         if shouldMigrate { try Data("complete".utf8).write(to: migrationMarker, options: .atomic) }
         readiumPublicationStore = nil
+        catalogWrites.discardPending()
         disk = next; entries = rows
         readingSeconds = UserDefaults.standard.dictionary(forKey: "reading.seconds." + owner) as? [String: Double] ?? [:]
         loadSessions()
@@ -384,6 +388,8 @@ final class AppModel: ObservableObject {
     /// 目录损坏/缺失时的显式找回：扫描原书重建目录。找回的书默认隐藏，避免把未知隐私状态的书直接公开。
     func recoverLibraryFromDisk() async {
         guard let disk, libraryNeedsRecovery, !busy else { return }
+        // Recovery owns the catalog until it returns; no scheduled snapshot may recreate it.
+        catalogWrites.discardPending()
         busy = true; activity = "正在扫描原书并重建书架目录…"; activeBookWrites += 1
         defer { busy = false; activity = ""; activeBookWrites -= 1 }
         let current = entries
@@ -422,9 +428,8 @@ final class AppModel: ObservableObject {
         }
         guard changed else { return }
         do {
-            try disk?.saveCatalog(next)
+            try saveCatalogTransaction(next)
             entries = next
-            catalogWrites.markCommitted()
         } catch { message = "读完状态保存失败：" + error.localizedDescription }
     }
 
@@ -540,7 +545,7 @@ final class AppModel: ObservableObject {
         // 幂等：已呈现同一本书、或同一本书的打开任务仍在途中，直接返回，不取消重开。
         if selectedBook?.id == entry.id || openInFlightID == entry.id { return }
         scheduleLocatorMigration(entry.id)
-        if let cached = cache[entry.id] {
+        if let cached = cache[entry.id], !cached.isPDF, cached.fields["comic"]?.bool != true {
             openTask?.cancel(); openTask = nil
             openInFlightID = nil
             readerJump = jump
@@ -573,7 +578,7 @@ final class AppModel: ObservableObject {
             }
             guard let self, !Task.isCancelled, self.publicationGeneration[entry.id] == publication else { return }
             do {
-                let loaded = try await self.loadBook(entry.id)
+                let loaded = try await self.loadBook(entry.id, purpose: .reader)
                 try Task.checkCancellation()
                 guard self.presentableEntry(entry.id) != nil else { return }
                 self.readerJump = jump
@@ -584,17 +589,38 @@ final class AppModel: ObservableObject {
             }
         }
     }
-    /// 在后台读取并解码：多图 EPUB 的书籍文件可达上百 MB，放在主线程会让翻开时整屏卡住。
+    private enum BookLoadPurpose: Equatable, Sendable { case compatible, reader, metadata }
+
     func loadBook(_ id: String) async throws -> Book {
+        try await loadBook(id, purpose: .compatible)
+    }
+
+    func loadBookMetadata(_ id: String) async throws -> Book {
+        try await loadBook(id, purpose: .metadata)
+    }
+
+    /// 在后台读取并解码：多图 EPUB 的书籍文件可达上百 MB，放在主线程会让翻开时整屏卡住。
+    private func loadBook(_ id: String, purpose: BookLoadPurpose) async throws -> Book {
         try requireWritableLibrary()
-        if let value = cache[id] { return value }
+        if let value = cache[id], purpose != .reader || (!value.isPDF && value.fields["comic"]?.bool != true) {
+            return value
+        }
         guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
         let generation = libraryGeneration, publication = publicationGeneration[id]
-        let result = await Task.detached(priority: .userInitiated) { try disk.read(id) }.result
+        let result = await Task.detached(priority: .userInitiated) {
+            switch purpose {
+            case .compatible: return try disk.read(id)
+            case .reader: return try disk.readForReader(id)
+            case .metadata: return try disk.readForMetadata(id)
+            }
+        }.result
         // 单本删除或同 ID 换源不改变整库代际，旧读取结果也不能回填正文缓存。
         guard !restoringLibrary, generation == libraryGeneration, publication == publicationGeneration[id] else { throw CancellationError() }
         let value = try result.get()
-        remember(value); return value
+        if purpose == .compatible || (purpose == .reader && !value.isPDF && value.fields["comic"]?.bool != true) {
+            remember(value)
+        }
+        return value
     }
     func book(_ id: String) throws -> Book {
         try requireWritableLibrary()
@@ -810,7 +836,7 @@ final class AppModel: ObservableObject {
                     let cover = data.flatMap(UIImage.init(data:))
                     pending.append(IndexBatchItem(id: id, category: meta.category, cover: cover, counts: nil, intro: nil))
                 } else {
-                    guard let book = available[id] ?? (try? disk.read(id)) else { continue }
+                    guard let book = available[id] ?? (try? disk.readForMetadata(id)) else { continue }
                     guard !Task.isCancelled else { break }
                     let counts = counted.contains(id) ? nil : book.chapters.map { Sentence.split($0.text).count }
                     let category = book.fields["category"]?.string
@@ -845,21 +871,23 @@ final class AppModel: ObservableObject {
         return indexTasks[taskID]
     }
     /// 写入新导入的书籍。编码、校验与逐章分句在后台进行，大书导入不阻塞界面。
-    func add(_ input: Book, progress: ReadingProgress = .init(), source: EPUBSourceStaging? = nil) async throws {
+    func add(_ input: Book, progress: ReadingProgress = .init(), source: EPUBSourceStaging? = nil,
+             importToken: UUID? = nil) async throws {
         try requireWritableLibrary()
+        try checkImportCancellation(importToken)
         activeBookWrites += 1; defer { activeBookWrites -= 1 }
         guard let disk else { throw ReaderError.message("本机书架尚未就绪。") }
         guard publicationWrites.insert(input.id).inserted else { throw ReaderError.message("这本书正在保存，请稍后重试。") }
         defer { publicationWrites.remove(input.id) }
-        let generation = libraryGeneration, captured = owner
+        let generation = libraryGeneration, captured = owner, prepare = prepareImportPublication
         let prepared = try await Task.detached(priority: .userInitiated) {
-            try disk.prepareImport(input, source: source)
+            try prepare(disk, input, source)
         }.value
-        try Task.checkCancellation(); try checkOwner(captured)
+        try checkImportCancellation(importToken); try checkOwner(captured)
         guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
         let book = prepared.book
         var entry = await Task.detached(priority: .userInitiated) { ShelfEntry(book: book, progress: progress) }.value
-        try Task.checkCancellation(); try checkOwner(captured)
+        try checkImportCancellation(importToken); try checkOwner(captured)
         guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
         // 同 ID 书被替换（构建 142）：此前新条目会把旧书的书签、划线与听书位置一并清掉。
         // 现在带锚点的标注按新书内容重定位后保留；导入自带进度（备份 JSON，updatedAt > 0）
@@ -886,8 +914,10 @@ final class AppModel: ObservableObject {
         entry = LocatorMigration.invalidated(entry)
         var updated = entries.filter { $0.id != book.id }
         updated.insert(entry, at: 0)
-        try disk.commitImport(prepared, catalog: updated)
-        catalogWrites.markCommitted()
+        try catalogWrites.transaction {
+            try checkImportCancellation(importToken)
+            try disk.commitImport(prepared, catalog: updated)
+        }
         entries = updated; forget(book.id); remember(book)
         if player.book?.id == book.id { player.stop() }
         publicationGeneration[book.id] = UUID()
@@ -895,12 +925,18 @@ final class AppModel: ObservableObject {
         indexLibrary(); scheduleLocatorMigration(book.id)
     }
     func scheduleCatalogSave() {
-        guard !restoringLibrary else { return }
+        guard !restoringLibrary, !libraryNeedsRecovery else { return }
         catalogWrites.schedule()
+    }
+    func saveCatalogTransaction(_ entries: [ShelfEntry]) throws {
+        try requireWritableLibrary()
+        try catalogWrites.transaction {
+            if let disk { try disk.saveCatalog(entries) }
+        }
     }
     private func commitCatalogSave() throws {
         guard !restoringLibrary else { return }
-        catalogWrites.commit()
+        try catalogWrites.commit()
     }
     private func flushCatalogSave() {
         do { try commitCatalogSave() }
@@ -977,8 +1013,7 @@ final class AppModel: ObservableObject {
                                                   anchor: locatorAnchor(bookID: id, chapter: chapter, position: position),
                                                   locator: locator, locatorVersion: locator == nil ? nil : LocatorBridge.version, publicationRevision: revision)) }
         do {
-            try disk?.saveCatalog(next)
-            catalogWrites.markCommitted()
+            try saveCatalogTransaction(next)
             entries = next; scheduleLocatorMigration(id)
         } catch { message = error.localizedDescription }
     }
@@ -988,8 +1023,7 @@ final class AppModel: ObservableObject {
         var next = entries
         next.removeAll { $0.id == id }
         // Roll back catalog, Book and source together if any part of deletion fails.
-        try disk?.remove(id, catalog: next)
-        catalogWrites.markCommitted()
+        try catalogWrites.transaction { try disk?.remove(id, catalog: next) }
         if entries.first(where: { $0.id == id })?.isHidden == true { eraseSessions(for: id) }
         entries = next; forget(id)
         publicationGeneration[id] = UUID()
@@ -1075,7 +1109,7 @@ final class AppModel: ObservableObject {
     }
     /// 原始文件重复导入才短路；听页备份必须继续走同 ID 替换、进度与标注保留语义。
     /// 旧目录只检查同名同作者同格式且缺身份的候选，不为一次导入扫描整座书库。
-    private func existingVersion(of book: Book, source: EPUBSourceStaging?) async -> ShelfEntry? {
+    private func existingVersion(of book: Book, source: EPUBSourceStaging?, importToken: UUID) async throws -> ShelfEntry? {
         guard let identity = source?.sha256.lowercased() ?? ShelfEntry.identity(for: book) else { return nil }
         if let match = entries.first(where: {
             $0.local && $0.contentIdentity == identity && $0.format.caseInsensitiveCompare(book.format) == .orderedSame
@@ -1087,8 +1121,9 @@ final class AppModel: ObservableObject {
         }
         for candidate in candidates {
             let id = candidate.id
-            guard let stored = try? await Task.detached(priority: .utility) { try disk.read(id) }.value,
-                  ShelfEntry.identity(for: stored) == identity else { continue }
+            let stored = try? await Task.detached(priority: .utility) { try disk.read(id) }.value
+            try checkImportCancellation(importToken)
+            guard let stored, ShelfEntry.identity(for: stored) == identity else { continue }
             guard let index = entries.firstIndex(where: { $0.id == id }) else { continue }
             entries[index].contentIdentity = identity
             scheduleCatalogSave()
@@ -1097,43 +1132,52 @@ final class AppModel: ObservableObject {
         return nil
     }
 
+    private func checkImportCancellation(_ token: UUID?) throws {
+        try Task.checkCancellation()
+        if let token, activeImportToken != token { throw CancellationError() }
+    }
+
     func importFiles(_ urls: [URL]) async throws {
         try requireWritableLibrary()
         guard !urls.isEmpty else { return }
         guard importReport?.finished != false else { throw ReaderError.message("已有导入任务，请等待完成后重试。") }
-        importCancelled = false
-        defer { importStage = nil; importCancelled = false }
+        let token = UUID()
+        activeImportToken = token
+        defer { importStage = nil; activeImportToken = nil }
         importReport = ImportReport(items: urls.map { ImportItem(name: $0.lastPathComponent) })
         // 解析中的导入也属于写入事务，防止旧文件在还原完成后才继续提交。
         activeBookWrites += 1; defer { activeBookWrites -= 1 }
         let captured = owner, generation = libraryGeneration
         var failures: [String] = []
         for (index, url) in urls.enumerated() {
-            if importCancelled || Task.isCancelled {
-                for remaining in index..<urls.count { importReport?.items[remaining].state = .failed("导入已取消") }
-                throw CancellationError()
-            }
-            importReport?.items[index].state = .importing
-            importStage = "正在解析第 \(index + 1) / \(urls.count) 本"
             do {
+                try checkImportCancellation(token)
+                importReport?.items[index].state = .importing
+                importStage = "正在解析第 \(index + 1) / \(urls.count) 本"
                 let secured = url.startAccessingSecurityScopedResource(); defer { if secured { url.stopAccessingSecurityScopedResource() } }
                 let imported = try await Task.detached(priority: .userInitiated) { try await BookImporter.readCoordinated(url) }.value
                 try checkOwner(captured)
                 guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
-                try Task.checkCancellation()
-                guard !importCancelled else { throw CancellationError() }
-                if url.pathExtension.lowercased() != "json",
-                   let existing = await existingVersion(of: imported.book, source: imported.source) {
+                try checkImportCancellation(token)
+                let existing: ShelfEntry?
+                if url.pathExtension.lowercased() == "json" { existing = nil }
+                else { existing = try await existingVersion(of: imported.book, source: imported.source, importToken: token) }
+                try checkImportCancellation(token)
+                if let existing {
                     importReport?.items[index].state = .imported(existing.id)
                     importReport?.items[index].skippedExistingID = existing.id
                     importStage = "《\(existing.title)》已在书架，跳过相同文件"
                     continue
                 }
                 importStage = "正在保存第 \(index + 1) / \(urls.count) 本"
-                try await add(imported.book, progress: imported.progress, source: imported.source)
+                try await add(imported.book, progress: imported.progress, source: imported.source, importToken: token)
                 importReport?.items[index].state = .imported(imported.book.id)
             } catch {
-                let reason = error is CancellationError ? "导入已取消" : error is DecodingError ? "文件内容无法解析，可能已损坏或不是有效的听页备份。请重新下载原文件后再导入。" : error.localizedDescription
+                if error is CancellationError || Task.isCancelled || activeImportToken != token {
+                    for remaining in index..<urls.count { importReport?.items[remaining].state = .failed("导入已取消") }
+                    throw CancellationError()
+                }
+                let reason = error is DecodingError ? "文件内容无法解析，可能已损坏或不是有效的听页备份。请重新下载原文件后再导入。" : error.localizedDescription
                 importReport?.items[index].state = .failed(reason)
                 failures.append(url.lastPathComponent + "：" + reason)
             }
@@ -1244,8 +1288,7 @@ final class AppModel: ObservableObject {
                 }
             }
             next[index] = LocatorMigration.invalidated(next[index])
-            try disk.commitImport(prepared, catalog: next)
-            catalogWrites.markCommitted()
+            try catalogWrites.transaction { try disk.commitImport(prepared, catalog: next) }
             entries = next
             forget(id); remember(value)
             publicationGeneration[id] = UUID()
@@ -1297,8 +1340,7 @@ final class AppModel: ObservableObject {
         var next = entries
         next[index] = plan.migrated
         let prepared = try disk.prepareImport(plan.replacement, source: nil)
-        try disk.commitImport(prepared, catalog: next)
-        catalogWrites.markCommitted()
+        try catalogWrites.transaction { try disk.commitImport(prepared, catalog: next) }
         entries = next
         forget(plan.bookID); remember(plan.replacement)
         publicationGeneration[plan.bookID] = UUID()
@@ -1429,7 +1471,7 @@ extension AppModel {
                       let snapshot = self.entries.first(where: { $0.id == id }) else { throw CancellationError() }
                 self.locatorMigration.set(.running, for: id)
                 try await Task.detached(priority: .utility) { try disk.snapshotForLocatorMigration(snapshot) }.value
-                let book = try await Task.detached(priority: .utility) { try disk.read(id) }.value
+                let book = try await Task.detached(priority: .utility) { try disk.readForMetadata(id) }.value
                 let bridge: LocatorBridge
                 var sessionFile: PublicationStore.SessionFile?
                 var store: PublicationStore?
@@ -1472,7 +1514,7 @@ extension AppModel {
                     }
                     if !passesNewerBook { next[index].progress.updatedAt = bumped }
                 }
-                try disk.saveCatalog(next)
+                try self.saveCatalogTransaction(next)
                 self.entries = next
                 try? disk.saveLocatorReceipt(receipt)
                 self.locatorMigration.committed(receipt)

@@ -8,7 +8,7 @@ import WebKit
 @MainActor
 class WebReaderHost: ObservableObject {
     var bookURL: URL? {
-        didSet { schemeHandler?.roots["book"] = bookURL?.deletingLastPathComponent() }
+        didSet { schemeHandler?.bookFile = bookURL }
     }
     var onMessage: (([String: Any]) -> Void)?
     private(set) var webView: WKWebView?
@@ -31,10 +31,8 @@ class WebReaderHost: ObservableObject {
         config.userContentController.add(WebReaderMessageHandler(host: self), name: handlerName)
         let handler = ReaderSchemeHandler()
         schemeHandler = handler
-        handler.roots = [
-            "res": Bundle.main.resourceURL!.appendingPathComponent(resDirName, isDirectory: true),
-            "book": bookURL?.deletingLastPathComponent() ?? FileManager.default.temporaryDirectory,
-        ]
+        handler.resourceRoot = Bundle.main.resourceURL?.appendingPathComponent(resDirName, isDirectory: true)
+        handler.bookFile = bookURL
         config.setURLSchemeHandler(handler, forURLScheme: ReaderSchemeHandler.scheme)
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
         web.backgroundColor = .white
@@ -50,21 +48,29 @@ class WebReaderHost: ObservableObject {
         loaded = true
         let web = ensureWebView()
         // 自定义 scheme 同源供给宿主资源与书籍原件（仅本地文件，无网络权限）
-        web.load(URLRequest(url: URL(string: "\(ReaderSchemeHandler.scheme)://res/index.html")!))
         pendingOpen = true
+        web.load(URLRequest(url: URL(string: "\(ReaderSchemeHandler.scheme)://res/index.html")!))
     }
 
     /// 宿主页 boot 后才调用 openBook，避免盲等竞态。
     func receive(_ msg: [String: Any]) {
         if (msg["type"] as? String) == "boot", pendingOpen, let bookURL {
             pendingOpen = false
-            webView?.evaluateJavaScript(openBookJS(bookURL: bookURL), completionHandler: nil)
+            webView?.evaluateJavaScript("void " + openBookJS(bookURL: bookURL)) { [weak self] _, error in
+                guard let error else { return }
+                self?.onMessage?(["type": "error", "message": error.localizedDescription])
+            }
         }
         onMessage?(msg)
     }
 
     func jump(href: String) {
         webView?.evaluateJavaScript("window.jumpTo(\(JS.quote(href)))", completionHandler: nil)
+    }
+
+    nonisolated static func explicitJump(_ jump: AppModel.ReaderJump?, for bookID: String) -> AppModel.ReaderJump? {
+        guard jump?.id == bookID else { return nil }
+        return jump
     }
 
     /// 阅读页关闭：停止加载并把网页从窗口移除，避免残留的 WKWebView 盖住书架。
@@ -392,17 +398,30 @@ struct WebTypographyView: View {
 }
 
 extension WebReaderHost {
+    nonisolated static func chapterLengths(_ chapters: [Chapter]) -> [Int] {
+        chapters.map { max(1, $0.text.count) }
+    }
+
+    nonisolated static func chapterFraction(_ chapter: Int, lengths: [Int]) -> Double {
+        guard !lengths.isEmpty else { return 0 }
+        let start = lengths.prefix(min(max(0, chapter), lengths.count - 1)).reduce(0, +)
+        return Double(start) / Double(lengths.reduce(0, +))
+    }
+
     /// 全书比例 → 最近的原生章节：按各章字数累加，取累计长度首次达到比例位置的章。
     nonisolated static func chapterIndex(fraction: Double, chapters: [Chapter]) -> Int {
-        guard !chapters.isEmpty else { return 0 }
-        let lengths = chapters.map { max(1, $0.text.count) }
+        chapterIndex(fraction: fraction, lengths: chapterLengths(chapters))
+    }
+
+    nonisolated static func chapterIndex(fraction: Double, lengths: [Int]) -> Int {
+        guard !lengths.isEmpty else { return 0 }
         let total = lengths.reduce(0, +)
-        let target = min(1, max(0, fraction)) * Double(total)
+        let target = normalizedFraction(fraction) * Double(total)
         var cumulative = 0
         for (index, length) in lengths.enumerated() {
             cumulative += length
-            if Double(cumulative) >= target { return index }
+            if Double(cumulative) > target { return index }
         }
-        return chapters.count - 1
+        return lengths.count - 1
     }
 }

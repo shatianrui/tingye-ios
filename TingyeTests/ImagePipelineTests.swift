@@ -64,6 +64,30 @@ final class ImagePipelineTests: XCTestCase {
         XCTAssertNil(missing)
     }
 
+    func testFileBackedComicReadsOnlyRequestedPageAndRejectsTamperedPage() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "comic-reader", base: base)
+        var book = makeBook()
+        var chapters = book.chapters
+        chapters.append(Chapter(title: "第 2 页", text: "", extras: ["nativeImages": .array([.string("tingye-resource:img1")])]))
+        book.fields["chapters"] = .array(chapters.map { .object($0.fields) })
+        let otherPage = try XCTUnwrap(makeBook(color: .blue).resourceMap["img0"])
+        book.fields["resources"] = .object(book.resourceMap.merging(["img1": otherPage]) { _, new in new })
+        try disk.commitImport(disk.prepareImport(book, source: nil))
+        let farPage = try disk.publicationDirectory(book.id).appendingPathComponent("pages/img1.png")
+        try XCTUnwrap(book.resourceData("img0")).write(to: farPage, options: .atomic)
+
+        let opened = try disk.readForReader(book.id)
+        XCTAssertNil(opened.resourceData("img0"), "Opening must not hydrate resources into Base64")
+        defer { BookImages.stopPrefetch() }
+        let page = await BookImages.comicPage(book: opened, index: 0, version: "file", maxPixel: 100)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(page?.cgImage).width, 100)
+        let tampered = await BookImages.comicPage(book: opened, index: 1, version: "file", maxPixel: 100)
+        XCTAssertNil(tampered, "Valid image bytes with a different digest must not be shown")
+        XCTAssertThrowsError(try disk.read(book.id), "A compatible export must still validate every page")
+    }
+
     func testPrefetchStartsAndStops() {
         let book = makeBook()
         BookImages.prefetch(book: book, around: 0, version: "v1")

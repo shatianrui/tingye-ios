@@ -12,7 +12,7 @@ extension AppModel {
         guard !restoringLibrary else { message = "正在还原书库，请完成后再修改。"; return }
         var next = entries
         for i in next.indices where ids.contains(next[i].id) { change(&next[i]) }
-        do { try disk?.saveCatalog(next); entries = next; for id in ids { scheduleLocatorMigration(id) } }
+        do { try saveCatalogTransaction(next); entries = next; for id in ids { scheduleLocatorMigration(id) } }
         catch { message = "书库保存失败：" + error.localizedDescription }
     }
 
@@ -536,81 +536,101 @@ struct AppLockGate: ViewModifier {
 }
 
 // MARK: - 目录写入职责（TY-48）
-/// 书架目录只有一个协调者：防抖、代次、失败提示与提交状态在这里统一，
-/// 阅读进度、分组、备份恢复不再各自维护一套 save task / dirty 标记。
-/// 不改变 catalog.json 格式；未来替换存储引擎只需改 write 闭包。
+private final class CatalogPublicationGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation = 0
+
+    func invalidate() -> Int {
+        lock.withLock {
+            generation += 1
+            return generation
+        }
+    }
+
+    func publish(_ expected: Int, _ write: () throws -> Void) throws {
+        try lock.withLock {
+            guard generation == expected else { return }
+            try write()
+        }
+    }
+}
+
+/// 只同步目录发布；旧快照可以完成后台编码，但不能越过新的事务或同步保存写盘。
 @MainActor
 final class CatalogWriteCoordinator {
-    private(set) var revision = 0
     private(set) var isDirty = false
     private var pending: Task<Void, Never>?
+    private let gate = CatalogPublicationGate()
     private let snapshot: () -> [ShelfEntry]
     private let disk: () -> LibraryDisk?
-    private let write: @Sendable (LibraryDisk, [ShelfEntry]) throws -> Void
+    private let prepare: @Sendable ([ShelfEntry]) throws -> PreparedCatalogWrite
+    private let publish: @Sendable (LibraryDisk, PreparedCatalogWrite) throws -> Void
     private let onFailure: (Error) -> Void
 
     init(snapshot: @escaping () -> [ShelfEntry], disk: @escaping () -> LibraryDisk?,
-         write: @escaping @Sendable (LibraryDisk, [ShelfEntry]) throws -> Void,
+         prepare: @escaping @Sendable ([ShelfEntry]) throws -> PreparedCatalogWrite = { try LibraryDisk.prepareCatalog($0) },
+         publish: @escaping @Sendable (LibraryDisk, PreparedCatalogWrite) throws -> Void = { try $0.publishCatalog($1) },
          onFailure: @escaping (Error) -> Void) {
-        self.snapshot = snapshot; self.disk = disk; self.write = write; self.onFailure = onFailure
+        self.snapshot = snapshot; self.disk = disk; self.prepare = prepare; self.publish = publish; self.onFailure = onFailure
     }
 
-    /// 任何直接 entries 替换（包括其它扩展文件）都推进代次；在飞写盘完成后会据此修正旧快照。
-    func entriesChanged() { revision += 1 }
-
-    func schedule(after delay: Duration = .milliseconds(1200)) {
-        revision += 1
+    @discardableResult
+    func schedule(after delay: Duration = .milliseconds(1200)) -> Task<Void, Never> {
+        let generation = invalidatePending()
         isDirty = true
-        pending?.cancel()
-        pending = Task { [weak self] in
+        let task = Task { [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }
             guard let self, !Task.isCancelled else { return }
-            let revision = self.revision, entries = self.snapshot(), disk = self.disk(), write = self.write
+            let entries = self.snapshot(), disk = self.disk(), prepare = self.prepare, publish = self.publish, gate = self.gate
             do {
                 if let disk {
-                    // 编码与文件 IO 都只持有不可变值快照，不访问 MainActor 上的 entries。
-                    try await Task.detached(priority: .utility) { try write(disk, entries) }.value
+                    try await Task.detached(priority: .utility) {
+                        let prepared = try prepare(entries)
+                        try gate.publish(generation) { try publish(disk, prepared) }
+                    }.value
                 }
-                self.backgroundFinished(revision)
+                guard !Task.isCancelled else { return }
+                self.isDirty = false
+                self.pending = nil
             } catch {
-                self.backgroundFailed(error, revision: revision)
+                guard !Task.isCancelled else { return }
+                self.pending = nil
+                self.onFailure(error)
             }
         }
+        pending = task
+        return task
     }
 
-    private func backgroundFinished(_ writtenRevision: Int) {
-        guard revision == writtenRevision else {
-            // markCommitted 或更新快照发生在后台写盘期间：旧写可能最后完成，立即用当前快照修正，
-            // 不让取消中的后台任务覆盖导入/还原或更新的阅读位置。
-            schedule(after: .zero)
-            return
-        }
-        isDirty = false
+    @discardableResult
+    private func invalidatePending() -> Int {
+        pending?.cancel()
         pending = nil
+        return gate.invalidate()
     }
 
-    private func backgroundFailed(_ error: Error, revision writtenRevision: Int) {
-        guard revision == writtenRevision else { schedule(after: .zero); return }
-        pending = nil
-        // 保留 dirty，显式 flush 或下一次修改可以重试；错误一定回到主线程可见。
-        onFailure(error)
-    }
-
-    /// 生命周期和测试的同步兜底；普通防抖保存使用上面的后台路径。
-    func commit() {
-        pending?.cancel(); pending = nil
+    /// 生命周期同步兜底。失败时保留 dirty，以便下次 flush 重试。
+    func commit() throws {
+        invalidatePending()
         guard isDirty, let disk = disk() else { return }
-        let writtenRevision = revision, entries = snapshot()
-        do {
-            try write(disk, entries)
-            if revision == writtenRevision { isDirty = false }
-        } catch { onFailure(error) }
+        try publish(disk, prepare(snapshot()))
+        isDirty = false
     }
 
-    /// 已与其它事务（原书、导入、还原）原子提交的目录：撤销旧防抖，不能回写旧快照。
-    func markCommitted() {
-        revision += 1
+    /// 在事务读取旧目录（回滚备份）之前撤销后台发布，而不是等事务提交后修正。
+    func transaction(_ write: () throws -> Void) rethrows {
+        invalidatePending()
+        do {
+            try write()
+            isDirty = false
+        } catch {
+            if isDirty { schedule() }
+            throw error
+        }
+    }
+
+    func discardPending() {
+        invalidatePending()
         isDirty = false
-        pending?.cancel(); pending = nil
     }
 }

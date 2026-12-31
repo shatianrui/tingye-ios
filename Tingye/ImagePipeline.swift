@@ -49,8 +49,13 @@ enum BookImages {
     static func comicRequest(book: Book, index: Int, version: String, maxPixel: CGFloat) -> ImageRequest {
         // 注册键必须与缓存键使用同一个版本，否则同 ID 换版会把新图写进旧版缓存。
         register(book, version: version)
-        let v = version.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        var request = ImageRequest(url: URL(string: "tingye-resource://\(book.id)/\(index)?v=\(v)")!)
+        let asset = comicReference(book: book, index: index).flatMap { book.readerAsset(for: $0) }
+        var url = URLComponents()
+        url.scheme = "tingye-resource"; url.host = book.id; url.path = "/\(index)"
+        url.queryItems = [URLQueryItem(name: "v", value: version)]
+        if let asset { url.queryItems?.append(URLQueryItem(name: "asset", value: asset.sha256)) }
+        var request = ImageRequest(url: url.url!)
+        if asset != nil { request.options.insert(.disableDiskCache) }
         request.processors = [ImageProcessors.Resize(size: CGSize(width: maxPixel, height: maxPixel),
                                                      unit: .pixels, contentMode: .aspectFit, upscale: false)]
         request.priority = .high
@@ -61,6 +66,11 @@ enum BookImages {
         return try? await pipeline.image(for: comicRequest(book: book, index: index, version: version, maxPixel: maxPixel))
     }
 
+    fileprivate static func comicReference(book: Book, index: Int) -> String? {
+        guard book.chapters.indices.contains(index) else { return nil }
+        return book.chapters[index].nativeImageRefs?.first
+    }
+
     /// 预取邻页（内存缓存），翻页不等待解码。离开阅读器时 stopPrefetch。
     static func prefetch(book: Book, around page: Int, version: String) {
         let screen = UIApplication.shared.connectedScenes
@@ -68,6 +78,7 @@ enum BookImages {
         let bounds = screen?.bounds ?? CGRect(x: 0, y: 0, width: 430, height: 932)
         let maxPixel = max(bounds.width, bounds.height) * (screen?.scale ?? 3)
         let indices = [page - 1, page + 1, page + 2].filter { book.chapters.indices.contains($0) }
+        prefetcher.stopPrefetching()
         prefetcher.startPrefetching(with: indices.map {
             comicRequest(book: book, index: $0, version: version, maxPixel: maxPixel)
         })
@@ -75,7 +86,7 @@ enum BookImages {
 
     static func stopPrefetch() {
         prefetcher.stopPrefetching()
-        // Book 内含整本漫画的 Base64 资源；关闭阅读器后不能由全局注册表永久持有。
+        // 关闭阅读器后释放资源登记，也不再持有旧版 Base64 漫画。
         registry.removeAll()
     }
 
@@ -104,21 +115,30 @@ private struct ResourceOrHTTPDataLoader: DataLoading {
         }
         // 在创建异步任务前取得本次版本对应的 Book，之后退出页面清理注册表也不会影响在途加载。
         let host = url.host
-        let version = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-            .first(where: { $0.name == "v" })?.value ?? ""
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        let version = query?.first(where: { $0.name == "v" })?.value ?? ""
+        let digest = query?.first(where: { $0.name == "asset" })?.value
         let book = host.flatMap { BookImages.registeredBook($0, version: version) }
         let work = Task {
             guard let book,
                   let index = Int(url.lastPathComponent),
-                  book.chapters.indices.contains(index),
-                  let ref = book.chapters[index].fields["nativeImages"]?.array?.first?.string,
-                  let data = book.resourceData(ref) else {
+                  let ref = BookImages.comicReference(book: book, index: index) else {
                 completion(URLError(.cannotDecodeRawData))
                 return
             }
-            didReceiveData(data, URLResponse(url: url, mimeType: "image/jpeg",
-                                             expectedContentLength: data.count, textEncodingName: nil))
-            completion(nil)
+            do {
+                try Task.checkCancellation()
+                let asset = book.readerAsset(for: ref)
+                guard asset?.sha256 == digest else { throw URLError(.cannotDecodeRawData) }
+                let data: Data
+                if let asset { data = try asset.verifiedData() }
+                else if let inline = book.resourceData(ref) { data = inline }
+                else { throw URLError(.cannotDecodeRawData) }
+                try Task.checkCancellation()
+                didReceiveData(data, URLResponse(url: url, mimeType: asset?.mime ?? "image/jpeg",
+                                                 expectedContentLength: data.count, textEncodingName: nil))
+                completion(nil)
+            } catch { completion(error) }
         }
         return TaskCancellable(task: work)
     }

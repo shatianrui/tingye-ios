@@ -563,19 +563,14 @@ extension LocatorMigrationTests {
         let disk = try LibraryDisk(owner: "background-catalog-" + UUID().uuidString, base: base)
         let book = LocatorTestSupport.book(["后台保存。"], format: "TXT")
         let row = ShelfEntry(book: book, progress: .init(chapter: 0, position: 0, updatedAt: 10))
-        final class WriteExpectation: @unchecked Sendable {
-            let value: XCTestExpectation
-            init(_ value: XCTestExpectation) { self.value = value }
-        }
-        let wrote = WriteExpectation(expectation(description: "catalog saved on a background thread"))
-        let coordinator = CatalogWriteCoordinator(snapshot: { [row] in [row] }, disk: { disk }, write: { disk, rows in
-            XCTAssertFalse(Thread.isMainThread, "目录编码与 IO 不得占用 MainActor")
-            try disk.saveCatalog(rows)
-            wrote.value.fulfill()
+        let coordinator = CatalogWriteCoordinator(snapshot: { [row] in [row] }, disk: { disk }, prepare: { rows in
+            XCTAssertFalse(Thread.isMainThread, "目录编码不得占用 MainActor")
+            return try LibraryDisk.prepareCatalog(rows)
+        }, publish: { disk, prepared in
+            XCTAssertFalse(Thread.isMainThread, "目录 IO 不得占用 MainActor")
+            try disk.publishCatalog(prepared)
         }, onFailure: { error in XCTFail("后台目录保存失败：\(error.localizedDescription)") })
-        coordinator.schedule(after: .zero)
-        await fulfillment(of: [wrote.value], timeout: 3)
-        for _ in 0..<100 where coordinator.isDirty { await Task.yield() }
+        await coordinator.schedule(after: .zero).value
         XCTAssertEqual(try disk.catalog()[0].progress, row.progress)
         XCTAssertFalse(coordinator.isDirty)
     }

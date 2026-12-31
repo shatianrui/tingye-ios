@@ -1286,8 +1286,8 @@ extension AppModel {
         protected.formUnion(sync.restoreProtectedIDs())
         let (next, applied, kept) = sync.merge(entries, protected: protected)
         if !applied.isEmpty {
-            guard let disk else { sync.recordFailure("合并其他设备的阅读进度失败：本机书架尚未就绪。"); return }
-            do { try disk.saveCatalog(next) }
+            guard disk != nil else { sync.recordFailure("合并其他设备的阅读进度失败：本机书架尚未就绪。"); return }
+            do { try saveCatalogTransaction(next) }
             catch { sync.recordFailure("合并其他设备的阅读进度失败：" + error.localizedDescription); return }
             entries = next
             // 听书位置独立保存；合并阅读位置不打断正在播放或暂停的声音。

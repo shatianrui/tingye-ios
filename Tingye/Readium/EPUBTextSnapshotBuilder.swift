@@ -121,7 +121,9 @@ extension BookImporter {
         let packet = try packet.validated(id: packet.book.id)
         var fallback = packet.book; fallback.epubSource = nil
         fallback.fields.removeValue(forKey: "epubTextMap")
-        guard fallback.format.uppercased() == "EPUB", let bytes = packet.epubAttachment?.data else {
+        let format = fallback.format.uppercased()
+        guard ["EPUB", "MOBI", "AZW", "AZW3", "PRC"].contains(format),
+              let bytes = packet.epubAttachment?.data else {
             return Imported(book: fallback, progress: packet.progress)
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".epub")
@@ -129,6 +131,11 @@ extension BookImporter {
         do {
             try bytes.write(to: url)
             let source = try EPUBSourceStaging(copying: url)
+            if format != "EPUB" {
+                // Keep the backed-up native coordinates and validate the Kindle attachment separately.
+                _ = try MobiReader.book(source.url, fallbackTitle: fallback.title, originalExtension: format)
+                return Imported(book: fallback, progress: packet.progress, source: source)
+            }
             let snapshot = try await EPUBTextSnapshotBuilder.open(source.url, fallbackTitle: fallback.title,
                 revision: "source-" + source.sha256, id: fallback.id)
             // Preserve unknown Book keys; only publication-derived data is regenerated.

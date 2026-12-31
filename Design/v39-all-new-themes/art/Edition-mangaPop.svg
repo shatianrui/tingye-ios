@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" rx="0" fill="#EAF6E6"/>
+      <g fill="#FBFFF8" stroke="#17241A" stroke-width="5">
+        <rect x="14" y="14" width="100" height="100"/><rect x="126" y="14" width="100" height="100"/>
+        <rect x="14" y="126" width="100" height="100"/><rect x="126" y="126" width="100" height="100"/></g>
+      <path d="M40 60 h48 v20 q0 20 -24 20 q-24 0 -24 -20z" fill="#FFE9E3" stroke="#17241A" stroke-width="4"/>
+      <path d="M88 66 q14 0 14 10 q0 10 -14 10" fill="none" stroke="#17241A" stroke-width="4"/>
+      <path d="M54 50 q4 -8 0 -16 M70 50 q4 -8 0 -16" stroke="#17241A" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M146 50 l8 -18 12 14 h20 l12 -14 8 18 v30 q0 20 -30 20 q-30 0 -30 -20z" fill="#F5C542" stroke="#17241A" stroke-width="4"/>
+      <path d="M162 68 q4 -4 8 0 M186 68 q4 -4 8 0 M172 80 q4 4 8 0 q4 4 8 0" stroke="#17241A" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="64" cy="176" r="22" fill="#F5C542" stroke="#17241A" stroke-width="4"/>
+      <g stroke="#17241A" stroke-width="4" stroke-linecap="round"><line x1="94" y1="176" x2="104" y2="176"/><line x1="85" y1="197" x2="92" y2="204"/><line x1="64" y1="206" x2="64" y2="216"/><line x1="43" y1="197" x2="36" y2="204"/><line x1="34" y1="176" x2="24" y2="176"/><line x1="43" y1="155" x2="36" y2="148"/><line x1="64" y1="146" x2="64" y2="136"/><line x1="85" y1="155" x2="92" y2="148"/></g>
+      <path d="M176 208 C150 188 140 172 150 160 C158 150 170 154 176 164 C182 154 194 150 202 160 C212 172 202 188 176 208Z" fill="#C2331F" stroke="#17241A" stroke-width="4"/>
+      <text x="176" y="146" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="900" fill="#17241A">ほっこり</text></svg>

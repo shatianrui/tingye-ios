@@ -1,6 +1,30 @@
 import XCTest
 @testable import Tingye
 
+private final class KomgaProgressProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let response: (Int, Data)
+        switch (request.httpMethod, url.path) {
+        case ("GET", "/api/v1/books/book"):
+            response = (200, Data(#"{"id":"book","readProgress":{"page":5,"completed":false}}"#.utf8))
+        case ("PATCH", "/api/v1/books/book/read-progress"):
+            response = (204, Data())
+        default:
+            response = (404, Data())
+        }
+        guard let http = HTTPURLResponse(url: url, statusCode: response.0, httpVersion: nil, headerFields: nil) else { return }
+        client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+        if !response.1.isEmpty { client?.urlProtocol(self, didLoad: response.1) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 /// Komga/Kavita 同步：配置往返、进度语义映射。
 final class ServerSyncTests: XCTestCase {
     func testConfigRoundtrip() throws {
@@ -23,14 +47,21 @@ final class ServerSyncTests: XCTestCase {
         XCTAssertEqual(ComicServer.matchingBook(in: candidates, title: "科幻全集")?.id, "match")
         XCTAssertNil(ComicServer.matchingBook(in: candidates, title: "科幻"), "近似书名不能写进度")
         XCTAssertEqual(ComicServer.matchingBook(in: [candidates[1]], title: "科幻全集")?.id, "match")
+        XCTAssertNil(ComicServer.matchingBook(in: [candidates[1], .init(id: "duplicate", title: "科幻全集", pages: 100)], title: "科幻全集"))
     }
 
-    func testKomgaProgressIsOneBased() throws {
-        // pagesRead 5 → 本地 0 起 page 4
-        let json = #"{"pagesRead":5,"completed":false}"#
-        let dict = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
-        let read = dict["pagesRead"] as? Int ?? 0
-        XCTAssertEqual(max(0, read - 1), 4)
+    func testKomgaProgressUsesBookDetailsAndAcceptsEmptyPatchResponse() async throws {
+        let url = try XCTUnwrap(URL(string: "https://komga.example.com"))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [KomgaProgressProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let config = ComicServer.Config(kind: .komga, baseURL: url, apiKey: "test")
+        let book = ComicServer.RemoteBook(id: "book", title: "书", pages: 20)
+        let progress = try await ComicServer.progress(config, book: book, session: session)
+        XCTAssertEqual(progress.page, 4)
+        XCTAssertFalse(progress.completed)
+        try await ComicServer.push(config, book: book, page: progress.page, session: session)
     }
 }
 

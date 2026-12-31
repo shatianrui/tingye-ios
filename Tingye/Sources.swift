@@ -1616,7 +1616,7 @@ private final class TransferConnection: @unchecked Sendable {
             ("accent-2", activeTheme.isFrenchStickerbook ? activeTheme.stickerSecondary : Theme.accent),
             ("accent-3", activeTheme.isFrenchStickerbook ? activeTheme.stickerTertiary : Theme.accentSoft),
             ("sky", activeTheme.isFrenchStickerbook ? activeTheme.stickerSky : Theme.hero),
-            ("sticker-ink", activeTheme.stickerInk),
+            ("sticker-ink", activeTheme.stickerLabelInk),
             ("hero", activeTheme.isFrenchStickerbook ? activeTheme.stickerSky : (activeTheme == .swissGrid ? Theme.accent : Theme.hero)),
             ("hero-ink", activeTheme.isFrenchStickerbook ? Theme.ink : (activeTheme == .swissGrid ? Theme.onClay : Theme.heroInk))
         ]

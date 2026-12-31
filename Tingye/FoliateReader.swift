@@ -18,12 +18,16 @@ struct FoliateReaderView: View {
     @State private var ready = false
     @State private var useNative = false
     @State private var sessionEpoch: UUID?
+    @State private var chapterLengths: [Int] = []
 
     private var progress: ReadingProgress { model.entries.first(where: { $0.id == book.id })?.progress ?? .init() }
+    private var explicitJump: AppModel.ReaderJump? { WebReaderHost.explicitJump(model.readerJump, for: book.id) }
 
     var body: some View {
-        if useNative {
+        // Bookshelf locations use native chapter/sentence coordinates, not Foliate's section IDs.
+        if useNative || (!book.requiresMobiSource && explicitJump != nil) {
             ReaderView(book: book, player: model.player)
+                .onAppear { useNative = true }
         } else {
             WebReaderShell(book: book, pageLabel: pageLabel.isEmpty ? "网页排版" : pageLabel,
                            error: error, toc: toc, progress: ReaderProgress(fraction: fraction), remaining: nil,
@@ -31,7 +35,6 @@ struct FoliateReaderView: View {
                            onLocate: { target in
                                // 网页渲染没有章句坐标：搜索命中 / 摘记定位切到原生排版执行。
                                model.readerJump = .init(id: book.id, target: target, followsSpeech: false)
-                               useNative = true
                            }) {
                 EmptyView()
             } content: {
@@ -41,12 +44,13 @@ struct FoliateReaderView: View {
             .onDisappear { host.detach() }
             .onChange(of: fontSize) { _, _ in applyStyles() }
             .onChange(of: paper) { _, _ in applyStyles() }
+            .onChange(of: explicitJump) { _, _ in openSourceOnlyJump() }
         }
     }
 
     private func start() async {
         guard let disk = model.disk, let url = try? disk.sourceURL(for: book) else {
-            if !book.chapters.isEmpty {
+            if !book.requiresMobiSource && !book.chapters.isEmpty {
                 useNative = true
                 model.message = "无原件可供网页渲染，已使用原生排版。"
             } else {
@@ -56,9 +60,16 @@ struct FoliateReaderView: View {
         }
         guard !Task.isCancelled else { return }
         sessionEpoch = model.publicationGeneration[book.id]
+        chapterLengths = WebReaderHost.chapterLengths(book.chapters)
         host.bookURL = url
-        // 持久化数据可能损坏：NaN/Inf/越界会拼进 JS 造成语法错误白屏，读取时钳制到 [0, 1]。
-        if case .number(let f)? = progress.locator?.object?["foliate"], f.isFinite { host.initialFraction = min(1, max(0, f)) }
+        host.bookName = "book." + book.format.lowercased()
+        if explicitJump != nil && book.requiresMobiSource {
+            host.initialFraction = 0
+        } else if case .number(let f)? = progress.locator?.object?["foliate"] {
+            host.initialFraction = WebReaderHost.normalizedFraction(f)
+        } else {
+            host.initialFraction = WebReaderHost.chapterFraction(progress.chapter, lengths: chapterLengths)
+        }
         host.onMessage = { msg in handle(msg) }
         host.load()
     }
@@ -68,7 +79,15 @@ struct FoliateReaderView: View {
         host.applyStyles(fontSize: fontSize, paper: paper)
     }
 
+    private func openSourceOnlyJump() {
+        guard ready, book.requiresMobiSource, explicitJump != nil else { return }
+        // Source-only KF8 has one synthetic library chapter and no native sentence positions.
+        model.readerJump = nil
+        host.jumpToStart()
+    }
+
     private func handle(_ msg: [String: Any]) {
+        guard explicitJump == nil || book.requiresMobiSource else { return }
         guard let type = msg["type"] as? String else { return }
         switch type {
         case "bookReady":
@@ -77,15 +96,17 @@ struct FoliateReaderView: View {
                 toc = items.compactMap { WebReaderTocItem(title: $0["title"] ?? "", href: $0["href"] ?? "") }
             }
             applyStyles()
+            openSourceOnlyJump()
         case "relocated":
             fraction = WebReaderHost.normalizedFraction(msg["fraction"] as? Double)
             let label = msg["label"] as? String ?? ""
             pageLabel = label.isEmpty ? "\(Int(fraction * 100))%" : "\(label) · \(Int(fraction * 100))%"
             let locator: JSONValue = .object(["foliate": .number(fraction)])
-            model.saveProgress(book.id, chapter: 0, position: 0, locator: locator, generation: sessionEpoch)
+            guard explicitJump == nil else { return }
+            let chapter = WebReaderHost.chapterIndex(fraction: fraction, lengths: chapterLengths)
+            model.saveProgress(book.id, chapter: chapter, position: 0, locator: locator, generation: sessionEpoch)
         case "error":
-            if !ready {
-                // 网页渲染打不开（真机 fetch/进程问题）：MOBI/AZW3/FB2 都有原生章节，自动回退保证可读。
+            if !ready, !book.requiresMobiSource, !book.chapters.isEmpty {
                 useNative = true
                 model.message = "网页渲染失败，已改用原生排版。"
             } else {
@@ -100,12 +121,17 @@ struct FoliateReaderView: View {
 @MainActor
 final class FoliateWebViewHost: WebReaderHost {
     var initialFraction: Double = 0
+    var bookName: String?
     override var handlerName: String { "foliate" }
     override var resDirName: String { "foliatejs" }
     override func openBookJS(bookURL: URL) -> String {
-        "window.openBook(\(JS.quote(ReaderSchemeHandler.bookURL(for: bookURL))), \(initialFraction))"
+        let name = bookName ?? bookURL.lastPathComponent
+        return "window.openBook(\(JS.quote(ReaderSchemeHandler.bookURL(for: bookURL))), \(WebReaderHost.normalizedFraction(initialFraction)), \(JS.quote(name)))"
     }
     override func stylesJS(fontSize: Int, paper: String) -> String {
         "window.setStyles(\(JS.quote(WebTypography.styles(fontSize: fontSize, paper: paper))))"
+    }
+    func jumpToStart() {
+        webView?.evaluateJavaScript("window.jumpToStart()", completionHandler: nil)
     }
 }

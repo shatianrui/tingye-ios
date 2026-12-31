@@ -1,11 +1,16 @@
 import Foundation
 
+extension Book {
+    var requiresMobiSource: Bool {
+        ["MOBI", "AZW", "AZW3", "PRC"].contains(format.uppercased()) && fields["mobiSourceOnly"]?.bool == true
+    }
+}
+
 /// MOBI / AZW / AZW3（KF8）导入：解析 PalmDB 记录，解压正文（PalmDOC 或 HUFF/CDIC），按分页标记拆章。
 /// 只读文字与封面，不支持 DRM 加密书籍。混合格式（MOBI6 + KF8）取 MOBI6 部分。
 enum MobiReader {
-    static func book(_ url: URL, fallbackTitle: String) throws -> Book {
-        let data = try Data(contentsOf: url)
-        let bytes = [UInt8](data)
+    static func book(_ url: URL, fallbackTitle: String, originalExtension: String? = nil) throws -> Book {
+        let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
         guard bytes.count > 78 else { throw ReaderError.message("MOBI 文件不完整。") }
         let type = String(decoding: bytes[60..<68], as: UTF8.self)
         guard ["BOOKMOBI", "TEXtREAd"].contains(type) else { throw ReaderError.message("不是有效的 MOBI / AZW 文件。") }
@@ -16,17 +21,73 @@ enum MobiReader {
               zip(offsets, offsets.dropFirst()).allSatisfy({ $0 <= $1 && $1 <= bytes.count }) else {
             throw ReaderError.message("MOBI 记录表损坏。")
         }
-        func record(_ i: Int) -> ArraySlice<UInt8> {
-            guard i >= 0, i < count, offsets[i] <= offsets[i + 1], offsets[i + 1] <= bytes.count else { return [] }
+        func record(_ i: Int) -> Data {
+            guard i >= 0, i < count, offsets[i] <= offsets[i + 1], offsets[i + 1] <= bytes.count else { return Data() }
             return bytes[offsets[i]..<offsets[i + 1]]
         }
 
         let r0 = Array(record(0))
         guard r0.count >= 16 else { throw ReaderError.message("MOBI 文件头不完整。") }
+        try requireUnencrypted(r0)
+        let format = (originalExtension ?? url.pathExtension).uppercased() == "AZW3" ? "AZW3" : "MOBI"
+        let version = u32(r0, 36)
+        let kf8Index: Int? = version >= 8 ? 0 : kf8Boundary(r0, recordCount: count)
+        var canUseOriginal = false
+        if type == "BOOKMOBI", let kf8Index {
+            let header = Array(record(kf8Index))
+            if header.count >= 40, String(decoding: header[16..<20], as: UTF8.self) == "MOBI", u32(header, 36) >= 8 {
+                try requireUnencrypted(header)
+                let textCount = Int(u16(header, 8))
+                let frag = kf8Index + Int(u32(header, 248))
+                let skel = kf8Index + Int(u32(header, 252))
+                canUseOriginal = header.count >= 264 && [1, 2, 17480].contains(u16(header, 0))
+                    && textCount > 0 && textCount < count - kf8Index
+                    && frag > kf8Index + textCount && skel > kf8Index + textCount
+                    && isKf8Index(record(frag)) && isKf8Index(record(skel))
+            }
+        }
+        do {
+            return try nativeBook(r0: r0, count: count, record: record, fallbackTitle: fallbackTitle, format: format)
+        } catch {
+            guard canUseOriginal else { throw error }
+            // KF8's skeleton and fragment records can describe readable pages without a native text snapshot.
+            return Book(title: fallbackTitle, format: format, chapters: [Chapter(title: "正文", text: "")],
+                        extras: ["category": .string("其他"), "mobiSourceOnly": .bool(true)])
+        }
+    }
+
+    private static func requireUnencrypted(_ header: [UInt8]) throws {
+        guard u16(header, 12) == 0 else { throw ReaderError.message("这本书有 DRM 加密，无法导入。") }
+    }
+
+    private static func isKf8Index(_ record: Data) -> Bool {
+        let tagOffset = Int(u32(record, 4))
+        return record.starts(with: "INDX".utf8) && tagOffset >= 56 && tagOffset <= record.count - 12
+            && record.dropFirst(tagOffset).starts(with: "TAGX".utf8)
+    }
+
+    private static func kf8Boundary(_ header: [UInt8], recordCount: Int) -> Int? {
+        guard header.count >= 132, String(decoding: header[16..<20], as: UTF8.self) == "MOBI",
+              u32(header, 128) & 0x40 != 0 else { return nil }
+        var offset = 16 + Int(u32(header, 20))
+        guard offset <= header.count - 12, String(decoding: header[offset..<offset + 4], as: UTF8.self) == "EXTH" else { return nil }
+        offset += 12
+        while offset <= header.count - 8 {
+            let length = Int(u32(header, offset + 4))
+            guard length >= 8, length <= header.count - offset else { return nil }
+            if u32(header, offset) == 121, length >= 12 {
+                let index = Int(u32(header, offset + 8))
+                return (1..<recordCount).contains(index) ? index : nil
+            }
+            offset += length
+        }
+        return nil
+    }
+
+    private static func nativeBook(r0: [UInt8], count: Int, record: (Int) -> Data, fallbackTitle: String, format: String) throws -> Book {
         let compression = u16(r0, 0)
         let textRecords = Int(u16(r0, 8))
         guard textRecords > 0, textRecords < count else { throw ReaderError.message("MOBI 正文记录损坏。") }
-        guard u16(r0, 12) == 0 else { throw ReaderError.message("这本书有 DRM 加密，无法导入。") }
 
         let gbEncoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
         var title = fallbackTitle, author = "佚名", encoding = String.Encoding.windowsCP1252
@@ -46,7 +107,7 @@ enum MobiReader {
                 guard start > textRecords, start < count, total > 0, total <= count - start else {
                     throw ReaderError.message("MOBI 的 HUFF 压缩表损坏。")
                 }
-                huffRecords = (start..<start + total).map(record)
+                huffRecords = (start..<start + total).map { ArraySlice(Array(record($0))) }
             }
             // EXTH：作者 100、书名 503、封面 201（相对首图的序号）
             if u32(r0, 0x80) & 0x40 != 0 {
@@ -107,7 +168,6 @@ enum MobiReader {
                 extras["cover"] = .string("tingye-resource:cover")
             }
         }
-        let format = url.pathExtension.uppercased() == "AZW3" ? "AZW3" : "MOBI"
         return Book(title: title.trimmingCharacters(in: .whitespacesAndNewlines), author: author, format: format, chapters: chapters, extras: extras)
     }
 

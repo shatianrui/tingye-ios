@@ -440,7 +440,14 @@ struct PlayerView: View {
             let target = LocatorTarget(chapter: player.chapter, position: player.position)
             model.readerJump = .init(id: book.id, target: target, followsSpeech: true)
             dismiss()
-            if !fromReader { model.showingPlayer = false; model.selectedBook = book }
+            if !fromReader {
+                model.showingPlayer = false
+                if book.isPDF, let entry = model.entries.first(where: { $0.id == book.id }) {
+                    model.open(entry, target: target, followsSpeech: true)
+                } else {
+                    model.selectedBook = book
+                }
+            }
         } label: {
             footerItem(Icon.read, "原文", primary: true)
         }

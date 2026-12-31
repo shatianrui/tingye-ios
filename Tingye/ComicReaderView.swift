@@ -196,9 +196,12 @@ struct ComicReaderView: View {
         .onAppear {
             model.setReadingSurface(book.id, visible: true)
             sessionEpoch = model.publicationGeneration[book.id]
-            let saved = model.entries.first { $0.id == book.id }?.progress.chapter ?? 0
-            page = min(max(0, saved), max(0, count - 1))
+            if !applyReaderJump(model.readerJump) {
+                let saved = model.entries.first { $0.id == book.id }?.progress.chapter ?? 0
+                restorePage(saved)
+            }
         }
+        .onChange(of: model.readerJump) { _, jump in _ = applyReaderJump(jump) }
         .onChange(of: page) { _, value in
             model.saveProgress(book.id, chapter: value, position: 0, generation: sessionEpoch)
             BookImages.prefetch(book: book, around: value, version: contentVersion)
@@ -271,6 +274,26 @@ struct ComicReaderView: View {
         page = clamped
         pageJumpRevision += 1
         Haptics.selection()
+    }
+
+    @discardableResult
+    private func applyReaderJump(_ jump: AppModel.ReaderJump?) -> Bool {
+        guard let jump, jump.id == book.id, count > 0 else { return false }
+        model.readerJump = nil
+        let previous = page
+        restorePage(jump.chapter)
+        if page == previous {
+            model.saveProgress(book.id, chapter: page, position: 0, generation: sessionEpoch)
+        }
+        return true
+    }
+
+    private func restorePage(_ target: Int) {
+        page = min(max(0, target), max(0, count - 1))
+        if mode == "vertical" {
+            restoring = true
+            pageJumpRevision += 1
+        }
     }
     /// TY-19：视口顶部定义当前页——取已滚过顶部的最后一页；都还在顶部之下时取最靠上的一页。
     private func visiblePageChanged(_ offsets: [Int: CGFloat]) {

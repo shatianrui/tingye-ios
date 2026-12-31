@@ -231,7 +231,7 @@ struct BookDetailView: View {
                 SectionHeader(title: "目录与书摘")
                 Button {
                     Task {
-                        do { chapterBook = try await model.loadBook(entryID) }
+                        do { chapterBook = try await model.loadBookMetadata(entryID) }
                         catch { model.message = error.localizedDescription }
                     }
                 } label: {
@@ -362,7 +362,7 @@ struct BookDetailView: View {
         defer { loadingPreview = false }
         let cached = entry?.intro?.trimmingCharacters(in: .whitespacesAndNewlines)
         intro = cached?.isEmpty == false ? cached : nil
-        guard let book = try? await model.loadBook(entryID), !Task.isCancelled else { return }
+        guard let book = try? await model.loadBookMetadata(entryID), !Task.isCancelled else { return }
         chapterTitles = book.chapters.map(\.title)
         guard intro == nil else { return }
         // EPUB 未提供简介时可能存为空字符串，继续显示明确的空态。
@@ -493,7 +493,7 @@ struct ChapterManagerView: View {
                 .frame(maxWidth: Theme.pageWidth).frame(maxWidth: .infinity)
             }
         }
-        .onAppear { loadRead() }
+        .task { await loadRead() }
     }
 
     private func chapterRow(index: Int, chapter: Chapter) -> some View {
@@ -551,14 +551,17 @@ struct ChapterManagerView: View {
     private func listen(chapter index: Int) {
         model.listen(book.id, chapter: index)
     }
-    private func loadRead() { read = Set((try? model.book(book.id).fields["nativeReadChapters"]?.array?.compactMap(\.int)) ?? []) }
+    private func loadRead() async {
+        guard let value = try? await model.loadBookMetadata(book.id), !Task.isCancelled else { return }
+        read = Set(value.fields["nativeReadChapters"]?.array?.compactMap(\.int) ?? [])
+    }
     private func mark(_ flag: Bool) {
         guard !selected.isEmpty, !marking else { return }
         marking = true
         let ids = selected
         Task {
             defer { marking = false }
-            do { try await model.markChapters(book.id, chapters: ids, read: flag); selected = []; selecting = false; loadRead() }
+            do { try await model.markChapters(book.id, chapters: ids, read: flag); selected = []; selecting = false; await loadRead() }
             catch { model.message = error.localizedDescription }
         }
     }
@@ -780,17 +783,13 @@ struct AppThemePicker: View {
             direction = theme.rawValue
         } label: {
             VStack(alignment: .leading, spacing: 7) {
-                if isCollection {
-                    CollectionThemeBanner(theme: theme)
-                }
+                CollectionThemeBanner(theme: theme)
                 VStack(alignment: .leading, spacing: 3) {
-                    if let idx = theme.collectionIndex {
-                        Text("\(theme.collectionNumeral) · \(theme.collectionTag)".localUppercased)
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(palette.accent)
-                            .lineLimit(1)
-                            .accessibilityHidden(true)
-                    }
+                    Text((isCollection ? "\(theme.collectionNumeral) · \(theme.collectionTag)" : theme.collectionTag).localUppercased)
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(palette.accent)
+                        .lineLimit(1)
+                        .accessibilityHidden(true)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         if !isCollection {
                             Circle().fill(palette.accent).frame(width: 10, height: 10).accessibilityHidden(true)
@@ -806,10 +805,8 @@ struct AppThemePicker: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    if isCollection {
-                        Text(L(theme.collectionDescription)).font(.caption2)
-                            .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(L(theme.collectionDescription)).font(.caption2)
+                        .foregroundStyle(palette.ink3).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, isCollection ? 2 : 0)
             }

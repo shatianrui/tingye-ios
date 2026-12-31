@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import UIKit
 import WebKit
 @testable import Tingye
@@ -37,6 +38,55 @@ final class FoliateTests: XCTestCase {
                                          sha256: String(repeating: "a", count: 64),
                                          origin: .imported, mappingVersion: 1)
         XCTAssertEqual(ReaderRouter.destination(for: retained), .foliate)
+    }
+
+    private func kf8Data() throws -> Data {
+        // Synthetic book: one skeleton and one SVG fragment, no EXTH or native text.
+        let encoded = try Data(contentsOf: fixture("sample-kf8.b64"))
+        return try XCTUnwrap(Data(base64Encoded: encoded, options: .ignoreUnknownCharacters))
+    }
+
+    @MainActor
+    func testKF8WithoutNativeTextOpensFromStoredSourceAndRestoresAttachment() async throws {
+        let data = try kf8Data()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".azw3")
+        try data.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let imported = try await BookImporter.read(url)
+        XCTAssertEqual(imported.book.format, "AZW3")
+        XCTAssertTrue(imported.book.requiresMobiSource)
+        let source = try XCTUnwrap(imported.source)
+        XCTAssertEqual(source.url.lastPathComponent, "source.epub")
+        XCTAssertEqual(try Data(contentsOf: source.url), data)
+        try renderSmokeURL(source.url, logicalName: "book.azw3", selector: "#kf8-fixture")
+
+        let packet = BackupPacket(book: imported.book, progress: .init(),
+                                  epubAttachment: EPUBBackupAttachment(data: data))
+        let restored = try await BookImporter.restored(packet)
+        XCTAssertEqual(restored.book, imported.book)
+        let restoredSource = try XCTUnwrap(restored.source)
+        XCTAssertEqual(try Data(contentsOf: restoredSource.url), data)
+    }
+
+    func testKF8SourceFallbackRejectsEncryptionAndMissingIndexes() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".azw3")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let data = try kf8Data()
+        // The fixture's first record (at 128) holds the PalmDOC header.
+        var protected = data
+        protected[129 + 12] = 2
+        try protected.write(to: url)
+        do {
+            _ = try await BookImporter.read(url)
+            XCTFail("Encrypted KF8 must not reach the source-only fallback")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("DRM")) }
+        var corrupted = data
+        corrupted[128 + 251] = 0xff // invalid fragment index
+        try corrupted.write(to: url)
+        do {
+            _ = try await BookImporter.read(url)
+            XCTFail("A KF8 header with no readable fragment index is not sufficient")
+        } catch { XCTAssertFalse(error.localizedDescription.contains("DRM")) }
     }
 
     func testFB2ImportParsesSections() async throws {
@@ -110,13 +160,56 @@ final class FoliateTests: XCTestCase {
     }
 
     @MainActor
+    func testExplicitShelfJumpOverridesSavedProgressInComicAndBothWebReaders() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "reader-jump", base: base)
+        let model = AppModel(disk: disk)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let oldWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true; oldWindow?.makeKey() }
+        let chapters = [Chapter(title: "前章", text: "前章。"), Chapter(title: "目标", text: "第一句。第二句。")]
+        for format in ["comic", "MOBI", "EPUB"] {
+            let book = Book(title: format, format: format, chapters: chapters)
+            try await model.add(book)
+            let position = format == "comic" ? 0 : 1
+            let entry = try XCTUnwrap(model.entries.first(where: { $0.id == book.id }))
+            _ = try await model.loadBook(entry.id)
+            model.open(entry, chapter: 1, position: position)
+            XCTAssertNotNil(model.readerJump)
+            let reader: AnyView
+            switch format {
+            case "comic": reader = AnyView(ComicReaderView(book: book))
+            case "MOBI": reader = AnyView(FoliateReaderView(book: book))
+            default: reader = AnyView(EPUBJSReaderView(book: book))
+            }
+            window.rootViewController = UIHostingController(rootView: reader.environmentObject(model))
+            window.makeKeyAndVisible()
+            let deadline = Date().addingTimeInterval(5)
+            while Date() < deadline {
+                if model.readerJump == nil, model.entries.first(where: { $0.id == book.id })?.progress.chapter == 1 { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertNil(model.readerJump, format)
+            let progress = try XCTUnwrap(model.entries.first(where: { $0.id == book.id })?.progress)
+            XCTAssertEqual(progress.chapter, 1, format)
+            XCTAssertEqual(progress.position, position, format)
+            window.rootViewController = nil
+        }
+        _ = try await model.beginLibraryRestore()
+    }
+
+    @MainActor
     func testFoliateWebViewRendersMOBI() throws {
         try renderSmoke(fixture: "sample.mobi")
     }
 
     @MainActor
     func testFoliateWebViewRendersFB2() throws {
-        try renderSmoke(fixture: "sample.fb2")
+        let source = try EPUBSourceStaging(copying: fixture("sample.fb2"))
+        XCTAssertEqual(source.url.lastPathComponent, "source.epub")
+        try renderSmokeURL(source.url, logicalName: "book.fb2")
     }
 
     @MainActor
@@ -195,6 +288,8 @@ final class FoliateTests: XCTestCase {
         XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 0.9, chapters: chapters), 2)
         XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 1, chapters: chapters), 2)
         XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 0.5, chapters: []), 0)
+        let secondChapterStart = WebReaderHost.chapterFraction(1, lengths: WebReaderHost.chapterLengths(chapters))
+        XCTAssertEqual(WebReaderHost.chapterIndex(fraction: secondChapterStart, chapters: chapters), 1)
     }
 
     @MainActor
@@ -222,9 +317,11 @@ final class FoliateTests: XCTestCase {
     }
 
     @MainActor
-    private func renderSmokeURL(_ url: URL) throws {
+    private func renderSmokeURL(_ url: URL, logicalName: String? = nil, selector: String? = nil) throws {
         let host = FoliateWebViewHost()
         host.bookURL = url
+        host.bookName = logicalName
+        defer { host.detach() }
         let ready = expectation(description: "bookReady")
         ready.assertForOverFulfill = false
         host.onMessage = { msg in
@@ -239,6 +336,15 @@ final class FoliateTests: XCTestCase {
         }
         host.load()
         wait(for: [ready], timeout: 60)
+        if let selector {
+            let loaded = expectation(description: "Initial section contains \(selector)")
+            host.webView?.evaluateJavaScript("view.renderer.getContents().some(c => !!c.doc?.querySelector(\(JS.quote(selector))))") { value, error in
+                XCTAssertNil(error)
+                XCTAssertEqual(value as? Bool, true)
+                loaded.fulfill()
+            }
+            wait(for: [loaded], timeout: 10)
+        }
     }
 
     @MainActor

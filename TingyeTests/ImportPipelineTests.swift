@@ -1,5 +1,23 @@
 import XCTest
+import PDFKit
+import UIKit
 @testable import Tingye
+
+private final class ImportPipelinePause: @unchecked Sendable {
+    let reached: XCTestExpectation
+    private let resume = DispatchSemaphore(value: 0)
+
+    init(_ reached: XCTestExpectation) { self.reached = reached }
+
+    func wait() throws {
+        reached.fulfill()
+        guard resume.wait(timeout: .now() + 10) == .success else {
+            throw ReaderError.message("Timed out waiting to resume staged write")
+        }
+    }
+
+    func release() { resume.signal() }
+}
 
 @MainActor
 final class ImportPipelineTests: XCTestCase {
@@ -47,6 +65,48 @@ final class ImportPipelineTests: XCTestCase {
         let saved = try disk.read(bookID)
         XCTAssertEqual(saved.title, title)
         XCTAssertEqual(saved.chapters.map(\.text).joined(separator: "\n"), sample)
+    }
+
+    func testCancellingDuringAddKeepsCommittedBookAndDiscardsStagedBook() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let disk = try LibraryDisk(owner: "cancel-import", base: root)
+        let suite = "ImportPipelineTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: ProgressSync.enabledKey)
+        let sync = ProgressSync(store: MemoryKeyValueStore(), defaults: defaults, account: { false })
+        let pause = ImportPipelinePause(expectation(description: "Second book staged before commit"))
+        defer { pause.release() }
+        let model = AppModel(disk: disk, progressSync: sync, prepareImportPublication: { disk, book, source in
+            let prepared = try disk.prepareImport(book, source: source)
+            if book.id == "second" { try pause.wait() }
+            return prepared
+        })
+        let urls = try ["first", "second", "third"].map { id in
+            let book = Book(id: id, title: id, format: "TXT", chapters: [Chapter(title: "正文", text: "第一句。")])
+            let url = root.appendingPathComponent(id + ".json")
+            try Integrity.encoder().encode(book).write(to: url)
+            return url
+        }
+        let operation = Task { try await model.importFiles(urls) }
+        await fulfillment(of: [pause.reached], timeout: 5)
+        XCTAssertEqual(model.entries.map(\.id), ["first"])
+        model.cancelImport()
+        pause.release()
+        do {
+            try await operation.value
+            XCTFail("Cancelled import returned normally")
+        } catch is CancellationError {}
+
+        XCTAssertEqual(model.importReport?.items.map(\.state), [.imported("first"), .failed("导入已取消"), .failed("导入已取消")])
+        XCTAssertEqual(model.entries.map(\.id), ["first"])
+        XCTAssertEqual(try disk.catalog().map(\.id), ["first"])
+        XCTAssertEqual(try disk.read("first").id, "first")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try disk.file("second").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try disk.file("third").path))
+        let staging = disk.root.appendingPathComponent(".PublicationTransactions")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: staging.path), [])
     }
 }
 
@@ -175,40 +235,78 @@ final class CatalogWriteCoordinatorTests: XCTestCase {
         let disk = try LibraryDisk(owner: "catalog-writer", base: base)
         let book = Book(title: "目录", format: "TXT", chapters: [Chapter(title: "一", text: "正文")])
         let rows = [ShelfEntry(book: book)]
-        var writes = 0
-        var errors: [String] = []
-        func coordinator(write: @escaping @Sendable (LibraryDisk, [ShelfEntry]) throws -> Void) -> CatalogWriteCoordinator {
-            CatalogWriteCoordinator(snapshot: { rows }, disk: { disk }, write: write, onFailure: { errors.append($0.localizedDescription) })
+        final class WriteCount: @unchecked Sendable {
+            private let lock = NSLock()
+            private var count = 0
+            var value: Int { lock.withLock { count } }
+            func increment() { lock.withLock { count += 1 } }
         }
-        let writer = coordinator { disk, rows in writes += 1; try disk.saveCatalog(rows) }
-        writer.commit()
-        XCTAssertEqual(writes, 0, "没有变更时不应写目录")
+        let writes = WriteCount()
+        var errors: [String] = []
+        func coordinator(publish: @escaping @Sendable (LibraryDisk, PreparedCatalogWrite) throws -> Void) -> CatalogWriteCoordinator {
+            CatalogWriteCoordinator(snapshot: { rows }, disk: { disk }, publish: publish, onFailure: { errors.append($0.localizedDescription) })
+        }
+        let writer = coordinator { disk, prepared in writes.increment(); try disk.publishCatalog(prepared) }
+        try writer.commit()
+        XCTAssertEqual(writes.value, 0, "没有变更时不应写目录")
         writer.schedule()
         writer.schedule()
-        writer.commit()
-        writer.commit()
-        XCTAssertEqual(writes, 1, "同一次提交不得重复写盘")
-        XCTAssertEqual(writer.revision, 2)
+        try writer.commit()
+        try writer.commit()
+        XCTAssertEqual(writes.value, 1, "同一次提交不得重复写盘")
         XCTAssertFalse(writer.isDirty)
         XCTAssertEqual(try disk.catalog().map(\.id), [book.id])
 
-        writer.schedule(after: .zero)
-        for _ in 0..<100 {
-            try await Task.sleep(for: .milliseconds(10))
-            if !writer.isDirty { break }
-        }
-        XCTAssertEqual(writes, 2, "普通防抖写盘完成后只提交一次")
+        await writer.schedule(after: .zero).value
+        XCTAssertEqual(writes.value, 2, "普通防抖写盘完成后只提交一次")
         XCTAssertFalse(writer.isDirty)
 
         let failing = coordinator { _, _ in throw ReaderError.message("磁盘已满") }
-        failing.commit()
-        failing.schedule(after: .zero)
-        for _ in 0..<100 {
-            try await Task.sleep(for: .milliseconds(10))
-            if !errors.isEmpty { break }
-        }
+        try failing.commit()
+        await failing.schedule(after: .zero).value
         XCTAssertEqual(errors.last, "磁盘已满")
         XCTAssertTrue(failing.isDirty, "写盘失败不能假装已保存")
+    }
+
+    func testOlderPreparedSnapshotCannotOverwriteImportTransactionOrFlush() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let chapters = [Chapter(title: "正文", text: "第一句。")]
+        let old = Book(id: "old", title: "旧", format: "TXT", chapters: chapters)
+        let fresh = Book(id: "fresh", title: "新", format: "TXT", chapters: chapters)
+        for importing in [true, false] {
+            let disk = try LibraryDisk(owner: importing ? "transaction" : "flush", base: base)
+            var rows = [ShelfEntry(book: old)]
+            try disk.write(old)
+            try disk.saveCatalog(rows)
+            let pause = ImportPipelinePause(expectation(description: "Old catalog encoded before newer \(disk.root.lastPathComponent)"))
+            defer { pause.release() }
+            let writer = CatalogWriteCoordinator(snapshot: { rows }, disk: { disk }, prepare: { rows in
+                let prepared = try LibraryDisk.prepareCatalog(rows)
+                if rows.first?.id == old.id { try pause.wait() }
+                return prepared
+            }, publish: { disk, prepared in
+                // Inspect disk before returning to the coordinator, so a later repair cannot hide a stale write.
+                try disk.publishCatalog(prepared)
+                XCTAssertEqual(try disk.catalog().map(\.id), [fresh.id])
+            }, onFailure: { XCTFail($0.localizedDescription) })
+            let pending = writer.schedule(after: .zero)
+            await fulfillment(of: [pause.reached], timeout: 5)
+            rows = [ShelfEntry(book: fresh)]
+            if importing {
+                let prepared = try disk.prepareImport(fresh, source: nil)
+                try writer.transaction { try disk.commitImport(prepared, catalog: rows) }
+            } else {
+                try writer.commit()
+            }
+            XCTAssertEqual(try disk.catalog().map(\.id), [fresh.id])
+            pause.release()
+            await pending.value
+            XCTAssertEqual(try disk.catalog().map(\.id), [fresh.id])
+            let mirror = disk.root.appendingPathComponent("catalog.last-good.json")
+            XCTAssertEqual(try JSONDecoder().decode([ShelfEntry].self, from: Data(contentsOf: mirror)).map(\.id), [fresh.id])
+            XCTAssertFalse(writer.isDirty)
+        }
     }
 }
 
@@ -243,10 +341,13 @@ extension ImportPipelineTests {
         let disk = try LibraryDisk(owner: "originals", base: base)
         let pdfBytes = Data([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a])
         let legacyPDF = Book(id: "pdf-original", title: "PDF", format: "PDF", chapters: [Chapter(title: "第 1 页", text: "正文")], extras: ["pdf": .string(pdfBytes.base64EncodedString())])
-        // 模拟上一版已经落盘的整书 JSON；首次 read 自动迁移，而不是要求用户重导。
+        // 模拟上一版已经落盘的整书 JSON；首次打开自动迁移，而不是要求用户重导。
         try Integrity.encoder().encode(legacyPDF).write(to: disk.file(legacyPDF.id), options: .atomic)
+        let readerPDF = try disk.readForReader(legacyPDF.id)
+        XCTAssertNotNil(readerPDF.readerAssets?.pdf)
+        XCTAssertNil(readerPDF.pdf)
         var openedPDF = try disk.read(legacyPDF.id)
-        XCTAssertEqual(openedPDF.pdf, pdfBytes, "ReaderDocument/PDFReader 的旧 Book API 必须继续可用")
+        XCTAssertEqual(openedPDF.pdf, pdfBytes, "旧版本备份仍需要完整 PDF 数据")
         var changedPDF = legacyPDF; changedPDF.fields["pdf"] = .string(Data("replacement".utf8).base64EncodedString())
         XCTAssertNotEqual(try LocatorBridge.logicalRevision(for: openedPDF), try LocatorBridge.logicalRevision(for: changedPDF), "换源 revision 必须跟随原件内容，而非相对路径占位符")
         var storedPDF = try JSONDecoder().decode(Book.self, from: Data(contentsOf: disk.file(legacyPDF.id)))
@@ -284,6 +385,41 @@ extension ImportPipelineTests {
         XCTAssertEqual(openedComic.resourceData("tingye-resource:p0"), page0)
         XCTAssertEqual(openedComic.resourceData("tingye-resource:p1"), page1)
         XCTAssertEqual(openedComic.coverData, page0, "封面索引与 ComicReaderView 无需改接口")
+    }
+
+    func testOpeningCachedPDFUsesOriginalURLAndReaderExportStillIncludesPDFBytes() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "file-reader", base: base)
+        let suite = "ImportPipelineTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: ProgressSync.enabledKey)
+        let model = AppModel(disk: disk, progressSync: ProgressSync(store: MemoryKeyValueStore(), defaults: defaults, account: { false }))
+        let bytes = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 100, height: 100)).pdfData { $0.beginPage() }
+        let book = Book(id: "cached-pdf", title: "PDF", format: "PDF", chapters: [.init(title: "第 1 页", text: "")],
+                        extras: ["pdf": .string(bytes.base64EncodedString())])
+        try await model.add(book)
+        model.open(try XCTUnwrap(model.entries.first(where: { $0.id == book.id })))
+        let clock = ContinuousClock(), deadline = ContinuousClock().now + .seconds(5)
+        while model.selectedBook == nil && model.message == nil && clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let opened = try XCTUnwrap(model.selectedBook)
+        let source = try XCTUnwrap(opened.readerAssets?.pdf)
+        XCTAssertEqual(source.url, try disk.publicationDirectory(book.id).appendingPathComponent("original.pdf"))
+        XCTAssertNil(opened.pdf)
+        XCTAssertEqual(ReaderDocument(book: opened).pdf?.pageCount, 1)
+
+        let exported = ExportedBook(url: try ReaderBookExport.write(book: opened, progress: .init(), disk: disk))
+        defer { exported.removeTemporaryFile() }
+        let packet = try JSONDecoder().decode(BackupPacket.self, from: Data(contentsOf: exported.url))
+        XCTAssertEqual(packet.book.pdf, bytes)
+        XCTAssertNil(packet.book.readerAssets)
+
+        try Data("corrupt".utf8).write(to: source.url, options: .atomic)
+        XCTAssertThrowsError(try disk.readForReader(book.id))
+        XCTAssertThrowsError(try disk.read(book.id))
     }
 }
 

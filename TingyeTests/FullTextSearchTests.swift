@@ -100,10 +100,27 @@ final class FullTextSearchTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: base) }
         let disk = try LibraryDisk(owner: "fts-test", base: base)
         let index = try FullTextIndex(url: base.appendingPathComponent("index.sqlite"))
-        try index.sync(books: [book("a", "公开", "原有正文")])
-        try JSONEncoder().encode(book("b", "隐藏", "私密正文")).write(to: disk.file("a"))
+        try disk.write(book("a", "公开", "原有正文"))
+        try index.sync(ids: ["a"], disk: disk)
+        XCTAssertEqual(try index.search("正文").count, 1)
+        try JSONEncoder().encode(book("b", "隐藏", "私密正文")).write(to: disk.file("a"), options: .atomic)
         try index.sync(ids: ["a"], disk: disk)
         XCTAssertTrue(try index.search("正文").isEmpty)
+    }
+
+    func testDiskSyncRefreshesChangedBookAndKeepsUnchangedBooks() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "fts-refresh", base: base)
+        let index = try FullTextIndex(url: base.appendingPathComponent("index.sqlite"))
+        try disk.write(book("a", "甲", "旧版正文"))
+        try disk.write(book("b", "乙", "保留正文"))
+        try index.sync(ids: ["a", "b"], disk: disk)
+        try disk.write(book("a", "甲", "新版正文"))
+        XCTAssertEqual(try index.sync(ids: ["a", "b"], disk: disk), Set(["a", "b"]))
+        XCTAssertTrue(try index.search("旧版").isEmpty)
+        XCTAssertEqual(try index.search("新版").map(\.bookID), ["a"])
+        XCTAssertEqual(try index.search("保留").map(\.bookID), ["b"])
     }
 
     func testIncrementalSyncAndRemoval() throws {
