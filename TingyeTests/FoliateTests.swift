@@ -321,7 +321,19 @@ final class FoliateTests: XCTestCase {
         let host = FoliateWebViewHost()
         host.bookURL = url
         host.bookName = logicalName
-        defer { host.detach() }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        let webView = host.ensureWebView()
+        webView.frame = controller.view.bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        controller.view.addSubview(webView)
+        window.isHidden = false
+        defer {
+            host.detach()
+            window.isHidden = true
+        }
         let ready = expectation(description: "bookReady")
         ready.assertForOverFulfill = false
         var didOpen = false
@@ -342,7 +354,6 @@ final class FoliateTests: XCTestCase {
         await fulfillment(of: [ready], timeout: 60)
         guard didOpen else { return }
         if let selector {
-            let webView = try XCTUnwrap(host.webView)
             let value = try await webView.evaluateJavaScript(
                 "view.renderer.getContents().some(c => !!c.doc?.querySelector(\(JS.quote(selector))))",
                 in: nil, contentWorld: .page

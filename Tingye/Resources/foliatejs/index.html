@@ -25,7 +25,16 @@ const flat = (items, out = []) => {
   }
   return out
 }
+let bookReady = false
+const reportReady = () => {
+  if (!bookReady && view.renderer?.getContents().some(page => page.doc?.body)) {
+    bookReady = true
+    send({ type: 'bookReady', toc: flat(view.book?.toc),
+           sections: view.book?.sections?.length ?? 0 })
+  }
+}
 view.addEventListener('relocate', e => {
+  reportReady()
   const d = e.detail ?? {}
   send({ type: 'relocated', fraction: d.fraction ?? 0,
          label: d.tocItem?.label ?? '', page: d.pageItem?.label ?? '' })
@@ -53,9 +62,8 @@ window.openBook = async (path, fraction, name) => {
     applyStyles(lastStyles)
     if (fraction > 0) { try { await view.goToFraction(fraction) } catch {} }
     if (!sectionLoaded) await view.goTo(firstSection())
-    if (!sectionLoaded) throw new Error('书籍未能加载可阅读页面')
-    send({ type: 'bookReady', toc: flat(view.book?.toc),
-           sections: view.book?.sections?.length ?? 0 })
+    reportReady()
+    if (!bookReady) throw new Error('书籍未能加载可阅读页面')
   } catch (e) {
     send({ type: 'error', message: String(e && e.message || e) })
   }

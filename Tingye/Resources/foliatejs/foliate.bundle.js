@@ -4732,23 +4732,28 @@ body:not(.notesBodyType) > .title, body:not(.notesBodyType) > .epigraph {
         }
         async load(src, afterLoad, beforeRender) {
           if (typeof src !== "string") throw new Error(`${src} is not string`);
-          return new Promise((resolve) => {
+          return new Promise((resolve, reject) => {
             this.#iframe.addEventListener("load", () => {
-              const doc = this.document;
-              afterLoad?.(doc);
-              this.#iframe.style.display = "block";
-              const { vertical, rtl } = getDirection(doc);
-              const background = getBackground(doc);
-              this.#iframe.style.display = "none";
-              this.#vertical = vertical;
-              this.#rtl = rtl;
-              this.#contentRange.selectNodeContents(doc.body);
-              const layout = beforeRender?.({ vertical, rtl, background });
-              this.#iframe.style.display = "block";
-              this.render(layout);
-              this.#observer.observe(doc.body);
-              doc.fonts.ready.then(() => this.expand());
-              resolve();
+              try {
+                const doc = this.document;
+                if (!doc?.body) throw new Error("Section has no readable document body");
+                afterLoad?.(doc);
+                this.#iframe.style.display = "block";
+                const { vertical, rtl } = getDirection(doc);
+                const background = getBackground(doc);
+                this.#iframe.style.display = "none";
+                this.#vertical = vertical;
+                this.#rtl = rtl;
+                this.#contentRange.selectNodeContents(doc.body);
+                const layout = beforeRender?.({ vertical, rtl, background });
+                this.#iframe.style.display = "block";
+                this.render(layout);
+                this.#observer.observe(doc.body);
+                doc.fonts.ready.then(() => this.expand());
+                resolve();
+              } catch (error) {
+                reject(error);
+              }
             }, { once: true });
             this.#iframe.src = src;
           });
