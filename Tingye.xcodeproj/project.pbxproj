@@ -88,6 +88,8 @@
 		B35ACEA46C4EB174214F3D8B /* OCR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 194C726618ECEA6136DD415B /* OCR.swift */; };
 		1EABB6B828B94348BFEF9589 /* ServerSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 236BC14744357525623A6C27 /* ServerSync.swift */; };
 		38B09D73FB555771F9DA20BD /* BailianSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7367D0A9597CFA1EB873390F /* BailianSpeech.swift */; };
+		B78E3881B6DED95E496AE663 /* Utils.swift in Sources */ = {isa = PBXBuildFile; fileRef = B93FADF21689D44C6B7F65E8 /* Utils.swift */; };
+		FE83DDB8F754A9831F6BD8FD /* WebReaderHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA4ED139066215A417274C7 /* WebReaderHost.swift */; };
 		D92714EFB66508E9A82461EA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16CECC27AA836CF92CEA7F18 /* Theme.swift */; };
 		DA453AB3B8F3B62BC16CD003 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 247E674DABAB45B90D02083D /* Foundation.framework */; };
 		FA30DD39307FD4F000C4C5F7 /* Lucide-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = FA30DD38307FD4F000C4C5F7 /* Lucide-LICENSE.txt */; };
@@ -173,6 +175,8 @@
 		194C726618ECEA6136DD415B /* OCR.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OCR.swift; sourceTree = "<group>"; };
 		236BC14744357525623A6C27 /* ServerSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ServerSync.swift; sourceTree = "<group>"; };
 		7367D0A9597CFA1EB873390F /* BailianSpeech.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BailianSpeech.swift; sourceTree = "<group>"; };
+		B93FADF21689D44C6B7F65E8 /* Utils.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Utils.swift; sourceTree = "<group>"; };
+		4AA4ED139066215A417274C7 /* WebReaderHost.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebReaderHost.swift; sourceTree = "<group>"; };
 		16CECC27AA836CF92CEA7F18 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		19276B899D183EF8BB8323BF /* Noto-OFL.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "Noto-OFL.txt"; sourceTree = "<group>"; };
 		247E674DABAB45B90D02083D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -387,6 +391,8 @@
 				5BE2C01E67FCC9B7463FE3F1 /* GeneralSettingsView.swift */,
 				162E18902DAA19DBE7F6872F /* SpeechPlayer.swift */,
 				16CECC27AA836CF92CEA7F18 /* Theme.swift */,
+				4AA4ED139066215A417274C7 /* WebReaderHost.swift */,
+				B93FADF21689D44C6B7F65E8 /* Utils.swift */,
 				7367D0A9597CFA1EB873390F /* BailianSpeech.swift */,
 				236BC14744357525623A6C27 /* ServerSync.swift */,
 				194C726618ECEA6136DD415B /* OCR.swift */,
@@ -706,6 +712,8 @@
 				5C1C07FF4DEA72D348F0BA55 /* GeneralSettingsView.swift in Sources */,
 				3354972A2291F173916C442F /* SpeechPlayer.swift in Sources */,
 				D92714EFB66508E9A82461EA /* Theme.swift in Sources */,
+				FE83DDB8F754A9831F6BD8FD /* WebReaderHost.swift in Sources */,
+				B78E3881B6DED95E496AE663 /* Utils.swift in Sources */,
 				38B09D73FB555771F9DA20BD /* BailianSpeech.swift in Sources */,
 				1EABB6B828B94348BFEF9589 /* ServerSync.swift in Sources */,
 				B35ACEA46C4EB174214F3D8B /* OCR.swift in Sources */,
@@ -775,7 +783,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 233;
+				CURRENT_PROJECT_VERSION = 237;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -861,7 +869,7 @@
 				CODE_SIGN_ENTITLEMENTS = Tingye/Tingye.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Tingye/Tingye-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 233;
+				CURRENT_PROJECT_VERSION = 237;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -889,7 +897,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 233;
+				CURRENT_PROJECT_VERSION = 237;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -969,7 +977,7 @@
 				CODE_SIGN_ENTITLEMENTS = Tingye/Tingye.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Tingye/Tingye-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 233;
+				CURRENT_PROJECT_VERSION = 237;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;

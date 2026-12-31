@@ -8,11 +8,12 @@ import WebKit
 struct FoliateReaderView: View {
     let book: Book
     @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var toc: [FoliateTocItem] = []
-    @State private var showingToc = false
+    @AppStorage(WebTypography.fontSizeKey) private var fontSize = WebTypography.defaultFontSize
+    @AppStorage(WebTypography.paperKey) private var paper = WebTypography.papers[0].id
+    @State private var toc: [WebReaderTocItem] = []
     @State private var error: String?
     @State private var pageLabel = ""
+    @State private var fraction = 0.0
     @State private var host = FoliateWebViewHost()
     @State private var ready = false
     @State private var useNative = false
@@ -23,46 +24,22 @@ struct FoliateReaderView: View {
         if useNative {
             ReaderView(book: book, player: model.player)
         } else {
-        ZStack {
-            Theme.bg.ignoresSafeArea()
-            FoliateWebView(host: host)
-                .ignoresSafeArea()
-            VStack(spacing: 0) {
-                HStack(spacing: Theme.space3) {
-                    Button { dismiss() } label: { ThemeIcon(symbol: Icon.back, size: 24).frame(width: 44, height: 44) }
-                        .buttonStyle(.plain).accessibilityLabel("返回")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(book.title).font(Theme.serif(18)).lineLimit(1)
-                        Text(pageLabel.isEmpty ? "foliate-js 渲染" : pageLabel)
-                            .font(.caption).foregroundStyle(Theme.ink3).monospacedDigit()
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Button { showingToc = true } label: { ThemeIcon(symbol: Icon.contents, size: 24).frame(width: 44, height: 44) }
-                        .buttonStyle(.plain).accessibilityLabel("目录")
-                        .disabled(toc.isEmpty)
-                }
-                .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
-                .background(Theme.bg.opacity(0.92))
-                Spacer()
-                if let error {
-                    Text(error).font(.caption).foregroundStyle(Theme.danger)
-                        .padding(8).background(Theme.surface, in: Capsule())
-                        .padding(.bottom, 16)
-                }
+            WebReaderShell(book: book, pageLabel: pageLabel.isEmpty ? "网页排版" : pageLabel,
+                           error: error, toc: toc, progress: ReaderProgress(fraction: fraction), remaining: nil,
+                           onBack: { model.selectedBook = nil }, onJump: { host.jump(href: $0) },
+                           onLocate: { target in
+                               // 网页渲染没有章句坐标：搜索命中 / 摘记定位切到原生排版执行。
+                               model.readerJump = .init(id: book.id, target: target, followsSpeech: false)
+                               useNative = true
+                           }) {
+                EmptyView()
+            } content: {
+                WebReaderWebView(host: host)
             }
-        }
-        .sheet(isPresented: $showingToc) {
-            NavigationStack {
-                List(toc) { item in
-                    Button { host.jump(href: item.href); showingToc = false } label: {
-                        Text(item.title).font(.subheadline)
-                    }
-                }
-                .navigationTitle("目录（foliate-js）")
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showingToc = false } } }
-            }
-        }
-        .task { await start() }
+            .task { await start() }
+            .onDisappear { host.detach() }
+            .onChange(of: fontSize) { _, _ in applyStyles() }
+            .onChange(of: paper) { _, _ in applyStyles() }
         }
     }
 
@@ -83,16 +60,22 @@ struct FoliateReaderView: View {
         host.load()
     }
 
+    private func applyStyles() {
+        guard ready else { return }
+        host.applyStyles(fontSize: fontSize, paper: paper)
+    }
+
     private func handle(_ msg: [String: Any]) {
         guard let type = msg["type"] as? String else { return }
         switch type {
         case "bookReady":
             ready = true
             if let items = msg["toc"] as? [[String: String]] {
-                toc = items.compactMap { FoliateTocItem(id: UUID(), title: $0["title"] ?? "", href: $0["href"] ?? "") }
+                toc = items.compactMap { WebReaderTocItem(title: $0["title"] ?? "", href: $0["href"] ?? "") }
             }
+            applyStyles()
         case "relocated":
-            let fraction = msg["fraction"] as? Double ?? 0
+            fraction = msg["fraction"] as? Double ?? 0
             let label = msg["label"] as? String ?? ""
             pageLabel = label.isEmpty ? "\(Int(fraction * 100))%" : "\(label) · \(Int(fraction * 100))%"
             let locator: JSONValue = .object(["foliate": .number(fraction)])
@@ -110,94 +93,16 @@ struct FoliateReaderView: View {
     }
 }
 
-struct FoliateTocItem: Identifiable, Hashable {
-    let id: UUID
-    let title: String
-    let href: String
-}
-
+/// foliate-js 宿主：共用 WebReaderHost 的 WKWebView 装载与 boot 竞态，只提供 foliate 专属的消息名、资源目录与 openBook 调用。
 @MainActor
-final class FoliateWebViewHost: ObservableObject {
-    var bookURL: URL?
+final class FoliateWebViewHost: WebReaderHost {
     var initialFraction: Double = 0
-    var onMessage: (([String: Any]) -> Void)?
-    private(set) var webView: WKWebView?
-    private var loaded = false
-    private var pendingOpen = false
-    private let navDelegate = FoliateNavDelegate()
-
-    func ensureWebView() -> WKWebView {
-        if let webView { return webView }
-        let config = WKWebViewConfiguration()
-        config.userContentController.add(FoliateMessageHandler(host: self), name: "foliate")
-        let handler = ReaderSchemeHandler()
-        handler.roots = [
-            "res": Bundle.main.resourceURL!.appendingPathComponent("foliatejs", isDirectory: true),
-            "book": bookURL?.deletingLastPathComponent() ?? FileManager.default.temporaryDirectory,
-        ]
-        config.setURLSchemeHandler(handler, forURLScheme: ReaderSchemeHandler.scheme)
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
-        web.backgroundColor = .white
-        web.scrollView.bounces = false
-        navDelegate.host = self
-        web.navigationDelegate = navDelegate
-        webView = web
-        return web
+    override var handlerName: String { "foliate" }
+    override var resDirName: String { "foliatejs" }
+    override func openBookJS(bookURL: URL) -> String {
+        "window.openBook(\(JS.quote(ReaderSchemeHandler.bookURL(for: bookURL))), \(initialFraction))"
     }
-
-    func load() {
-        guard !loaded, let bookURL else { return }
-        loaded = true
-        let web = ensureWebView()
-        web.load(URLRequest(url: URL(string: "\(ReaderSchemeHandler.scheme)://res/index.html")!))
-        pendingOpen = true
+    override func stylesJS(fontSize: Int, paper: String) -> String {
+        "window.setStyles(\(JS.quote(WebTypography.styles(fontSize: fontSize, paper: paper))))"
     }
-
-    /// 宿主页 boot 后才调用 openBook，避免盲等竞态。
-    fileprivate func receive(_ msg: [String: Any]) {
-        if (msg["type"] as? String) == "boot", pendingOpen, let bookURL {
-            pendingOpen = false
-            webView?.evaluateJavaScript("window.openBook(\(jsString(ReaderSchemeHandler.bookURL(for: bookURL))), \(initialFraction))", completionHandler: nil)
-        }
-        onMessage?(msg)
-    }
-
-    func jump(href: String) {
-        webView?.evaluateJavaScript("window.jumpTo(\(jsString(href)))", completionHandler: nil)
-    }
-
-    private func jsString(_ s: String) -> String {
-        let escaped = s.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: "\\n")
-        return "\"\(escaped)\""
-    }
-}
-
-private final class FoliateNavDelegate: NSObject, WKNavigationDelegate {
-    weak var host: FoliateWebViewHost?
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        host?.onMessage?(["type": "error", "message": "页面加载失败：\(error.localizedDescription)"])
-    }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        host?.onMessage?(["type": "error", "message": "渲染进程终止"])
-    }
-}
-
-private final class FoliateMessageHandler: NSObject, WKScriptMessageHandler {
-    weak var host: FoliateWebViewHost?
-    init(host: FoliateWebViewHost) { self.host = host }
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        if let dict = message.body as? [String: Any] { host?.receive(dict) }
-    }
-}
-
-private struct FoliateWebView: UIViewRepresentable {
-    let host: FoliateWebViewHost
-    func makeUIView(context: Context) -> WKWebView {
-        let web = host.ensureWebView()
-        host.load()
-        return web
-    }
-    func updateUIView(_ webView: WKWebView, context: Context) {}
 }

@@ -223,7 +223,7 @@ struct ComicReaderView: View {
                 Button { onlyBookmarks = false; showingPages = true } label: {
                     ReaderMenuLabel(icon: Icon.grid, title: "缩略图")
                 }
-                .accessibilityIdentifier("comic.contents")
+                .accessibilityIdentifier("reader.contents")
                 Menu {
                     Picker("阅读方向", selection: $mode) {
                         Label("从左往右", systemImage: Icon.nextDirection).tag("ltr")
@@ -234,9 +234,11 @@ struct ComicReaderView: View {
                     ReaderMenuLabel(icon: Icon.readingDirection, title: modeLabel, prominent: true)
                 }
                 .accessibilityLabel("翻页方式，当前\(modeLabel)")
+                .accessibilityIdentifier("reader.preferences")
                 Button { onlyBookmarks = true; showingPages = true } label: {
                     ReaderMenuLabel(icon: Icon.bookmark(false), title: "书签")
                 }
+                .accessibilityIdentifier("reader.notes")
                 Button {
                     Task {
                         let screen = UIScreen.main
@@ -248,13 +250,14 @@ struct ComicReaderView: View {
                 } label: {
                     ReaderMenuLabel(icon: "text.viewfinder", title: "识别")
                 }
-                .accessibilityIdentifier("comic.ocr")
+                .accessibilityIdentifier("reader.ocr")
                 Button { showingServerSync = true } label: {
                     ReaderMenuLabel(icon: "arrow.triangle.2.circlepath", title: "同步")
                 }
                 .accessibilityIdentifier("comic.serversync")
             }
-            .buttonStyle(.plain)
+            // 与文字阅读页同一按压反馈与键位标识（目录 / 摘记 / 识别 / 排版）。
+            .buttonStyle(PressButtonStyle(scale: 0.94))
         } playback: {
             EmptyView()
         }

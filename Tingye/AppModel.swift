@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import os
 
 /// 读取眼前的章、句坐标。章节按句数加权，纯插图占一格，缺少索引时按章估算。
 struct ReaderProgress {
@@ -10,8 +11,9 @@ struct ReaderProgress {
     private let count: Int
     private let current: Int
     private let length: Int
+    private let customOrdinal: String?
 
-    var ordinal: String { "\(number) / \(count)" }
+    var ordinal: String { customOrdinal ?? "\(number) / \(count)" }
     var sentence: String? { length > 0 ? "\(current) / \(length) \(L("句"))" : nil }
 
     init(chapter: Int, count: Int, position: Int, counts: [Int]?, currentCount: Int = 0, precomputed: SentenceCountIndex? = nil) {
@@ -39,6 +41,7 @@ struct ReaderProgress {
         } else {
             whole = count > 0 ? (Double(index) + (within ?? 0)) / Double(count) : 0
         }
+        customOrdinal = nil
     }
 
     init(page: Int, count: Int) {
@@ -49,6 +52,19 @@ struct ReaderProgress {
         unit = "页"
         whole = Double(number) / Double(max(1, count))
         within = nil
+        customOrdinal = nil
+    }
+
+    /// 网页渲染器（foliate-js）只有全书 fraction，没有章/句坐标。
+    init(fraction: Double, ordinal: String = "") {
+        whole = min(1, max(0, fraction))
+        within = nil
+        unit = ""
+        number = 0
+        count = 0
+        current = 0
+        length = 0
+        customOrdinal = ordinal
     }
 
     static func percent(_ fraction: Double) -> String {
@@ -115,7 +131,23 @@ final class AppModel: ObservableObject {
     @Published var comicSortOrder = UserDefaults.standard.string(forKey: "shelf.sort.comics") ?? "recent" {
         didSet { UserDefaults.standard.set(comicSortOrder, forKey: "shelf.sort.comics") }
     }
-    @Published var selectedBook: Book?
+    @Published var selectedBook: Book? {
+        didSet {
+            // 阅读页被关闭是低频关键事件：留一条诊断日志，便于定位「打开后又被弹回书架」。
+            if let old = oldValue, selectedBook == nil {
+                var detail = old.id
+                #if DEBUG
+                // 调试构建带调用方符号，直接看出是谁关的：用户返回、文件导入、隐藏上锁还是书库重载。
+                let callers = Thread.callStackSymbols.prefix(12).compactMap { frame -> String? in
+                    guard frame.contains("Tingye") else { return nil }
+                    return frame.replacingOccurrences(of: #"^\s*\d+\s+\w+\s+0x[0-9a-f]+\s+"#, with: "", options: .regularExpression)
+                }
+                if !callers.isEmpty { detail += " ← " + callers.joined(separator: " ← ") }
+                #endif
+                os_log("selectedBook 关闭: %{public}@", log: AppModel.launchLog, type: .default, detail)
+            }
+        }
+    }
     @Published var showingPlayer = false
     /// 当前真正显示正文的书；展开全屏听书页时暂时清空。
     @Published private(set) var visibleReadingBookID: String?
@@ -440,6 +472,53 @@ final class AppModel: ObservableObject {
               row.local, !row.isHidden || hiddenUnlocked else { return nil }
         return row
     }
+    // MARK: - 启动导航（续读 / Siri·Spotlight 待办）—— 每次运行最多执行一次
+
+    static let launchLog = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "com.shatianrui.wereader", category: "LaunchResume")
+    /// 冷启动导航（续读或待办意图）是否已尝试过；置位后整套逻辑幂等返回，防止重复触发互相取消。
+    private(set) var launchNavigationAttempted = false
+    /// 外部「用听页打开」等明确意图：取消本次运行的启动续读。
+    func cancelLaunchNavigation() { launchNavigationAttempted = true }
+
+    /// 消费一次启动待办：优先 Siri / Spotlight 待办意图；否则在开启「启动续读」时打开最近阅读的书。
+    /// 幂等：同一次运行内最多真正执行一次；返回值表示本次是否执行了打开动作。
+    @discardableResult
+    func attemptLaunchNavigation() -> Bool {
+        guard !launchNavigationAttempted else { return false }
+        launchNavigationAttempted = true
+        #if DEBUG
+        if UIReview.screen != nil { return false }
+        #endif
+        if let action = TingyeIntentRouter.takePending() {
+            os_log("启动导航: 待办意图 %{public}@", log: AppModel.launchLog, type: .default, String(describing: action))
+            return applyLaunchIntent(action)
+        }
+        guard UserDefaults.standard.bool(forKey: GeneralSettings.resumeOnLaunchKey) else { return false }
+        guard !fileImportRequested, fileImportPicker == nil, selectedBook == nil, !showingPlayer,
+              !restoringLibrary, let entry = lastReadingBook else { return false }
+        os_log("启动导航: 续读 %{public}@", log: AppModel.launchLog, type: .default, entry.id)
+        open(entry)
+        return true
+    }
+
+    private func applyLaunchIntent(_ action: TingyeIntentAction) -> Bool {
+        switch action {
+        case .continueReading:
+            let fallback = visibleEntries.filter(\.local).max { readingRecency(for: $0) < readingRecency(for: $1) }
+            guard let entry = lastReadingBook ?? fallback else { return false }
+            open(entry)
+            return true
+        case .continueListening:
+            guard let entry = lastListenableBook else { return false }
+            listen(entry.id, showPlayer: true)
+            return true
+        case .openBook(let id):
+            guard let entry = entries.first(where: { $0.id == id && $0.local && !$0.isHidden }) else { return false }
+            open(entry)
+            return true
+        }
+    }
+
     func open(_ entry: ShelfEntry) {
         openBook(entry)
     }
@@ -450,17 +529,27 @@ final class AppModel: ObservableObject {
     func open(_ entry: ShelfEntry, target: LocatorTarget, followsSpeech: Bool = false) {
         openBook(entry, jump: ReaderJump(id: entry.id, target: target, followsSpeech: followsSpeech))
     }
+    /// 同一本书正在打开（异步读盘中）时记录其 id，避免重复打开互相取消导致阅读页闪回。
+    private var openInFlightID: String?
     private func openBook(_ requested: ShelfEntry, jump: ReaderJump? = nil) {
         guard let entry = presentableEntry(requested.id) else { return }
+        // 幂等：已呈现同一本书、或同一本书的打开任务仍在途中，直接返回，不取消重开。
+        if selectedBook?.id == entry.id || openInFlightID == entry.id { return }
         scheduleLocatorMigration(entry.id)
-        openTask?.cancel()
         if let cached = cache[entry.id] {
+            openTask?.cancel(); openTask = nil
+            openInFlightID = nil
             readerJump = jump
             if openActivityToken != nil { openActivityToken = nil; busy = false; activity = "" }
             recordActivity(.reading, for: entry.id)
             selectedBook = cached
             return
         }
+        if let inFlight = openInFlightID, inFlight != entry.id {
+            os_log("openBook 取消在途打开: %{public}@ -> %{public}@", log: AppModel.launchLog, type: .default, inFlight, entry.id)
+        }
+        openTask?.cancel()
+        openInFlightID = entry.id
         let token: UUID?
         if !busy || openActivityToken != nil {
             let next = UUID()
@@ -476,6 +565,7 @@ final class AppModel: ObservableObject {
                 if let self, let token, self.openActivityToken == token {
                     self.openActivityToken = nil; self.busy = false; self.activity = ""
                 }
+                if let self, self.openInFlightID == entry.id { self.openInFlightID = nil }
             }
             guard let self, !Task.isCancelled, self.publicationGeneration[entry.id] == publication else { return }
             do {

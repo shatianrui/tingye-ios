@@ -427,7 +427,7 @@ struct ReadiumReaderView: View {
             }
         } actions: {
             ReaderMenuActions(
-                listening: audioActive, listenID: "reader.listen", canListen: mapped || audioActive,
+                listening: audioActive, listenID: audioActive ? "reader.openPlayer" : "reader.startListening", canListen: mapped || audioActive,
                 contents: { contentsMode = 0; sheet = .contents }, search: openBookSearch,
                 listen: { if audioActive { sheet = .player } else { startSpeech() } },
                 notes: { contentsMode = 2; sheet = .contents }, preferences: { sheet = .preferences }

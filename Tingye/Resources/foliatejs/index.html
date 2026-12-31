@@ -49,19 +49,30 @@ window.openBook = async (path, fraction) => {
     }
     const name = decodeURIComponent(path.split('/').pop() || 'book')
     await view.open(new File([blob], name))
-    try {
-      view.renderer.setStyles({
-        fontSize: '19px', lineHeight: '1.85', color: '#2b2620',
-        background: '#fbf7ee', fontFamily: 'serif',
-        paddingLeft: '24px', paddingRight: '24px',
-      })
-    } catch {}
+    applyStyles(lastStyles)
     send({ type: 'bookReady', toc: flat(view.book?.toc),
            sections: view.book?.sections?.length ?? 0 })
     if (fraction > 0) { try { await view.goToFraction(fraction) } catch {} }
   } catch (e) {
     send({ type: 'error', message: String(e && e.message || e) })
   }
+}
+// 宿主注入的统一排版（字号、纸色）；打开前先记住，打开后立即应用。
+let lastStyles = { fontSize: '19px', color: '#2b2620', background: '#fbf7ee' }
+window.setStyles = json => {
+  try { lastStyles = JSON.parse(json) } catch { return }
+  applyStyles(lastStyles)
+  send({ type: 'styles', fontSize: lastStyles.fontSize, background: lastStyles.background })
+}
+function applyStyles(s) {
+  try {
+    view.renderer.setStyles({
+      fontSize: s.fontSize, lineHeight: '1.85', color: s.color,
+      background: s.background, fontFamily: 'serif',
+      paddingLeft: '24px', paddingRight: '24px',
+    })
+    document.body.style.background = s.background
+  } catch {}
 }
 window.jumpTo = href => view.goTo(href).catch(e => send({ type: 'error', message: String(e) }))
 window.goToFraction = f => view.goToFraction(f).catch(() => {})

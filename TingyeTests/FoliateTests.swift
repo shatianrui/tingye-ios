@@ -72,6 +72,70 @@ final class FoliateTests: XCTestCase {
         wait(for: [ready], timeout: 30)
     }
 
+    /// 统一底栏的「排版」：字号与纸色注入两种网页渲染器，渲染器回执实际应用的样式。
+    @MainActor
+    func testWebTypographyReachesBothRenderers() throws {
+        let styles = expectation(description: "foliate styles")
+        styles.assertForOverFulfill = false
+        let foliate = FoliateWebViewHost()
+        foliate.bookURL = try fixture("sample.mobi")
+        let ready = expectation(description: "bookReady")
+        ready.assertForOverFulfill = false
+        foliate.onMessage = { msg in
+            switch msg["type"] as? String {
+            case "bookReady":
+                foliate.applyStyles(fontSize: 24, paper: "night")
+                ready.fulfill()
+            case "styles":
+                XCTAssertEqual(msg["fontSize"] as? String, "24px")
+                XCTAssertEqual(msg["background"] as? String, WebTypography.paper("night").background)
+                styles.fulfill()
+            case "error": XCTFail("foliate 报错：\(msg["message"] ?? "")")
+            default: break
+            }
+        }
+        foliate.load()
+        wait(for: [ready, styles], timeout: 30)
+
+        let epubStyles = expectation(description: "epub.js styles")
+        epubStyles.assertForOverFulfill = false
+        let epub = EPUBJSWebViewHost()
+        epub.bookURL = try fixture("book.epub")
+        let epubReady = expectation(description: "bookReady")
+        epubReady.assertForOverFulfill = false
+        epub.onMessage = { msg in
+            switch msg["type"] as? String {
+            case "bookReady":
+                epub.applyStyles(fontSize: 15, paper: "light")
+                epubReady.fulfill()
+            case "styles":
+                XCTAssertEqual(msg["fontSize"] as? String, "15px")
+                XCTAssertEqual(msg["background"] as? String, WebTypography.paper("light").background)
+                epubStyles.fulfill()
+            case "error": XCTFail("epub.js 报错：\(msg["message"] ?? "")")
+            default: break
+            }
+        }
+        epub.load()
+        wait(for: [epubReady, epubStyles], timeout: 30)
+        XCTAssertEqual(WebTypography.styles(fontSize: 19, paper: "paper"),
+                       "{\"fontSize\":\"19px\",\"color\":\"#2b2620\",\"background\":\"#fbf7ee\"}")
+    }
+
+    /// 网页听书按全书比例就近取原生章节。
+    func testWebReaderChapterIndexFollowsFraction() {
+        let chapters = [Chapter(title: "a", text: String(repeating: "长", count: 10)),
+                        Chapter(title: "b", text: String(repeating: "文", count: 30)),
+                        Chapter(title: "c", text: String(repeating: "短", count: 10))]
+        XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 0, chapters: chapters), 0)
+        XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 0.19, chapters: chapters), 0, "前 20%（第一章长度）仍在第一章")
+        XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 0.21, chapters: chapters), 1)
+        XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 0.6, chapters: chapters), 1, "中段属于最长的第二章")
+        XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 0.9, chapters: chapters), 2)
+        XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 1, chapters: chapters), 2)
+        XCTAssertEqual(WebReaderHost.chapterIndex(fraction: 0.5, chapters: []), 0)
+    }
+
     @MainActor
     func testRealMOBIRendersIfPresent() throws {
         let url = URL(fileURLWithPath: "/tmp/real-books/b.mobi")

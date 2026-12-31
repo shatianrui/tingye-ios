@@ -22,6 +22,7 @@ window.openBook = function(path, cfi) {
   try {
     book = ePub(path);
     rendition = book.renderTo("area", { width: "100%", height: "100%", spread: "none" });
+    applyStyles(lastStyles);
     rendition.on("relocated", function(loc) {
       post({ type: "relocated",
              cfi: loc.start.cfi, href: loc.start.href,
@@ -38,6 +39,21 @@ window.openBook = function(path, cfi) {
   } catch (e) { post({ type: "error", message: String(e) }); }
 };
 window.jumpTo = function(target) { if (rendition) { rendition.display(target).catch(function(e){ post({type:"error", message:String(e)}); }); } };
+// 宿主注入的统一排版（字号、纸色）：注册为 epub.js 主题并立即选中。
+var lastStyles = { fontSize: "19px", color: "#2b2620", background: "#fbf7ee" };
+window.setStyles = function(json) {
+  try { lastStyles = JSON.parse(json); } catch (e) { return; }
+  applyStyles(lastStyles);
+  post({ type: "styles", fontSize: lastStyles.fontSize, background: lastStyles.background });
+};
+function applyStyles(s) {
+  if (!rendition) return;
+  try {
+    rendition.themes.register("tingye", { "body": { "font-size": s.fontSize, "color": s.color, "background": s.background } });
+    rendition.themes.select("tingye");
+    document.body.style.background = s.background;
+  } catch (e) {}
+}
 post({ type: "boot" });
 window.nextPage = function(){ if (rendition) rendition.next(); };
 window.prevPage = function(){ if (rendition) rendition.prev(); };

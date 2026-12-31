@@ -32,7 +32,6 @@ private struct StudyWindow: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var path: [StudyRoute] = []
     @State private var didDriveReview = false
-    @State private var didAttemptLaunchResume = false
     @State private var appUnlocked = false
     @State private var readerImportToken = UUID()
     @State private var playerImportToken = UUID()
@@ -44,7 +43,6 @@ private struct StudyWindow: View {
         StudyRootView(
             path: $path,
             didDriveReview: $didDriveReview,
-            didAttemptLaunchResume: $didAttemptLaunchResume,
             appUnlocked: appUnlocked,
             readerImportToken: readerImportToken,
             playerImportToken: playerImportToken
@@ -78,7 +76,7 @@ private struct StudyWindow: View {
             }
             .onOpenURL {
                 // 外部文件由用户明确打开，启动续读不能抢占导入界面。
-                didAttemptLaunchResume = true
+                model.cancelLaunchNavigation()
                 model.beginImport([$0])
             }
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -122,6 +120,9 @@ enum UIReview {
                ["system", "light", "dark"].contains(args[i + 1]) {
                 UserDefaults.standard.set(args[i + 1], forKey: "app.appearance")
             }
+            // 走查网页渲染（epub.js）的统一底栏：实验开关只在自动化临时书库打开。
+            // 显式写入 YES/NO：该键会持久化，不重置会串到后续不要求网页渲染的用例。
+            UserDefaults.standard.set(args.contains("-ui-epubjs"), forKey: "reader.epubjs")
         }
         let resumeFixture = resumeEPUBFixture
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("ui-review-" + (resumeFixture ?? UUID()).uuidString)
@@ -272,11 +273,9 @@ struct StudyRootView: View {
     @State private var navigationHidden = false
     @Binding var path: [StudyRoute]
     @Binding var didDriveReview: Bool
-    @Binding var didAttemptLaunchResume: Bool
     let appUnlocked: Bool
     let readerImportToken: UUID
     let playerImportToken: UUID
-    @AppStorage(GeneralSettings.resumeOnLaunchKey) private var resumeOnLaunch = false
     private var readyForLaunchNavigation: Bool {
         scenePhase == .active && appUnlocked && !model.busy && !model.restoringLibrary
     }
@@ -284,14 +283,12 @@ struct StudyRootView: View {
     init(
         path: Binding<[StudyRoute]>,
         didDriveReview: Binding<Bool>,
-        didAttemptLaunchResume: Binding<Bool>,
         appUnlocked: Bool,
         readerImportToken: UUID,
         playerImportToken: UUID
     ) {
         _path = path
         _didDriveReview = didDriveReview
-        _didAttemptLaunchResume = didAttemptLaunchResume
         self.appUnlocked = appUnlocked
         self.readerImportToken = readerImportToken
         self.playerImportToken = playerImportToken
@@ -425,7 +422,7 @@ struct StudyRootView: View {
         }
         .onChange(of: model.fileImportRequested) { _, requested in
             guard requested else { return }
-            didAttemptLaunchResume = true
+            model.cancelLaunchNavigation()
             // Close outer reading/listening surfaces as well; their onDismiss releases the gate.
             model.selectedBook = nil
             model.showingPlayer = false
@@ -459,45 +456,10 @@ struct StudyRootView: View {
         .respectReducedMotion()
     }
 
+    /// 启动导航的唯一入口：场景就绪（前台 + 已解锁 + 书库不忙）后调用，具体动作由 AppModel 幂等执行一次。
     @MainActor private func handleLaunchNavigation() {
-        guard readyForLaunchNavigation else { return }
-        if consumePendingIntent() {
-            didAttemptLaunchResume = true
-            return
-        }
-        resumeReadingOnLaunch()
-    }
-
-    @MainActor @discardableResult
-    private func consumePendingIntent() -> Bool {
-        guard !model.restoringLibrary, let action = TingyeIntentRouter.takePending() else { return false }
-        switch action {
-        case .continueReading:
-            let fallback = model.visibleEntries.filter(\.local).max { model.readingRecency(for: $0) < model.readingRecency(for: $1) }
-            guard let entry = model.lastReadingBook ?? fallback else { return false }
-            model.open(entry)
-            return true
-        case .continueListening:
-            guard let entry = model.lastListenableBook else { return false }
-            model.listen(entry.id, showPlayer: true)
-            return true
-        case .openBook(let id):
-            guard let entry = model.entries.first(where: { $0.id == id && $0.local && !$0.isHidden }) else { return false }
-            model.open(entry)
-            return true
-        }
-    }
-
-    @MainActor private func resumeReadingOnLaunch() {
-        guard !didAttemptLaunchResume else { return }
-        didAttemptLaunchResume = true
-        #if DEBUG
-        guard UIReview.screen == nil else { return }
-        #endif
-        guard resumeOnLaunch, path.isEmpty, !model.fileImportRequested, model.fileImportPicker == nil,
-              model.selectedBook == nil, !model.showingPlayer,
-              let entry = model.lastReadingBook else { return }
-        model.open(entry)
+        guard readyForLaunchNavigation, path.isEmpty else { return }
+        model.attemptLaunchNavigation()
     }
 
     #if DEBUG
@@ -698,16 +660,6 @@ private struct UIReviewAppearance: ViewModifier {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             scene.windows.forEach(refresh)
         }
-    }
-}
-
-private extension UIImage {
-    /// 栏底分隔线图：可拉伸的纯色横线，控制 shadowImage 的线宽。
-    static func ruleLine(color: UIColor, height: CGFloat) -> UIImage {
-        let size = CGSize(width: 1, height: max(height, 0.5))
-        return UIGraphicsImageRenderer(size: size).image { ctx in
-            color.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
-        }.resizableImage(withCapInsets: .zero, resizingMode: .stretch)
     }
 }
 
