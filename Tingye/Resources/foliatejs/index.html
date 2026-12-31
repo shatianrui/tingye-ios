@@ -32,6 +32,7 @@ view.addEventListener('relocate', e => {
 })
 let sectionLoaded = false
 view.addEventListener('load', () => { sectionLoaded = true })
+const firstSection = () => view.book.sections.findIndex(section => section.linear !== 'no')
 window.openBook = async (path, fraction, name) => {
   try {
     // 宿主预取（同源），拿到明确状态码诊断；再以 File 交给 foliate，避免其内部二次 fetch。
@@ -51,7 +52,7 @@ window.openBook = async (path, fraction, name) => {
     await view.open(new File([blob], name))
     applyStyles(lastStyles)
     if (fraction > 0) { try { await view.goToFraction(fraction) } catch {} }
-    if (!sectionLoaded) await view.init({})
+    if (!sectionLoaded) await view.goTo(firstSection())
     if (!sectionLoaded) throw new Error('书籍未能加载可阅读页面')
     send({ type: 'bookReady', toc: flat(view.book?.toc),
            sections: view.book?.sections?.length ?? 0 })
@@ -77,7 +78,7 @@ function applyStyles(s) {
   } catch {}
 }
 window.jumpTo = href => view.goTo(href).catch(e => send({ type: 'error', message: String(e) }))
-window.jumpToStart = () => window.jumpTo(view.book.sections.findIndex(section => section.linear !== 'no'))
+window.jumpToStart = () => window.jumpTo(firstSection())
 window.goToFraction = f => view.goToFraction(f).catch(() => {})
 </script>
 </body>

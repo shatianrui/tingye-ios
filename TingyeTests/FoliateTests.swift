@@ -58,7 +58,7 @@ final class FoliateTests: XCTestCase {
         let source = try XCTUnwrap(imported.source)
         XCTAssertEqual(source.url.lastPathComponent, "source.epub")
         XCTAssertEqual(try Data(contentsOf: source.url), data)
-        try renderSmokeURL(source.url, logicalName: "book.azw3", selector: "#kf8-fixture")
+        try await renderSmokeURL(source.url, logicalName: "book.azw3", selector: "#kf8-fixture")
 
         let packet = BackupPacket(book: imported.book, progress: .init(),
                                   epubAttachment: EPUBBackupAttachment(data: data))
@@ -206,10 +206,10 @@ final class FoliateTests: XCTestCase {
     }
 
     @MainActor
-    func testFoliateWebViewRendersFB2() throws {
+    func testFoliateWebViewRendersFB2() async throws {
         let source = try EPUBSourceStaging(copying: fixture("sample.fb2"))
         XCTAssertEqual(source.url.lastPathComponent, "source.epub")
-        try renderSmokeURL(source.url, logicalName: "book.fb2")
+        try await renderSmokeURL(source.url, logicalName: "book.fb2")
     }
 
     @MainActor
@@ -293,17 +293,17 @@ final class FoliateTests: XCTestCase {
     }
 
     @MainActor
-    func testRealMOBIRendersIfPresent() throws {
+    func testRealMOBIRendersIfPresent() async throws {
         let url = URL(fileURLWithPath: "/tmp/real-books/b.mobi")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: url.path), "无真书样本")
-        try renderSmokeURL(url)
+        try await renderSmokeURL(url)
     }
 
     @MainActor
-    func testRealAZW3RendersIfPresent() throws {
+    func testRealAZW3RendersIfPresent() async throws {
         let url = URL(fileURLWithPath: "/tmp/real-books/y.azw3")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: url.path), "无真书样本")
-        try renderSmokeURL(url)
+        try await renderSmokeURL(url)
     }
 
     func testRealBooksImportWithNativeFallback() async throws {
@@ -317,33 +317,37 @@ final class FoliateTests: XCTestCase {
     }
 
     @MainActor
-    private func renderSmokeURL(_ url: URL, logicalName: String? = nil, selector: String? = nil) throws {
+    private func renderSmokeURL(_ url: URL, logicalName: String? = nil, selector: String? = nil) async throws {
         let host = FoliateWebViewHost()
         host.bookURL = url
         host.bookName = logicalName
         defer { host.detach() }
         let ready = expectation(description: "bookReady")
         ready.assertForOverFulfill = false
+        var didOpen = false
         host.onMessage = { msg in
             print("REALBOOK MSG:", msg)
             switch msg["type"] as? String {
             case "bookReady":
                 XCTAssertGreaterThan(msg["sections"] as? Int ?? 0, 0)
+                didOpen = true
                 ready.fulfill()
-            case "error": XCTFail("foliate 报错：\(msg["message"] ?? "")")
+            case "error":
+                XCTFail("foliate 报错：\(msg["message"] ?? "")")
+                ready.fulfill()
             default: break
             }
         }
         host.load()
-        wait(for: [ready], timeout: 60)
+        await fulfillment(of: [ready], timeout: 60)
+        guard didOpen else { return }
         if let selector {
-            let loaded = expectation(description: "Initial section contains \(selector)")
-            host.webView?.evaluateJavaScript("view.renderer.getContents().some(c => !!c.doc?.querySelector(\(JS.quote(selector))))") { value, error in
-                XCTAssertNil(error)
-                XCTAssertEqual(value as? Bool, true)
-                loaded.fulfill()
-            }
-            wait(for: [loaded], timeout: 10)
+            let webView = try XCTUnwrap(host.webView)
+            let value = try await webView.evaluateJavaScript(
+                "view.renderer.getContents().some(c => !!c.doc?.querySelector(\(JS.quote(selector))))",
+                in: nil, contentWorld: .page
+            )
+            XCTAssertEqual(value as? Bool, true)
         }
     }
 
