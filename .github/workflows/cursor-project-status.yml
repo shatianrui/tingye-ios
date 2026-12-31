@@ -1,0 +1,72 @@
+name: Cursor Project status
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  status:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: cursor-project-monitor
+    steps:
+      - name: Read Cursor Project status
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          from urllib.request import Request, HTTPRedirectHandler, build_opener
+          from urllib.error import HTTPError, URLError
+
+          project_id = "bc-01a284f5-fa45-7892-9968-bec18ab52d58"
+          key = os.environ.get("CURSOR_API_KEY", "")
+          if not key:
+              sys.exit("Missing CURSOR_API_KEY in the cursor-project-monitor environment.")
+          agent_pattern = re.compile(r"bc-[0-9a-f-]{36}", re.I)
+          run_pattern = re.compile(r"run-[0-9a-f-]{36}", re.I)
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          def get(path):
+              request = Request("https://api.cursor.com/v1" + path, headers={
+                  "Authorization": "Bearer " + key, "Accept": "application/json"
+              }, method="GET")
+              with build_opener(NoRedirect()).open(request, timeout=8) as response:
+                  return json.load(response)
+
+          def state(value):
+              return value if isinstance(value, str) and re.fullmatch(r"[A-Z_]{2,30}", value) else "UNKNOWN"
+
+          try:
+              project = get(f"/projects/{project_id}")
+              project = project.get("project", project)
+              if project.get("id") != project_id:
+                  sys.exit("Unexpected Cursor Project ID.")
+              listed = get(f"/projects/{project_id}/agents?limit=10")
+              agents = listed.get("items", [])
+              coordinator = project.get("coordinatorAgentId")
+              if isinstance(coordinator, str) and agent_pattern.fullmatch(coordinator):
+                  response = get(f"/agents/{coordinator}")
+                  agents = [response.get("agent", response)] + [a for a in agents if a.get("id") != coordinator]
+              rows = []
+              for agent in agents:
+                  agent_id, run_id = agent.get("id"), agent.get("latestRunId")
+                  if not isinstance(agent_id, str) or not agent_pattern.fullmatch(agent_id):
+                      continue
+                  row = {"agent": agent_id, "agent_status": state(agent.get("status"))}
+                  if isinstance(run_id, str) and run_pattern.fullmatch(run_id):
+                      run = get(f"/agents/{agent_id}/runs/{run_id}")
+                      row.update(run=run_id, run_status=state(run.get("run", run).get("status")))
+                  rows.append(row)
+              print(json.dumps({"project": project_id, "runs": rows}, indent=2))
+          except HTTPError as error:
+              sys.exit(f"Cursor API returned HTTP {error.code}; no response body logged.")
+          except (URLError, TimeoutError, ValueError, TypeError, AttributeError):
+              sys.exit("Cursor API unavailable or returned unexpected data.")
+          PY
