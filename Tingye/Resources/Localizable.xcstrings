@@ -1689,6 +1689,30 @@
         }
       }
     },
+    "书库已更改，请重新搜索。": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The library has changed. Search again." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ライブラリが変更されました。もう一度検索してください。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "书库已更改，请重新搜索。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "書庫已變更，請重新搜尋。" } }
+      }
+    },
+    "本章内容较大，可正常阅读；精确定位、简繁转换和进度保存暂不可用。": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "You can read this large chapter, but exact positioning, Chinese script conversion, and saving progress are unavailable here." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "この章は容量が大きいため、閲覧はできますが、正確な位置指定、簡体字・繁体字変換、読書位置の保存は利用できません。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本章内容较大，可正常阅读；精确定位、简繁转换和进度保存暂不可用。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本章內容較大，可正常閱讀；精確定位、簡繁轉換和進度儲存暫不可用。" } }
+      }
+    },
+    "正在定位正文…": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Finding the matching passage…" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "本文の該当箇所を検索中…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "正在定位正文…" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在定位正文…" } }
+      }
+    },
     "EPUB 使用标准翻页；简繁转换尚未支持，设置值会保留。": {
       "localizations": {
         "en": {

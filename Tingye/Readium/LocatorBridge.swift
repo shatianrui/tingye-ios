@@ -34,6 +34,7 @@ struct LocatorResult: Sendable {
     let revision: String
     let status: LocatorResolution
     let confidence: Double
+    let precisionLimited: Bool
     var precise: Bool { status == .exact || status == .textRelocated }
 }
 
@@ -67,11 +68,12 @@ final class LocatorBridge {
         let pdf = book.fields["pdf"]?.string.map { PublicationDigest.data(Data($0.utf8)) } ?? ""
         return "logical-v1-" + PublicationDigest.data(Data((hash + pdf).utf8))
     }
-    private func result(_ target: LocatorTarget, _ json: JSONValue?, _ status: LocatorResolution) -> LocatorResult {
+    private func result(_ target: LocatorTarget, _ json: JSONValue?, _ status: LocatorResolution, precisionLimited: Bool = false) -> LocatorResult {
         LocatorResult(target: target, locator: json, revision: revision, status: status,
-                      confidence: status == .exact ? 1 : status == .textRelocated ? 0.9 : status == .approximate ? 0.25 : 0)
+                      confidence: status == .exact ? 1 : status == .textRelocated ? 0.9 : status == .approximate ? 0.25 : 0,
+                      precisionLimited: precisionLimited)
     }
-    private func index(chapter: Int, href: String) async throws -> TextDOMIndex {
+    private func index(chapter: Int, href: String) async throws -> TextDOMIndex? {
         let key = "\(chapter):\(href)"
         if let cached = indexes[key] {
             order.removeAll { $0 == key }; order.append(key); return cached
@@ -80,11 +82,11 @@ final class LocatorBridge {
               let resource = publication.get(link), book.chapters.indices.contains(chapter) else {
             throw ReaderError.message("定位资源不存在。")
         }
-        if let length = try await resource.estimatedLength().get(), length > 4 * 1024 * 1024 {
-            throw ReaderError.message("定位资源超过索引上限。")
-        }
-        let data = try await resource.read(range: 0..<UInt64(4 * 1024 * 1024 + 1)).get()
-        guard data.count <= 4 * 1024 * 1024, let xhtml = String(data: data, encoding: .utf8) else {
+        let limit = EPUBTextTransform.resourceByteLimit
+        if let length = try await resource.estimatedLength().get(), length > UInt64(limit) { return nil }
+        let data = try await resource.read(range: 0..<UInt64(limit + 1)).get()
+        guard data.count <= limit else { return nil }
+        guard let xhtml = String(data: data, encoding: .utf8) else {
             throw ReaderError.message("定位资源无法解码。")
         }
         let native = book.chapters[chapter].text
@@ -178,21 +180,23 @@ final class LocatorBridge {
         var href = mappedHref
         var selectedIndex: TextDOMIndex?
         var domRange: NSRange?
+        var precisionLimited = false
         if matched, let href, let nativeRange = Self.range(textTarget, book: book) {
-            let index = try await self.index(chapter: textTarget.chapter, href: href)
-            var range = nativeRange
-            if target.end != nil, let text = target.text,
-               let full = index.nativeRange(quote: text, before: target.anchor?.before, after: nil, preferred: range.location) { range = full }
-            domRange = index.domRange(for: range, before: target.anchor?.before, after: target.end == nil ? target.anchor?.after : nil)
-            selectedIndex = index
+            if let index = try await self.index(chapter: textTarget.chapter, href: href) {
+                var range = nativeRange
+                if target.end != nil, let text = target.text,
+                   let full = index.nativeRange(quote: text, before: target.anchor?.before, after: nil, preferred: range.location) { range = full }
+                domRange = index.domRange(for: range, before: target.anchor?.before, after: target.end == nil ? target.anchor?.after : nil)
+                selectedIndex = index
+            } else { precisionLimited = true }
         }
         // A removed/missing resource may have moved in the spine. Never pair chapters by array index.
-        if domRange == nil, matched, let nativeRange = Self.range(textTarget, book: book) {
+        if domRange == nil, !precisionLimited, matched, let nativeRange = Self.range(textTarget, book: book) {
             let quote = (book.chapters[textTarget.chapter].text as NSString).substring(with: nativeRange)
             var candidates: [(String, TextDOMIndex, NSRange)] = [], budget = 0
             for link in publication.readingOrder.prefix(64) where PublicationMap.normalized(link.href) != href.flatMap(PublicationMap.normalized) {
                 try Task.checkCancellation()
-                let idx = try await index(chapter: textTarget.chapter, href: link.href)
+                guard let idx = try await index(chapter: textTarget.chapter, href: link.href) else { continue }
                 budget += idx.domText.utf16.count * 2
                 if budget > searchLimit { break }
                 if let hit = TextDOMIndex.matches(quote, in: idx.domMap.text, before: target.anchor?.before, after: target.end == nil ? target.anchor?.after : nil),
@@ -221,8 +225,12 @@ final class LocatorBridge {
             let status: LocatorResolution = textTarget.chapter == target.chapter && textTarget.position == target.position && matched && target.publicationRevision == nil && PublicationMap.normalized(href) == mappedHref.flatMap(PublicationMap.normalized) ? .exact : .textRelocated
             return result(updated, .object(json), status)
         }
-        if target.end != nil { return result(target, nil, .unresolved) }
+        if target.end != nil { return result(target, nil, .unresolved, precisionLimited: precisionLimited) }
         // Navigation-only fallback, never a Decoration or an exact migrated annotation.
+        if precisionLimited, let range = Self.range(textTarget, book: book),
+           let locator = try await approximateDisplayLocator(chapter: textTarget.chapter, offset: range.location, fallback: nil) {
+            return result(textTarget, StoredLocator.json(locator), .approximate, precisionLimited: true)
+        }
         let oldHref = target.locator?.object?["href"]?.string
         if let link = publication.readingOrder.first(where: { PublicationMap.normalized($0.href) == (oldHref ?? href).flatMap(PublicationMap.normalized) }) {
             let storedProgress = target.locator?.object?["locations"]?.object?["progression"]
@@ -292,8 +300,9 @@ final class LocatorBridge {
             } else { candidates = [] }
         }
         var precise: [LocatorResult] = []
+        var precisionLimited = false
         for chapter in candidates where book.chapters.indices.contains(chapter) {
-            let text = book.chapters[chapter].text, sentences = Sentence.split(text)
+            let text = book.chapters[chapter].text
             let locations = raw["locations"]?.object
             var range: NSRange?
             var originalQuote = locator.text.highlight
@@ -301,7 +310,10 @@ final class LocatorBridge {
             var canonical = raw
             var originalDOMRange: NSRange?
             if book.readsAsPublication {
-                let idx = try await index(chapter: chapter, href: locator.href.string)
+                guard let idx = try await index(chapter: chapter, href: locator.href.string) else {
+                    precisionLimited = true
+                    continue
+                }
                 if originalQuote == nil, let selector = locator.locations.cssSelector, let dom = idx.firstTextRange(in: selector) {
                     originalDOMRange = dom
                     let context = idx.textContext(dom)
@@ -332,20 +344,29 @@ final class LocatorBridge {
                 }
             } else { range = Self.parseRange(locations?["tingyeRange"], length: text.utf16.count) }
             if let range {
+                let sentences = Sentence.split(text)
                 let start = Sentence.index(at: range.location, in: sentences), end = Sentence.index(at: NSMaxRange(range) - 1, in: sentences)
                 let target = LocatorTarget(chapter: chapter, position: start, end: end, text: originalQuote,
                           anchor: Locator.anchor(in: sentences, at: start), locator: .object(canonical), publicationRevision: revision)
                 precise.append(result(target, .object(canonical), .exact))
             } else if !book.readsAsPublication, let sentence = locations?["tingyeSentence"]?.int {
-                return result(.init(chapter: chapter, position: min(max(0, sentence), max(0, sentences.count - 1))), .object(raw), .exact)
+                return result(.init(chapter: chapter, position: min(max(0, sentence), max(0, Sentence.split(text).count - 1))), .object(raw), .exact)
             }
         }
         if let chapterHint, let found = precise.first(where: { $0.target.chapter == chapterHint }) { return found }
         if precise.count == 1 { return precise[0] }
         if precise.count > 1 { return result(.init(chapter: chapterHint ?? 0, position: 0), nil, .unresolved) }
         if let chapter = candidates.first, book.chapters.indices.contains(chapter) {
-            let count = Sentence.split(book.chapters[chapter].text).count
-            return result(.init(chapter: chapter, position: EPUBApproximateProgress.position(progression: locator.locations.progression ?? 0, sentenceCount: count)), .object(raw), .approximate)
+            let text = book.chapters[chapter].text, sentences = Sentence.split(text)
+            let rawProgression = locator.locations.progression ?? 0
+            let progression = rawProgression.isFinite ? min(1, max(0, rawProgression)) : 0
+            if precisionLimited {
+                let offset = Int((progression * Double(text.utf16.count)).rounded())
+                let display = locator.copy(locations: { $0 = .init(progression: progression) }, text: { $0 = .init() })
+                return result(.init(chapter: chapter, position: Sentence.index(at: offset, in: sentences)),
+                              StoredLocator.json(display), .approximate, precisionLimited: true)
+            }
+            return result(.init(chapter: chapter, position: EPUBApproximateProgress.position(progression: progression, sentenceCount: sentences.count)), .object(raw), .approximate)
         }
         return result(.init(chapter: chapterHint ?? 0, position: 0), nil, .unresolved)
     }
@@ -357,7 +378,7 @@ final class LocatorBridge {
     /// Native chapter offset just after the last character still visible on the current page.
     func nativePageEnd(href: String, pageEnd: JSONValue, mode: String) async throws -> (chapter: Int, offset: Int)? {
         guard let map, let chapter = map.chapter(for: href), book.chapters.indices.contains(chapter) else { return nil }
-        let index = try await self.index(chapter: chapter, href: href)
+        guard let index = try await self.index(chapter: chapter, href: href) else { return nil }
         guard let domEnd = index.domOffset(ofEnd: pageEnd, mode: mode), let native = index.nativeOffset(atDOMEnd: domEnd) else { return nil }
         return (chapter, native)
     }
@@ -375,15 +396,16 @@ final class LocatorBridge {
     }
     /// Convert an original persisted locator to the current display DOM. Only the returned copy changes.
     func displayLocator(_ raw: JSONValue?, mode: String, requireRange: Bool = false) async throws -> ReadiumShared.Locator? {
-        guard let locator = StoredLocator.readium(raw), EPUBTextTransform.enabled(mode) else { return StoredLocator.readium(raw) }
-        guard let chapter = map?.chapter(for: locator.href.string) ?? raw?.object?["locations"]?.object?["tingyeChapter"]?.int, book.chapters.indices.contains(chapter) else { return locator.copy(text: { $0 = .init() }) }
-        let idx = try await index(chapter: chapter, href: locator.href.string)
+        guard let locator = StoredLocator.readium(raw) else { return nil }
+        guard EPUBTextTransform.enabled(mode) else { return locator }
         let storedDOM = raw?.object?["locations"]?.object?["domRange"]
+        guard let chapter = map?.chapter(for: locator.href.string) ?? raw?.object?["locations"]?.object?["tingyeChapter"]?.int, book.chapters.indices.contains(chapter) else { return locator.copy(text: { $0 = .init() }) }
         func approximate() -> ReadiumShared.Locator? {
             guard !requireRange else { return nil }
             return locator.copy(locations: { $0.otherLocations.removeValue(forKey: "domRange") }, text: { $0 = .init() })
         }
         guard let range = Self.parseRange(raw?.object?["locations"]?.object?["tingyeRange"], length: book.chapters[chapter].text.utf16.count),
+              let idx = try await index(chapter: chapter, href: locator.href.string),
               let dom = storedDOM.flatMap({ idx.range(from: $0) }) ?? idx.domRange(for: range, before: locator.text.before, after: locator.text.after), let span = idx.span(dom, mode: mode),
               var json = raw?.object else { return approximate() }
         let context = idx.textContext(dom)

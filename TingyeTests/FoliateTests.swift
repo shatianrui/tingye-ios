@@ -101,11 +101,9 @@ final class FoliateTests: XCTestCase {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: base) }
         let model = AppModel(disk: try LibraryDisk(owner: "mobi-convert", base: base))
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".azw3")
-        try kf8TextData().write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
-        let source = try EPUBSourceStaging(copying: url)
-        let legacy = try MobiReader.book(source.url, fallbackTitle: "旧书", originalExtension: "azw3")
+        let source = try EPUBSourceStaging(copying: fixture("sample.mobi"))
+        let legacy = try MobiReader.book(source.url, fallbackTitle: "旧书", originalExtension: "mobi")
+        XCTAssertFalse(legacy.requiresMobiSource, "旧版本地文字快照原本可以被后台迁移")
         try await model.add(legacy, source: source)
         let id = legacy.id
         model.saveProgress(id, chapter: 0, position: 0, locator: .object(["foliate": .number(0.9)]),
@@ -113,13 +111,17 @@ final class FoliateTests: XCTestCase {
         let before = try await model.loadBook(id)
         XCTAssertEqual(ReaderRouter.destination(for: before), .convertLegacy)
 
+        await model.migrateLocators(id)
+        XCTAssertEqual(model.entries.first { $0.id == id }?.progress.locator?.object?["foliate"], .number(0.9))
+
         try await model.convertLegacyPublication(id)
         let book = try await model.loadBook(id)
         XCTAssertEqual(ReaderRouter.destination(for: book), .epub)
-        XCTAssertTrue(book.chapters[0].text.contains("KF8 正文"))
+        XCTAssertTrue(book.chapters[0].text.contains("第一章正文"))
         let entry = try XCTUnwrap(model.entries.first { $0.id == id })
         XCTAssertNil(entry.progress.locator?.object?["foliate"], "比例进度已换算成章句")
-        XCTAssertEqual(entry.progress.position, 1, "90% 落在两句中的第二句")
+        XCTAssertEqual(entry.progress.chapter, 1)
+        XCTAssertEqual(entry.progress.position, 1, "90% 落在第二章的第二句")
         XCTAssertNotNil(book.epubSource, "原件继续保留")
         _ = try await model.beginLibraryRestore()
     }

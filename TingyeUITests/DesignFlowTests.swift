@@ -819,6 +819,29 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["detail.reading"].waitForExistence(timeout: 5))
     }
 
+    func testLibraryFullTextResultOpensTheMatchedChapterDirectly() {
+        let app = launch("shelf")
+        let search = app.buttons["shelf.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        search.tap()
+        let fullText = app.buttons["shelf.fulltext"]
+        XCTAssertTrue(fullText.waitForExistence(timeout: 5))
+        fullText.tap()
+        let field = app.textFields["fulltext.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("第10句")
+        field.typeText("\n")
+        let hit = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "fulltext.result", "第二章")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10))
+        hit.tap()
+
+        waitForReadingCondition({ self.textLayout(in: app) != nil }, "全文搜索应直接打开正文")
+        setReadingTools(true, in: app, frame: textLayout(in: app)?.viewport ?? app.frame)
+        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "应打开选中的第二章，而不是原续读章节")
+        XCTAssertFalse(app.buttons["detail.reading"].exists)
+    }
+
     func testReaderToolsAndTypographyRemainAvailable() {
         let app = launch("reader")
         let preferences = app.buttons["reader.preferences"]

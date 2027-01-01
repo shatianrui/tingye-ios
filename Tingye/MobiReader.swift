@@ -10,6 +10,7 @@ extension Book {
 /// 只读文字与封面，不支持 DRM 加密书籍。混合格式（MOBI6 + KF8）取 MOBI6 部分。
 enum MobiReader {
     static func book(_ url: URL, fallbackTitle: String, originalExtension: String? = nil) throws -> Book {
+        try Task.checkCancellation()
         let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
         guard bytes.count > 78 else { throw ReaderError.message("MOBI 文件不完整。") }
         let type = String(decoding: bytes[60..<68], as: UTF8.self)
@@ -49,6 +50,7 @@ enum MobiReader {
         do {
             return try nativeBook(r0: r0, count: count, record: record, fallbackTitle: fallbackTitle, format: format)
         } catch {
+            try Task.checkCancellation()
             guard canUseOriginal else { throw error }
             // KF8's skeleton and fragment records can describe readable pages without a native text snapshot.
             return Book(title: fallbackTitle, format: format, chapters: [Chapter(title: "正文", text: "")],
@@ -135,6 +137,7 @@ enum MobiReader {
         let huff = compression == 17480 ? try HuffCDIC(huffRecords) : nil
         var raw = Data()
         for i in 1...textRecords {
+            try Task.checkCancellation()
             var chunk = Array(record(i))
             chunk.removeLast(min(chunk.count, trailingSize(chunk, flags: extraFlags)))
             switch compression {
@@ -152,6 +155,7 @@ enum MobiReader {
         let parts = html.components(separatedBy: "<mbp:pagebreak").flatMap { $0.components(separatedBy: "</html>") }
         var chapters: [Chapter] = []
         for part in parts {
+            try Task.checkCancellation()
             let source = part.hasPrefix("/>") || part.hasPrefix(">") ? String(part.drop { $0 != ">" }.dropFirst()) : part
             let chapter = HTMLText.chapter(source, title: "第 \(chapters.count + 1) 章")
             if !chapter.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { chapters.append(chapter) }
@@ -354,6 +358,7 @@ enum ComicImporter {
         // while holding every page at once would spike memory on top of the base64 payloads.
         let batchSize = 16
         for start in stride(from: 0, to: images.count, by: batchSize) {
+            try Task.checkCancellation()
             let slice = Array(images[start..<min(start + batchSize, images.count)])
             let payloads = try archive.data(for: slice)
             for (offset, path) in slice.enumerated() {

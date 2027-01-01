@@ -73,7 +73,7 @@ final class LocatorMigration: ObservableObject {
         func convert(_ value: ReadingProgress, key: String) async throws -> ReadingProgress {
             try Task.checkCancellation()
             let result = try await bridge.resolve(.init(value)); statuses[key] = result.status
-            guard result.status != .unresolved, let locator = result.locator else { return value }
+            guard !result.precisionLimited, result.status != .unresolved, let locator = result.locator else { return value }
             var updated = value
             updated.locator = locator; updated.locatorVersion = LocatorBridge.version; updated.publicationRevision = bridge.revision
             if result.precise {

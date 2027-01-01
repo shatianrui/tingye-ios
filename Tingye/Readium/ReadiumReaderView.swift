@@ -140,6 +140,8 @@ struct ReadiumReaderView: View {
     @State private var position = 0
     @State private var currentTitle: String?
     @State private var mappedChapter = false
+    @State private var locationPrecisionLimited = false
+    @State private var notifiedPrecisionLimit = false
     @State private var ready = false
     @State private var visible = false
     @State private var chrome = true
@@ -570,7 +572,7 @@ struct ReadiumReaderView: View {
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } }
     }
     @MainActor private func open() async {
-        ready = false; mappedChapter = false
+        ready = false; mappedChapter = false; locationPrecisionLimited = false; notifiedPrecisionLimit = false
         speechDecorations = []; searchDecorations = []; pendingSearch = nil; speechNavigation = false; speechReconcilePending = false
         visibleNativeEnd = nil; visibleSpeechChapter = nil; speechTurnAttempt = nil
         locationTask?.cancel(); jumpTask?.cancel(); speechTask?.cancel(); startSpeechTask?.cancel(); searchTask?.cancel()
@@ -685,6 +687,11 @@ struct ReadiumReaderView: View {
                 try Task.checkCancellation()
                 guard locationGeneration == token, session.bridge === bridge else { return }
                 mappedChapter = result.status != .unresolved
+                locationPrecisionLimited = result.precisionLimited
+                if locationPrecisionLimited, !notifiedPrecisionLimit {
+                    notifiedPrecisionLimit = true
+                    model.notify(String(localized: "本章内容较大，可正常阅读；精确定位、简繁转换和进度保存暂不可用。"))
+                }
                 currentTitle = locator.title
                 guard mappedChapter else {
                     // TY-15：无映射插页不覆盖上一个可靠坐标，但已确认的跳转预期必须在此释放，
@@ -739,7 +746,7 @@ struct ReadiumReaderView: View {
         }
     }
     private func persist() {
-        guard ready, mappedChapter, !following, !speechNavigation, expectedLocation == nil, session.error == nil else { return }
+        guard ready, mappedChapter, !locationPrecisionLimited, !following, !speechNavigation, expectedLocation == nil, session.error == nil else { return }
         // 与 ReaderView.persist 共用 sync.update / TextAnchor / KVS / 1200ms catalog 防抖。
         model.saveProgress(book.id, chapter: chapter, position: position, locator: originalLocation, revision: session.bridge?.revision, generation: sessionEpoch)
     }

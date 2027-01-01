@@ -111,6 +111,40 @@ final class ReadiumLocatorTests: XCTestCase {
         XCTAssertEqual(original.target.position, 0)
         XCTAssertEqual(book.chapters[0].text, "简体汉语😀。后面一句。")
     }
+    func testOversizedChapterOpensWithoutExactRangesOrDisplayConversion() async throws {
+        let root = try LocatorTestSupport.temporary(self)
+        let disk = try LibraryDisk(owner: "large-chapter", base: root)
+        let store = PublicationStore(disk: disk, cacheBase: root.appendingPathComponent("cache"))
+        let html = "<p title='\(String(repeating: "a", count: 4 * 1024 * 1024))'>简体汉语。后面一句。</p>"
+        let chapter = HTMLText.chapter(html, title: "正文")
+        let book = Book(title: "大章节", format: "HTML", chapters: [chapter])
+        let session = ReadiumReaderSession()
+        defer { session.close() }
+        await session.open(book: book, store: store, progress: .init(chapter: 0, position: 1), counts: [2], displayMode: "s2t")
+        XCTAssertNil(session.error)
+        let displayed = try XCTUnwrap(session.publication)
+        let initial = try XCTUnwrap(session.initialLocation)
+        XCTAssertGreaterThan(try XCTUnwrap(initial.locations.progression), 0)
+        let bridge = try XCTUnwrap(session.bridge)
+        let restored = try await bridge.reverse(initial, chapterHint: 0, displayMode: "s2t")
+        XCTAssertTrue(restored.precisionLimited)
+        XCTAssertEqual(restored.target.position, 1)
+        XCTAssertNil(restored.locator?.object?["locations"]?.object?["domRange"])
+        let annotation = try await bridge.resolve(.init(chapter: 0, position: 1, end: 1, text: "后面一句。"))
+        XCTAssertNil(annotation.locator)
+
+        let saved = try XCTUnwrap(StoredLocator.json(initial.copy(locations: { $0 = .init(progression: 0.75) })))
+        let progress = ReadingProgress(chapter: 0, position: 1, locator: saved)
+        let (migrated, _) = try await LocatorMigration().convert(ShelfEntry(book: book, progress: progress), using: bridge)
+        XCTAssertEqual(migrated.progress, progress, "Navigation-only fallback must not overwrite saved progress")
+
+        let link = try XCTUnwrap(displayed.readingOrder.first)
+        let resource = try XCTUnwrap(displayed.get(link))
+        let bytes = try await resource.read().get()
+        XCTAssertGreaterThan(bytes.count, 4 * 1024 * 1024)
+        let xhtml = try XCTUnwrap(String(data: bytes, encoding: .utf8))
+        XCTAssertTrue(xhtml.contains("简体汉语。后面一句。"))
+    }
     func testSpineAddDeleteReorderRelocatesByAnchorAndPaths() async throws {
         let old = LocatorTestSupport.book(["旧第一。", "目标句。后句。"])
         let first = try await LocatorTestSupport.bridge(old, self)

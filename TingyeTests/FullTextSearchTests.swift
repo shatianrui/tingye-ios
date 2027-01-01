@@ -95,6 +95,37 @@ final class FullTextSearchTests: XCTestCase {
         XCTAssertNil(FullTextRequest(model: model, query: "关键词"))
     }
 
+    @MainActor func testSelectionTargetsTheFirstMatchingSentenceAndRechecksAccessBeforeOpening() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let disk = try LibraryDisk(owner: "fts-selection", base: base)
+        let model = AppModel(disk: disk, progressSync: ProgressSync(store: MemoryKeyValueStore(), account: { false }))
+        let book = Book(id: "target", title: "正文搜索", format: "TXT", chapters: [
+            .init(title: "第一章", text: "不是目标。"),
+            .init(title: "第二章", text: "前句😀。这里有 Needle。下一处 needle。"),
+        ])
+        try disk.write(book)
+        var row = ShelfEntry(book: book)
+        row.hidden = true
+        model.entries = [row]
+        model.hiddenUnlocked = true
+        let request = try XCTUnwrap(FullTextRequest(model: model, query: "needle"))
+        let hit = try XCTUnwrap(request.search(disk: disk, indexURL: base.appendingPathComponent("index.sqlite")).first)
+        let selection = try await request.selection(for: hit, in: model)
+        XCTAssertEqual(selection.target.chapter, 1)
+        XCTAssertEqual(selection.target.position, 1)
+        XCTAssertEqual(selection.target.anchor?.quote, "这里有 Needle。")
+
+        model.relockHiddenBooks()
+        selection.open(in: model)
+        XCTAssertNil(model.readerJump)
+        XCTAssertNotNil(model.notice)
+        do {
+            _ = try await request.selection(for: hit, in: model)
+            XCTFail("Locked search result can still resolve a reader target")
+        } catch is ReaderError {}
+    }
+
     func testDiskSyncDropsStalePagesWhenBookFileHasWrongID() throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: base) }

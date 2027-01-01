@@ -52,6 +52,7 @@ enum BookImporter {
     /// Snapshot the provider's coordinated readable URL before async parsing. The caller
     /// retains its security scope for this entire async operation, including Readium work.
     static func readCoordinated(_ url: URL) async throws -> Imported {
+        try Task.checkCancellation()
         _ = try ImportableFile.localFormat(url)
         let snapshot = try CoordinatedBookFile(copying: url)
         defer { snapshot.remove() }
@@ -59,6 +60,7 @@ enum BookImporter {
         return try await read(snapshot.url)
     }
     static func read(_ url: URL) async throws -> Imported {
+        try Task.checkCancellation()
         let title = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension.lowercased()
         let format = try ImportableFile.localFormat(url)
@@ -80,6 +82,7 @@ enum BookImporter {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                try Task.checkCancellation()
                 if native.requiresMobiSource { throw error }
                 return Imported(book: try native.validated(), source: source)
             }
@@ -96,7 +99,7 @@ enum BookImporter {
             // Open from the file so PDFKit streams pages instead of holding a second in-memory
             // copy of the whole document next to `data` (which is only kept for the base64 payload).
             guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else { throw ReaderError.message("PDF 无法读取或已加密。") }
-            let chapters = PDFLayoutExtractor.chapters(from: document)
+            let chapters = try PDFLayoutExtractor.chapters(from: document)
             let source = try EPUBSourceStaging(copying: url)
             return Imported(book: try Book(title: title, format: "PDF", chapters: chapters, extras: ["pdf": .string(data.base64EncodedString())]).validated(), source: source)
         }
@@ -123,6 +126,7 @@ enum BookImporter {
         var resources: [String: JSONValue] = [:], keys: [String: String] = [:]
         let binary = try NSRegularExpression(pattern: #"(?is)<binary\b([^>]*)>(.*?)</binary\s*>"#)
         for match in binary.matches(in: source, range: NSRange(location: 0, length: (source as NSString).length)) {
+            try Task.checkCancellation()
             let ns = source as NSString, attributes = ns.substring(with: match.range(at: 1))
             guard let id = fb2Attribute("id", in: attributes),
                   let mime = fb2Attribute("content-type", in: attributes)?.lowercased(),
@@ -137,15 +141,18 @@ enum BookImporter {
         source = binary.stringByReplacingMatches(in: source, range: NSRange(location: 0, length: (source as NSString).length), withTemplate: "")
         let image = try NSRegularExpression(pattern: #"(?is)<(?:[a-z]+:)?image\b([^>]*?)/?>(?:\s*</(?:[a-z]+:)?image\s*>)?"#)
         for match in image.matches(in: source, range: NSRange(location: 0, length: (source as NSString).length)).reversed() {
+            try Task.checkCancellation()
             let ns = source as NSString
             let href = fb2Attribute("href", in: ns.substring(with: match.range(at: 1)))?.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
             let replacement = href.flatMap { keys[$0] }.map { "<img src=\"tingye-resource:\($0)\" alt=\"\"/>" } ?? ""
             source = ns.replacingCharacters(in: match.range, with: replacement)
         }
+        try Task.checkCancellation()
         let doc = try SwiftSoup.parse(source)
         let bookTitle = (try? doc.select("title-info book-title").first()?.text()) ?? title
         var chapters: [Chapter] = []
         for (index, section) in try doc.select("body > section").array().enumerated() {
+            try Task.checkCancellation()
             let heading = (try? section.select("> title").first()?.text())?.trimmingCharacters(in: .whitespacesAndNewlines)
             let fallback = heading.flatMap { $0.isEmpty ? nil : $0 } ?? "第 \(index + 1) 节"
             let chapter = HTMLText.chapter(fb2HTML(section, depth: 2), title: fallback)
@@ -342,13 +349,15 @@ enum PDFLayoutExtractor {
         var fallback: String
     }
 
-    static func chapters(from document: PDFDocument) -> [Chapter] {
-        let pages = (0..<document.pageCount).map { index in
-            autoreleasepool { extract(document.page(at: index)) }
+    static func chapters(from document: PDFDocument) throws -> [Chapter] {
+        let pages = try (0..<document.pageCount).map { index in
+            try Task.checkCancellation()
+            return autoreleasepool { extract(document.page(at: index)) }
         }
-        let running = runningHeads(in: pages)
-        return pages.enumerated().map { index, page in
-            Chapter(title: "第 \(index + 1) 页", text: pageText(page, dropping: running))
+        let running = try runningHeads(in: pages)
+        return try pages.enumerated().map { index, page in
+            try Task.checkCancellation()
+            return Chapter(title: "第 \(index + 1) 页", text: pageText(page, dropping: running))
         }
     }
 
@@ -430,10 +439,11 @@ enum PDFLayoutExtractor {
 
     /// 页眉/页脚：落在页顶/页底边距带、且在过半页面重复出现的行（数字归一化后比对，
     /// 使「书名 · 12」「书名 · 13」算同一条）；边距带里的纯页码行无论是否重复都剔除。
-    private static func runningHeads(in pages: [PageLines]) -> Set<String> {
+    private static func runningHeads(in pages: [PageLines]) throws -> Set<String> {
         guard pages.count >= 3 else { return [] }
         var counts: [String: Int] = [:]
         for page in pages {
+            try Task.checkCancellation()
             var seen: Set<String> = []
             for line in page.lines where isMarginLine(line, in: page.bounds) {
                 seen.insert(normalized(line.text))

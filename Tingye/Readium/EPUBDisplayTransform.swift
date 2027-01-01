@@ -5,6 +5,8 @@ import SwiftSoup
 /// Display-only transform. The disabled path returns the upstream container and bytes unchanged.
 /// Never transforms markup, attributes, source.epub, or Book.text.
 enum EPUBTextTransform {
+    static let resourceByteLimit = 4 * 1024 * 1024
+
     static func enabled(_ mode: String) -> Bool { mode == "s2t" || mode == "t2s" }
     static func mapping(_ text: String, mode: String) -> TextOffsetMap {
         guard enabled(mode) else { return TextOffsetMap(text) }
@@ -18,8 +20,9 @@ enum EPUBTextTransform {
     }
     static func transform(xhtml: Data, mode: String, isXHTML: Bool = true) throws -> Data {
         guard enabled(mode) else { return xhtml }
-        guard xhtml.count <= 4 * 1024 * 1024, let source = String(data: xhtml, encoding: .utf8) else {
-            throw ReaderError.message("EPUB 显示转换资源过大或编码无效。")
+        guard xhtml.count <= resourceByteLimit else { return xhtml }
+        guard let source = String(data: xhtml, encoding: .utf8) else {
+            throw ReaderError.message("EPUB 显示转换资源编码无效。")
         }
         let document: SwiftSoup.Document
         if isXHTML { document = try SwiftSoup.parseXML(source) }

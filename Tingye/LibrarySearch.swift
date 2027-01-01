@@ -241,19 +241,62 @@ struct FullTextRequest: Equatable, Sendable {
         try Task.checkCancellation()
         return try index.search(query).filter { allowed.contains($0.bookID) }
     }
+
+    @MainActor func currentEntry(for id: String, in model: AppModel) -> ShelfEntry? {
+        guard self == FullTextRequest(model: model, query: query), ids.contains(id) else { return nil }
+        return model.visibleEntries.first { $0.id == id && $0.local }
+    }
+
+    @MainActor func selection(for hit: FullTextIndex.Hit, in model: AppModel) async throws -> FullTextSelection {
+        let changed = ReaderError.message(String(localized: "书库已更改，请重新搜索。"))
+        guard currentEntry(for: hit.bookID, in: model) != nil else { throw changed }
+        let book = try await model.loadBookMetadata(hit.bookID)
+        try Task.checkCancellation()
+        guard currentEntry(for: hit.bookID, in: model) != nil,
+              book.chapters.indices.contains(hit.chapterIndex) else { throw changed }
+        let chapter = book.chapters[hit.chapterIndex], keyword = query
+        let worker = Task.detached(priority: .userInitiated) { () -> LocatorTarget? in
+            guard let match = ReaderSearch.matches(in: [chapter], query: keyword, limit: 1).first,
+                  ReaderSearch.hitRange(in: chapter, query: keyword, offset: match.offset) != nil else { return nil }
+            let sentences = Sentence.split(chapter.text)
+            let position = Sentence.index(at: match.offset, in: sentences)
+            return LocatorTarget(chapter: hit.chapterIndex, position: position, anchor: Locator.anchor(in: sentences, at: position))
+        }
+        let target = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        try Task.checkCancellation()
+        guard currentEntry(for: hit.bookID, in: model) != nil, let target else { throw changed }
+        return FullTextSelection(request: self, bookID: hit.bookID, target: target)
+    }
 }
 
-/// 全文搜索界面（书库搜索栏入口）。结果可直达书籍详情。
+struct FullTextSelection {
+    let request: FullTextRequest
+    let bookID: String
+    let target: LocatorTarget
+
+    @MainActor func open(in model: AppModel) {
+        guard let entry = request.currentEntry(for: bookID, in: model) else {
+            model.notify(String(localized: "书库已更改，请重新搜索。"))
+            return
+        }
+        model.open(entry, target: target)
+    }
+}
+
+/// 全文搜索界面（书库搜索栏入口）。结果直达匹配正文。
 struct FullTextSearchView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    let onOpen: (FullTextSelection) -> Void
     @State private var query = ""
     @State private var hits: [FullTextIndex.Hit] = []
     @State private var worker: Task<[FullTextIndex.Hit], Error>?
+    @State private var opening: Task<Void, Never>?
     @State private var displayed: FullTextRequest?
     private var busy: Bool { worker != nil }
     private var request: FullTextRequest? { FullTextRequest(model: model, query: query) }
     @State private var note = ""
+    @State private var openError: String?
 
     var body: some View {
         let current = request
@@ -270,12 +313,18 @@ struct FullTextSearchView: View {
                     .accessibilityIdentifier("fulltext.field")
                 Button("搜索") { run() }
                     .font(.subheadline.weight(.medium))
-                    .disabled(busy || current == nil)
+                    .disabled(busy || opening != nil || current == nil)
                     .accessibilityIdentifier("fulltext.go")
             }
             .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
+            if let openError {
+                Text(openError).font(.subheadline).foregroundStyle(Theme.ink2).padding(.horizontal, Theme.space4)
+            }
             if busy {
                 ProgressView("正在建立/查询全文索引…").tint(Theme.accent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if opening != nil {
+                ProgressView("正在定位正文…").tint(Theme.accent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if visibleHits.isEmpty {
                 VStack(spacing: 8) {
@@ -287,15 +336,17 @@ struct FullTextSearchView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(visibleHits) { hit in
-                    NavigationLink {
-                        FullTextDestination(id: hit.bookID, snapshot: current)
-                    } label: {
+                    Button { open(hit, request: current) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(hit.bookTitle).font(.subheadline.weight(.medium)).lineLimit(1)
                             Text(hit.chapterTitle).font(.caption).foregroundStyle(Theme.ink3).lineLimit(1)
                             Text(hit.snippet).font(.caption).foregroundStyle(Theme.ink2).lineLimit(2)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("fulltext.result")
                 }
                 .listStyle(.plain)
             }
@@ -306,20 +357,40 @@ struct FullTextSearchView: View {
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         .onChange(of: current) { _, _ in
             worker?.cancel()
+            opening?.cancel()
             displayed = nil
             hits = []
             note = ""
+            openError = nil
         }
         .onChange(of: model.hiddenUnlocked) { _, unlocked in
             if !unlocked { query = "" }
         }
-        .onDisappear { worker?.cancel() }
+        .onDisappear { worker?.cancel(); opening?.cancel() }
+    }
+
+    private func open(_ hit: FullTextIndex.Hit, request: FullTextRequest?) {
+        guard opening == nil, !busy, let request else { return }
+        openError = nil
+        opening = Task { @MainActor in
+            defer { opening = nil }
+            do {
+                let selection = try await request.selection(for: hit, in: model)
+                try Task.checkCancellation()
+                guard request == self.request else { return }
+                onOpen(selection)
+                dismiss()
+            } catch is CancellationError {} catch {
+                openError = error.localizedDescription
+            }
+        }
     }
 
     private func run() {
-        guard !busy, let snapshot = request, let disk = model.disk else { return }
+        guard !busy, opening == nil, let snapshot = request, let disk = model.disk else { return }
         hits = []
         note = ""
+        openError = nil
         let task = Task.detached(priority: .userInitiated) {
             let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("tingye", isDirectory: true)
@@ -338,21 +409,6 @@ struct FullTextSearchView: View {
             case .failure(let error):
                 note = "搜索失败：\(error.localizedDescription)"
             }
-        }
-    }
-}
-
-/// 详情页在导航栈上时，搜索列表可能已不在屏幕上；详情也必须独立复核授权。
-private struct FullTextDestination: View {
-    @EnvironmentObject var model: AppModel
-    let id: String
-    let snapshot: FullTextRequest?
-
-    var body: some View {
-        if let snapshot, snapshot == FullTextRequest(model: model, query: snapshot.query), snapshot.ids.contains(id) {
-            BookDetailView(entryID: id)
-        } else {
-            Text("书库已更改，请返回重新搜索。")
         }
     }
 }

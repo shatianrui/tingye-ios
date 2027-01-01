@@ -113,9 +113,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var importReport: ImportReport?
     @Published private(set) var importStage: String?
     private var activeImportToken: UUID?
+    private var importParseTask: Task<BookImporter.Imported, Error>?
     func cancelImport() {
         guard activeImportToken != nil, importReport?.finished == false else { return }
         activeImportToken = nil
+        importParseTask?.cancel()
         importStage = "正在取消，已保存的书籍会保留…"
     }
     private var noticeTask: Task<Void, Never>?
@@ -270,14 +272,17 @@ final class AppModel: ObservableObject {
         max(entry.lastReadAt ?? 0, entry.progress.updatedAt)
     }
 
+    private let readImportBook: @Sendable (URL) async throws -> BookImporter.Imported
     private let prepareImportPublication: @Sendable (LibraryDisk, Book, EPUBSourceStaging?) throws -> PreparedPublicationWrite
 
     init(disk suppliedDisk: LibraryDisk? = nil, progressSync: ProgressSync? = nil,
+         readImportBook: @escaping @Sendable (URL) async throws -> BookImporter.Imported = { try await BookImporter.readCoordinated($0) },
          prepareImportPublication: @escaping @Sendable (LibraryDisk, Book, EPUBSourceStaging?) throws -> PreparedPublicationWrite = {
              try $0.prepareImport($1, source: $2)
          }) {
         owner = suppliedDisk?.root.lastPathComponent ?? LocalOwner.resolve()
         sync = progressSync ?? ProgressSync()
+        self.readImportBook = readImportBook
         self.prepareImportPublication = prepareImportPublication
         do {
             if let suppliedDisk {
@@ -1137,6 +1142,14 @@ final class AppModel: ObservableObject {
         if let token, activeImportToken != token { throw CancellationError() }
     }
 
+    private func parseImport(_ url: URL) async throws -> BookImporter.Imported {
+        let read = readImportBook
+        let worker = Task.detached(priority: .userInitiated) { try await read(url) }
+        importParseTask = worker
+        defer { importParseTask = nil }
+        return try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+    }
+
     func importFiles(_ urls: [URL]) async throws {
         try requireWritableLibrary()
         guard !urls.isEmpty else { return }
@@ -1155,7 +1168,7 @@ final class AppModel: ObservableObject {
                 importReport?.items[index].state = .importing
                 importStage = "正在解析第 \(index + 1) / \(urls.count) 本"
                 let secured = url.startAccessingSecurityScopedResource(); defer { if secured { url.stopAccessingSecurityScopedResource() } }
-                let imported = try await Task.detached(priority: .userInitiated) { try await BookImporter.readCoordinated(url) }.value
+                let imported = try await parseImport(url)
                 try checkOwner(captured)
                 guard generation == libraryGeneration, !restoringLibrary else { throw CancellationError() }
                 try checkImportCancellation(token)
@@ -1497,8 +1510,11 @@ extension AppModel {
                 guard !self.publicationWrites.contains(id), !self.restoringLibrary,
                       let snapshot = self.entries.first(where: { $0.id == id }) else { throw CancellationError() }
                 self.locatorMigration.set(.running, for: id)
-                try await Task.detached(priority: .utility) { try disk.snapshotForLocatorMigration(snapshot) }.value
                 let book = try await Task.detached(priority: .utility) { try disk.readForMetadata(id) }.value
+                try Task.checkCancellation()
+                // 原件转换需要旧的全书比例，不能先把它改写为文字快照的定位器。
+                guard !book.needsLegacyConversion else { self.locatorMigration.forget(id); return }
+                try await Task.detached(priority: .utility) { try disk.snapshotForLocatorMigration(snapshot) }.value
                 let bridge: LocatorBridge
                 var sessionFile: PublicationStore.SessionFile?
                 var store: PublicationStore?

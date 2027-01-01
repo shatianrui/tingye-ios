@@ -108,6 +108,34 @@ final class ImportPipelineTests: XCTestCase {
         let staging = disk.root.appendingPathComponent(".PublicationTransactions")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: staging.path), [])
     }
+
+    func testCancellingImportStopsActiveParserFromButtonOrCaller() async throws {
+        for cancelFromButton in [true, false] {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let disk = try LibraryDisk(owner: "cancel-parser", base: root)
+            let started = expectation(description: "Parser reached cancellable work")
+            let model = AppModel(disk: disk, progressSync: ProgressSync(store: MemoryKeyValueStore(), account: { false }),
+                                 readImportBook: { _ in
+                started.fulfill()
+                try await Task.sleep(for: .seconds(5))
+                let book = Book(title: "不应保存", format: "TXT", chapters: [.init(title: "正文", text: "正文。")])
+                return BookImporter.Imported(book: book)
+            })
+            let operation = Task { try await model.importFiles([root.appendingPathComponent("sample.txt")]) }
+            await fulfillment(of: [started], timeout: 5)
+            let clock = ContinuousClock()
+            let start = clock.now
+            if cancelFromButton { model.cancelImport() } else { operation.cancel() }
+            do {
+                try await operation.value
+                XCTFail("Cancelled import returned normally")
+            } catch is CancellationError {}
+            XCTAssertLessThan(clock.now - start, .seconds(2), "Cancellation should interrupt the parser's five-second wait")
+            XCTAssertEqual(model.importReport?.items.map(\.state), [.failed("导入已取消")])
+            XCTAssertTrue(try disk.catalog().isEmpty)
+        }
+    }
 }
 
 // MARK: - TY-25/26/28 收尾回归：云语音重试策略、坏缓存淘汰顺序、调速发布

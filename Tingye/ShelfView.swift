@@ -18,6 +18,7 @@ struct ShelfView: View {
     @State private var showingImportResults = false
     @State private var searching = false
     @State private var showingFullText = false
+    @State private var fullTextSelection: FullTextSelection?
     @State private var showingGroups = false
     @State private var showingViewOptions = false
     @AppStorage("shelf.recentSearches") private var savedSearches = ""
@@ -757,8 +758,14 @@ struct ShelfView: View {
         }
         .frame(maxWidth: .infinity)
         .onAppear { searchFocused = true }
-        .sheet(isPresented: $showingFullText) {
-            NavigationStack { FullTextSearchView().environmentObject(model) }
+        .sheet(isPresented: $showingFullText, onDismiss: {
+            let selection = fullTextSelection
+            fullTextSelection = nil
+            selection?.open(in: model)
+        }) {
+            NavigationStack {
+                FullTextSearchView { fullTextSelection = $0 }.environmentObject(model)
+            }
         }
     }
 
