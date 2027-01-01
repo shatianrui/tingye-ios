@@ -47,15 +47,6 @@ struct ReaderView: View {
     @State private var listeningExpanded = false
     @State private var doublePage = false
     @State private var dayPaper: String?
-    @State private var shareItem: ExportedBook?
-    @State private var shareInProgress = false
-    @State private var shareExportTask: Task<Void, Never>?
-    /// 「更多」工具面板（自制 popover，替代系统 Menu 以便跟随阅读纸面配色）；子页为自动翻页选项。
-    @State private var morePresented = false
-    @State private var moreShowsAutoTurn = false
-    /// 面板条目的待执行动作：先等 popover 完全收起再执行，避免在同一步里
-    /// 既收 popover 又 present sheet（书内搜索等），两个呈现抢同一时机导致 App 失去响应/断连。
-    @State private var pendingMoreAction: (() -> Void)?
     /// 长按选中的句区间（划线 / 笔记 / 从这句听）
     @State private var selection: ReaderSelection?
     /// TY-17：书内搜索命中的词（chapter.text 坐标），短暂高亮后自动清除。
@@ -192,14 +183,7 @@ struct ReaderView: View {
                     VStack(spacing: 10) {
                         if let selection { selectionPanel(selection).transition(.move(edge: .bottom).combined(with: .opacity)) }
                         if autoTurn > 0 && selection == nil && !active && !chrome {
-                            Button { autoTurn = 0 } label: {
-                                Label("自动翻页 · 每 \(autoTurn) 秒 · 轻点停止", systemImage: Icon.autoTurn)
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12).frame(minHeight: 44)
-                                    .background(readerPanelPaper, in: Capsule())
-                            }
-                            .buttonStyle(.plain).foregroundStyle(Theme.ink3)
-                            .padding(.bottom, 26)
+                            ReaderAutoTurnBadge(seconds: $autoTurn).padding(.bottom, 26)
                         }
                         if showsListeningStrip {
                             // 只记录独立听条的尺寸，菜单中的内嵌控件不能反向改变正文高度。
@@ -318,8 +302,6 @@ struct ReaderView: View {
         .onReceive(player.followPublisher.removeDuplicates()) { _ in if !scrolling { followSpeech() } }
         .onDisappear {
             model.setReadingSurface(book.id, visible: false); persist(); model.readerClosed(book.id)
-            shareExportTask?.cancel(); shareExportTask = nil
-            shareItem?.removeTemporaryFile(); shareItem = nil
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { followSpeech() } else { persist() }
@@ -345,8 +327,6 @@ struct ReaderView: View {
                         .presentationDragIndicator(.visible)
                 case .voice: NavigationStack { VoiceSettingsView() }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
                 case .focus: PlayerView(player: player, fromReader: true)
-                case .dictionary:
-                    DictionarySheet().presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
                 case .contents, .notes, .search:
                     NavigationStack {
                         ContentsView(book: book, chapters: chapters, currentChapter: chapter,
@@ -372,7 +352,6 @@ struct ReaderView: View {
                 }
             }.environmentObject(model).tint(Theme.accent)
         }
-        .sheet(item: $shareItem) { item in ShareSheet(items: [item.url], onFinish: { $0.removeTemporaryFile() }) }
         .sheet(item: $ocrItem) { item in OCRScanView(image: item.image) }
         .confirmationDialog("结束这次听书？", isPresented: $endingListening, titleVisibility: .visible) {
             Button("结束听书", role: .destructive) { player.stop(); following = false }
@@ -498,7 +477,9 @@ struct ReaderView: View {
         ReaderTopBar(title: book.title, detail: document.isPDF || current.title.isEmpty ? chapterSubheading : current.title,
                      onBack: { dismiss() }, bookmark: .init(marked: marked, perform: toggleBookmark),
                      paper: showsPDFPages ? nil : .init(isDark: isDarkPaper, perform: toggleNightMode)) {
-            moreMenu
+            ReaderMoreMenu(book: book, progress: entry?.progress ?? .init(),
+                           pdfTextMode: document.isPDF ? Binding(get: { pdfTextMode }, set: { setPDFTextMode($0) }) : nil,
+                           autoTurn: !showsPDFPages && !scrolling ? $autoTurn : nil)
         } supplement: {
             if Theme.direction == .soundField, canListen { readingModeToggle }
         }
@@ -582,121 +563,6 @@ struct ReaderView: View {
                     }
                 }
         }
-    }
-
-    /// 「更多」工具面板（构建 136）：原为系统 Menu，弹层底色/圆角由系统外观决定，
-    /// 与阅读纸面脱节（浅纸上弹出深灰大圆角层）。改为自制 popover：容器跟随 chrome 纸面
-    /// （readerPanelPaper，与底部面板同色）、圆角 Theme.radius、Theme.line 描边；
-    /// 分区、条目、动作与无障碍标识与原 Menu 逐一一致，仅呈现容器不同。
-    private var moreMenu: some View {
-        Button { morePresented = true } label: { ReaderTopBarIcon(symbol: Icon.more) }
-            .buttonStyle(.plain)
-            .accessibilityLabel("更多阅读操作")
-            .accessibilityIdentifier("reader.more")
-            .popover(isPresented: $morePresented, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
-                morePanel
-                    .presentationCompactAdaptation(.popover)
-                    .onDisappear {
-                        moreShowsAutoTurn = false
-                        let action = pendingMoreAction
-                        pendingMoreAction = nil
-                        action?()
-                    }
-            }
-    }
-
-    private var morePanel: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.radius)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(moreShowsAutoTurn ? "自动翻页" : "阅读工具")
-                    .font(Theme.serif(20)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 16).padding(.vertical, 12).accessibilityAddTraits(.isHeader)
-                Divider().overlay(Theme.ink3.opacity(0.3))
-                if moreShowsAutoTurn { autoTurnPanelRows } else { morePanelRows }
-            }
-            .padding(.vertical, 8)
-        }
-        .frame(width: 300)
-        .frame(maxHeight: 540)
-        .background(readerPanelPaper)
-        .foregroundStyle(Theme.ink)
-        .clipShape(shape)
-        .overlay {
-            shape.strokeBorder(Theme.line, lineWidth: 1)
-        }
-    }
-
-    @ViewBuilder
-    private var morePanelRows: some View {
-        if document.isPDF {
-            moreSectionHeader("PDF 阅读")
-            moreRow(Icon.readingDirection, pdfTextMode ? "切回原版页面" : "文字阅读（可跟随朗读）", identifier: "reader.pdfTextMode") { setPDFTextMode(!pdfTextMode) }
-        }
-        if !showsPDFPages && !scrolling {
-            moreSectionHeader("阅读方式")
-            moreRow(Icon.autoTurn, "自动翻页", trailing: autoTurn == 0 ? "关闭" : "每 \(autoTurn) 秒", closesPanel: false) { moreShowsAutoTurn = true }
-        }
-        moreSectionHeader("工具")
-        moreRow(Icon.search, "查词典（离线 ECDICT）", identifier: "reader.dictionary") { sheet = .dictionary }
-        moreSectionHeader("书籍")
-        moreRow(Icon.share, shareInProgress ? "正在准备备份…" : "导出备份", identifier: "reader.export") { shareBook() }
-        Text("备份只含原书与阅读进度，不含书签、摘记与听书位置。")
-            .font(.caption2).foregroundStyle(Theme.ink3)
-            .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 8)
-    }
-
-    /// 自动翻页子页：与主列表同一容器，选项行以主题强调色对勾标记当前值，选定后关面板。
-    @ViewBuilder
-    private var autoTurnPanelRows: some View {
-        Button { moreShowsAutoTurn = false } label: {
-            HStack(spacing: 8) {
-                ThemeIcon(symbol: Icon.back, size: 16)
-                Text("自动翻页").font(.subheadline.weight(.medium))
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 48).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("返回更多面板")
-        ForEach([0, 10, 20, 30, 45, 60], id: \.self) { seconds in
-            moreRow(Icon.autoTurn, seconds == 0 ? "关闭" : "每 \(seconds) 秒翻一页", checkmarked: autoTurn == seconds) { autoTurn = seconds }
-        }
-    }
-
-    private func moreSectionHeader(_ title: String) -> some View {
-        Text(L(title))
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.ink3)
-            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 6)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    @ViewBuilder
-    private func moreRow(_ icon: String, _ title: String, identifier: String? = nil, checkmarked: Bool = false, trailing: String? = nil, closesPanel: Bool = true, action: @escaping () -> Void) -> some View {
-        let row = Button {
-            if closesPanel {
-                pendingMoreAction = action
-                morePresented = false
-            } else { action() }
-        } label: {
-            HStack(spacing: 12) {
-                ThemeIcon(symbol: icon, size: 18).frame(width: 22)
-                Text(L(title)).font(.subheadline)
-                Spacer()
-                if let trailing {
-                    Text(trailing).font(.caption).foregroundStyle(Theme.ink3)
-                    ThemeIcon(symbol: Icon.disclosure, size: 13).foregroundStyle(Theme.ink3)
-                }
-                if checkmarked {
-                    ThemeIcon(symbol: Icon.checkmark, size: 16).foregroundStyle(Theme.accent)
-                }
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        if let identifier { row.accessibilityIdentifier(identifier) } else { row }
     }
 
     /// 阅读中的听条只承担播放状态与切换；精细控制统一在听书页。
@@ -1022,29 +888,6 @@ struct ReaderView: View {
             layout.paper = ReaderPaper.night.rawValue
         }
     }
-    private func shareBook() {
-        guard !shareInProgress else { return }
-        shareInProgress = true
-        // 快照离开主线程后再读附件、编码和写盘；失败或页面关闭后的完成结果都会清理临时文件。
-        let snapshot = book, progress = entry?.progress ?? .init(), disk = model.disk
-        shareExportTask = Task { @MainActor in
-            do {
-                let url = try await Task.detached(priority: .userInitiated) {
-                    try ReaderBookExport.write(book: snapshot, progress: progress, disk: disk)
-                }.value
-                do { try Task.checkCancellation() }
-                catch {
-                    ExportedBook(url: url).removeTemporaryFile()
-                    throw error
-                }
-                shareItem = ExportedBook(url: url)
-            } catch is CancellationError {
-                shareItem?.removeTemporaryFile(); shareItem = nil
-            } catch { model.message = error.localizedDescription }
-            shareInProgress = false
-            shareExportTask = nil
-        }
-    }
 }
 
 /// 单书分享的纯文件操作。调用方从 detached task 调用，避免大 EPUB 附件和 JSON 编码阻塞主线程。
@@ -1067,4 +910,4 @@ enum ReaderBookExport {
     }
 }
 private struct RebuildKey: Equatable { let chapter: Int; let size: CGSize; let prefs: ReaderPreferences; let automaticDouble: Bool }
-enum ReaderSheet: String, Identifiable { case contents, notes, search, preferences, voice, focus, dictionary; var id: String { rawValue } }
+enum ReaderSheet: String, Identifiable { case contents, notes, search, preferences, voice, focus; var id: String { rawValue } }

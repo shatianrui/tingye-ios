@@ -422,7 +422,6 @@ struct ReaderPreferenceSlider: View {
 
 /// 不常用的排版项：行距、段距、边距、缩进、对齐、双页、恢复默认。
 private struct MoreTypographyView: View {
-    @AppStorage("reader.foliate") private var foliateEnabled = true
     var allowsEdition = true
     private var layout = ReaderLayoutSettings()
     @AppStorage("reader.doublePage") private var doublePage = true
@@ -431,12 +430,6 @@ private struct MoreTypographyView: View {
     var body: some View {
         Form {
             EditorialIntro(title: "细调阅读的节奏", detail: "字与字、段与段之间，留出适合自己的距离。")
-            Section("实验功能") {
-                Toggle("网页渲染 MOBI/FB2（foliate-js）", isOn: $foliateEnabled)
-                    .accessibilityIdentifier("prefs.foliate")
-                Text("Foliate 同款渲染器接管 MOBI/AZW3/FB2（含 KF8）；关闭后 MOBI 回退自研解析。FB2 始终由 foliate-js 渲染。")
-                    .font(.caption2).foregroundStyle(Theme.ink3)
-            }
             Section("护眼与握持") {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head><meta charset="utf-8"></head>
+<body>
+<!-- 只借用 foliate-js 的 MOBI/KF8 解析：把每个小节导出为 HTML + CSS，图片转成书内资源，交给 Readium 排版。 -->
+<script src="foliate.bundle.js"></script>
+<script>
+const toDataURL = blob => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(reader.result)
+  reader.onerror = () => reject(reader.error)
+  reader.readAsDataURL(blob)
+})
+const sniff = async blob => {
+  const b = new Uint8Array(await blob.slice(0, 12).arrayBuffer())
+  if (b[0] === 0x89 && b[1] === 0x50) return 'image/png'
+  if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg'
+  if (b[0] === 0x47 && b[1] === 0x49) return 'image/gif'
+  if (b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45) return 'image/webp'
+  return ''
+}
+const flat = (items, out = []) => {
+  for (const item of items ?? []) {
+    out.push(item)
+    if (item.subitems) flat(item.subitems, out)
+  }
+  return out
+}
+const text = value => Array.isArray(value) ? value.map(text).filter(Boolean).join('、')
+  : typeof value === 'string' ? value : value?.name ? text(value.name) : ''
+
+window.convertBook = async (path, name) => {
+  const response = await fetch(path)
+  if (!response.ok) throw new Error('书籍请求失败 HTTP ' + response.status)
+  const book = await Foliate.makeBook(new File([await response.blob()], name))
+  const resources = {}, keys = new Map()
+  const resource = async source => {
+    if (keys.has(source)) return keys.get(source)
+    let key = null
+    try {
+      const blob = source instanceof Blob ? source : await (await fetch(source)).blob()
+      const type = await sniff(blob)
+      if (type) {
+        key = 'r' + Object.keys(resources).length
+        resources[key] = await toDataURL(new Blob([blob], { type }))
+      }
+    } catch {}
+    if (typeof source === 'string') keys.set(source, key)
+    return key
+  }
+  const titles = new Map()
+  for (const item of flat(book.toc)) {
+    try {
+      const index = (await book.resolveHref?.(item.href))?.index
+      const label = (item.label ?? '').trim()
+      if (index >= 0 && label && !titles.has(index)) titles.set(index, label)
+    } catch {}
+  }
+  const sections = []
+  for (const [index, section] of book.sections.entries()) {
+    if (!section.load) continue
+    const source = await (await fetch(await section.load())).text()
+    const doc = new DOMParser().parseFromString(source, 'text/html')
+    let css = ''
+    for (const element of doc.querySelectorAll('style, link[rel~="stylesheet"][href]')) {
+      if (element.localName === 'style') css += element.textContent + '\n'
+      else try { css += await (await fetch(element.getAttribute('href'))).text() + '\n' } catch {}
+    }
+    // 书内嵌入字体与 CSS 背景图经 blob: 提供，转换后失效；排版交给共享「阅读排版」。
+    css = css.replace(/@font-face\s*{[^}]*}/g, '').replace(/url\(\s*["']?blob:[^)]*\)/g, 'none')
+    for (const svg of doc.querySelectorAll('svg')) {
+      const image = svg.querySelector('image')
+      const href = image?.getAttribute('href') ?? image?.getAttribute('xlink:href')
+      if (href) {
+        const img = doc.createElement('img')
+        img.setAttribute('src', href)
+        svg.replaceWith(img)
+      } else svg.remove()
+    }
+    for (const img of doc.querySelectorAll('img')) {
+      const src = img.getAttribute('src') ?? ''
+      const key = src.startsWith('blob:') ? await resource(src) : null
+      if (key) {
+        for (const attribute of [...img.attributes]) if (attribute.name !== 'alt') img.removeAttribute(attribute.name)
+        img.setAttribute('src', 'tingye-resource:' + key)
+      } else img.remove()
+    }
+    for (const element of doc.querySelectorAll('script, video, audio, object, embed, iframe')) element.remove()
+    for (const link of doc.querySelectorAll('a[href]')) link.removeAttribute('href')
+    sections.push({ title: titles.get(index) ?? '', html: doc.body?.innerHTML ?? '', css, linear: section.linear !== 'no' })
+  }
+  let cover = null
+  try {
+    const blob = await book.getCover?.()
+    if (blob) cover = await resource(blob)
+  } catch {}
+  const meta = book.metadata ?? {}
+  return JSON.stringify({
+    title: text(meta.title), author: text(meta.author), language: text(meta.language),
+    description: text(meta.description), cover, resources, sections,
+  })
+}
+window.webkit.messageHandlers.convert.postMessage('boot')
+</script>
+</body>
+</html>

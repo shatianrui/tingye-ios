@@ -19,9 +19,9 @@
 
 当前内部 TestFlight 已上传 **1.26.0 · Build 210**，归档、上传及加入内部组成功。营销版本为 **1.26.0**；工程内 `CURRENT_PROJECT_VERSION` 是源码基线 **197**，上传工作流依据 App Store Connect 已用编号选择实际构建号，二者不可混用。上传成功不等于真机安装或完整 UI 验收成功，后续结果以对应提交的 Actions 日志和结果包为准。
 
-文字、EPUB、PDF、网页渲染和漫画阅读页共用顶栏、进度区及「导航」「显示」入口。轻点正文呼出工具；导航按内容打开目录、页码或漫画缩略图，显示设置保留各格式实际支持的选项。PDF 可在「显示」中切换原版页面与文字阅读，漫画可调整阅读方向。正文仍由各自的引擎渲染，读听位置独立保存，延续[阅读优先改动与兼容说明](docs/READING-FIRST.md)。
+文字书、PDF 和漫画阅读页共用顶栏、进度区及「导航」「显示」入口。轻点正文呼出工具；导航按内容打开目录、页码或漫画缩略图，显示设置保留各格式实际支持的选项。PDF 可在「显示」中切换原版页面与文字阅读，漫画可调整阅读方向。所有文字书（EPUB、FB2、MOBI/AZW3、TXT、DOCX、HTML、Markdown）由 Readium 统一排版，PDF 原版页面用 PDFKit，漫画用图片阅读器；读听位置独立保存，延续[阅读优先改动与兼容说明](docs/READING-FIRST.md)。
 
-有可朗读正文时，轻点「听书」只展开底栏，不会自动播放。可从当前内容开始或继续上次听到的位置；收起不暂停。语速、声音、定时和完整播放器共用，能同步定位原句时才显示「跟读」。PDF 原版和无法逐句定位的网页模式只播放、不跟读；漫画和没有文字层的扫描 PDF 保留本页文字识别，不显示整本听书入口。
+有可朗读正文时，轻点「听书」只展开底栏，不会自动播放。可从当前内容开始或继续上次听到的位置；收起不暂停。语速、声音、定时和完整播放器共用，能同步定位原句时才显示「跟读」。PDF 原版只播放、不跟读；漫画和没有文字层的扫描 PDF 保留本页文字识别，不显示整本听书入口。
 
 朗读跟读把章节、句子与逐字光标作为一个原子快照发布，避免自然换句时回发旧句起点或把旧字偏移套到新句。EPUB 同页换句只更新高亮，页末翻页统一为单一导航入口；显式「回到朗读」仍可向前或向后定位。听书页长句的逐字滚动不再反复启动被下一字打断的动画。读听位置与手动阅读偏好保持不变。
 
@@ -69,15 +69,15 @@
 
 | 能力 | 范围 |
 | --- | --- |
-| 导入 | TXT、EPUB、MOBI / AZW / AZW3、PDF、HTML、Markdown、DOCX、CBZ / 图片 ZIP、听页备份 JSON |
+| 导入 | TXT、EPUB、MOBI / AZW / AZW3、FB2、PDF、HTML、Markdown、DOCX、CBZ / 图片 ZIP、听页备份 JSON |
 | 传书 | 系统文件、WiFi 传书、WebDAV、OPDS、应用内 SMB 连接与浏览导入 |
-| 阅读 | CoreText 分页、连续滚动、目录、搜索、书签、划线笔记、原书图文、字体导入、八种纸色 |
+| 阅读 | Readium 文字排版、PDFKit 原版页面、漫画、目录、搜索、书签、划线笔记、原书图文、字体导入、八种纸色 |
 | 听书 | 变速、逐句定位、跟读、睡眠定时、锁屏控制、云语音预取、分角色音色（Beta） |
 | 统计 | 日 / 周 / 月 / 年 / 全部、阅读目标、逐次记录、导出 |
 
 限制：不支持 DRM、RAR / CBR 和扫描 PDF 的 OCR 朗读。导入不设固定文件大小、解压资源、正文字数或章节数上限，实际可打开规模受设备可用存储与内存影响。复杂出版物 CSS、固定版式和跨章节锚点不保证完整复刻。
 
-无 DRM 的 MOBI / AZW3 保留原件供网页阅读器打开。没有可提取正文的 KF8 图文书仍可在网页阅读器中阅读，但不能使用原生文字搜索或逐句定位。
+无 DRM 的 MOBI / AZW3（含 KF8）导入时借 foliate-js 的解析器转成带样式与插图的 HTML 章节，FB2 导入时保留标题、强调与插图；二者与 EPUB、TXT 等一样由 Readium 排版，支持跟读高亮与标注。MOBI / AZW3 / FB2 原件仍保留；旧版导入的书首次打开时优先按原件重新整理，进度与标注按锚点迁移。没有原件但仍有文字快照的书可继续阅读文字版本。
 
 位置协议仍为「章 + 句子序号」，没有改成字符偏移。阅读位置与听书位置分别保存，新增字段可选，旧目录与旧快照仍可解码。旧共享进度无法重建两条历史分支，因此保留原位置，并作为首次听书的回退位置；之后分别更新。跨端 `BackupPacket v2` 仍承载阅读位置，独立听书位置由本机目录及手动 iCloud 快照的可选字段保存，详见[兼容说明](docs/READING-FIRST.md)。
 
@@ -134,7 +134,8 @@ python3 scripts/report-bundle-sizes.py --ipa path/to/Tingye.ipa --output build/B
 | `Tingye/ShelfView.swift` | 搜索整理、导入选择器与逐项结果 |
 | `Tingye/PlayerView.swift` / `SpeechPlayer.swift` | 听书界面 / 播放与合成 |
 | `Tingye/AppModel.swift` / `Models.swift` | 书库协调、行为记录、导入反馈与数据模型 |
-| `Tingye/ReaderView.swift` / `Tingye/Readium/` | 原生文字阅读 / EPUB 原书图文（Readium） |
+| `Tingye/ReaderView.swift` / `Tingye/Readium/` | PDF 原版与文字阅读 / 文字书统一排版（Readium） |
+| `Tingye/MobiConverter.swift` | MOBI / AZW3 → HTML 章节（foliate-js 解析器，隐藏 WebView） |
 | `Tingye/ReaderAnnotations.swift` / `ComicReaderView.swift` | 划线笔记 / 漫画阅读与缩略图 |
 | `Tingye/ICloudBackup.swift` | 快照、还原事务、进度同步 |
 

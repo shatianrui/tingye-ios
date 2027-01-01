@@ -55,7 +55,7 @@ final class LocatorBridge {
         self.book = book; self.map = map; self.publication = publication
         if let publicationRevision { revision = publicationRevision }
         else if let map { revision = map.publicationRevision }
-        else if book.format.uppercased() == "EPUB" { revision = try PublicationMap.revision(for: book) }
+        else if book.readsAsPublication { revision = try PublicationMap.revision(for: book) }
         else { revision = try Self.logicalRevision(for: book) }
     }
     nonisolated static func logicalRevision(for book: Book) throws -> String {
@@ -168,7 +168,7 @@ final class LocatorBridge {
         let (textTarget, matched) = await withTaskCancellationHandler(operation: { await search.value }, onCancel: { search.cancel() })
         try Task.checkCancellation()
         guard book.chapters.indices.contains(textTarget.chapter) else { return result(target, nil, .unresolved) }
-        if book.format.uppercased() != "EPUB" {
+        if !book.readsAsPublication {
             guard matched else { return result(target, nil, .unresolved) }
             let converted = logical(textTarget, matched: true)
             return result(converted.target, converted.locator, textTarget.chapter == target.chapter && textTarget.position == target.position && target.publicationRevision == nil ? .exact : .textRelocated)
@@ -270,7 +270,7 @@ final class LocatorBridge {
         guard let raw = StoredLocator.json(locator)?.object else { return result(.init(chapter: chapterHint ?? 0, position: 0), nil, .unresolved) }
         let logicalPrefix = "tingye://book/\(book.id)/"
         let candidates: [Int]
-        if locator.href.string.hasPrefix(logicalPrefix), book.format.uppercased() != "EPUB" {
+        if locator.href.string.hasPrefix(logicalPrefix), !book.readsAsPublication {
             let tail = String(locator.href.string.dropFirst(logicalPrefix.count)).components(separatedBy: "#")[0].split(separator: "/")
             candidates = tail.count == 2 && ["chapter", "page"].contains(String(tail[0])) ? Int(tail[1]).map { [$0] } ?? [] : []
         } else {
@@ -300,7 +300,7 @@ final class LocatorBridge {
             var before = locator.text.before, after = locator.text.after
             var canonical = raw
             var originalDOMRange: NSRange?
-            if book.format.uppercased() == "EPUB" {
+            if book.readsAsPublication {
                 let idx = try await index(chapter: chapter, href: locator.href.string)
                 if originalQuote == nil, let selector = locator.locations.cssSelector, let dom = idx.firstTextRange(in: selector) {
                     originalDOMRange = dom
@@ -336,7 +336,7 @@ final class LocatorBridge {
                 let target = LocatorTarget(chapter: chapter, position: start, end: end, text: originalQuote,
                           anchor: Locator.anchor(in: sentences, at: start), locator: .object(canonical), publicationRevision: revision)
                 precise.append(result(target, .object(canonical), .exact))
-            } else if book.format.uppercased() != "EPUB", let sentence = locations?["tingyeSentence"]?.int {
+            } else if !book.readsAsPublication, let sentence = locations?["tingyeSentence"]?.int {
                 return result(.init(chapter: chapter, position: min(max(0, sentence), max(0, sentences.count - 1))), .object(raw), .exact)
             }
         }

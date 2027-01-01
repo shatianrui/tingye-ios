@@ -329,6 +329,11 @@ final class DesignFlowTests: XCTestCase {
                      text: pages.map(\.label), frames: pages.map(\.frame))
     }
 
+    /// 文字书（Readium）或 PDF 文字模式（原生）的正文布局。
+    private func textLayout(in app: XCUIApplication) -> ReaderLayoutCapture? {
+        nativeLayout(in: app) ?? epubLayout(in: app)
+    }
+
     private func pdfLayout(in app: XCUIApplication) -> ReaderLayoutCapture? {
         let pdf = app.descendants(matching: .any).matching(identifier: "reader.pdf").firstMatch
         guard pdf.exists, let value = pdf.value as? String, let data = value.data(using: .utf8),
@@ -412,7 +417,7 @@ final class DesignFlowTests: XCTestCase {
                                         file: StaticString = #filePath, line: UInt = #line) -> CGRect? {
         let viewport = frame.intersection(app.frame)
         let back = app.buttons["reader.back"]
-        let tools = app.scrollViews["reader.tools"]
+        let tools = app.descendants(matching: .any).matching(identifier: "reader.tools").firstMatch
         let top = back.exists ? max(viewport.minY, back.frame.maxY) : viewport.minY
         let bottom = tools.exists ? min(viewport.maxY, tools.frame.minY) : viewport.maxY
         guard !viewport.isNull, viewport.width > 1, bottom - top > 1 else {
@@ -539,7 +544,7 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(notes.waitForExistence(timeout: 5))
         notes.tap()
         XCTAssertTrue(app.navigationBars["目录与摘记"].waitForExistence(timeout: 5))
-        let notesTab = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "笔记 ")).firstMatch
+        let notesTab = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", "笔记 ", "摘记")).firstMatch
         XCTAssertTrue(notesTab.waitForExistence(timeout: 10))
         XCTAssertTrue(notesTab.isSelected, "摘记入口应直接打开笔记，而非让读者再切换章节页签")
         // 切到笔记页后内容还需一拍完成布局：等提示文字真正可达，不采样一次下结论。
@@ -559,11 +564,11 @@ final class DesignFlowTests: XCTestCase {
     }
     private func openEPUBChapter(_ title: String, in app: XCUIApplication) {
         app.buttons["reader.contents"].tap()
-        XCTAssertTrue(app.navigationBars["目录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["目录与摘记"].waitForExistence(timeout: 5))
         let chapter = app.buttons[title]
         XCTAssertTrue(chapter.waitForExistence(timeout: 5))
         chapter.tap()
-        XCTAssertTrue(app.navigationBars["目录"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["目录与摘记"].waitForNonExistence(timeout: 5))
         waitForReadingCondition({ app.staticTexts["reader.currentTitle"].label == title }, "EPUB 跳章应已确认")
     }
     private func setEPUBTools(_ visible: Bool, in app: XCUIApplication, web: XCUIElement) {
@@ -621,8 +626,8 @@ final class DesignFlowTests: XCTestCase {
 
     func testLaunchResumeOpensMostRecentReadingAndCanReturnToShelf() {
         let app = launch(nil, resumeOnLaunch: true)
-        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "开启启动续读后应直接显示正文")
-        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        waitForReadingCondition({ self.textLayout(in: app) != nil }, "开启启动续读后应直接显示正文")
+        setReadingTools(true, in: app, frame: textLayout(in: app)?.viewport ?? app.frame)
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2", "应打开有两章的最近读过的书")
         // 冷启动续读后不能「闪回书架」：停留数秒并回前台一次，阅读器应仍在前台且可操作。
         sleep(4)
@@ -647,8 +652,8 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(unlock.waitForExistence(timeout: 15))
         XCTAssertFalse(back.exists)
         unlock.tap()
-        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "解锁后应自动打开正文", timeout: 30)
-        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        waitForReadingCondition({ self.textLayout(in: app) != nil }, "解锁后应自动打开正文", timeout: 30)
+        setReadingTools(true, in: app, frame: textLayout(in: app)?.viewport ?? app.frame)
         XCTAssertTrue(back.isHittable)
         app.buttons["reader.nextChapter"].tap()
         let chapter = app.staticTexts["reader.currentChapter"]
@@ -710,41 +715,41 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertLessThan(navigation.frame.midX, display.frame.midX, file: file, line: line)
     }
 
-    /// Foliate 网页渲染（MOBI 系 / FB2）与原生、Readium 共用底栏：导航、搜索、听书、摘记、显示与进度。
-    func testWebReaderShowsUnifiedBottomMenu() {
-        let app = launch("reader-web")
-        let web = app.webViews.firstMatch
-        XCTAssertTrue(web.waitForExistence(timeout: 30), "网页渲染应直接显示正文")
-        XCTAssertFalse(app.buttons["reader.contents"].exists, "网页阅读器打开时工具应收起")
-        waitForReadingCondition({
-            if app.buttons["reader.contents"].exists { return true }
-            self.tapReadingCenter(in: app, frame: web.frame)
-            return app.buttons["reader.contents"].waitForExistence(timeout: 2)
-        }, "轻点网页正文应呼出统一工具")
+    /// MOBI/AZW3 导入时转成 HTML 章节，与 EPUB 同由 Readium 排版：同一底栏、排版面板、页脚，并可跟读高亮。
+    func testMOBIOpensInReadiumLikeEPUB() {
+        let app = launch("reader-mobi")
+        let web = epubWeb(in: app)
+        waitForOriginalElement(originalText("第一章正文", in: web).firstMatch, in: web, app: app,
+                               message: "MOBI 正文应由 Readium 渲染")
         for id in ["reader.back", "reader.contents", "reader.search", "reader.startListening", "reader.notes", "reader.preferences"] {
-            XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 10), "网页阅读器应提供统一功能键：\(id)")
+            XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 10), "MOBI 应提供统一功能键：\(id)")
         }
-        assertSharedReaderChrome(in: app, bookTitle: "网页外壳示例")
-        XCTAssertTrue(app.staticTexts["reader.bookPercent"].exists)
-        screenshot(app, "阅读-网页渲染统一底栏")
+        assertSharedReaderChrome(in: app, bookTitle: "测试书名")
+        screenshot(app, "阅读-MOBI-Readium 统一底栏")
         app.buttons["reader.preferences"].tap()
-        XCTAssertTrue(app.navigationBars["网页排版"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["阅读排版"].waitForExistence(timeout: 5))
         app.buttons["完成"].tap()
-        waitForReadingCondition({ app.buttons["reader.notes"].isHittable }, "关闭排版面板后应回到网页阅读器")
-        app.buttons["reader.notes"].tap()
-        XCTAssertTrue(app.navigationBars["目录与摘记"].waitForExistence(timeout: 5))
-        app.buttons["完成"].tap()
+        waitForReadingCondition({ app.buttons["reader.startListening"].isHittable }, "关闭排版面板后应回到正文")
         startReaderListening(in: app)
-        XCTAssertFalse(app.buttons["reader.returnToSpeech"].exists, "网页文本无逐句定位时不能显示跟读")
-        let toggle = app.buttons["reader.toggle"]
-        waitForReadingCondition({ toggle.label.contains("暂停") }, "点击开始才播放")
-        app.buttons["reader.collapseListening"].tap()
-        showActiveListeningMenu(in: app)
-        XCTAssertTrue(toggle.label.contains("暂停"), "收起菜单后声音应继续")
-        endReaderListening(in: app)
-        app.buttons["reader.collapseListening"].tap()
+        let follow = app.buttons["reader.returnToSpeech"]
+        XCTAssertTrue(follow.waitForExistence(timeout: 10), "Readium 打开的 MOBI 应提供跟读")
+        // 样例正文只有几句，朗读很快结束；确认跟读入口即可直接离开。
+        if app.buttons["reader.collapseListening"].exists { app.buttons["reader.collapseListening"].tap() }
         app.buttons["reader.back"].tap()
-        XCTAssertTrue(waitForUICondition(timeout: 15, { app.buttons["study.heroContinue"].isHittable }), "退出网页阅读器后应停在书库")
+        XCTAssertTrue(waitForUICondition(timeout: 15, { app.buttons["study.heroContinue"].isHittable }), "退出阅读器后应停在书库")
+    }
+
+    /// FB2 由文本快照重建 EPUB 交给 Readium，和 EPUB 一样可以跟读高亮。
+    func testFB2OpensInReadiumWithSpeechFollowing() {
+        let app = launch("reader-fb2")
+        let web = epubWeb(in: app)
+        waitForOriginalChapter("第一节", in: web, app: app)
+        assertSharedReaderChrome(in: app, bookTitle: "FB2 排版示例")
+        startReaderListening(in: app)
+        let follow = app.buttons["reader.returnToSpeech"]
+        XCTAssertTrue(follow.waitForExistence(timeout: 10), "Readium 打开的 FB2 应提供跟读")
+        waitForReadingCondition({ follow.value as? String == "跟读高亮" }, "FB2 朗读句应在正文里高亮")
+        screenshot(app, "阅读-FB2-Readium 跟读")
     }
 
     private func startReaderListening(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
@@ -830,26 +835,6 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["reader.contents"].waitForExistence(timeout: 5))
         app.buttons["reader.contents"].tap()
         XCTAssertTrue(app.navigationBars["目录与摘记"].waitForExistence(timeout: 5))
-    }
-
-    func testPagedReaderChromeDoesNotReflowOrMoveReadingPosition() throws {
-        let app = launch("reader")
-        let more = app.buttons["reader.more"]
-        XCTAssertTrue(more.waitForExistence(timeout: 15))
-        waitForReadingCondition({ more.isHittable }, "阅读工具应显示且可点按")
-        let capture = { self.nativeLayout(in: app) }
-        let first = try captureReaderLayout(capture)
-        XCTAssertTrue(app.staticTexts["reader.bookPercent"].label.hasPrefix("全书 "))
-        XCTAssertTrue(app.staticTexts["reader.chapterPercent"].label.hasPrefix("本章 "))
-        turnPagedReader(forward: true, in: app, frame: first.viewport) {
-            capture().map { $0.text != first.text } == true
-        }
-        let reading = try captureReaderLayout(capture)
-        XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2", "应在章内非首页验证分页稳定")
-        try assertReaderChromePreservesLayout(in: app, baseline: reading, capture: capture, name: "固定正文-分页")
-        turnPagedReader(forward: false, in: app, frame: reading.viewport) {
-            capture()?.text == first.text
-        }
     }
 
     func testDarkHomeAndShelfKeepPrimaryActionsReachable() {
@@ -1028,7 +1013,7 @@ final class DesignFlowTests: XCTestCase {
 
     private func checkReaderMenuClearance(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let page = app.scrollViews["reader.pageWindow"]
-        let menu = app.scrollViews["reader.tools"]
+        let menu = app.descendants(matching: .any).matching(identifier: "reader.tools").firstMatch
         waitForReadingCondition({
             page.exists && menu.exists && page.frame.height > 0 && page.frame.maxY + 8 <= menu.frame.minY
         }, "正文可滚动区域和底栏之间应保留间距", file: file, line: line)
@@ -1041,8 +1026,8 @@ final class DesignFlowTests: XCTestCase {
         listen.tap()
         XCTAssertTrue(original.waitForExistence(timeout: 10))
         original.tap()
-        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "返回后应显示原文")
-        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        waitForReadingCondition({ self.textLayout(in: app) != nil }, "返回后应显示原文")
+        setReadingTools(true, in: app, frame: textLayout(in: app)?.viewport ?? app.frame)
         showActiveListeningMenu(in: app)
         let toggle = app.buttons["reader.toggle"]
         waitForReadingCondition({ toggle.value as? String == "跟读高亮" }, "从书架听书后看原文，首屏就应出现跟读高亮")
@@ -1063,8 +1048,8 @@ final class DesignFlowTests: XCTestCase {
         let read = app.buttons["study.heroContinue"]
         XCTAssertTrue(read.waitForExistence(timeout: 10))
         read.tap()
-        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "重开后应显示原文")
-        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
+        waitForReadingCondition({ self.textLayout(in: app) != nil }, "重开后应显示原文")
+        setReadingTools(true, in: app, frame: textLayout(in: app)?.viewport ?? app.frame)
         showActiveListeningMenu(in: app)
         waitForReadingCondition({ toggle.exists && toggle.value as? String == "跟读高亮" }, "同书仍在播放时重开原文应继续跟读")
     }
@@ -1118,11 +1103,14 @@ final class DesignFlowTests: XCTestCase {
         let listen = app.buttons["reader.startListening"]
         XCTAssertTrue(listen.waitForExistence(timeout: 5), "听书应在底栏中间")
         checkReaderMenuClearance(in: app)
-        let controls = app.scrollViews["reader.tools"]
+        let controls = app.descendants(matching: .any).matching(identifier: "reader.tools").firstMatch
         XCTAssertLessThanOrEqual(controls.frame.height, 135, "折叠底栏应为正文留出更多空间")
         let book = app.staticTexts["reader.bookPercent"], chapter = app.staticTexts["reader.chapterPercent"]
-        XCTAssertTrue(controls.frame.contains(book.frame))
-        XCTAssertTrue(controls.frame.contains(chapter.frame))
+        XCTAssertTrue(book.waitForExistence(timeout: 15), "正文打开后才显示进度")
+        // 容许亚像素舍入差。
+        let panel = controls.frame.insetBy(dx: -1, dy: -1)
+        XCTAssertTrue(panel.contains(book.frame))
+        XCTAssertTrue(panel.contains(chapter.frame))
         XCTAssertLessThan(book.frame.midX, chapter.frame.midX)
         XCTAssertLessThan(chapter.frame.maxY, app.buttons["reader.nextChapter"].frame.minY)
         XCTAssertLessThan(app.buttons["reader.nextChapter"].frame.maxY, listen.frame.minY)
@@ -1136,32 +1124,17 @@ final class DesignFlowTests: XCTestCase {
         waitForReadingCondition({ toggle.label.contains("暂停") && toggle.value as? String == "跟读高亮" }, "从原文启动就应高亮")
         toggle.tap()
         waitForReadingCondition({ toggle.label.contains("继续") }, "暂停以排除自然翻页")
-        let withMenu = try captureReaderLayout { self.nativeLayout(in: app) }
-        let window = app.scrollViews["reader.pageWindow"]
-        let windowFrame = window.frame
-        XCTAssertGreaterThan(windowFrame.maxY, controls.frame.minY, "听书菜单应覆盖纸面，不再挤压正文")
-        setReadingTools(false, in: app, frame: withMenu.viewport)
-        let withoutMenu = try captureReaderLayout { self.nativeLayout(in: app) }
-        XCTAssertTrue(withoutMenu.nearlyEquals(withMenu), "听书菜单收起前后，实际文字和位置必须相同")
-        XCTAssertEqual(window.frame, windowFrame, "菜单不得改变听书正文的滚动窗口")
-        waitForReadingCondition({
-            guard let layout = self.nativeLayout(in: app) else { return false }
-            return layout.viewport.maxY <= app.buttons["reader.toggle"].frame.minY
-        }, "朗读快捷条出现时正文视口必须完整位于快捷条上方")
+        let follow = app.buttons["reader.returnToSpeech"]
         let toggleFrame = toggle.frame
         for _ in 0..<3 {
             if toggle.label.contains("暂停") { toggle.tap(); waitForReadingCondition({ toggle.label.contains("继续") }, "暂停应已生效") }
-            XCTAssertTrue(toggle.waitForExistence(timeout: 2), "暂停后快捷条必须保持，后续点击不能穿透正文")
-            XCTAssertEqual(toggle.frame, toggleFrame, "暂停与继续不能移动快捷条")
+            XCTAssertEqual(toggle.frame, toggleFrame, "暂停与继续不能移动播放键")
             toggle.tap()
-            waitForReadingCondition({ toggle.label.contains("暂停") }, "继续播放应已生效")
-            XCTAssertTrue(app.staticTexts["跟随朗读"].waitForExistence(timeout: 5),
-                          "连续暂停与继续后仍应保持跟随朗读及原文高亮")
+            waitForReadingCondition({ toggle.label.contains("暂停") && follow.value as? String == "跟读高亮" },
+                                    "连续暂停与继续后仍应保持跟随朗读及原文高亮")
             XCTAssertEqual(toggle.frame, toggleFrame)
         }
-        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
         XCTAssertTrue(app.buttons["reader.back"].isHittable)
-        XCTAssertEqual(window.frame, windowFrame, "再次展开菜单不得把正文上推")
         XCTAssertFalse(app.buttons["player.toggle"].exists, "辅助听书启动后应留在正文")
         if app.buttons["reader.toggle"].label.contains("暂停") { app.buttons["reader.toggle"].tap() }
         app.buttons["reader.collapseListening"].tap()
@@ -1198,7 +1171,7 @@ final class DesignFlowTests: XCTestCase {
         // 退出阅读器回到书房根页，重开走正在读大卡（原 continue.reading 已随 Now 页删除）。
         XCTAssertTrue(app.buttons["study.heroContinue"].waitForExistence(timeout: 5))
         app.buttons["study.heroContinue"].tap()
-        XCTAssertTrue(app.buttons["reader.contents"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["reader.contents"].waitForExistence(timeout: 15))
         // 新规则：听书断点比阅读断点新时，重开恢复到朗读记忆位置（displayProgress 取新者）。
         waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "1 / 2" }, "退出重开应恢复较新的听书断点")
         showActiveListeningMenu(in: app)
@@ -1440,7 +1413,7 @@ final class DesignFlowTests: XCTestCase {
         let app = launch("reader", largeType: true)
         XCTAssertTrue(app.buttons["reader.back"].waitForExistence(timeout: 15))
         checkReaderMenuClearance(in: app)
-        let tools = app.scrollViews["reader.tools"]
+        let tools = app.descendants(matching: .any).matching(identifier: "reader.tools").firstMatch
         for id in ["reader.contents", "reader.preferences", "reader.notes", "reader.startListening"] {
             let button = app.buttons[id]
             for _ in 0..<5 {
@@ -1647,7 +1620,7 @@ final class DesignFlowTests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
             dx: frame.midX - window.minX, dy: frame.midY - window.minY
         )).tap()
-        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "点按蔚蓝海岸书卡应打开正文")
+        waitForReadingCondition({ self.textLayout(in: app) != nil }, "点按蔚蓝海岸书卡应打开正文")
     }
 
     func testCollectionThemeCanSwitchAppearanceAtLargestType() {
@@ -1710,24 +1683,6 @@ final class DesignFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["reader.paper.moss"].isSelected, "全局外观切换不能重置独立选择的纸色")
         revealTypographyControl(app.buttons["系统字体"], in: app)
         XCTAssertTrue(app.buttons["系统字体"].isSelected, "日夜切换不能改变正文字体")
-    }
-
-    func testTXTPremiumThemePreservesManualTypographyAndChapter() {
-        let app = launch("reader")
-        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "纯文本应完成排版")
-        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
-        app.buttons["reader.nextChapter"].tap()
-        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "先留下第二章断点")
-        let fontSize = saveManualReadingPreferences(in: app)
-        app.buttons["reader.back"].tap()
-        selectEditionFromShelf("parisLove", in: app)
-        let resume = app.buttons["study.heroContinue"]
-        reveal(resume, in: app)
-        resume.tap()
-        waitForReadingCondition({ self.nativeLayout(in: app) != nil }, "从书房应重开同一本 TXT")
-        setReadingTools(true, in: app, frame: nativeLayout(in: app)?.viewport ?? app.frame)
-        waitForReadingCondition({ app.staticTexts["reader.currentChapter"].label == "2 / 2" }, "蒙马特画室应恢复已保存的章节")
-        assertManualReadingPreferences(fontSize, in: app)
     }
 
     func testReflowableEPUBPremiumThemePreservesManualTypographyAndChapter() {

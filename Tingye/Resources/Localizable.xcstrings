@@ -1605,58 +1605,58 @@
         }
       }
     },
-    "正在打开 EPUB…": {
+    "正在打开书籍…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opening EPUB…"
+            "value": "Opening book…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "EPUB を開いています…"
+            "value": "本を開いています…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在打开 EPUB…"
+            "value": "正在打开书籍…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在開啟 EPUB…"
+            "value": "正在開啟書籍…"
           }
         }
       }
     },
-    "EPUB 打开失败": {
+    "书籍打开失败": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t open EPUB"
+            "value": "Couldn’t open book"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "EPUB を開けませんでした"
+            "value": "本を開けませんでした"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "EPUB 打开失败"
+            "value": "书籍打开失败"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "EPUB 開啟失敗"
+            "value": "書籍開啟失敗"
           }
         }
       }
@@ -1745,30 +1745,30 @@
         }
       }
     },
-    "EPUB 打开已取消，请重试。": {
+    "打开已取消，请重试。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opening EPUB was canceled. Please try again."
+            "value": "Opening was canceled. Please try again."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "EPUB を開く操作がキャンセルされました。再試行してください。"
+            "value": "開く操作がキャンセルされました。再試行してください。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "EPUB 打开已取消，请重试。"
+            "value": "打开已取消，请重试。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "EPUB 開啟已取消，請重試。"
+            "value": "開啟已取消，請重試。"
           }
         }
       }

@@ -122,7 +122,7 @@ extension BookImporter {
         var fallback = packet.book; fallback.epubSource = nil
         fallback.fields.removeValue(forKey: "epubTextMap")
         let format = fallback.format.uppercased()
-        guard ["EPUB", "MOBI", "AZW", "AZW3", "PRC"].contains(format),
+        guard LibraryDisk.retainedSourceFormats.contains(format),
               let bytes = packet.epubAttachment?.data else {
             return Imported(book: fallback, progress: packet.progress)
         }
@@ -131,6 +131,10 @@ extension BookImporter {
         do {
             try bytes.write(to: url)
             let source = try EPUBSourceStaging(copying: url)
+            if format == "FB2" {
+                _ = try fb2(source.url, title: fallback.title)
+                return Imported(book: fallback, progress: packet.progress, source: source)
+            }
             if format != "EPUB" {
                 // Keep the backed-up native coordinates and validate the Kindle attachment separately.
                 _ = try MobiReader.book(source.url, fallbackTitle: fallback.title, originalExtension: format)

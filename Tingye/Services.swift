@@ -1425,7 +1425,7 @@ struct LibraryDisk: Sendable {
         guard UUID(uuidString: value) != nil else { throw ReaderError.message("Publication 缓存版本无效。") }
         return value
     }
-    /// 保留原件的格式：EPUB 默认；MOBI/AZW3/FB2 供 foliate-js 网页渲染。
+    /// EPUB 原件直接交给 Readium；保留 MOBI/AZW3 与 FB2 原件以便重新解析。
     static let retainedSourceFormats: Set<String> = ["EPUB", "MOBI", "AZW", "AZW3", "PRC", "FB2"]
 
     func sourceURL(for book: Book) throws -> URL? {

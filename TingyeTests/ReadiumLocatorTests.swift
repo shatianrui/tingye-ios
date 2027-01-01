@@ -214,9 +214,13 @@ final class ReadiumLocatorTests: XCTestCase {
         XCTAssertNotNil(ReadiumAnnotations.templates()[ReadiumAnnotations.wavy])
     }
     func testNativeLogicalHrefsRoundTripAllFormats() async throws {
-        for format in ["TXT", "Markdown", "MOBI", "DOCX", "HTML", "PDF", "CBZ"] {
+        // 文字书统一走 Readium；逻辑 href 只剩 PDF 原件与漫画使用。
+        for format in ["TXT", "Markdown", "MOBI", "DOCX", "HTML"] {
+            XCTAssertTrue(LocatorTestSupport.book(format: format).readsAsPublication, format)
+        }
+        for format in ["PDF", "CBZ"] {
             var book = LocatorTestSupport.book(["一句😀。后句。"], format: format)
-            if format == "PDF" { book.fields["pdf"] = .string("") }
+            if format == "PDF" { book.fields["pdf"] = .string(Data("%PDF-1.4".utf8).base64EncodedString()) }
             if format == "CBZ" { book.fields["comic"] = .bool(true) }
             let bridge = try LocatorBridge(book: book)
             let result = try await bridge.resolve(.init(chapter: 0, position: 1))

@@ -256,6 +256,8 @@ struct ReaderToolsPanel<Content: View>: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("reader.tools")
         .modifier(ReaderMenuSurface())
         .frame(maxWidth: 500)
         .frame(maxWidth: .infinity)
@@ -268,7 +270,6 @@ struct ReaderToolsPanel<Content: View>: View {
             content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onContentHeightChange?($0) }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .accessibilityIdentifier("reader.tools")
     }
 }
 
@@ -818,5 +819,186 @@ extension View {
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
+    }
+}
+
+/// 阅读页顶栏「更多」：各格式共用的工具面板——自动翻页、离线查词典、导出备份；PDF 另有原版/文字切换。
+/// 自制 popover：容器跟随 chrome 纸面（Theme.surface）、圆角 Theme.radius、Theme.line 描边。
+struct ReaderMoreMenu: View {
+    let book: Book
+    let progress: ReadingProgress
+    /// 非 nil 时显示「PDF 阅读」分区。
+    var pdfTextMode: Binding<Bool>? = nil
+    /// 非 nil 时显示「自动翻页」（滚动排版与 PDF 原版页面不适用）。
+    var autoTurn: Binding<Int>? = nil
+    @EnvironmentObject private var model: AppModel
+    @State private var presented = false
+    @State private var showsAutoTurn = false
+    @State private var pendingAction: (() -> Void)?
+    @State private var dictionary = false
+    @State private var exporting = false
+    @State private var exportTask: Task<Void, Never>?
+    @State private var shareItem: ExportedBook?
+
+    var body: some View {
+        Button { presented = true } label: { ReaderTopBarIcon(symbol: Icon.more) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("更多阅读操作")
+            .accessibilityIdentifier("reader.more")
+            .popover(isPresented: $presented, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                panel
+                    .presentationCompactAdaptation(.popover)
+                    .onDisappear {
+                        showsAutoTurn = false
+                        let action = pendingAction
+                        pendingAction = nil
+                        action?()
+                    }
+            }
+            .sheet(isPresented: $dictionary) {
+                DictionarySheet().presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+            }
+            .sheet(item: $shareItem) { item in ShareSheet(items: [item.url], onFinish: { $0.removeTemporaryFile() }) }
+            .onDisappear {
+                exportTask?.cancel(); exportTask = nil
+                shareItem?.removeTemporaryFile(); shareItem = nil
+            }
+    }
+
+    private var panel: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.radius)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(showsAutoTurn ? "自动翻页" : "阅读工具")
+                    .font(Theme.serif(20)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 16).padding(.vertical, 12).accessibilityAddTraits(.isHeader)
+                Divider().overlay(Theme.ink3.opacity(0.3))
+                if showsAutoTurn, let autoTurn { autoTurnRows(autoTurn) } else { rows }
+            }
+            .padding(.vertical, 8)
+        }
+        .frame(width: 300)
+        .frame(maxHeight: 540)
+        .background(Theme.surface)
+        .foregroundStyle(Theme.ink)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Theme.line, lineWidth: 1) }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        if let pdfTextMode {
+            header("PDF 阅读")
+            row(Icon.readingDirection, pdfTextMode.wrappedValue ? "切回原版页面" : "文字阅读（可跟随朗读）", identifier: "reader.pdfTextMode") {
+                pdfTextMode.wrappedValue.toggle()
+            }
+        }
+        if let autoTurn {
+            header("阅读方式")
+            row(Icon.autoTurn, "自动翻页", trailing: autoTurn.wrappedValue == 0 ? "关闭" : "每 \(autoTurn.wrappedValue) 秒", closesPanel: false) {
+                showsAutoTurn = true
+            }
+        }
+        header("工具")
+        row(Icon.search, "查词典（离线 ECDICT）", identifier: "reader.dictionary") { dictionary = true }
+        header("书籍")
+        row(Icon.share, exporting ? "正在准备备份…" : "导出备份", identifier: "reader.export") { export() }
+        Text("备份只含原书与阅读进度，不含书签、摘记与听书位置。")
+            .font(.caption2).foregroundStyle(Theme.ink3)
+            .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 8)
+    }
+
+    /// 自动翻页子页：选项行以主题强调色对勾标记当前值，选定后关面板。
+    @ViewBuilder
+    private func autoTurnRows(_ autoTurn: Binding<Int>) -> some View {
+        Button { showsAutoTurn = false } label: {
+            HStack(spacing: 8) {
+                ThemeIcon(symbol: Icon.back, size: 16)
+                Text("自动翻页").font(.subheadline.weight(.medium))
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("返回更多面板")
+        ForEach([0, 10, 20, 30, 45, 60], id: \.self) { seconds in
+            row(Icon.autoTurn, seconds == 0 ? "关闭" : "每 \(seconds) 秒翻一页", checkmarked: autoTurn.wrappedValue == seconds) {
+                autoTurn.wrappedValue = seconds
+            }
+        }
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(L(title))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.ink3)
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder
+    private func row(_ icon: String, _ title: String, identifier: String? = nil, checkmarked: Bool = false, trailing: String? = nil,
+                     closesPanel: Bool = true, action: @escaping () -> Void) -> some View {
+        let button = Button {
+            if closesPanel {
+                pendingAction = action
+                presented = false
+            } else { action() }
+        } label: {
+            HStack(spacing: 12) {
+                ThemeIcon(symbol: icon, size: 18).frame(width: 22)
+                Text(L(title)).font(.subheadline)
+                Spacer()
+                if let trailing {
+                    Text(trailing).font(.caption).foregroundStyle(Theme.ink3)
+                    ThemeIcon(symbol: Icon.disclosure, size: 13).foregroundStyle(Theme.ink3)
+                }
+                if checkmarked {
+                    ThemeIcon(symbol: Icon.checkmark, size: 16).foregroundStyle(Theme.accent)
+                }
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        if let identifier { button.accessibilityIdentifier(identifier) } else { button }
+    }
+
+    private func export() {
+        guard !exporting else { return }
+        exporting = true
+        // 快照离开主线程后再读附件、编码和写盘；失败或页面关闭后的完成结果都会清理临时文件。
+        let snapshot = book, progress = progress, disk = model.disk
+        exportTask = Task { @MainActor in
+            do {
+                let url = try await Task.detached(priority: .userInitiated) {
+                    try ReaderBookExport.write(book: snapshot, progress: progress, disk: disk)
+                }.value
+                do { try Task.checkCancellation() }
+                catch {
+                    ExportedBook(url: url).removeTemporaryFile()
+                    throw error
+                }
+                shareItem = ExportedBook(url: url)
+            } catch is CancellationError {
+                shareItem?.removeTemporaryFile(); shareItem = nil
+            } catch { model.message = error.localizedDescription }
+            exporting = false
+            exportTask = nil
+        }
+    }
+}
+
+/// 自动翻页进行中的提示条：轻点停止。
+struct ReaderAutoTurnBadge: View {
+    @Binding var seconds: Int
+    var body: some View {
+        Button { seconds = 0 } label: {
+            Label("自动翻页 · 每 \(seconds) 秒 · 轻点停止", systemImage: Icon.autoTurn)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(Theme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain).foregroundStyle(Theme.ink3)
     }
 }

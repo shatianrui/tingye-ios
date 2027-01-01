@@ -62,7 +62,15 @@ final class ReadiumReaderSession: ObservableObject {
         loading = true; error = nil
         var acquired: PublicationStore.SessionFile?
         do {
-            let prepared = try await store.prepare(book)
+            var prepared: PublicationStore.Prepared?
+            // 导入、修书或 MOBI 整理刚提交时，旧缓存的作废会异步打断这次准备；打开本身未取消就重来。
+            for attempt in 0..<4 where prepared == nil {
+                do { prepared = try await store.prepare(book) }
+                catch is CancellationError where attempt < 3 && !Task.isCancelled && generation == token {
+                    try await Task.sleep(for: .milliseconds(150))
+                }
+            }
+            guard let prepared else { throw CancellationError() }
             let file = try await store.pin(prepared)
             acquired = file
             try Task.checkCancellation()
@@ -98,7 +106,7 @@ final class ReadiumReaderSession: ObservableObject {
             if let acquired { await store.release(acquired) }
             guard generation == token else { return }
             loading = false
-            self.error = error is CancellationError ? String(localized: "EPUB 打开已取消，请重试。") : error.localizedDescription
+            self.error = error is CancellationError ? String(localized: "打开已取消，请重试。") : error.localizedDescription
         }
     }
     static func location(chapter: Int, position: Int, counts: [Int], map: PublicationMap, publication: Publication) -> ReadiumShared.Locator? {
@@ -150,6 +158,7 @@ struct ReadiumReaderView: View {
     @State private var expectedOriginal: JSONValue?
     @State private var decorations: [Decoration] = []
     @State private var speechDecorations: [Decoration] = []
+    @State private var pausedMark = false
     @State private var searchDecorations: [Decoration] = []
     @State private var startSpeechTask: Task<Void, Never>?
     @State private var preparingSpeech = false
@@ -172,6 +181,8 @@ struct ReadiumReaderView: View {
     @State private var speechTurnAttempt: (end: Int, offset: Int)?
     @State private var locationGeneration = UUID()
     @State private var epubPageToken = ""
+    @State private var autoTurn = 0
+    @State private var pageForward: UUID?
     private var layout = ReaderLayoutSettings()
     @AppStorage("reader.doublePage") private var doublePage = true
     private enum Sheet: String, Identifiable { case contents, preferences, player, annotation, note, search; var id: String { rawValue } }
@@ -218,7 +229,8 @@ struct ReadiumReaderView: View {
                             onVisibleEnd: noteVisibleEnd,
                             onTap: { withAnimation(.snappy(duration: 0.25)) { chrome.toggle() } },
                             onNavigationFailed: navigationFailed,
-                            onError: { session.error = $0; updateVisibility() }
+                            onError: { session.error = $0; updateVisibility() },
+                            pageForward: pageForward
                         )
                         .accessibilityIdentifier("reader.epubNavigator")
                         .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in
@@ -231,7 +243,7 @@ struct ReadiumReaderView: View {
             if session.loading {
                 VStack(spacing: 12) {
                     ProgressView().controlSize(.large)
-                    Text("正在打开 EPUB…").font(.headline)
+                    Text("正在打开书籍…").font(.headline)
                     Text("正在准备原书与阅读位置").font(.subheadline)
                 }.padding(24).background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
                 .accessibilityElement(children: .combine)
@@ -239,7 +251,7 @@ struct ReadiumReaderView: View {
             if let error = session.error {
                 VStack(spacing: 16) {
                     Image(systemName: "exclamationmark.triangle").font(.title2).accessibilityHidden(true)
-                    Text("EPUB 打开失败").font(.title3.weight(.semibold))
+                    Text("书籍打开失败").font(.title3.weight(.semibold))
                     Text(error).font(.callout).multilineTextAlignment(.center)
                     Text("阅读位置和摘记已保留。可重试，或返回书架通过修书补齐文件。")
                         .font(.footnote).foregroundStyle(Theme.ink3)
@@ -264,6 +276,21 @@ struct ReadiumReaderView: View {
                     .allowsHitTesting(false)
             }
             #endif
+        }
+        .overlay(alignment: .bottom) {
+            if autoTurn > 0 && !chrome && !audioActive && ready && session.error == nil {
+                ReaderAutoTurnBadge(seconds: $autoTurn).padding(.bottom, footerHeight + 20)
+            }
+        }
+        .task(id: autoTurn) {
+            guard autoTurn > 0 else { return }
+            chrome = false
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(autoTurn)) } catch { return }
+                // 打开工具栏、正在划线或在听书时暂停翻页
+                guard !chrome, draft == nil, !(audioActive && model.player.playing) else { continue }
+                pageForward = UUID()
+            }
         }
         .overlay {
             VStack(spacing: 0) {
@@ -332,6 +359,7 @@ struct ReadiumReaderView: View {
             handleReaderJump(jump)
         }
         .onReceive(model.player.$playing.combineLatest(model.player.$chapter, model.player.$position).receive(on: DispatchQueue.main)) { _ in
+            if model.player.playing { pausedMark = false }
             refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position)
         }
         .onReceive(model.player.followPublisher.receive(on: DispatchQueue.main)) { _ in
@@ -395,7 +423,7 @@ struct ReadiumReaderView: View {
             }
         } else {
             ReadingPreferencesView(showsPreview: false,
-                                   footerNote: "EPUB 使用标准翻页。简繁转换仅作用于显示，摘记保存原文位置。")
+                                   footerNote: "简繁转换仅作用于显示，摘记保存原文位置。")
         }
     }
 
@@ -405,7 +433,8 @@ struct ReadiumReaderView: View {
                             onBack: { persist(); dismiss() },
                             bookmark: .init(marked: marked, isEnabled: ready && mappedChapter, perform: toggleBookmark),
                             paper: .init(isDark: isDarkPaper, perform: { Haptics.selection(); toggleNightMode() })) {
-            EmptyView()
+            ReaderMoreMenu(book: book, progress: entry?.progress ?? .init(),
+                           autoTurn: layout.scrolling || fixedLayout ? nil : $autoTurn)
         } supplement: {
             EmptyView()
         }
@@ -537,7 +566,7 @@ struct ReadiumReaderView: View {
         }
         .editorialList()
         .accessibilityIdentifier("reader.epubContents")
-        .navigationTitle("目录").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("目录与摘记").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } }
     }
     @MainActor private func open() async {
@@ -553,6 +582,7 @@ struct ReadiumReaderView: View {
             let stored = entry?.displayProgress ?? .init()
             let jump = model.readerJump.flatMap { $0.id == book.id ? $0 : nil }
             following = model.shouldFollowSpeech(onOpening: book.id)
+            pausedMark = following && !model.player.playing
             let initialTarget = following ? LocatorTarget(chapter: model.player.chapter, position: model.player.position) : jump?.target
             pendingJump = jump.map { ($0.chapter, $0.position) }
             chapter = stored.chapter; position = stored.position
@@ -596,6 +626,8 @@ struct ReadiumReaderView: View {
     }
     private func jumpTo(_ target: LocatorTarget, explicit: Bool = false, search: Bool = false, follow: Bool = false) {
         following = follow && model.player.book?.id == book.id
+        // 手动跳转即脱离跟读：暂停时没有新的朗读回调，旧高亮要在这里撤掉。
+        if !following { speechDecorations = []; pausedMark = false }
         guard let bridge = session.bridge else { return }
         jumpTask?.cancel()
         jumpTask = Task { @MainActor in
@@ -615,6 +647,10 @@ struct ReadiumReaderView: View {
                 expectedOriginal = resolved.locator; expectedLocation = locator; expectedChapter = resolved.target.chapter
                 if explicit { pendingJump = (target.chapter, target.position) }
                 request = .init(locator: locator)
+                if following {
+                    pausedMark = !model.player.playing
+                    refreshSpeech(playing: model.player.playing, chapter: model.player.chapter, position: model.player.position)
+                }
             } catch is CancellationError {} catch { model.message = error.localizedDescription }
         }
     }
@@ -817,7 +853,8 @@ struct ReadiumReaderView: View {
         speechTask?.cancel()
         audioActive = model.player.book?.id == book.id
         if reconcile { speechReconcilePending = true }
-        guard playing, audioActive, let bridge = session.bridge else {
+        // 暂停会撤掉高亮；暂停中主动回到朗读处时例外，标出将要继续的那一句。
+        guard playing || (following && pausedMark), audioActive, let bridge = session.bridge else {
             speechDecorations = []; speechReconcilePending = false
             return
         }
@@ -835,7 +872,7 @@ struct ReadiumReaderView: View {
                 let shouldReconcile = ReadiumSpeechNavigation.shouldReconcile(
                     force: force, speechChapter: result.target.chapter, readingChapter: chapter)
                 // 普通句内进度只更新高亮；页末翻页统一交给 turnSpeechPageIfNeeded。
-                if following, sheet != .player, scenePhase == .active, shouldReconcile,
+                if following, playing, sheet != .player, scenePhase == .active, shouldReconcile,
                    ready, expectedLocation == nil {
                     var destination = locator
                     var original = result.locator

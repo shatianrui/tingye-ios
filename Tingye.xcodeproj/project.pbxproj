@@ -81,14 +81,13 @@
 		E34E7C2AAED610E49F4C9D8A /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDEFB9B13936C8830D0C034E /* ImagePipeline.swift */; };
 		D643D95FECB0B35FD3175910 /* LibarchiveReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB63B79C620550E19F7A93F /* LibarchiveReader.swift */; };
 		D5AD87278B8327D76EA741CE /* VoicePacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 999A300D4ECC0218B2BD9EDE /* VoicePacks.swift */; };
-		8AE1A5AA24EE62C7A9E273DE /* FoliateReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE210D2E12D32E66280A36D /* FoliateReader.swift */; };
 		E2CCAAE8CCC689E91921565B /* ReaderWebScheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 678E4147B0293C50445C34C0 /* ReaderWebScheme.swift */; };
 		C18283320D210F9D485CFAD6 /* LibrarySearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B0FEA910DEEDB6B1A4A905C /* LibrarySearch.swift */; };
 		B35ACEA46C4EB174214F3D8B /* OCR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 194C726618ECEA6136DD415B /* OCR.swift */; };
 		1EABB6B828B94348BFEF9589 /* ServerSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 236BC14744357525623A6C27 /* ServerSync.swift */; };
 		38B09D73FB555771F9DA20BD /* BailianSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7367D0A9597CFA1EB873390F /* BailianSpeech.swift */; };
 		B78E3881B6DED95E496AE663 /* Utils.swift in Sources */ = {isa = PBXBuildFile; fileRef = B93FADF21689D44C6B7F65E8 /* Utils.swift */; };
-		FE83DDB8F754A9831F6BD8FD /* WebReaderHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA4ED139066215A417274C7 /* WebReaderHost.swift */; };
+		464A9716CFED8FA9C8959C58 /* MobiConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56D388C2A2DC440FBAFCDC22 /* MobiConverter.swift */; };
 		D92714EFB66508E9A82461EA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16CECC27AA836CF92CEA7F18 /* Theme.swift */; };
 		DA453AB3B8F3B62BC16CD003 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 247E674DABAB45B90D02083D /* Foundation.framework */; };
 		FA30DD39307FD4F000C4C5F7 /* Lucide-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = FA30DD38307FD4F000C4C5F7 /* Lucide-LICENSE.txt */; };
@@ -166,14 +165,13 @@
 		FDEFB9B13936C8830D0C034E /* ImagePipeline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ImagePipeline.swift; sourceTree = "<group>"; };
 		9DB63B79C620550E19F7A93F /* LibarchiveReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibarchiveReader.swift; sourceTree = "<group>"; };
 		999A300D4ECC0218B2BD9EDE /* VoicePacks.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoicePacks.swift; sourceTree = "<group>"; };
-		CEE210D2E12D32E66280A36D /* FoliateReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FoliateReader.swift; sourceTree = "<group>"; };
 		678E4147B0293C50445C34C0 /* ReaderWebScheme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReaderWebScheme.swift; sourceTree = "<group>"; };
 		4B0FEA910DEEDB6B1A4A905C /* LibrarySearch.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibrarySearch.swift; sourceTree = "<group>"; };
 		194C726618ECEA6136DD415B /* OCR.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OCR.swift; sourceTree = "<group>"; };
 		236BC14744357525623A6C27 /* ServerSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ServerSync.swift; sourceTree = "<group>"; };
 		7367D0A9597CFA1EB873390F /* BailianSpeech.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BailianSpeech.swift; sourceTree = "<group>"; };
 		B93FADF21689D44C6B7F65E8 /* Utils.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Utils.swift; sourceTree = "<group>"; };
-		4AA4ED139066215A417274C7 /* WebReaderHost.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebReaderHost.swift; sourceTree = "<group>"; };
+		56D388C2A2DC440FBAFCDC22 /* MobiConverter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobiConverter.swift; sourceTree = "<group>"; };
 		16CECC27AA836CF92CEA7F18 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		19276B899D183EF8BB8323BF /* Noto-OFL.txt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = "Noto-OFL.txt"; sourceTree = "<group>"; };
 		247E674DABAB45B90D02083D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -386,14 +384,13 @@
 				5BE2C01E67FCC9B7463FE3F1 /* GeneralSettingsView.swift */,
 				162E18902DAA19DBE7F6872F /* SpeechPlayer.swift */,
 				16CECC27AA836CF92CEA7F18 /* Theme.swift */,
-				4AA4ED139066215A417274C7 /* WebReaderHost.swift */,
+				56D388C2A2DC440FBAFCDC22 /* MobiConverter.swift */,
 				B93FADF21689D44C6B7F65E8 /* Utils.swift */,
 				7367D0A9597CFA1EB873390F /* BailianSpeech.swift */,
 				236BC14744357525623A6C27 /* ServerSync.swift */,
 				194C726618ECEA6136DD415B /* OCR.swift */,
 				4B0FEA910DEEDB6B1A4A905C /* LibrarySearch.swift */,
 				678E4147B0293C50445C34C0 /* ReaderWebScheme.swift */,
-				CEE210D2E12D32E66280A36D /* FoliateReader.swift */,
 				999A300D4ECC0218B2BD9EDE /* VoicePacks.swift */,
 				9DB63B79C620550E19F7A93F /* LibarchiveReader.swift */,
 				FDEFB9B13936C8830D0C034E /* ImagePipeline.swift */,
@@ -705,14 +702,13 @@
 				5C1C07FF4DEA72D348F0BA55 /* GeneralSettingsView.swift in Sources */,
 				3354972A2291F173916C442F /* SpeechPlayer.swift in Sources */,
 				D92714EFB66508E9A82461EA /* Theme.swift in Sources */,
-				FE83DDB8F754A9831F6BD8FD /* WebReaderHost.swift in Sources */,
+				464A9716CFED8FA9C8959C58 /* MobiConverter.swift in Sources */,
 				B78E3881B6DED95E496AE663 /* Utils.swift in Sources */,
 				38B09D73FB555771F9DA20BD /* BailianSpeech.swift in Sources */,
 				1EABB6B828B94348BFEF9589 /* ServerSync.swift in Sources */,
 				B35ACEA46C4EB174214F3D8B /* OCR.swift in Sources */,
 				C18283320D210F9D485CFAD6 /* LibrarySearch.swift in Sources */,
 				E2CCAAE8CCC689E91921565B /* ReaderWebScheme.swift in Sources */,
-				8AE1A5AA24EE62C7A9E273DE /* FoliateReader.swift in Sources */,
 				D5AD87278B8327D76EA741CE /* VoicePacks.swift in Sources */,
 				D643D95FECB0B35FD3175910 /* LibarchiveReader.swift in Sources */,
 				E34E7C2AAED610E49F4C9D8A /* ImagePipeline.swift in Sources */,
@@ -775,7 +771,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 241;
+				CURRENT_PROJECT_VERSION = 242;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -861,7 +857,7 @@
 				CODE_SIGN_ENTITLEMENTS = Tingye/Tingye.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Tingye/Tingye-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 241;
+				CURRENT_PROJECT_VERSION = 242;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -889,7 +885,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 241;
+				CURRENT_PROJECT_VERSION = 242;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -969,7 +965,7 @@
 				CODE_SIGN_ENTITLEMENTS = Tingye/Tingye.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Tingye/Tingye-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 241;
+				CURRENT_PROJECT_VERSION = 242;
 				DEVELOPMENT_TEAM = H22S27JV83;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;

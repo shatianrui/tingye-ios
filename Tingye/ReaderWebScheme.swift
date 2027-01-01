@@ -1,8 +1,8 @@
 import Foundation
 import WebKit
 
-/// 网页阅读器（foliate-js）统一自定义 scheme：tingye-book://res/… 供宿主页
-/// 与脚本资源，tingye-book://res/__book__/… 仅供本次打开的原件，两者同源。
+/// MOBI 转换页（foliate-js）的自定义 scheme：tingye-book://res/… 供转换页与脚本，
+/// tingye-book://res/__book__/… 仅供本次转换的原件，两者同源。
 final class ReaderSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "tingye-book"
     var resourceRoot: URL?
@@ -53,19 +53,6 @@ final class ReaderSchemeHandler: NSObject, WKURLSchemeHandler {
         switch ext.lowercased() {
         case "html", "htm": return "text/html"
         case "js", "mjs": return "text/javascript"
-        case "css": return "text/css"
-        case "json": return "application/json"
-        case "png": return "image/png"
-        case "jpg", "jpeg": return "image/jpeg"
-        case "gif": return "image/gif"
-        case "svg": return "image/svg+xml"
-        case "webp": return "image/webp"
-        case "woff": return "font/woff"
-        case "woff2": return "font/woff2"
-        case "ttf": return "font/ttf"
-        case "otf": return "font/otf"
-        case "epub": return "application/epub+zip"
-        case "xml": return "application/xml"
         default: return "application/octet-stream"
         }
     }

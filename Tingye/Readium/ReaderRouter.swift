@@ -1,41 +1,70 @@
 import SwiftUI
 
 /// 根入口唯一的格式判据。不以 document、资源、文件扩展名推测格式。
+/// 文字类书籍（EPUB、FB2、MOBI/AZW3、TXT、DOCX、HTML、Markdown）统一由 Readium 排版；
+/// PDF（原版页面与文字模式）用原生阅读器，漫画用图片阅读器。
 enum ReaderRouter {
-    enum Destination: Equatable { case comic, native, epub, foliate }
+    enum Destination: Equatable { case comic, native, epub, convertLegacy }
     static func destination(for book: Book) -> Destination {
         if book.fields["comic"]?.bool == true { return .comic }
-        if book.hasDecodablePDF { return .native }
-        let format = book.format.uppercased()
-        if format == "EPUB" { return .epub }
-        // MOBI 系保留原件时走 foliate-js（KF8/AZW3 自研解析覆盖不了）；旧书无原件回退原生。
-        if ["MOBI", "AZW", "AZW3", "PRC"].contains(format) { return book.epubSource != nil || book.requiresMobiSource ? .foliate : .native }
-        if format == "FB2" { return .foliate }
-        return .native
+        if book.hasReaderPDF { return .native }
+        if book.needsLegacyConversion { return .convertLegacy }
+        return .epub
     }
 }
 
 struct RoutedReaderView: View {
     let book: Book
-    // 网页渲染器没有章句高亮接口。跟读时使用支持定位的阅读器，保持到本次退出。
-    @State private var speechSession: Bool
-    init(book: Book, speechSession: Bool) {
-        self.book = book
-        _speechSession = State(initialValue: speechSession)
-    }
     @EnvironmentObject private var model: AppModel
-    @AppStorage("reader.foliate") private var foliateEnabled = true
     @ViewBuilder var body: some View {
         switch ReaderRouter.destination(for: book) {
         case .comic: ComicReaderView(book: book)
         case .native: ReaderView(book: book, player: model.player)
         case .epub: ReadiumReaderView(book: book)
-        case .foliate:
-            if book.requiresMobiSource || (!speechSession && (book.format.uppercased() == "FB2" || foliateEnabled)) {
-                FoliateReaderView(book: book)
-            } else {
-                ReaderView(book: book, player: model.player)
-            }
+        case .convertLegacy: LegacyConversionView(book: book)
         }
     }
+}
+
+/// 旧版导入的 MOBI/AZW3/FB2 首次打开：用保留的原件转成统一排版，进度与标注由修书流程迁移。
+/// 转换失败时，有文字快照的书照常打开；只有 KF8 原件可读的书提示失败。
+private struct LegacyConversionView: View {
+    let book: Book
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var failure: String?
+    var body: some View {
+        Group {
+            if failure != nil, !book.requiresMobiSource { ReadiumReaderView(book: book) }
+            else if let failure {
+                ContentUnavailableView {
+                    Label("无法打开这本书", systemImage: "exclamationmark.triangle")
+                } description: { Text(failure) } actions: {
+                    Button("返回") { dismiss() }
+                }
+            } else {
+                ProgressView("正在整理排版…").task { await convert() }
+            }
+        }
+        .background(Theme.bg.ignoresSafeArea())
+    }
+    private func convert() async {
+        do { try await model.convertLegacyPublication(book.id) }
+        catch is CancellationError {}
+        catch {
+            failure = error.localizedDescription
+            if !book.requiresMobiSource { model.notify("无法整理原书排版，已打开文字版本。") }
+        }
+    }
+}
+
+extension Book {
+    var hasReaderPDF: Bool { hasDecodablePDF || fields["pdf"]?.string == "tingye-file:original.pdf" }
+
+    var needsLegacyConversion: Bool {
+        needsMobiConversion || (format.uppercased() == "FB2" && epubSource != nil && fields["fb2RichText"]?.bool != true)
+    }
+
+    /// 由 Readium 排版：EPUB 优先用原件；其余文字格式由 LegacyEPUBBuilder 从文本快照重建 EPUB。
+    var readsAsPublication: Bool { fields["comic"]?.bool != true && !hasReaderPDF && !requiresMobiSource }
 }

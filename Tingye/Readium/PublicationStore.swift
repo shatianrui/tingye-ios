@@ -23,8 +23,9 @@ actor PublicationStore {
     }
     func prepare(_ book: Book) async throws -> Prepared {
         try Task.checkCancellation()
-        guard book.format.uppercased() == "EPUB" else { throw ReaderError.message("只有 EPUB 可以准备 Publication。") }
-        if let source = try disk.sourceURL(for: book), let metadata = book.epubSource {
+        guard book.readsAsPublication else { throw ReaderError.message("该格式不能准备 Publication。") }
+        // 只有 EPUB 原件能直接交给 Readium；FB2 等保留的原件不是 EPUB，改用文本快照重建。
+        if book.format.uppercased() == "EPUB", let source = try disk.sourceURL(for: book), let metadata = book.epubSource {
             let revision = "source-" + metadata.sha256
             let map = book.fields["epubTextMap"].flatMap { value -> PublicationMap? in
                 guard let data = try? Integrity.encoder().encode(value),

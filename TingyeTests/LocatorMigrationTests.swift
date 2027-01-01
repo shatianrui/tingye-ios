@@ -69,7 +69,7 @@ final class LocatorMigrationTests: XCTestCase {
         let book = LocatorTestSupport.book(format: "TXT")
         var entry = ShelfEntry(book: book, progress: .init(chapter: 0, position: 1))
         entry.highlights = (0..<50).map { _ in Highlight(chapter: 0, start: 1, end: 1, text: "重复。") }
-        let bridge = try LocatorBridge(book: book), migration = LocatorMigration()
+        let bridge = try await LocatorTestSupport.bridge(book, self), migration = LocatorMigration()
         let original = try LocatorMigration.token(entry)
         let task = Task { try await migration.convert(entry, using: bridge) }
         task.cancel()
@@ -80,7 +80,7 @@ final class LocatorMigrationTests: XCTestCase {
     }
     func testRevisionInvalidationPreservesReferencesAndMigratesAgain() async throws {
         let old = LocatorTestSupport.book(["第一句。目标句。"], format: "TXT")
-        let bridge = try LocatorBridge(book: old), migration = LocatorMigration()
+        let bridge = try await LocatorTestSupport.bridge(old, self), migration = LocatorMigration()
         var entry = ShelfEntry(book: old, progress: .init(chapter: 0, position: 1, anchor: .init(quote: "目标句。")))
         entry.bookmarks = [.init(chapter: 0, position: 1, excerpt: "目标句。", anchor: .init(quote: "目标句。"))]
         let (migrated, _) = try await migration.convert(entry, using: bridge)
@@ -89,7 +89,7 @@ final class LocatorMigrationTests: XCTestCase {
         XCTAssertNil(invalid.progress.publicationRevision); XCTAssertNotNil(invalid.progress.locator)
         XCTAssertEqual(invalid.progress.anchor, migrated.progress.anchor)
         let changed = LocatorTestSupport.book(["新增句。第一句。目标句。"], format: "TXT")
-        let nextBridge = try LocatorBridge(book: changed)
+        let nextBridge = try await LocatorTestSupport.bridge(changed, self)
         let (next, _) = try await migration.convert(invalid, using: nextBridge)
         XCTAssertEqual(next.progress.publicationRevision, nextBridge.revision)
         XCTAssertNotEqual(next.progress.publicationRevision, migrated.progress.publicationRevision)
@@ -221,7 +221,7 @@ final class LocatorMigrationTests: XCTestCase {
     }
     func testKVSCoexistsWithOldFieldsAndSameSentenceLocatorUpdates() async throws {
         let book = LocatorTestSupport.book(["同一句内有多个位置。"], format: "TXT")
-        let bridge = try LocatorBridge(book: book)
+        let bridge = try await LocatorTestSupport.bridge(book, self)
         let result = try await bridge.resolve(.init(chapter: 0, position: 0))
         let store = LocatorKeyValueStore(), suite = "locator-sync." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { defaults.removePersistentDomain(forName: suite) }

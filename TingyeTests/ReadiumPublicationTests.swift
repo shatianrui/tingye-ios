@@ -236,9 +236,9 @@ final class ReadiumPublicationTests: XCTestCase {
         XCTAssertNil(try disk.sourceURL(for: book))
         let bad = base.appendingPathComponent("bad.epub"); try Data("not zip".utf8).write(to: bad)
         do { _ = try await ReadiumService().open(bad); XCTFail("Bad EPUB must fail") } catch {}
-        let nonEPUB = Book(title: "TXT", format: "TXT", chapters: [.init(title: "正文", text: "文字")])
+        let comic = Book(title: "漫画", format: "CBZ", chapters: [.init(title: "正文", text: "")], extras: ["comic": .bool(true)])
         let destination = base.appendingPathComponent("bad-output")
-        do { _ = try await LegacyEPUBBuilder().build(nonEPUB, to: destination); XCTFail("Only EPUB") } catch {}
+        do { _ = try await LegacyEPUBBuilder().build(comic, to: destination); XCTFail("漫画不能重建为文字 EPUB") } catch {}
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         book.fields["resources"] = .object([:])
         let result = try await LegacyEPUBBuilder().build(book, to: base.appendingPathComponent("missing"))

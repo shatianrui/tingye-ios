@@ -98,13 +98,17 @@ enum UIReview {
         return UUID(uuidString: args[index + 1])
     }
     static var showcase: Bool { isolated && ProcessInfo.processInfo.arguments.contains("-ui-showcase") }
-    static let webShellFB2 = """
+    /// 网页外壳回归用的极小 MOBI（与 TingyeTests/Fixtures/sample.mobi 相同）。
+    /// FB2 经 Readium 打开的回归样例：够长的正文让朗读在断言期间持续播放。
+    static let readiumFB2 = """
     <?xml version="1.0" encoding="utf-8"?>
     <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
-    <description><title-info><book-title>网页外壳示例</book-title></title-info></description>
-    <body><section><title><p>第一节</p></title><p>把日子放慢一点，书页里的风景便渐渐清晰。</p><p>窗前的树影映在纸上，随微风轻轻移动。</p></section>
-    <section><title><p>第二节</p></title><p>阅读让我们与远方相遇，也让平凡的片刻有了回声。</p></section></body></FictionBook>
+    <description><title-info><book-title>FB2 排版示例</book-title></title-info></description>
+    <body><section><title><p>第一节</p></title>
+    \(String(repeating: "<p>把日子放慢一点，书页里的风景便渐渐清晰。窗前的树影映在纸上，随<emphasis>微风</emphasis>轻轻移动。</p>", count: 12))
+    </section><section><title><p>第二节</p></title><p>阅读让我们与远方相遇，也让平凡的片刻有了回声。</p></section></body></FictionBook>
     """
+    static let sampleMOBI = Data(base64Encoded: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQk9PS01PQkkAAAAAAAAAAAACAAAAYAAAAAAAAAGAAAAAAQAAAAIAAAAAAE0AARAAAAAAAE1PQkkAAADoAAAAAAAA/ekAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABEgAAAAwAAAAAAAAAAAAAAAAAAAAA/////wAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAABFWFRIAAAAGgAAAAEAAABkAAAADumygei/hea1i+ivleS5puWQjQAACDxwPuesrOS4CIDnq6DmraPmCJaH44CCPC9wCD48bWJwOnBhCGdlYnJlYWsvCD48aDE+56ysCOS6jOWbnjwvCGgxPjxwPmhlCGxsbyBoZWxsBW88L3A+AKq7gw==") ?? Data()
     static var fileImportDirectory: URL? {
         guard isolated, screen == "sources-file-import" else { return nil }
         return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -469,7 +473,7 @@ struct StudyRootView: View {
             model.releaseFileImportPresentation(readerImportToken)
         }) { book in
             NavigationStack {
-                RoutedReaderView(book: book, speechSession: model.shouldFollowSpeech(onOpening: book.id))
+                RoutedReaderView(book: book)
             }
                 .environmentObject(model)
                 .tint(Theme.clayDeep)
@@ -550,14 +554,14 @@ struct StudyRootView: View {
                 model.selectedBook = book
                 model.startListening(book, showPlayer: false)
             }
-        } else if screen == "reader-web", UIReview.isolated {
-            // 带原件导入的 FB2 走 Foliate，用来回归 EPUB / MOBI 系共用的网页阅读外壳。
+        } else if screen == "reader-mobi" || screen == "reader-fb2", UIReview.isolated {
+            // reader-mobi / reader-fb2：导入 MOBI、FB2 样书，转成 HTML 章节后由 Readium 排版，与 EPUB 同一阅读界面。
             model.run("正在打开") { [model] in
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 defer { try? FileManager.default.removeItem(at: folder) }
-                let url = folder.appendingPathComponent("网页外壳示例.fb2")
-                try Data(UIReview.webShellFB2.utf8).write(to: url)
+                let url = folder.appendingPathComponent(screen == "reader-fb2" ? "FB2 排版示例.fb2" : "MOBI 排版示例.mobi")
+                try (screen == "reader-fb2" ? Data(UIReview.readiumFB2.utf8) : UIReview.sampleMOBI).write(to: url)
                 let imported = try await BookImporter.read(url)
                 try await model.add(imported.book, source: imported.source)
                 guard let row = model.entries.first(where: { $0.id == imported.book.id }) else { return }

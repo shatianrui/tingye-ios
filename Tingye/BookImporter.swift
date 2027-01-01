@@ -70,14 +70,23 @@ enum BookImporter {
         }
         if format == .docx { return Imported(book: try docx(url, title: title).validated()) }
         if format == .mobi {
-            // 保留原件供 foliate-js 渲染 KF8/AZW3；老 MOBI 仍转原生章节作回退。
+            // 自研解析校验文件头与 DRM；正文（含 KF8）由 foliate-js 解析器转成 HTML 章节交给 Readium。
+            // 转换失败时退回自研的文字快照；原件保留，转换规则升级后打开时重转。
             let source = try EPUBSourceStaging(copying: url)
-            let book = try MobiReader.book(source.url, fallbackTitle: title, originalExtension: ext)
-            return Imported(book: try book.validated(), source: source)
+            let native = try MobiReader.book(source.url, fallbackTitle: title, originalExtension: ext)
+            do {
+                let converted = try await MobiConverter.book(source.url, fallbackTitle: native.title, format: native.format)
+                return Imported(book: try converted.validated(), source: source)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if native.requiresMobiSource { throw error }
+                return Imported(book: try native.validated(), source: source)
+            }
         }
         if ext == "fb2" {
             let source = try EPUBSourceStaging(copying: url)
-            return Imported(book: try fb2(url, title: title).validated(), source: source)
+            return Imported(book: try fb2(source.url, title: title).validated(), source: source)
         }
         if format == .comic { return Imported(book: try ComicImporter.book(url, title: title).validated()) }
         // Mapped when possible: decoding/JSON parsing below fault pages in on demand instead of
@@ -107,24 +116,103 @@ enum BookImporter {
         guard chapters.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { throw ReaderError.message("未找到可阅读的文字。") }
         return Imported(book: try Book(title: title, format: ext.uppercased(), chapters: chapters).validated())
     }
-    /// FB2（FictionBook 2）原生回退解析：顶层 section 分章；默认渲染走 foliate-js。
+    /// FB2（FictionBook 2）：顶层 section 分章，生成与正文逐字一致的 HTML（标题、段落、强调、诗与引文、插图），
+    /// `<binary>` 图片转为书内资源。阅读时由 LegacyEPUBBuilder 重建 EPUB 交给 Readium，跟读与标注与 EPUB 同源。
     static func fb2(_ url: URL, title: String) throws -> Book {
-        let text = try decode(try Data(contentsOf: url, options: .mappedIfSafe))
-        let doc = try SwiftSoup.parse(text)
+        var source = try decode(try Data(contentsOf: url, options: .mappedIfSafe))
+        var resources: [String: JSONValue] = [:], keys: [String: String] = [:]
+        let binary = try NSRegularExpression(pattern: #"(?is)<binary\b([^>]*)>(.*?)</binary\s*>"#)
+        for match in binary.matches(in: source, range: NSRange(location: 0, length: (source as NSString).length)) {
+            let ns = source as NSString, attributes = ns.substring(with: match.range(at: 1))
+            guard let id = fb2Attribute("id", in: attributes),
+                  let mime = fb2Attribute("content-type", in: attributes)?.lowercased(),
+                  ["image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"].contains(mime) else { continue }
+            let payload = ns.substring(with: match.range(at: 2)).components(separatedBy: .whitespacesAndNewlines).joined()
+            guard let data = Data(base64Encoded: payload), !data.isEmpty else { continue }
+            let key = "r\(resources.count)"
+            resources[key] = .string("data:\(mime == "image/jpg" ? "image/jpeg" : mime);base64," + data.base64EncodedString())
+            keys[id] = key
+        }
+        // 图片在解析前换成 <img>：HTML 解析器对未知的 <image> 处理不一，且大段 base64 不必进 DOM。
+        source = binary.stringByReplacingMatches(in: source, range: NSRange(location: 0, length: (source as NSString).length), withTemplate: "")
+        let image = try NSRegularExpression(pattern: #"(?is)<(?:[a-z]+:)?image\b([^>]*?)/?>(?:\s*</(?:[a-z]+:)?image\s*>)?"#)
+        for match in image.matches(in: source, range: NSRange(location: 0, length: (source as NSString).length)).reversed() {
+            let ns = source as NSString
+            let href = fb2Attribute("href", in: ns.substring(with: match.range(at: 1)))?.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+            let replacement = href.flatMap { keys[$0] }.map { "<img src=\"tingye-resource:\($0)\" alt=\"\"/>" } ?? ""
+            source = ns.replacingCharacters(in: match.range, with: replacement)
+        }
+        let doc = try SwiftSoup.parse(source)
         let bookTitle = (try? doc.select("title-info book-title").first()?.text()) ?? title
         var chapters: [Chapter] = []
-        for sec in try doc.select("body > section").array() {
-            let secTitle = (try? sec.select("> title").first()?.text()) ?? "正文"
-            let body = try sec.select("p").array().map { try $0.text() }.joined(separator: "\n")
-            chapters.append(Chapter(title: secTitle, text: body))
+        for (index, section) in try doc.select("body > section").array().enumerated() {
+            let heading = (try? section.select("> title").first()?.text())?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fallback = heading.flatMap { $0.isEmpty ? nil : $0 } ?? "第 \(index + 1) 节"
+            let chapter = HTMLText.chapter(fb2HTML(section, depth: 2), title: fallback)
+            let hasImage = !HTMLText.imageSources(chapter.documentHTML ?? "").isEmpty
+            if !chapter.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || hasImage { chapters.append(chapter) }
         }
-        if chapters.isEmpty {
-            chapters = [Chapter(title: bookTitle, text: (try? doc.select("body").text()) ?? "")]
+        if chapters.isEmpty, let body = try doc.select("body").first() {
+            chapters = [HTMLText.chapter(fb2HTML(body, depth: 2), title: bookTitle.isEmpty ? title : bookTitle)]
         }
         guard chapters.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             throw ReaderError.message("未找到可阅读的文字。")
         }
-        return Book(title: bookTitle.isEmpty ? title : bookTitle, format: "FB2", chapters: chapters)
+        var extras: [String: JSONValue] = ["fb2RichText": .bool(true)]
+        if !resources.isEmpty { extras["resources"] = .object(resources) }
+        if let cover = try? doc.select("title-info coverpage img").first()?.attr("src"), !cover.isEmpty { extras["cover"] = .string(cover) }
+        let author = ((try? doc.select("title-info author").first()) ?? nil).flatMap { element -> String? in
+            let names = ["first-name", "middle-name", "last-name"].compactMap { try? element.select($0).first()?.text() }.filter { !$0.isEmpty }
+            let name = names.isEmpty ? (try? element.select("nickname").first()?.text()) ?? "" : names.joined(separator: " ")
+            return name.isEmpty ? nil : name
+        }
+        return Book(title: bookTitle.isEmpty ? title : bookTitle, author: author ?? "佚名", format: "FB2", chapters: chapters, extras: extras)
+    }
+    private static func fb2Attribute(_ name: String, in attributes: String) -> String? {
+        let pattern = #"(?i)(?:^|\s)(?:[a-z]+:)?"# + NSRegularExpression.escapedPattern(for: name) + #"\s*=\s*["']([^"']*)["']"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: attributes, range: NSRange(location: 0, length: (attributes as NSString).length)) else { return nil }
+        return (attributes as NSString).substring(with: match.range(at: 1))
+    }
+    /// FB2 元素树 → 精简 HTML；未知元素只保留其文字。
+    private static func fb2HTML(_ element: SwiftSoup.Element, depth: Int) -> String {
+        func escape(_ text: String) -> String {
+            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        }
+        func inline(_ node: SwiftSoup.Node) -> String {
+            if let text = node as? SwiftSoup.TextNode { return escape(text.text()) }
+            guard let element = node as? SwiftSoup.Element else { return "" }
+            let inner = element.getChildNodes().map(inline).joined()
+            switch element.tagName().lowercased() {
+            case "emphasis": return "<em>\(inner)</em>"
+            case "strong": return "<strong>\(inner)</strong>"
+            case "img": return "<img src=\"\(escape((try? element.attr("src")) ?? ""))\" alt=\"\"/>"
+            default: return inner
+            }
+        }
+        var html = ""
+        for node in element.getChildNodes() {
+            guard let child = node as? SwiftSoup.Element else {
+                if let text = node as? SwiftSoup.TextNode, !text.isBlank() { html += "<p>\(escape(text.text()))</p>" }
+                continue
+            }
+            // HTMLText 只把 h1–h4 当块级换行，更深的标题封顶到 h4。
+            let level = min(4, depth)
+            switch child.tagName().lowercased() {
+            case "title":
+                let lines = ((try? child.select("p").array()) ?? []).map { inline($0) }.filter { !$0.isEmpty }
+                let text = lines.isEmpty ? inline(child) : lines.joined(separator: " ")
+                if !text.isEmpty { html += "<h\(level)>\(text)</h\(level)>" }
+            case "section": html += fb2HTML(child, depth: depth + 1)
+            case "p", "v", "text-author": html += "<p>\(inline(child))</p>"
+            case "subtitle": html += "<p><strong>\(inline(child))</strong></p>"
+            case "empty-line": continue
+            case "img": html += "<p>\(inline(child))</p>"
+            case "poem", "stanza", "epigraph", "cite", "annotation": html += "<blockquote>\(fb2HTML(child, depth: depth + 1))</blockquote>"
+            default: html += fb2HTML(child, depth: depth)
+            }
+        }
+        return html
     }
 
     static func decode(_ data: Data) throws -> String {

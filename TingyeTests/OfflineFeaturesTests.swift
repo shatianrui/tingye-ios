@@ -181,7 +181,7 @@ extension OfflineFeaturesTests {
         let epub = Book(title: "书", format: "EPUB", chapters: [Chapter(title: "c", text: "x")])
         XCTAssertEqual(ReaderRouter.destination(for: epub), .epub)
         let txt = Book(title: "文", format: "TXT", chapters: [Chapter(title: "c", text: "x")])
-        XCTAssertEqual(ReaderRouter.destination(for: txt), .native)
+        XCTAssertEqual(ReaderRouter.destination(for: txt), .epub, "文字书统一由 Readium 排版")
     }
 
     func testComicDoublePagePairMath() {

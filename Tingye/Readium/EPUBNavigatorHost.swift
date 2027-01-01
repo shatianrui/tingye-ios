@@ -97,6 +97,8 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
     let onTap: () -> Void
     var onNavigationFailed: (UUID, Bool, String) -> Void = { _, _, _ in }
     let onError: (String) -> Void
+    /// 自动翻页：令牌每变一次向后翻一页。
+    var pageForward: UUID?
 
     struct Request {
         let id = UUID()
@@ -132,6 +134,7 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
         coordinator.applyDecorations()
         coordinator.applyAppearance()
         coordinator.navigateIfNeeded()
+        coordinator.turnPageIfNeeded()
     }
     static func dismantleUIViewController(_ controller: Container, coordinator: Coordinator) {
         coordinator.navigationQueue.reset(preserveLastID: true)
@@ -202,7 +205,14 @@ struct EPUBNavigatorHost: UIViewControllerRepresentable {
         var appliedSearch: [Decoration]?
         var appliedAppearanceKey: String?
         var lastAppearanceHref: String?
-        init(_ parent: EPUBNavigatorHost) { self.parent = parent }
+        var appliedPageForward: UUID?
+        init(_ parent: EPUBNavigatorHost) { self.parent = parent; appliedPageForward = parent.pageForward }
+        func turnPageIfNeeded() {
+            guard let token = parent.pageForward, token != appliedPageForward else { return }
+            appliedPageForward = token
+            guard navigatorReady, let navigator else { return }
+            Task { @MainActor [weak navigator] in _ = await navigator?.goForward(options: .animated) }
+        }
         func install(in controller: Container, location: ReadiumShared.Locator) {
             navigationQueue.reset()
             navigatorReady = false; deferredLocation = nil; reportTask?.cancel()

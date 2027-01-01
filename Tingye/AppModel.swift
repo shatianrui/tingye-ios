@@ -11,9 +11,8 @@ struct ReaderProgress {
     private let count: Int
     private let current: Int
     private let length: Int
-    private let customOrdinal: String?
 
-    var ordinal: String { customOrdinal ?? "\(number) / \(count)" }
+    var ordinal: String { "\(number) / \(count)" }
     var sentence: String? { length > 0 ? "\(current) / \(length) \(L("句"))" : nil }
 
     init(chapter: Int, count: Int, position: Int, counts: [Int]?, currentCount: Int = 0, precomputed: SentenceCountIndex? = nil) {
@@ -41,7 +40,6 @@ struct ReaderProgress {
         } else {
             whole = count > 0 ? (Double(index) + (within ?? 0)) / Double(count) : 0
         }
-        customOrdinal = nil
     }
 
     init(page: Int, count: Int) {
@@ -52,19 +50,6 @@ struct ReaderProgress {
         unit = "页"
         whole = Double(number) / Double(max(1, count))
         within = nil
-        customOrdinal = nil
-    }
-
-    /// 网页渲染器（foliate-js）只有全书 fraction，没有章/句坐标。
-    init(fraction: Double, ordinal: String = "") {
-        whole = min(1, max(0, fraction))
-        within = nil
-        unit = ""
-        number = 0
-        count = 0
-        current = 0
-        length = 0
-        customOrdinal = ordinal
     }
 
     static func percent(_ fraction: Double) -> String {
@@ -79,6 +64,7 @@ extension ShelfEntry {
     var readFraction: Double {
         guard started else { return 0 }
         let p = displayProgress
+        // 旧版网页渲染器只存了全书比例；这类书首次打开转换后改为章句进度。
         if case .number(let fraction)? = p.locator?.object?["foliate"], fraction.isFinite {
             return min(1, max(0, fraction))
         }
@@ -89,6 +75,20 @@ extension ShelfEntry {
                               counts: sentenceCounts, precomputed: sentenceCountIndex).whole
     }
     var percentText: String { started ? ReaderProgress.percent(readFraction) : "未开卷" }
+}
+
+enum ReaderPosition {
+    /// 全书比例（0…1）→ 章与句，按各章句数加权。
+    static func at(fraction: Double, counts: [Int]) -> (chapter: Int, position: Int) {
+        let total = counts.reduce(0, +)
+        guard total > 0 else { return (0, 0) }
+        var remaining = min(total - 1, max(0, Int((min(1, max(0, fraction)) * Double(total)).rounded(.down))))
+        for (chapter, count) in counts.enumerated() {
+            if remaining < count { return (chapter, remaining) }
+            remaining -= count
+        }
+        return (max(0, counts.count - 1), max(0, (counts.last ?? 1) - 1))
+    }
 }
 
 /// 验证与磁盘发布必须同一临界区；同 ID 换源/清库会先撤销旧令牌再清理磁盘。
@@ -1238,14 +1238,35 @@ final class AppModel: ObservableObject {
         remember(value); objectWillChange.send()
     }
     func repair(_ id: String, from url: URL) async throws {
+        try await replaceContent(id, notice: "书籍内容与封面已修复，书籍标识、书签和阅读进度已保留。") {
+            let secured = url.startAccessingSecurityScopedResource(); defer { if secured { url.stopAccessingSecurityScopedResource() } }
+            return try await Task.detached { try await BookImporter.readCoordinated(url) }.value
+        }
+    }
+    /// 旧版导入的 MOBI/AZW3/FB2：用保留的原件转成 Readium 排版，并迁移进度与标注。
+    func convertLegacyPublication(_ id: String) async throws {
+        let book = try await loadBook(id)
+        guard book.needsLegacyConversion else { return }
+        guard let disk, let source = try disk.sourceURL(for: book) else { throw ReaderError.message("原文件缺失或已损坏，无法整理排版。") }
+        try await replaceContent(id, notice: nil) {
+            let staged = try EPUBSourceStaging(copying: source)
+            let converted: Book
+            if book.needsMobiConversion {
+                converted = try await MobiConverter.book(staged.url, fallbackTitle: book.title, format: book.format.uppercased())
+            } else {
+                converted = try await Task.detached { try BookImporter.fb2(staged.url, title: book.title) }.value
+            }
+            return BookImporter.Imported(book: try converted.validated(), source: staged)
+        }
+    }
+    private func replaceContent(_ id: String, notice: String?, read: () async throws -> BookImporter.Imported) async throws {
         try requireWritableLibrary()
         activeBookWrites += 1; defer { activeBookWrites -= 1 }
         let captured = owner, generation = libraryGeneration
         guard publicationWrites.insert(id).inserted else { throw ReaderError.message("这本书正在保存，请稍后重试。") }
         defer { publicationWrites.remove(id) }
         guard let row = entries.first(where: { $0.id == id }) else { return }
-        let secured = url.startAccessingSecurityScopedResource(); defer { if secured { url.stopAccessingSecurityScopedResource() } }
-        let imported = try await Task.detached { try await BookImporter.readCoordinated(url) }.value
+        let imported = try await read()
         var value = imported.book
         try checkOwner(captured)
         guard value.format.caseInsensitiveCompare(row.format) == .orderedSame else { throw ReaderError.message("请选择与原书相同格式的文件。") }
@@ -1278,6 +1299,12 @@ final class AppModel: ObservableObject {
                 // 进度与听书位置走 resolve（章钳制是旧行为，句号无锚点时同样只钳制）；
                 // 书签与划线只重定位带锚点的条目，无锚点旧条目原样保留（同旧行为）。
                 // 分句只发生在进度所在章与带锚点标注所在章，量级与标注数成正比。
+                if case .number(let fraction)? = row.progress.locator?.object?["foliate"], fraction.isFinite {
+                    // 网页渲染器只存了全书比例：按新内容的句数换算成章与句。
+                    let target = ReaderPosition.at(fraction: fraction, counts: counts)
+                    next[index].progress.chapter = target.chapter; next[index].progress.position = target.position
+                    next[index].progress.anchor = nil; next[index].progress.locator = nil
+                }
                 next[index].progress = Locator.resolve(next[index].progress, in: value)
                 if let listening = next[index].listeningProgress {
                     next[index].listeningProgress = Locator.resolve(listening, in: value)
@@ -1296,7 +1323,7 @@ final class AppModel: ObservableObject {
             indexLibrary(); scheduleLocatorMigration(id)
         }
         if player.book?.id == id { player.stop() }
-        notify("书籍内容与封面已修复，书籍标识、书签和阅读进度已保留。")
+        if let notice { notify(notice) }
     }
     /// TY-12 重新分章·预览：只读计算，不写盘；丢弃返回的计划即取消。
     /// 无法精确匹配的读听位置 / 书签 / 划线计入 plan.unmapped（> 0 时 commitResplit 拒绝提交）；
@@ -1476,7 +1503,7 @@ extension AppModel {
                 var sessionFile: PublicationStore.SessionFile?
                 var store: PublicationStore?
                 defer { if let sessionFile, let store { Task { await store.release(sessionFile) } } }
-                if book.format.uppercased() == "EPUB" {
+                if book.readsAsPublication {
                     let publications = try self.publicationStore(); store = publications
                     let prepared = try await publications.prepare(book)
                     let pin = try await publications.pin(prepared); sessionFile = pin

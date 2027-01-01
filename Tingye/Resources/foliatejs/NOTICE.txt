@@ -1,6 +1,6 @@
 foliate-js — MIT License — Copyright (c) 2024 John Factotum
 https://github.com/johnfactotum/foliate-js
-Used to render MOBI/AZW3 (KF8) and FB2 books in the experimental web reader.
+Used at import to parse MOBI/AZW3 (KF8) books into HTML chapters, which Readium then lays out.
 
 vendor/zip.js — BSD-3-Clause — Copyright (c) 2023 Gildas Lormeau
 https://github.com/gildas-lormeau/zip.js (vendored by foliate-js)

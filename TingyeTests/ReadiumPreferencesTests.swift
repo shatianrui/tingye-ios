@@ -155,10 +155,11 @@ final class ReadiumPreferencesTests: XCTestCase {
         ], extras: ["resources": .object(["r0": .string("image")])])
         for format in ["TXT", "MOBI", "PDF", "Markdown", "HTML", "DOCX", "CBZ", ""] {
             book.fields["format"] = .string(format)
-            XCTAssertEqual(ReaderRouter.destination(for: book), .native, format)
+            // 只有 comic 标记与可解码的 PDF 原件决定特殊阅读器；格式名（含 CBZ、PDF）不参与猜测。
+            XCTAssertEqual(ReaderRouter.destination(for: book), .epub, format)
         }
         book.fields["format"] = nil
-        XCTAssertEqual(ReaderRouter.destination(for: book), .native)
+        XCTAssertEqual(ReaderRouter.destination(for: book), .epub)
     }
 
     func testOriginalMapPrefersNormalizedPathAndOnlyUsesUniqueTitleFallback() {

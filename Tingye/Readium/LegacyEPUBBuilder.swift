@@ -42,7 +42,7 @@ struct LegacyEPUBBuilder {
 
     func build(_ input: Book, to destination: URL) async throws -> Result {
         let book = try input.validated()
-        guard book.format.uppercased() == "EPUB" else { throw ReaderError.message("存量重建只支持 EPUB。") }
+        guard book.readsAsPublication else { throw ReaderError.message("该格式不能重建 EPUB。") }
         try Task.checkCancellation()
         let hash = try PublicationMap.contentHash(for: book), map = PublicationMap(book: book, contentHash: hash)
         let fm = FileManager.default, parent = destination.deletingLastPathComponent()
