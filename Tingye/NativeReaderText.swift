@@ -109,6 +109,27 @@ enum BlockPaginator {
         if result.isEmpty { result = [.text(full)] }
         return result
     }
+
+    /// 偏移所在页。落在块间被跳过的空白或零长图片上时取起点不超过它的最后一页，
+    /// 不能回到第 0 页——跟读逐字推进时那会闪回章首再跳回来。
+    static func pageIndex(for offset: Int, pages: [ReaderPage], blocks: [ChapterBlock]) -> Int {
+        func mediaRange(_ blockIndex: Int) -> NSRange? {
+            blocks.indices.contains(blockIndex) ? blocks[blockIndex].range : nil
+        }
+        if let hit = pages.firstIndex(where: { page in
+            switch page {
+            case .text(let range): return NSLocationInRange(offset, range)
+            // 句落在表格块内部时正文页不覆盖该区间，落到表格所在页。
+            case .media(let index): return mediaRange(index).map { $0.length > 0 && NSLocationInRange(offset, $0) } ?? false
+            }
+        }) { return hit }
+        return pages.lastIndex { page in
+            switch page {
+            case .text(let range): return range.location <= offset
+            case .media(let index): return (mediaRange(index)?.location ?? .max) <= offset
+            }
+        } ?? 0
+    }
 }
 
 /// 滚动模式的坐标换算表：附件增强串与 chapter.text 之间的偏移映射。

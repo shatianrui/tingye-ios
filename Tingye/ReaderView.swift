@@ -877,19 +877,9 @@ struct ReaderView: View {
         locate(offset); paginationKey = key; ready = true
     }
     private func locate(_ offset: Int) {
-        var index = pages.firstIndex { page in if case .text(let range) = page { return NSLocationInRange(offset, range) }; return false }
-        if index == nil {
-            // 句落在表格块内部时正文页不覆盖该区间，落到表格所在页。
-            index = pages.firstIndex { page in
-                if case .media(let blockIndex) = page, displayBlocks.indices.contains(blockIndex) {
-                    let range = displayBlocks[blockIndex].range
-                    return range.length > 0 && offset >= range.location && offset < NSMaxRange(range)
-                }
-                return false
-            }
-        }
-        let found = index ?? (offset >= attributed.length ? max(0, pages.count - 1) : 0)
-        pageIndex = doublePage ? found / 2 * 2 : found
+        let found = BlockPaginator.pageIndex(for: offset, pages: pages, blocks: displayBlocks)
+        let next = doublePage ? found / 2 * 2 : found
+        if pageIndex != next { pageIndex = next }
     }
     /// 启动或重新跟读时直接使用播放器快照，不能依赖下一次换句（同句重听不会发变化通知）。
     private func resumeFollowing() {

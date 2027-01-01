@@ -130,8 +130,14 @@ final class DesignFlowTests: XCTestCase {
             swipes += 1
             // 快速整屏轻扫要么没生效（弹层尚在呈现动画里）要么把目标扫过头（系统字体曾停在 y=-74）。
             // 改为慢速轻扫并留一拍等滚动停稳；元素已滚到可视区上方时往回扫。
-            if element.exists, element.frame.minY < scrollView.frame.minY { scrollView.swipeDown(velocity: .slow) }
-            else { scrollView.swipeUp(velocity: .slow) }
+            // 用按住再拖动的坐标手势：系统轻扫在 iOS 27 的表单里可能被底部工具栏层吞掉，内容纹丝不动。
+            let upper = scrollView.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            let lower = scrollView.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            if element.exists, element.frame.minY < scrollView.frame.minY {
+                upper.press(forDuration: 0.05, thenDragTo: lower, withVelocity: .slow, thenHoldForDuration: 0.1)
+            } else {
+                lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.1)
+            }
             RunLoop.current.run(until: Date().addingTimeInterval(0.4))
             return false
         }, message, file: file, line: line)

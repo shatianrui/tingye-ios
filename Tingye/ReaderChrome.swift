@@ -689,22 +689,25 @@ struct ReaderProgressFooter: View {
 }
 
 /// 阅读状态小字：沉浸阅读时系统状态栏隐藏，这里在页面底部常驻当前时间与电量。
-/// 时间由 TimelineView 每 30 秒刷新一帧（不逐秒重绘）；电量走系统变更通知（以 5% 步进），
-/// 另在每次时间刷新时顺带重读一次，双保险且都不是轮询热路径。
+/// 时间由 TimelineView 每 30 秒刷新一帧（不逐秒重绘），每帧都直接重读系统电量；
+/// 电量 / 充电状态的系统通知只用来立即触发一次重绘。
 struct ReaderStatusLine: View {
     let foreground: Color
-    @State private var batteryLevel: Float = UIDevice.current.batteryLevel
-    @State private var batteryState: UIDevice.BatteryState = UIDevice.current.batteryState
+    @State private var refresh = 0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
+            let _ = refresh
+            let level = UIDevice.current.batteryLevel
+            let state = UIDevice.current.batteryState
+            let charging = state == .charging || state == .full
             HStack(spacing: 5) {
                 Text(Self.timeText(context.date))
-                if batteryLevel >= 0 {
+                if level >= 0 {
                     Text("·").accessibilityHidden(true)
-                    Image(systemName: Self.batterySymbol(level: batteryLevel)).accessibilityHidden(true)
-                    Text("\(Int((batteryLevel * 100).rounded()))%")
-                    if batteryState == .charging || batteryState == .full { Text(L("充电中")) }
+                    ReaderBatteryGlyph(level: level, charging: charging, tint: foreground)
+                    Text("\(Int((level * 100).rounded()))%")
+                    if charging { Text(L("充电中")) }
                 }
             }
             .font(.caption2)
@@ -714,16 +717,10 @@ struct ReaderStatusLine: View {
         }
         .onAppear {
             UIDevice.current.isBatteryMonitoringEnabled = true
-            batteryLevel = UIDevice.current.batteryLevel
-            batteryState = UIDevice.current.batteryState
+            refresh += 1
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in
-            batteryLevel = UIDevice.current.batteryLevel
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in
-            batteryState = UIDevice.current.batteryState
-            batteryLevel = UIDevice.current.batteryLevel
-        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in refresh += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in refresh += 1 }
     }
 
     private static let timeFormatter: DateFormatter = {
@@ -735,14 +732,34 @@ struct ReaderStatusLine: View {
     private static func timeText(_ date: Date) -> String {
         timeFormatter.string(from: date)
     }
-    private static func batterySymbol(level: Float) -> String {
-        switch level {
-        case 0.95...: return "battery.100"
-        case 0.65...: return "battery.75"
-        case 0.40...: return "battery.50"
-        case 0.15...: return "battery.25"
-        default: return "battery.0"
+}
+
+/// 按实际百分比填充的电池图形（系统 battery.* 符号只有 5 档）。低电量未充电时用警示色。
+struct ReaderBatteryGlyph: View {
+    let level: Float
+    let charging: Bool
+    let tint: Color
+    @ScaledMetric(relativeTo: .caption2) private var width: CGFloat = 20
+    @ScaledMetric(relativeTo: .caption2) private var height: CGFloat = 9.5
+
+    var body: some View {
+        let fraction = CGFloat(min(1, max(0, level)))
+        let fill: Color = !charging && level <= 0.2 ? .red : tint
+        HStack(spacing: 1) {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: height * 0.28, style: .continuous)
+                    .strokeBorder(tint.opacity(0.5), lineWidth: 1)
+                RoundedRectangle(cornerRadius: height * 0.16, style: .continuous)
+                    .fill(fill)
+                    .frame(width: max(1.5, (width - 4) * fraction), height: height - 4)
+                    .padding(.leading, 2)
+            }
+            .frame(width: width, height: height)
+            RoundedRectangle(cornerRadius: 0.8)
+                .fill(tint.opacity(0.5))
+                .frame(width: 1.5, height: height * 0.4)
         }
+        .accessibilityHidden(true)
     }
 }
 

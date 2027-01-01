@@ -45,7 +45,9 @@ enum ReadiumSpeechBridge {
     static func pageLocator(chapter: Int, offset: Int, bridge: LocatorBridge, mode: String) async throws -> (original: JSONValue?, display: ReadiumShared.Locator)? {
         guard bridge.book.chapters.indices.contains(chapter) else { return nil }
         let text = bridge.book.chapters[chapter].text as NSString
-        guard offset >= 0, offset < text.length else { return nil }
+        guard offset >= 0, text.length > 0 else { return nil }
+        // 朗读光标可停在句尾（章末即全文长度）；夹到最后一个字，否则会退回章首定位器。
+        let offset = min(offset, text.length - 1)
         let rest = text.substring(from: offset)
         let length = rest.first.map { (String($0) as NSString).length } ?? 1
         let sentences = Sentence.split(bridge.book.chapters[chapter].text)

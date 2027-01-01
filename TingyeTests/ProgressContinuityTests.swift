@@ -184,3 +184,23 @@ final class ProgressContinuityTests: XCTestCase {
         _ = try await model.beginLibraryRestore()
     }
 }
+
+extension ProgressContinuityTests {
+    /// 跟读光标落在被跳过的块间空白或零长图片上时，留在前一页，不闪回章首。
+    func testPageLookupStaysOnPreviousPageInsideSkippedGap() {
+        let blocks = [
+            ChapterBlock(kind: .text, range: NSRange(location: 0, length: 100)),
+            ChapterBlock(kind: .text, range: NSRange(location: 100, length: 2)),
+            ChapterBlock(kind: .image(ref: "i"), range: NSRange(location: 150, length: 0)),
+            ChapterBlock(kind: .text, range: NSRange(location: 102, length: 48)),
+        ]
+        let pages: [ReaderPage] = [
+            .text(NSRange(location: 0, length: 50)), .text(NSRange(location: 50, length: 50)),
+            .text(NSRange(location: 102, length: 48)), .media(2),
+        ]
+        XCTAssertEqual(BlockPaginator.pageIndex(for: 60, pages: pages, blocks: blocks), 1)
+        XCTAssertEqual(BlockPaginator.pageIndex(for: 101, pages: pages, blocks: blocks), 1, "块间空白留在前一页")
+        XCTAssertEqual(BlockPaginator.pageIndex(for: 150, pages: pages, blocks: blocks), 3, "零长图片取其所在页")
+        XCTAssertEqual(BlockPaginator.pageIndex(for: 400, pages: pages, blocks: blocks), 3, "越过章末落到最后一页")
+    }
+}
