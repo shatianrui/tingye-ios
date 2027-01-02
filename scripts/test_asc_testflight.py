@@ -591,15 +591,22 @@ class ASCTestFlightTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", on_block)
         self.assertIn("existing_build_number:", on_block)
         self.assertNotIn("\n  pull_request:", on_block)
-        self.assertNotIn("\n  push:", on_block)
+        push = on_block.split("\n  push:\n", 1)[1].split("\n  workflow_dispatch:", 1)[0]
+        self.assertEqual(push.split(), ["branches:", "-", "'testflight/tingye-bound-edition-20261207'",
+                                        "tags:", "-", "'testflight-*'"])
         tests, sign_and_upload = workflow.split("\n  sign-and-upload:\n", 1)
-        upload_only = "if: inputs.existing_build_number == ''"
+        upload_only = "if: ${{ !inputs.existing_build_number }}"
         for job in ("unit-tests", "ui-tests"):
             with self.subTest(job=job):
                 job_block = tests.split(f"\n  {job}:\n", 1)[1].split("\n\n", 1)[0]
-                self.assertIn(f"\n    {upload_only}\n", job_block)
+                self.assertIn("    if: ${{ inputs.tests_only || !inputs.existing_build_number }}\n", job_block)
+        unit_job, ui_job = tests.split("\n  ui-tests:\n", 1)
+        self.assertIn("build --suite all", unit_job)
+        self.assertIn("--suite TingyeTests ", unit_job)
+        self.assertIn("--suite TingyeUITests --ui-profile full --ui-part with-unit", unit_job)
+        self.assertIn("--suite TingyeUITests --ui-profile full --ui-part remaining", ui_job)
         self.assertIn("needs: [unit-tests, ui-tests]", sign_and_upload)
-        self.assertIn("!cancelled() && (inputs.existing_build_number != '' ||", sign_and_upload)
+        self.assertIn("!inputs.tests_only && !cancelled() && (inputs.existing_build_number ||", sign_and_upload)
         self.assertIn("needs.unit-tests.result == 'success' && needs.ui-tests.result == 'success'", sign_and_upload)
         for step in (
             "Install App Store provisioning profile",

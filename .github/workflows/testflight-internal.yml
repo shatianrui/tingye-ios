@@ -27,6 +27,10 @@ on:
       - 'testflight-*'
   workflow_dispatch:
     inputs:
+      tests_only:
+        description: Run full tests only, without signing, uploading or assigning builds
+        type: boolean
+        default: false
       existing_build_number:
         description: CFBundleVersion already uploaded by altool (assign to TRSha only)
         type: string
@@ -37,22 +41,39 @@ permissions:
   contents: read
 
 concurrency:
-  group: testflight-internal
+  group: ${{ inputs.tests_only && 'testflight-benchmark' || 'testflight-internal' }}
   cancel-in-progress: false
+
+env:
+  # xcode-27 镜像默认版本可能不同。测试与归档均须使用 Xcode 27.2。
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
   unit-tests:
-    name: Unit tests (TingyeTests)
-    if: ${{ !inputs.existing_build_number }}
+    name: Unit tests (TingyeTests) + UI part 1/2
+    if: ${{ inputs.tests_only || !inputs.existing_build_number }}
     runs-on: xcode-27
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !Design/
 
-      - name: Show Xcode / Swift versions
+      - &test_packages
+        name: Cache SwiftPM source packages
+        uses: actions/cache@v4
+        with:
+          # Reuse the default branch Tests cache, never restore signed products.
+          path: .spm-packages
+          key: spm-xcode27-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      - &check_xcode
+        name: Show Xcode / Swift versions
         run: |
           set -euo pipefail
           if [ ! -d "$DEVELOPER_DIR" ]; then
@@ -72,29 +93,58 @@ jobs:
               ;;
           esac
 
-      - &pick_iphone_simulator
-        name: Pick an available iPhone simulator
-        id: sim
-        run: |
-          set -euo pipefail
-          UDID="$(bash scripts/ci_run_simulator_tests.sh prepare)"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          echo "Using simulator UDID: $UDID"
-
-      - name: Run TingyeTests
+      - &build_and_boot
+        name: Build tests and prepare simulator in parallel
+        id: build
+        env:
+          DERIVED_DATA_DIR: .derived-data
+          SPM_SOURCE_PACKAGES_DIR: .spm-packages
         run: |
           set -euo pipefail
           mkdir -p TestResults
-          # Helper retries once (fresh simulator) only on prepare-time runner
-          # crashes (XCTWaiter StallHandling / Instruments lockdown), never on
-          # assertion failures. Both attempts' logs/bundles stay in TestResults/.
+          bash scripts/ci_run_simulator_tests.sh prepare \
+            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log &
+          sim_pid=$!
+          build_code=0
+          bash scripts/ci_run_simulator_tests.sh build --suite all \
+            --log TestResults/build.log || build_code=$?
+          sim_code=0
+          wait "$sim_pid" || sim_code=$?
+          cat TestResults/sim-prepare.log >&2
+          if (( build_code )); then exit "$build_code"; fi
+          if (( sim_code )); then exit "$sim_code"; fi
+
+          # Fresh local products only. Never pick a previous release's test bundle.
+          shopt -s nullglob
+          runs=("$DERIVED_DATA_DIR"/Build/Products/*.xctestrun)
+          if (( ${#runs[@]} != 1 )); then
+            echo "Expected one .xctestrun, found ${#runs[@]}" >&2
+            exit 1
+          fi
+          echo "xctestrun=$PWD/${runs[0]}" >> "$GITHUB_OUTPUT"
+          echo "udid=$(cat TestResults/sim-udid.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Run TingyeTests
+        id: unit
+        run: |
           bash scripts/ci_run_simulator_tests.sh test \
-            --udid "${{ steps.sim.outputs.udid }}" \
+            --udid "${{ steps.build.outputs.udid }}" \
+            --xctestrun "${{ steps.build.outputs.xctestrun }}" \
             --suite TingyeTests \
             --result-bundle TestResults/TingyeTests.xcresult \
             --log TestResults/unit-tests.log
 
-      - name: Upload unit test results
+      - name: Run TingyeUITests (part 1/2)
+        run: |
+          printf 'profile=full\npart=with-unit\n' > TestResults/ui-profile.txt
+          bash scripts/ci_run_simulator_tests.sh test \
+            --udid "${{ steps.unit.outputs.retry_udid || steps.build.outputs.udid }}" \
+            --xctestrun "${{ steps.build.outputs.xctestrun }}" \
+            --suite TingyeUITests --ui-profile full --ui-part with-unit \
+            --result-bundle TestResults/TingyeUITests.xcresult \
+            --log TestResults/ui-tests.log
+
+      - name: Upload unit and UI part 1 results
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -103,54 +153,27 @@ jobs:
           if-no-files-found: ignore
 
   ui-tests:
-    name: UI tests (TingyeUITests)
-    if: ${{ !inputs.existing_build_number }}
+    name: UI tests (TingyeUITests, part 2/2)
+    if: ${{ inputs.tests_only || !inputs.existing_build_number }}
     runs-on: xcode-27
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 90
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - *checkout
+      - *test_packages
+      - *check_xcode
+      - *build_and_boot
 
-      - name: Show Xcode / Swift versions
+      - name: Run TingyeUITests (part 2/2)
         run: |
-          set -euo pipefail
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            echo "Xcode 27.2 was not found at $DEVELOPER_DIR" >&2
-            ls -d /Applications/Xcode*.app >&2 || true
-            exit 1
-          fi
-          xcodebuild -version
-          swift --version
-          uname -a
-          version_line="$(xcodebuild -version | sed -n '1p')" || exit 1
-          case "$version_line" in
-            "Xcode 27.2"*) ;;
-            *)
-              echo "Refusing to compile with a toolchain that is not Xcode 27.2 ($version_line)." >&2
-              exit 1
-              ;;
-          esac
-
-      - *pick_iphone_simulator
-
-      - name: Run TingyeUITests
-        run: |
-          set -euo pipefail
-          mkdir -p TestResults
-          # Helper retries once (fresh simulator) only on prepare-time runner
-          # crashes (XCTWaiter StallHandling / Instruments lockdown), never on
-          # assertion failures. Both attempts' logs/bundles stay in TestResults/.
-          printf 'profile=full\n' > TestResults/ui-profile.txt
+          printf 'profile=full\npart=remaining\n' > TestResults/ui-profile.txt
           bash scripts/ci_run_simulator_tests.sh test \
-            --udid "${{ steps.sim.outputs.udid }}" \
-            --suite TingyeUITests \
-            --ui-profile full \
+            --udid "${{ steps.build.outputs.udid }}" \
+            --xctestrun "${{ steps.build.outputs.xctestrun }}" \
+            --suite TingyeUITests --ui-profile full --ui-part remaining \
             --result-bundle TestResults/TingyeUITests.xcresult \
             --log TestResults/ui-tests.log
 
-      - name: Upload UI test results
+      - name: Upload UI part 2 results
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -162,15 +185,12 @@ jobs:
     name: Sign and upload internal TestFlight
     needs: [unit-tests, ui-tests]
     if: >-
-      ${{ !cancelled() && (inputs.existing_build_number ||
+      ${{ !inputs.tests_only && !cancelled() && (inputs.existing_build_number ||
       (needs.unit-tests.result == 'success' && needs.ui-tests.result == 'success')) }}
     runs-on: xcode-27
     timeout-minutes: 240
     env:
-      # 必须使用 Xcode 27.2（xcode-27 镜像默认是 27.1，因此显式钉死路径）。
-      # 禁止用 Xcode 26.x / iOS 26.2 SDK 归档上传。
       # job 级 env 不能使用 runner 上下文。路径在下面的步骤用 RUNNER_TEMP 写入 GITHUB_ENV。
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       ASC_APP_ID: "6808449893"
       ASC_BUNDLE_ID: com.shatianrui.wereader
       ASC_TEAM_ID: H22S27JV83
@@ -195,28 +215,8 @@ jobs:
             echo "EXPORT_DIR=$RUNNER_TEMP/export"
           } >> "$GITHUB_ENV"
 
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Show Xcode / Swift versions
-        run: |
-          set -euo pipefail
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            echo "Xcode 27.2 was not found at $DEVELOPER_DIR" >&2
-            ls -d /Applications/Xcode*.app >&2 || true
-            exit 1
-          fi
-          xcodebuild -version
-          swift --version
-          uname -a
-          version_line="$(xcodebuild -version | sed -n '1p')" || exit 1
-          case "$version_line" in
-            "Xcode 27.2"*) ;;
-            *)
-              echo "Refusing to upload a build that is not from Xcode 27.2 ($version_line)." >&2
-              exit 1
-              ;;
-          esac
+      - *checkout
+      - *check_xcode
 
       - name: Install distribution certificate and API key
         env:

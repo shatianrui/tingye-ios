@@ -118,12 +118,14 @@ xcodebuild -project Tingye.xcodeproj -scheme Tingye -configuration Debug \
 
 - 本机书库位于 `Documents/TingyeNative/<owner>/Books`。恢复先校验、确认和暂存，再替换对应书籍；失败保留现有书库。旧目录、旧备份及缺少新增可选字段的快照继续可解码。隐私统计导出仅含当前可见书目与同口径日归档，不含隐藏书名或 ID，临时导出文件在分享结束后清理。
 - UI smoke 包含 TXT、原书、PDF 阅读菜单布局，以及章节导航和听书结束确认；full 运行全部 UI 测试。实际 profile 写入 `TestResults/ui-profile.txt`；断言失败不重试，仅有的启动环境重试保留两次日志与结果包。
+- GitHub Actions 的 `Internal TestFlight` 用两台 Mac 并行准备模拟器和编译测试。第一台先跑单元测试，再跑一组耗时较长的 UI 用例，结果在 `unit-test-results`。第二台跑其余 UI 用例，结果在 `ui-test-results`。两边都通过才会签名上传。手动运行时勾选 `tests_only` 可只测耗时，跳过签名、上传和分组。新增 UI 用例默认在第二台运行。若耗时失衡，可按两份 `ui-tests.log` 调整 `scripts/ci_run_simulator_tests.sh` 的 `select_ui_part` 清单。
 - 两个 IPA 工作流生成 `sizes.json` / `sizes.md`，记录实际完整 IPA、未压缩 App 内容及每个内置字体大小；TestFlight 保留 Xcode 实际生成的 App Thinning 报告，未生成则明确记录，不估算下载量或节省量。
 - 暂不裁字形或子集化内置字体：离线任意文本、旧字体偏好与 OFL 修改版/保留字体名义务需要先验证。无签名 `--slim-fonts` 只是移除两个可选 LXGW 文件并使用既有回退，不是 TestFlight 子集化，不声称实测节省。
 - `.gitignore` 排除签名目录、证书、私钥、描述文件和 keychain，但正常 `.entitlements` 源码仍跟踪；CI 在测试前检查已跟踪签名文件。
 
 ```sh
 node scripts/test-release-hygiene.js
+python3 scripts/test_testflight_simulator.py
 python3 scripts/report-bundle-sizes.py --ipa path/to/Tingye.ipa --output build/BundleSizes/sizes.json
 ```
 

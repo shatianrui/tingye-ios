@@ -8,9 +8,10 @@ usage() {
   cat >&2 <<'EOF'
 Usage:
   scripts/ci_run_simulator_tests.sh prepare [--udid <UDID>]
-  scripts/ci_run_simulator_tests.sh build --suite <TingyeTests|TingyeUITests> --log <path.log>
+  scripts/ci_run_simulator_tests.sh build --suite <TingyeTests|TingyeUITests|all> --log <path.log>
   scripts/ci_run_simulator_tests.sh test --udid <UDID> --suite <TingyeTests|TingyeUITests> \
-      --result-bundle <path.xcresult> --log <path.log> [--ui-profile <smoke|full>] [--without-building]
+      --result-bundle <path.xcresult> --log <path.log> [--ui-profile <smoke|full>] \
+      [--without-building | --xctestrun <path.xctestrun>] [--ui-part <with-unit|remaining>]
 EOF
   exit 2
 }
@@ -22,6 +23,8 @@ shift || true
 UDID=""
 SUITE=""
 UI_PROFILE="full"
+UI_PART=""
+XCTESTRUN=""
 RESULT_BUNDLE=""
 LOG_PATH=""
 WITHOUT_BUILDING=0
@@ -33,6 +36,8 @@ while [[ $# -gt 0 ]]; do
     --udid) UDID="${2:-}"; shift 2 ;;
     --suite) SUITE="${2:-}"; shift 2 ;;
     --ui-profile) UI_PROFILE="${2:-}"; shift 2 ;;
+    --ui-part) UI_PART="${2:-}"; shift 2 ;;
+    --xctestrun) XCTESTRUN="${2:-}"; [[ -f "$XCTESTRUN" ]] || usage; WITHOUT_BUILDING=1; shift 2 ;;
     --result-bundle) RESULT_BUNDLE="${2:-}"; shift 2 ;;
     --log) LOG_PATH="${2:-}"; shift 2 ;;
     --without-building) WITHOUT_BUILDING=1; shift ;;
@@ -441,12 +446,16 @@ run_xcodebuild_build() {
   mkdir -p "$(dirname "$log_file")"
   log "Building $SUITE for iOS Simulator ($(uname -m))"
   common_xcode_args
+  local selection=()
+  if [[ "$SUITE" != all ]]; then
+    selection=("-only-testing:$SUITE")
+  fi
   set +e
   xcodebuild build-for-testing \
     -project "$PROJECT" \
     -scheme "$SCHEME" \
     -destination "generic/platform=iOS Simulator" \
-    -only-testing:"${SUITE}" \
+    ${selection[@]+"${selection[@]}"} \
     ${XCODE_EXTRA_ARGS[@]+"${XCODE_EXTRA_ARGS[@]}"} \
     ARCHS="$(uname -m)" \
     ONLY_ACTIVE_ARCH=YES \
@@ -466,7 +475,14 @@ run_xcodebuild() {
   local log_file="$3"
   mkdir -p "$(dirname "$bundle")" "$(dirname "$log_file")"
   rm -rf "$bundle"
-  common_xcode_args
+  local source_args
+  if [[ -n "$XCTESTRUN" ]]; then
+    # build-for-testing already resolved the packages. Use its local products directly.
+    source_args=(-xctestrun "$XCTESTRUN")
+  else
+    common_xcode_args
+    source_args=(-project "$PROJECT" -scheme "$SCHEME" ${XCODE_EXTRA_ARGS[@]+"${XCODE_EXTRA_ARGS[@]}"})
+  fi
   local action="test"
   local build_flags=(
     COMPILER_INDEX_STORE_ENABLE=NO
@@ -481,18 +497,64 @@ run_xcodebuild() {
   log "Running $SUITE ($UI_PROFILE profile, $action) on $udid"
   set +e
   xcodebuild "$action" \
-    -project "$PROJECT" \
-    -scheme "$SCHEME" \
+    "${source_args[@]}" \
     -destination "platform=iOS Simulator,id=${udid}" \
     -parallel-testing-enabled NO \
-    ${XCODE_EXTRA_ARGS[@]+"${XCODE_EXTRA_ARGS[@]}"} \
     "${test_selection[@]}" \
     -resultBundlePath "$bundle" \
     ${build_flags[@]+"${build_flags[@]}"} \
     2>&1 | tee "$log_file"
   local code=${PIPESTATUS[0]}
   set -e
+  if [[ "$code" -eq 0 && -n "$XCTESTRUN" ]]; then
+    # A filter matching no tests can still give xcodebuild exit status zero.
+    local minimum=1
+    if [[ "$UI_PART" == with-unit ]]; then minimum=${#test_selection[@]}; fi
+    python3 - "$bundle" "$minimum" <<'PY' || return 1
+import json, subprocess, sys
+bundle, minimum = sys.argv[1:]
+summary = json.loads(subprocess.check_output(
+    ["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", bundle]
+))
+passed = summary["passedTests"]
+print(f"{bundle}: {passed} passed")
+if passed < int(minimum) or summary["failedTests"]:
+    sys.exit(f"Expected at least {minimum} passing tests and no failures")
+PY
+  fi
   return "$code"
+}
+
+# Balance the two TestFlight runners without a third macOS job. These tests
+# took ~24 minutes in run 52944039077. Use one list for both sides so new
+# methods/classes automatically run on the remaining UI runner.
+select_ui_part() {
+  [[ "$SUITE" == TingyeUITests && "$UI_PROFILE" == full ]] || usage
+  local flag test
+  case "$UI_PART" in
+    with-unit) flag=-only-testing; test_selection=() ;;
+    # Do not mix -only-testing and -skip-testing: the former takes precedence.
+    remaining) flag=-skip-testing; test_selection=(-skip-testing:TingyeTests) ;;
+    *) usage ;;
+  esac
+  for test in \
+    testAppLockCoversPresentedReaderUntilUnlocked \
+    testAppThemePickerSwitchesEveryTheme \
+    testCollectionThemeCanSwitchAppearanceAtLargestType \
+    testCoverlessBooksUseThemeLayoutAfterManualList \
+    testEPUBPlayerOriginalRestoresFollowing \
+    testMarginAppearanceKeepsReadingTypographyIndependent \
+    testOriginalReaderKeepsFollowingThroughRepeatedPlaybackToggles \
+    testOriginalReaderKeepsTypographyAndContentsReachable \
+    testPDFReaderKeepsReadingToolsAndNotesReachable \
+    testReaderKeepsActionSlotsAndChapterNavigationDoesNotSeekAudio \
+    testReflowableEPUBPremiumThemePreservesManualTypographyAndChapter \
+    testSeineNightForcesDarkAndOtherFrenchThemesRestoreAppearanceChoices \
+    testSoundFieldPlayerKeepsHighlightAndTransportTogether \
+    testVoiceProviderSettingsKeepDraftsUntilSave; do
+    test_selection+=("$flag:$SUITE/DesignFlowTests/$test")
+  done
+  log "UI part: $UI_PART (${test_selection[*]})"
 }
 
 case "$CMD" in
@@ -539,6 +601,9 @@ case "$CMD" in
         ;;
       *) usage ;;
     esac
+    if [[ -n "$UI_PART" ]]; then
+      select_ui_part
+    fi
     # Capture the real exit code via `|| code=$?`. Reading `$?` after
     # `if run_xcodebuild; then ...; fi` would yield 0 even on failure.
     first_code=0
@@ -572,6 +637,10 @@ case "$CMD" in
     run_xcodebuild "$prepared" "$RESULT_BUNDLE" "$LOG_PATH" || retry_code=$?
     if [[ "$retry_code" -eq 0 ]]; then
       log "Retry on $prepared succeeded"
+      # A following UI step on the same runner must use the replacement device.
+      if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+        echo "retry_udid=$prepared" >> "$GITHUB_OUTPUT"
+      fi
       exit 0
     fi
     log "Retry on $prepared exited $retry_code"
