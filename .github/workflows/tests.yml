@@ -96,6 +96,7 @@ jobs:
           sysctl -n hw.ncpu hw.memsize
 
       - name: Build TingyeTests and TingyeUITests
+        id: build
         run: |
           mkdir -p TestResults
           bash scripts/ci_run_simulator_tests.sh build \
@@ -118,13 +119,6 @@ jobs:
             Debug-iphonesimulator/TingyeUITests-Runner.app
           ls -lh "$GITHUB_WORKSPACE/test-products.tar"
 
-      - name: Prepare simulator in background
-        run: |
-          # 编译结束后再启动模拟器：与编译并行会互相抢 CPU，两边都慢几分钟。
-          nohup bash -c 'bash scripts/ci_run_simulator_tests.sh prepare \
-            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log; \
-            echo $? > TestResults/sim-prepare.exit' >/dev/null 2>&1 &
-
       - name: Upload test products
         uses: actions/upload-artifact@v4
         with:
@@ -135,18 +129,12 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      - name: Record source mtimes and prune DerivedData before cache save
-        if: steps.derived_cache.outputs.cache-hit != 'true'
+      - name: Prepare simulator in background
         run: |
-          python3 scripts/ci_source_mtimes.py save .derived-data/tingye-source-mtimes.json
-          rm -rf .derived-data/Logs .derived-data/Index.noindex
-
-      - name: Save DerivedData
-        if: steps.derived_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .derived-data
-          key: ${{ steps.derived_cache.outputs.cache-primary-key }}
+          # 产物上传后再启动模拟器：启动期间 CPU 吃满，与编译、压缩上传并行会让两边都慢好几分钟。
+          nohup bash -c 'bash scripts/ci_run_simulator_tests.sh prepare \
+            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log; \
+            echo $? > TestResults/sim-prepare.exit' >/dev/null 2>&1 &
 
       - name: Wait for simulator
         id: sim
@@ -169,6 +157,21 @@ jobs:
           path: TestResults/
           if-no-files-found: ignore
           overwrite: true
+
+      - name: Record source mtimes and prune DerivedData before cache save
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.derived_cache.outputs.cache-hit != 'true' }}
+        run: |
+          # 先关模拟器再压缩缓存，否则压缩要和模拟器抢 CPU。
+          xcrun simctl shutdown all || true
+          python3 scripts/ci_source_mtimes.py save .derived-data/tingye-source-mtimes.json
+          rm -rf .derived-data/Logs .derived-data/Index.noindex
+
+      - name: Save DerivedData
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.derived_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .derived-data
+          key: ${{ steps.derived_cache.outputs.cache-primary-key }}
 
   ui-shards:
     name: UI tests shard ${{ matrix.shard }}/2
