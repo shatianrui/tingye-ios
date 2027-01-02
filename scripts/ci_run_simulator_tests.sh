@@ -260,8 +260,11 @@ healthcheck() {
   # Explicit || return: healthcheck runs inside `if`, where errexit is
   # suppressed, so a failed stage must short-circuit on its own.
   boot_simulator "$udid" || return 1
+  log "Boot status complete"
   wait_for_readiness "$udid" || return 1
+  log "Readiness probe passed"
   probe_instruments "$udid" || return 1
+  log "Instruments probe passed"
 }
 
 shutdown_simulator() {
