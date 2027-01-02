@@ -17,7 +17,6 @@ for (const key of ['搜索', '书内搜索', '听书中', '摘记', '查看本�
 const ci = read('scripts/ci_run_simulator_tests.sh');
 const smoke = ci.match(/smoke\)([\s\S]*?)\n\s*;;/)[1];
 for (const name of [
-  'testPagedReaderChromeDoesNotReflowOrMoveReadingPosition',
   'testOriginalReaderChromeDoesNotResizeOrMoveItsColumn',
   'testPDFReaderChromeDoesNotResizeScaleOrMoveItsPage',
   'testReaderKeepsActionSlotsAndChapterNavigationDoesNotSeekAudio',

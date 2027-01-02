@@ -626,7 +626,8 @@ final class DesignFlowTests: XCTestCase {
 
     func testLaunchResumeOpensMostRecentReadingAndCanReturnToShelf() {
         let app = launch(nil, resumeOnLaunch: true)
-        waitForReadingCondition({ self.textLayout(in: app) != nil }, "开启启动续读后应直接显示正文")
+        // 冷启动直接打开正文要等 WebView 排版，CI 上常超过 15 秒；与应用锁解锁后打开正文同为 30 秒。
+        waitForReadingCondition({ self.textLayout(in: app) != nil }, "开启启动续读后应直接显示正文", timeout: 30)
         setReadingTools(true, in: app, frame: textLayout(in: app)?.viewport ?? app.frame)
         XCTAssertEqual(app.staticTexts["reader.currentChapter"].label, "1 / 2", "应打开有两章的最近读过的书")
         // 冷启动续读后不能「闪回书架」：停留数秒并回前台一次，阅读器应仍在前台且可操作。

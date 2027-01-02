@@ -2,12 +2,13 @@ name: Tests
 
 # 在 GitHub Actions 的 macOS runner 上跑听页的测试。
 #
-# 结构（总时长取决于「编译一次 + 最慢的一片 UI 测试」）：
-#   - build：只编译一次全部测试目标，把 .xctestrun 与两个 .app 打包给后续任务。
-#     DerivedData 连同源码 mtime 清单一起缓存，未改动的文件不再重编。
-#   - unit-tests：TingyeTests，直接用 build 的产物跑 test-without-building。
-#   - ui-shards：TingyeUITests 按实测耗时均衡分 3 片并行跑。
-#   - ui-tests：汇总三片结果。任务名保持「UI tests (TingyeUITests)」，
+# 结构（GitHub 托管 macOS runner 同时最多 3 台，因此只用 3 个 macOS 任务，三者同时开工）：
+#   - unit-tests：只编译一次全部测试目标，把 .xctestrun 与两个 .app 打包上传给 UI 分片，
+#     随后在本机启动模拟器跑 TingyeTests。DerivedData 连同源码 mtime 清单一起缓存，
+#     未改动的文件不再重编。
+#   - ui-shards：TingyeUITests 按实测耗时均衡分 2 片。不等编译任务，开工即启动模拟器
+#     （冷启动要数分钟，且刚启动的模拟器首次播放会卡住主线程），轮询到产物后再跑。
+#   - ui-tests：汇总两片结果。unit-tests 与 ui-tests 的任务名保持不变，
 #     scripts/verify-unsigned-source.py 按这两个任务名核对测试是否通过。
 #
 # UI 测试默认跑 smoke 核心用例；定时任务与手动选择 full 时跑全量回归。
@@ -36,6 +37,8 @@ on:
 
 permissions:
   contents: read
+  # UI 分片用 Actions API 轮询本次运行的编译产物。
+  actions: read
 
 concurrency:
   group: tests-${{ github.ref }}
@@ -45,13 +48,13 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
   SPM_SOURCE_PACKAGES_DIR: .spm-packages
   DERIVED_DATA_DIR: .derived-data
-  UI_SHARDS: 3
+  UI_SHARDS: 2
 
 jobs:
-  build:
-    name: Build for testing
+  unit-tests:
+    name: Unit tests (TingyeTests)
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -115,6 +118,13 @@ jobs:
             Debug-iphonesimulator/TingyeUITests-Runner.app
           ls -lh "$GITHUB_WORKSPACE/test-products.tar"
 
+      - name: Prepare simulator in background
+        run: |
+          # 编译结束后再启动模拟器：与编译并行会互相抢 CPU，两边都慢几分钟。
+          nohup bash -c 'bash scripts/ci_run_simulator_tests.sh prepare \
+            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log; \
+            echo $? > TestResults/sim-prepare.exit' >/dev/null 2>&1 &
+
       - name: Upload test products
         uses: actions/upload-artifact@v4
         with:
@@ -123,14 +133,7 @@ jobs:
           compression-level: 1
           retention-days: 1
           if-no-files-found: error
-
-      - name: Upload build log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: TestResults/
-          if-no-files-found: ignore
+          overwrite: true
 
       - name: Record source mtimes and prune DerivedData before cache save
         if: steps.derived_cache.outputs.cache-hit != 'true'
@@ -145,65 +148,16 @@ jobs:
           path: .derived-data
           key: ${{ steps.derived_cache.outputs.cache-primary-key }}
 
-  unit-tests:
-    name: Unit tests (TingyeTests)
-    needs: build
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - &checkout_scripts
-        name: Checkout test scripts
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /scripts/
-            /TingyeUITests/
-
-      - &start_simulator
-        name: Prepare simulator in background
-        run: |
-          mkdir -p TestResults
-          # Boots while the products download; the run step waits for the result.
-          nohup bash -c 'bash scripts/ci_run_simulator_tests.sh prepare \
-            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log; \
-            echo $? > TestResults/sim-prepare.exit' >/dev/null 2>&1 &
-
-      - &download_products
-        name: Download test products
-        uses: actions/download-artifact@v4
-        with:
-          name: test-products
-
-      - &unpack_products
-        name: Unpack test products and wait for simulator
-        id: products
-        run: |
-          set -euo pipefail
-          mkdir -p test-products
-          tar -xf test-products.tar -C test-products
-          rm test-products.tar
-          XCTESTRUN="$(ls test-products/*.xctestrun)"
-          echo "xctestrun=$XCTESTRUN" >> "$GITHUB_OUTPUT"
-          for _ in $(seq 1 900); do
-            [[ -f TestResults/sim-prepare.exit ]] && break
-            sleep 1
-          done
-          cat TestResults/sim-prepare.log >&2 || true
-          if [[ "$(cat TestResults/sim-prepare.exit 2>/dev/null)" != "0" ]]; then
-            echo "Simulator preparation failed or timed out" >&2
-            exit 1
-          fi
-          UDID="$(cat TestResults/sim-udid.txt)"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          echo "Using simulator UDID: $UDID"
+      - name: Wait for simulator
+        id: sim
+        run: bash scripts/ci_run_simulator_tests.sh wait-prepared
 
       - name: Run TingyeTests
         run: |
           bash scripts/ci_run_simulator_tests.sh test \
-            --udid "${{ steps.products.outputs.udid }}" \
+            --udid "${{ steps.sim.outputs.udid }}" \
             --suite TingyeTests \
-            --xctestrun "${{ steps.products.outputs.xctestrun }}" \
+            --xctestrun "$(ls .derived-data/Build/Products/*.xctestrun)" \
             --result-bundle TestResults/TingyeTests.xcresult \
             --log TestResults/unit-tests.log
 
@@ -214,21 +168,69 @@ jobs:
           name: unit-test-results
           path: TestResults/
           if-no-files-found: ignore
+          overwrite: true
 
   ui-shards:
-    name: UI tests shard ${{ matrix.shard }}/3
-    needs: build
+    name: UI tests shard ${{ matrix.shard }}/2
+    # 不 needs 编译任务：与编译同时开工先启动模拟器，再等编译产物。
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2]
     steps:
-      - *checkout_scripts
-      - *start_simulator
-      - *download_products
-      - *unpack_products
+      - name: Checkout test scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/
+            /TingyeUITests/
+
+      - name: Prepare simulator in background
+        run: |
+          mkdir -p TestResults
+          nohup bash -c 'bash scripts/ci_run_simulator_tests.sh prepare \
+            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log; \
+            echo $? > TestResults/sim-prepare.exit' >/dev/null 2>&1 &
+
+      - name: Wait for test products
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          for _ in $(seq 1 240); do
+            if [[ -n "$(gh api "$api/artifacts?name=test-products" --jq '.artifacts[] | select(.expired | not) | .id')" ]]; then
+              echo "test-products is ready"
+              exit 0
+            fi
+            state="$(gh api "$api/attempts/${{ github.run_attempt }}/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "Unit tests (TingyeTests)") | .conclusion // empty')"
+            if [[ -n "$state" ]]; then
+              echo "Build job finished ($state) without uploading test-products" >&2
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for test-products" >&2
+          exit 1
+
+      - name: Download test products
+        uses: actions/download-artifact@v4
+        with:
+          name: test-products
+
+      - name: Unpack test products and wait for simulator
+        id: products
+        run: |
+          set -euo pipefail
+          mkdir -p test-products
+          tar -xf test-products.tar -C test-products
+          rm test-products.tar
+          echo "xctestrun=$(ls test-products/*.xctestrun)" >> "$GITHUB_OUTPUT"
+          bash scripts/ci_run_simulator_tests.sh wait-prepared
 
       - name: Run TingyeUITests shard
         env:
@@ -251,6 +253,7 @@ jobs:
           name: ui-test-results-${{ matrix.shard }}
           path: TestResults/
           if-no-files-found: ignore
+          overwrite: true
 
   ui-tests:
     name: UI tests (TingyeUITests)

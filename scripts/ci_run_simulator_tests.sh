@@ -8,6 +8,7 @@ usage() {
   cat >&2 <<'EOF'
 Usage:
   scripts/ci_run_simulator_tests.sh prepare [--udid <UDID>]
+  scripts/ci_run_simulator_tests.sh wait-prepared
   scripts/ci_run_simulator_tests.sh build --suite <TingyeTests|TingyeUITests|all> --log <path.log>
   scripts/ci_run_simulator_tests.sh test --udid <UDID> --suite <TingyeTests|TingyeUITests> \
       --result-bundle <path.xcresult> --log <path.log> [--ui-profile <smoke|full>] \
@@ -16,7 +17,7 @@ EOF
   exit 2
 }
 
-log() { printf '%s\n' "$*" >&2; }
+log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 
 CMD="${1:-}"
 shift || true
@@ -544,7 +545,6 @@ seconds = {
     "testPDFReaderKeepsReadingToolsAndNotesReachable": 79,
     "testLaunchResumeOpensMostRecentReadingAndCanReturnToShelf": 60,
     "testMiniPlayerOnlyExpandsAndTogglesAndEndNeedsConfirmation": 57,
-    "testPagedReaderChromeDoesNotReflowOrMoveReadingPosition": 55,
     "testPDFReaderChromeDoesNotResizeScaleOrMoveItsPage": 52,
     "testShelfViewOptionsPanelFiltersSortsAndProtectsDeletion": 52,
     "testSystemFilePickerPresentsFromSources": 52,
@@ -569,10 +569,28 @@ PY
 
 case "$CMD" in
   prepare)
+    log "Preparing simulator"
     if [[ -z "$UDID" ]]; then
       UDID="$(pick_iphone_simulator)"
     fi
     prepare_udid "$UDID"
+    log "Simulator prepared"
+    ;;
+  wait-prepared)
+    # Pairs with a background `prepare` that writes TestResults/sim-udid.txt,
+    # sim-prepare.log and, once finished, its exit code to sim-prepare.exit.
+    for _ in $(seq 1 900); do
+      [[ -f TestResults/sim-prepare.exit ]] && break
+      sleep 1
+    done
+    cat TestResults/sim-prepare.log >&2 || true
+    if [[ "$(cat TestResults/sim-prepare.exit 2>/dev/null)" != "0" ]]; then
+      log "Simulator preparation failed or timed out"
+      exit 1
+    fi
+    UDID="$(cat TestResults/sim-udid.txt)"
+    [[ -n "${GITHUB_OUTPUT:-}" ]] && echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+    log "Using simulator UDID: $UDID"
     ;;
   build)
     [[ -n "$SUITE" && -n "$LOG_PATH" ]] || usage
@@ -607,7 +625,6 @@ case "$CMD" in
           testOriginalReaderKeepsTypographyAndContentsReachable \
           testMarginProfileAndReadingStatsRemainAvailable \
           testPDFReaderKeepsReadingToolsAndNotesReachable \
-          testPagedReaderChromeDoesNotReflowOrMoveReadingPosition \
           testOriginalReaderChromeDoesNotResizeOrMoveItsColumn \
           testPDFReaderChromeDoesNotResizeScaleOrMoveItsPage \
           testReaderKeepsActionSlotsAndChapterNavigationDoesNotSeekAudio \
@@ -619,6 +636,14 @@ case "$CMD" in
           testMixedImportUsesResultsInsteadOfSuccessAlert \
           testSystemFilePickerPresentsFromSources; do
           candidates+=("DesignFlowTests/${test}")
+        done
+        # A renamed or deleted test would otherwise be skipped silently by -only-testing.
+        known="$(list_ui_tests)"
+        for test in "${candidates[@]}"; do
+          if ! grep -qxF "$test" <<<"$known"; then
+            log "Smoke test $test no longer exists in TingyeUITests"
+            exit 2
+          fi
         done
         ;;
       *) usage ;;
