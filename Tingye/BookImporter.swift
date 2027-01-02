@@ -541,12 +541,39 @@ enum PDFLayoutExtractor {
     }
 }
 
+/// ZIPFoundation 会从文件末尾逐字节回扫整个文件寻找目录结尾记录，损坏的大文件要卡几分钟。
+/// 规范规定该记录（22 字节 + 至多 65535 字节注释）位于文件最后 65557 字节内，先只查这一段。
+enum ZIPEndRecordProbe {
+    private static let recordSize = 22
+    private static let window = recordSize + Int(UInt16.max)
+
+    /// 只有确实读到末尾且找不到签名时才返回 true；读取失败交给后续解析报错。
+    static func isDefinitelyMissing(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let length = try? handle.seekToEnd() else { return false }
+        guard length >= UInt64(recordSize) else { return true }
+        let count = min(length, UInt64(window))
+        guard (try? handle.seek(toOffset: length - count)) != nil,
+              let tail = try? handle.read(upToCount: Int(count)), tail.count == Int(count) else { return false }
+        return tail.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            for i in stride(from: bytes.count - recordSize, through: 0, by: -1)
+            where bytes[i] == 0x50 && bytes[i + 1] == 0x4B && bytes[i + 2] == 0x05 && bytes[i + 3] == 0x06 {
+                return false
+            }
+            return true
+        }
+    }
+}
+
 /// Compatibility boundary for the synchronous legacy importers. The fork is an async actor.
 /// Legacy callers remain synchronous; the independent task only talks to the archive actor.
 final class SafeArchive {
     let archive: [Entry]
     private let reader: Archive
     init(url: URL) throws {
+        guard !ZIPEndRecordProbe.isDefinitelyMissing(url) else { throw ReaderError.message("压缩包已损坏：缺少 ZIP 目录结构。") }
         reader = try Self.blocking { try await Archive(url: url, accessMode: .read) }
         let reader = reader
         archive = try Self.blocking { try await reader.entries() }

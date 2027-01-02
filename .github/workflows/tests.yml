@@ -2,25 +2,16 @@ name: Tests
 
 # 在 GitHub Actions 的 macOS runner 上跑听页的测试。
 #
-# 为什么需要这个 workflow：用户没有 Mac，听页的测试（xcodebuild test）
-# 在本地和在助手的 Linux 环境都跑不了，只能靠这里的 macOS runner。
-# 现有的 build-unsigned-ipa.yml 只构建 IPA、不跑测试，本 workflow 与它
-# 完全独立，互不影响。
+# 结构（总时长取决于「编译一次 + 最慢的一片 UI 测试」）：
+#   - build：只编译一次全部测试目标，把 .xctestrun 与两个 .app 打包给后续任务。
+#     DerivedData 连同源码 mtime 清单一起缓存，未改动的文件不再重编。
+#   - unit-tests：TingyeTests，直接用 build 的产物跑 test-without-building。
+#   - ui-shards：TingyeUITests 按实测耗时均衡分 3 片并行跑。
+#   - ui-tests：汇总三片结果。任务名保持「UI tests (TingyeUITests)」，
+#     scripts/verify-unsigned-source.py 按这两个任务名核对测试是否通过。
 #
-# 两个 job：
-#   - unit-tests：TingyeTests（核心/单元测试，100+ 项）。主要 job，
-#     失败会让 PR 变红。
-#   - ui-tests：默认跑核心用例，失败会让这次运行变红。手动运行时可选择全量回归。
-#
-# 工程事实（2026-11-12 在 main@5fd54d1 核对）：
-#   - 共享 scheme 已存在：Tingye.xcodeproj/xcshareddata/xcschemes/
-#     Tingye.xcscheme，其 TestAction 包含 TingyeTests 与
-#     TingyeUITests 两个 testable（均未 skip）。
-#   - 测试 target 名称就是 TingyeTests / TingyeUITests，用
-#     -only-testing:<target> 分开跑两个 job。
-#   - 工程最低 iOS 17.0；模拟器不写死机型（runner 镜像升级后机型会变），
-#     运行时选择并预检可用的 iPhone 模拟器。
-#   - 两个测试 job 都使用 TestFlight 的 Xcode 27.2 配置。
+# UI 测试默认跑 smoke 核心用例；定时任务与手动选择 full 时跑全量回归。
+# 模拟器不写死机型（runner 镜像升级后机型会变），运行时选择并预检可用的 iPhone。
 
 on:
   workflow_dispatch:
@@ -54,15 +45,15 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
   SPM_SOURCE_PACKAGES_DIR: .spm-packages
   DERIVED_DATA_DIR: .derived-data
+  UI_SHARDS: 3
 
 jobs:
-  unit-tests:
-    name: Unit tests (TingyeTests)
+  build:
+    name: Build for testing
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
-      - &checkout_code
-        name: Checkout
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           sparse-checkout-cone-mode: false
@@ -73,8 +64,7 @@ jobs:
       - name: Reject tracked signing material
         run: python3 scripts/check-signing-files.py
 
-      - &cache_spm
-        name: Cache SwiftPM source packages
+      - name: Cache SwiftPM source packages
         uses: actions/cache@v4
         with:
           path: .spm-packages
@@ -82,42 +72,128 @@ jobs:
           restore-keys: |
             spm-xcode27-
 
-      - name: Cache DerivedData (unit-tests)
-        uses: actions/cache@v4
+      - name: Restore DerivedData
+        id: derived_cache
+        uses: actions/cache/restore@v4
         with:
           path: .derived-data
-          key: derived-xcode27-unit-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
+          key: derived-xcode27-build-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
           restore-keys: |
-            derived-xcode27-unit-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
-            derived-xcode27-ui-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
+            derived-xcode27-build-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
             derived-xcode27-
+
+      - name: Restore mtimes of unchanged sources
+        run: python3 scripts/ci_source_mtimes.py restore .derived-data/tingye-source-mtimes.json
 
       - name: Show Xcode / Swift versions
         run: |
           xcodebuild -version
           swift --version
           uname -a
+          sysctl -n hw.ncpu hw.memsize
 
-      - name: Prepare simulator & build TingyeTests in parallel
-        id: build_and_sim
+      - name: Build TingyeTests and TingyeUITests
+        run: |
+          mkdir -p TestResults
+          bash scripts/ci_run_simulator_tests.sh build \
+            --suite all \
+            --log TestResults/build.log
+
+      - name: Package test products
         run: |
           set -euo pipefail
+          cd .derived-data/Build/Products
+          shopt -s nullglob
+          runs=(*.xctestrun)
+          if [[ ${#runs[@]} -ne 1 ]]; then
+            echo "Expected exactly one .xctestrun, found: ${runs[*]:-none}" >&2
+            exit 1
+          fi
+          # tar keeps executable bits and symlinks that a plain artifact upload would drop.
+          tar -cf "$GITHUB_WORKSPACE/test-products.tar" "${runs[0]}" \
+            Debug-iphonesimulator/Tingye.app \
+            Debug-iphonesimulator/TingyeUITests-Runner.app
+          ls -lh "$GITHUB_WORKSPACE/test-products.tar"
+
+      - name: Upload test products
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-products
+          path: test-products.tar
+          compression-level: 1
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: TestResults/
+          if-no-files-found: ignore
+
+      - name: Record source mtimes and prune DerivedData before cache save
+        if: steps.derived_cache.outputs.cache-hit != 'true'
+        run: |
+          python3 scripts/ci_source_mtimes.py save .derived-data/tingye-source-mtimes.json
+          rm -rf .derived-data/Logs .derived-data/Index.noindex
+
+      - name: Save DerivedData
+        if: steps.derived_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .derived-data
+          key: ${{ steps.derived_cache.outputs.cache-primary-key }}
+
+  unit-tests:
+    name: Unit tests (TingyeTests)
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - &checkout_scripts
+        name: Checkout test scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/
+            /TingyeUITests/
+
+      - &start_simulator
+        name: Prepare simulator in background
+        run: |
           mkdir -p TestResults
-          bash scripts/ci_run_simulator_tests.sh prepare \
-            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log &
-          SIM_PID=$!
+          # Boots while the products download; the run step waits for the result.
+          nohup bash -c 'bash scripts/ci_run_simulator_tests.sh prepare \
+            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log; \
+            echo $? > TestResults/sim-prepare.exit' >/dev/null 2>&1 &
 
-          BUILD_CODE=0
-          bash scripts/ci_run_simulator_tests.sh build \
-            --suite TingyeTests \
-            --log TestResults/unit-build.log || BUILD_CODE=$?
+      - &download_products
+        name: Download test products
+        uses: actions/download-artifact@v4
+        with:
+          name: test-products
 
-          SIM_CODE=0
-          wait "$SIM_PID" || SIM_CODE=$?
-          cat TestResults/sim-prepare.log >&2
-
-          if [[ "$BUILD_CODE" -ne 0 ]]; then exit "$BUILD_CODE"; fi
-          if [[ "$SIM_CODE" -ne 0 ]]; then exit "$SIM_CODE"; fi
+      - &unpack_products
+        name: Unpack test products and wait for simulator
+        id: products
+        run: |
+          set -euo pipefail
+          mkdir -p test-products
+          tar -xf test-products.tar -C test-products
+          rm test-products.tar
+          XCTESTRUN="$(ls test-products/*.xctestrun)"
+          echo "xctestrun=$XCTESTRUN" >> "$GITHUB_OUTPUT"
+          for _ in $(seq 1 900); do
+            [[ -f TestResults/sim-prepare.exit ]] && break
+            sleep 1
+          done
+          cat TestResults/sim-prepare.log >&2 || true
+          if [[ "$(cat TestResults/sim-prepare.exit 2>/dev/null)" != "0" ]]; then
+            echo "Simulator preparation failed or timed out" >&2
+            exit 1
+          fi
           UDID="$(cat TestResults/sim-udid.txt)"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           echo "Using simulator UDID: $UDID"
@@ -125,16 +201,11 @@ jobs:
       - name: Run TingyeTests
         run: |
           bash scripts/ci_run_simulator_tests.sh test \
-            --udid "${{ steps.build_and_sim.outputs.udid }}" \
+            --udid "${{ steps.products.outputs.udid }}" \
             --suite TingyeTests \
-            --without-building \
+            --xctestrun "${{ steps.products.outputs.xctestrun }}" \
             --result-bundle TestResults/TingyeTests.xcresult \
             --log TestResults/unit-tests.log
-
-      - &prune_derived
-        name: Prune ephemeral DerivedData logs before cache save
-        if: always()
-        run: rm -rf .derived-data/Logs .derived-data/Index.noindex
 
       - name: Upload unit test results
         if: always()
@@ -144,74 +215,51 @@ jobs:
           path: TestResults/
           if-no-files-found: ignore
 
-  ui-tests:
-    name: UI tests (TingyeUITests)
+  ui-shards:
+    name: UI tests shard ${{ matrix.shard }}/3
+    needs: build
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
-      - *checkout_code
+      - *checkout_scripts
+      - *start_simulator
+      - *download_products
+      - *unpack_products
 
-      - *cache_spm
-
-      - name: Cache DerivedData (ui-tests)
-        uses: actions/cache@v4
-        with:
-          path: .derived-data
-          key: derived-xcode27-ui-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
-          restore-keys: |
-            derived-xcode27-ui-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
-            derived-xcode27-unit-${{ hashFiles('Tingye.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
-            derived-xcode27-
-
-      - name: Show Xcode / Swift versions
-        run: |
-          xcodebuild -version
-          swift --version
-          uname -a
-
-      - name: Prepare simulator & build TingyeUITests in parallel
-        id: build_and_sim
-        run: |
-          set -euo pipefail
-          mkdir -p TestResults
-          bash scripts/ci_run_simulator_tests.sh prepare \
-            > TestResults/sim-udid.txt 2> TestResults/sim-prepare.log &
-          SIM_PID=$!
-
-          BUILD_CODE=0
-          bash scripts/ci_run_simulator_tests.sh build \
-            --suite TingyeUITests \
-            --log TestResults/ui-build.log || BUILD_CODE=$?
-
-          SIM_CODE=0
-          wait "$SIM_PID" || SIM_CODE=$?
-          cat TestResults/sim-prepare.log >&2
-
-          if [[ "$BUILD_CODE" -ne 0 ]]; then exit "$BUILD_CODE"; fi
-          if [[ "$SIM_CODE" -ne 0 ]]; then exit "$SIM_CODE"; fi
-          UDID="$(cat TestResults/sim-udid.txt)"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          echo "Using simulator UDID: $UDID"
-
-      - name: Run TingyeUITests
+      - name: Run TingyeUITests shard
         env:
           UI_PROFILE: ${{ (github.event_name == 'schedule' && 'full') || (inputs.ui_profile || 'smoke') }}
         run: |
-          printf 'profile=%s\n' "$UI_PROFILE" > TestResults/ui-profile.txt
+          printf 'profile=%s\nshard=%s/%s\n' "$UI_PROFILE" "${{ matrix.shard }}" "$UI_SHARDS" > TestResults/ui-profile.txt
           bash scripts/ci_run_simulator_tests.sh test \
-            --udid "${{ steps.build_and_sim.outputs.udid }}" \
+            --udid "${{ steps.products.outputs.udid }}" \
             --suite TingyeUITests \
             --ui-profile "$UI_PROFILE" \
-            --without-building \
+            --shard "${{ matrix.shard }}/$UI_SHARDS" \
+            --xctestrun "${{ steps.products.outputs.xctestrun }}" \
             --result-bundle TestResults/TingyeUITests.xcresult \
             --log TestResults/ui-tests.log
-
-      - *prune_derived
 
       - name: Upload UI test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-test-results
+          name: ui-test-results-${{ matrix.shard }}
           path: TestResults/
           if-no-files-found: ignore
+
+  ui-tests:
+    name: UI tests (TingyeUITests)
+    needs: ui-shards
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every UI shard to pass
+        run: |
+          echo "UI shards: ${{ needs.ui-shards.result }}"
+          [[ "${{ needs.ui-shards.result }}" == "success" ]]

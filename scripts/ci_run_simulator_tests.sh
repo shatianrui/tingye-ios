@@ -8,9 +8,10 @@ usage() {
   cat >&2 <<'EOF'
 Usage:
   scripts/ci_run_simulator_tests.sh prepare [--udid <UDID>]
-  scripts/ci_run_simulator_tests.sh build --suite <TingyeTests|TingyeUITests> --log <path.log>
+  scripts/ci_run_simulator_tests.sh build --suite <TingyeTests|TingyeUITests|all> --log <path.log>
   scripts/ci_run_simulator_tests.sh test --udid <UDID> --suite <TingyeTests|TingyeUITests> \
-      --result-bundle <path.xcresult> --log <path.log> [--ui-profile <smoke|full>] [--without-building]
+      --result-bundle <path.xcresult> --log <path.log> [--ui-profile <smoke|full>] \
+      [--shard <index>/<count>] [--without-building | --xctestrun <path.xctestrun>]
 EOF
   exit 2
 }
@@ -25,6 +26,8 @@ UI_PROFILE="full"
 RESULT_BUNDLE=""
 LOG_PATH=""
 WITHOUT_BUILDING=0
+XCTESTRUN=""
+SHARD="1/1"
 PROJECT="${TINGYE_XCODEPROJ:-Tingye.xcodeproj}"
 SCHEME="${TINGYE_SCHEME:-Tingye}"
 
@@ -36,6 +39,8 @@ while [[ $# -gt 0 ]]; do
     --result-bundle) RESULT_BUNDLE="${2:-}"; shift 2 ;;
     --log) LOG_PATH="${2:-}"; shift 2 ;;
     --without-building) WITHOUT_BUILDING=1; shift ;;
+    --xctestrun) XCTESTRUN="${2:-}"; WITHOUT_BUILDING=1; shift 2 ;;
+    --shard) SHARD="${2:-}"; shift 2 ;;
     -h|--help) usage ;;
     *) log "Unknown argument: $1"; usage ;;
   esac
@@ -441,12 +446,16 @@ run_xcodebuild_build() {
   mkdir -p "$(dirname "$log_file")"
   log "Building $SUITE for iOS Simulator ($(uname -m))"
   common_xcode_args
+  local selection=()
+  [[ "$SUITE" == "all" ]] || selection=("-only-testing:${SUITE}")
   set +e
   xcodebuild build-for-testing \
     -project "$PROJECT" \
     -scheme "$SCHEME" \
     -destination "generic/platform=iOS Simulator" \
-    -only-testing:"${SUITE}" \
+    ${selection[@]+"${selection[@]}"} \
+    -skipPackageUpdates \
+    -onlyUsePackageVersionsFromResolvedFile \
     ${XCODE_EXTRA_ARGS[@]+"${XCODE_EXTRA_ARGS[@]}"} \
     ARCHS="$(uname -m)" \
     ONLY_ACTIVE_ARCH=YES \
@@ -466,7 +475,14 @@ run_xcodebuild() {
   local log_file="$3"
   mkdir -p "$(dirname "$bundle")" "$(dirname "$log_file")"
   rm -rf "$bundle"
-  common_xcode_args
+  local source_args=()
+  if [[ -n "$XCTESTRUN" ]]; then
+    # Products built by another job: no project, packages or DerivedData needed.
+    source_args=(-xctestrun "$XCTESTRUN")
+  else
+    common_xcode_args
+    source_args=(-project "$PROJECT" -scheme "$SCHEME" ${XCODE_EXTRA_ARGS[@]+"${XCODE_EXTRA_ARGS[@]}"})
+  fi
   local action="test"
   local build_flags=(
     COMPILER_INDEX_STORE_ENABLE=NO
@@ -478,14 +494,12 @@ run_xcodebuild() {
     action="test-without-building"
     build_flags=()
   fi
-  log "Running $SUITE ($UI_PROFILE profile, $action) on $udid"
+  log "Running $SUITE ($UI_PROFILE profile, shard $SHARD, $action) on $udid"
   set +e
   xcodebuild "$action" \
-    -project "$PROJECT" \
-    -scheme "$SCHEME" \
+    "${source_args[@]}" \
     -destination "platform=iOS Simulator,id=${udid}" \
     -parallel-testing-enabled NO \
-    ${XCODE_EXTRA_ARGS[@]+"${XCODE_EXTRA_ARGS[@]}"} \
     "${test_selection[@]}" \
     -resultBundlePath "$bundle" \
     ${build_flags[@]+"${build_flags[@]}"} \
@@ -493,6 +507,64 @@ run_xcodebuild() {
   local code=${PIPESTATUS[0]}
   set -e
   return "$code"
+}
+
+list_ui_tests() {
+  # Full-profile shards need method names; read them from the UI test sources.
+  python3 - "${TINGYE_UI_TEST_DIR:-TingyeUITests}" <<'PY'
+import pathlib, re, sys
+for path in sorted(pathlib.Path(sys.argv[1]).glob("*.swift")):
+    cls = None
+    for line in path.read_text().splitlines():
+        m = re.match(r"\s*(?:final\s+)?class\s+(\w+)\s*:\s*XCTestCase", line)
+        if m:
+            cls = m.group(1)
+            continue
+        m = re.match(r"\s*(?:@MainActor\s+)?func\s+(test\w+)\s*\(\s*\)", line)
+        if m and cls:
+            print(f"{cls}/{m.group(1)}")
+PY
+}
+
+pick_shard() {
+  # Longest-processing-time-first split, weighted by measured CI durations so
+  # each shard finishes at about the same time. Unknown tests count as 60 s.
+  local index="$1" count="$2"
+  shift 2
+  python3 - "$index" "$count" "$@" <<'PY'
+import sys
+index, count, tests = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3:]
+# Seconds per test on the GitHub xcode-27 runner (Tests run 53114228466).
+seconds = {
+    "testAppThemePickerSwitchesEveryTheme": 298,
+    "testOriginalReaderKeepsTypographyAndContentsReachable": 111,
+    "testReaderKeepsActionSlotsAndChapterNavigationDoesNotSeekAudio": 95,
+    "testOriginalReaderChromeDoesNotResizeOrMoveItsColumn": 94,
+    "testEPUBDerivedFixtureSmokeAndSearch": 84,
+    "testPDFReaderKeepsReadingToolsAndNotesReachable": 79,
+    "testLaunchResumeOpensMostRecentReadingAndCanReturnToShelf": 60,
+    "testMiniPlayerOnlyExpandsAndTogglesAndEndNeedsConfirmation": 57,
+    "testPagedReaderChromeDoesNotReflowOrMoveReadingPosition": 55,
+    "testPDFReaderChromeDoesNotResizeScaleOrMoveItsPage": 52,
+    "testShelfViewOptionsPanelFiltersSortsAndProtectsDeletion": 52,
+    "testSystemFilePickerPresentsFromSources": 52,
+    "testMarginProfileAndReadingStatsRemainAvailable": 46,
+    "testLandscapePlayerKeepsPlaybackVisible": 39,
+    "testLargestTypePlayerControlsRemainReachable": 35,
+    "testMixedImportUsesResultsInsteadOfSuccessAlert": 31,
+    "testPlayerToolsAreDirectAndPreservePausedState": 30,
+    "testPlayerCanScrubSentencesAndKeepPaused": 29,
+}
+weight = lambda t: seconds.get(t.rsplit("/", 1)[-1], 60)
+loads = [0] * count
+shards = [[] for _ in range(count)]
+for test in sorted(tests, key=lambda t: (-weight(t), t)):
+    slot = min(range(count), key=lambda i: (loads[i], i))
+    loads[slot] += weight(test)
+    shards[slot].append(test)
+print(f"Shard {index}/{count}: ~{loads[index - 1]} s of {sum(loads)} s", file=sys.stderr)
+print("\n".join(shards[index - 1]))
+PY
 }
 
 case "$CMD" in
@@ -508,12 +580,24 @@ case "$CMD" in
     ;;
   test)
     [[ -n "$UDID" && -n "$SUITE" && -n "$RESULT_BUNDLE" && -n "$LOG_PATH" ]] || usage
+    [[ "$SHARD" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || usage
+    shard_index="${BASH_REMATCH[1]}"
+    shard_count="${BASH_REMATCH[2]}"
+    (( shard_index <= shard_count )) || usage
+    if (( shard_count > 1 )) && [[ "$SUITE" != "TingyeUITests" ]]; then
+      log "--shard is only supported for TingyeUITests"
+      usage
+    fi
     test_selection=("-only-testing:${SUITE}")
+    candidates=()
     case "$UI_PROFILE" in
-      full) ;;
+      full)
+        if (( shard_count > 1 )); then
+          while IFS= read -r test; do candidates+=("$test"); done < <(list_ui_tests)
+        fi
+        ;;
       smoke)
         [[ "$SUITE" == "TingyeUITests" ]] || usage
-        test_selection=()
         # Keep one representative flow for each critical surface and format.
         for test in \
           testAppThemePickerSwitchesEveryTheme \
@@ -534,11 +618,22 @@ case "$CMD" in
           testLargestTypePlayerControlsRemainReachable \
           testMixedImportUsesResultsInsteadOfSuccessAlert \
           testSystemFilePickerPresentsFromSources; do
-          test_selection+=("-only-testing:${SUITE}/DesignFlowTests/${test}")
+          candidates+=("DesignFlowTests/${test}")
         done
         ;;
       *) usage ;;
     esac
+    if (( ${#candidates[@]} > 0 )); then
+      test_selection=()
+      while IFS= read -r test; do
+        test_selection+=("-only-testing:${SUITE}/${test}")
+      done < <(pick_shard "$shard_index" "$shard_count" "${candidates[@]}")
+      if (( ${#test_selection[@]} == 0 )); then
+        log "Shard $SHARD has no tests"
+        exit 0
+      fi
+      log "Shard $SHARD runs ${#test_selection[@]} of ${#candidates[@]} tests"
+    fi
     # Capture the real exit code via `|| code=$?`. Reading `$?` after
     # `if run_xcodebuild; then ...; fi` would yield 0 even on failure.
     first_code=0

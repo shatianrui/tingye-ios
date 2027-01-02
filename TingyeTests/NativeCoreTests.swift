@@ -1896,6 +1896,29 @@ extension NativeCoreTests {
         XCTAssertEqual(entry.chapterCount, 3)
     }
 
+    func testZIPProbeAcceptsMaximumCommentAndRejectsEndRecordOutsideTheSpecWindow() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("tingye-probe-\(UUID().uuidString).zip")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let archive = try SafeArchive.blocking { try await Archive(url: url, accessMode: .create) }
+        let payload = Data("hello".utf8)
+        try SafeArchive.blocking { try await archive.addEntry(with: "a.txt", type: .file, uncompressedSize: Int64(payload.count)) { position, size in payload.subdata(in: Int(position)..<Int(position) + size) } }
+        let zip = try Data(contentsOf: url)
+        XCTAssertFalse(ZIPEndRecordProbe.isDefinitelyMissing(url))
+
+        // The end record may be followed by a comment of at most 65535 bytes.
+        var commented = zip
+        commented[commented.count - 2] = 0xFF
+        commented[commented.count - 1] = 0xFF
+        commented.append(Data(repeating: 0x20, count: Int(UInt16.max)))
+        try commented.write(to: url)
+        XCTAssertFalse(ZIPEndRecordProbe.isDefinitelyMissing(url))
+        XCTAssertEqual(try SafeArchive(url: url).data("a.txt"), payload)
+
+        try (zip + Data(repeating: 0x20, count: Int(UInt16.max) + 1)).write(to: url)
+        XCTAssertTrue(ZIPEndRecordProbe.isDefinitelyMissing(url))
+        XCTAssertThrowsError(try SafeArchive(url: url))
+    }
+
     func testChineseConversionKeepsLengthSoSentenceCoordinatesStay() {
         let simplified = "简体中文，这里是书库与阅读进度。"
         let traditional = ChineseConvert.apply(simplified, "s2t")
